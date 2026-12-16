@@ -86,6 +86,13 @@ struct CodeTab: View {
         bridge.focusWhenShown = true
     }
 
+    /// A sheet over the editor: the editor's keyboard and its key row go first, or they stay on top
+    /// of the sheet.
+    private func present(_ show: () -> Void) {
+        bridge.textView?.resignFirstResponder()
+        show()
+    }
+
     private func expand() {
         bridge.focusWhenShown = !fromRepo
         expanded = true
@@ -114,7 +121,7 @@ struct CodeTab: View {
                 }
                 if answers {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Test", systemImage: "flask") { testing = true }
+                        Button("Test", systemImage: "flask") { present { testing = true } }
                             .accessibilityIdentifier("code-test-full")
                     }
                 }
@@ -225,7 +232,7 @@ struct CodeTab: View {
             }
             Spacer(minLength: 8)
             if answers {
-                SmallButton(title: "Test", systemImage: "flask") { testing = true }
+                SmallButton(title: "Test", systemImage: "flask") { present { testing = true } }
                     .accessibilityIdentifier("code-test")
             }
             if !fromRepo {
@@ -276,7 +283,7 @@ struct CodeTab: View {
                     }
                 }
                 if !fromRepo {
-                    Button { adding = true } label: {
+                    Button { present { adding = true } } label: {
                         Image(systemName: "doc.badge.plus")
                             .font(.subheadline)
                             .foregroundStyle(Theme.fgMuted)
