@@ -23,6 +23,10 @@ enum Theme {
     /// The dots of a canvas: the text colour at 22%.
     static let canvasDot = dynamic(dark: 0xF5F5F7, darkAlpha: 0.22, light: 0x1D1D1F, lightAlpha: 0.22)
 
+    /// The project canvas's dots (--canvas-dot) and lines (--edge).
+    static let canvasDotPlain = dynamic(dark: 0xFFFFFF, darkAlpha: 0.11, light: 0x000000, lightAlpha: 0.1)
+    static let edge = dynamic(dark: 0xFFFFFF, darkAlpha: 0.32, light: 0x000000, lightAlpha: 0.3)
+
     // Chart series (--series-1, -2, -3, -7).
     static let series1 = dynamic(dark: 0x338CED, light: 0x257DE0)
     static let series2 = dynamic(dark: 0xE76624, light: 0xF47230)

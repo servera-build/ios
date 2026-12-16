@@ -13,6 +13,16 @@ On the dashboard, open **Account → Phones → Connect a Phone** and scan the c
 or with the app. The phone gets a device token of its own; unpair it from the same list or from the
 app. See [ADR 0075](https://github.com/servera-build/servera/blob/main/docs/adr/0075-iphone-app-and-push-relay.md).
 
+## Links
+
+Every place in the app has an address, which a notification carries and a link can open:
+
+```
+servera://open?installation=<id>&project=<id>&environment=<id>&service=<id>&tab=deployments&deployment=<id>
+```
+
+Everything after `installation` is optional: the app goes as far as the link names.
+
 ## Building
 
 Requires Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).

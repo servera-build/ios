@@ -12,9 +12,10 @@ struct InstallationView: View {
     @State private var addingAnother = false
     @State private var confirmUnpair = false
     @State private var offered: PairingLink?
+    @State private var path: [ProjectSummary] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 content
                     .padding(.horizontal, sizeClass == .regular ? 32 : 16)
@@ -33,6 +34,8 @@ struct InstallationView: View {
                 ProjectView(installation: installation, project: project)
             }
             .refreshable { await load() }
+            .onChange(of: model.destination, initial: true) { follow() }
+            .onChange(of: projects) { follow() }
             .task {
                 // Keep the glance current while it is on screen.
                 while !Task.isCancelled {
@@ -240,6 +243,16 @@ struct InstallationView: View {
                 }
             }
         }
+    }
+
+    /// A notification or link names a project here: open it, once the projects are known. The
+    /// project takes the rest of the way.
+    private func follow() {
+        guard let destination = model.destination, destination.installationID == installation.id else { return }
+        guard let id = destination.projectID else { model.destination = nil; path = []; return }
+        guard let projects else { return }
+        guard let project = projects.first(where: { $0.id == id }) else { model.destination = nil; return }
+        if path.first?.id != id { path = [project] }
     }
 
     private func load() async {

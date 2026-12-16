@@ -39,6 +39,18 @@ final class AppModel {
 
     var current: Installation? { installations.first { $0.id == currentID } }
 
+    /// Where the app is to go: set by a notification or a link, taken step by step by the screens
+    /// on the way (the installation opens the project, the project the service).
+    var destination: Destination?
+
+    /// Opens a place: switches to its installation, when this device is paired with it, and leaves
+    /// the rest for the screens to follow.
+    func open(_ destination: Destination) {
+        guard installations.contains(where: { $0.id == destination.installationID }) else { return }
+        select(destination.installationID)
+        self.destination = destination
+    }
+
     func select(_ id: UUID) {
         currentID = id
         UserDefaults.standard.set(id.uuidString, forKey: Self.currentKey)

@@ -56,6 +56,42 @@ final class ScreensUITests: XCTestCase {
         }
     }
 
+    /// Pinches the canvas and moves a card by touch and hold, for a look at the gestures. GESTURES
+    /// names the card; the card is moved back afterwards by the caller, through the API.
+    @MainActor
+    func testCanvasGestures() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let name = env["GESTURES"].flatMap({ $0.isEmpty ? nil : $0 }) else { throw XCTSkip("no GESTURES") }
+        let prefix = env["PREFIX"] ?? ""
+        let app = XCUIApplication()
+        app.launch()
+        guard app.staticTexts["Projects"].waitForExistence(timeout: 20) else { throw XCTSkip("the app is not paired") }
+        let project = env["PROJECT"] ?? ""
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", project)).firstMatch.tap()
+        let card = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        sleep(2)
+        app.pinch(withScale: 1.8, velocity: 2)
+        sleep(1)
+        shot(app, prefix + "pinched", env)
+        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.6, thenDragTo: start.withOffset(CGVector(dx: 60, dy: 120)))
+        sleep(2)
+        shot(app, prefix + "moved", env)
+    }
+
+    /// Opens the app at a place, as a tapped notification does: OPEN_LINK is a servera://open link.
+    @MainActor
+    func testOpenLink() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let link = env["OPEN_LINK"].flatMap({ $0.isEmpty ? nil : $0 }) else { throw XCTSkip("no OPEN_LINK") }
+        let app = XCUIApplication()
+        app.launchArguments = ["-openLink", link]
+        app.launch()
+        sleep(8)
+        shot(app, (env["PREFIX"] ?? "") + "opened", env)
+    }
+
     @MainActor
     private func shot(_ app: XCUIApplication, _ name: String, _ env: [String: String]) {
         let png = app.screenshot().pngRepresentation

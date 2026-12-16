@@ -31,6 +31,11 @@ struct APIClient: Sendable {
         let _: Empty? = try await send("POST", path, query: query, body: Optional<Empty>.none)
     }
 
+    /// A PATCH whose answer the caller does not need.
+    func patch<B: Encodable & Sendable>(_ path: String, body: B) async throws {
+        let _: Empty? = try await send("PATCH", path, body: body)
+    }
+
     func put(_ path: String) async throws {
         let _: Empty? = try await send("PUT", path, body: Optional<Empty>.none)
     }

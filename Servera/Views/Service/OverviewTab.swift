@@ -231,6 +231,7 @@ private struct StatusHero: View {
                     .padding(.horizontal, 12)
                     .frame(height: 34)
                     .background(Theme.surface2, in: .rect(cornerRadius: Theme.control))
+                    .fixedSize()
                 }
             }
         }

@@ -31,9 +31,17 @@ enum PanelTab: String, CaseIterable, Identifiable {
     }
 }
 
+/// What the panel was asked to show when it opens: a tab, a deployment's sheet.
+struct PanelRequest: Equatable {
+    var tab: PanelTab?
+    var deploymentID: UUID?
+    let nonce = UUID()
+}
+
 /// The dashboard's service panel: the service's mark, name and address over its tabs.
 struct ServicePanel: View {
     let context: ServiceContext
+    var request: PanelRequest?
     var onClose: (() -> Void)?
     @State private var tab: PanelTab = .overview
     @State private var openDeployment: Deployment?
@@ -42,7 +50,6 @@ struct ServicePanel: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             tabBar
-            Rectangle().fill(Theme.border).frame(height: 1)
             Group {
                 switch tab {
                 case .overview:
@@ -55,11 +62,23 @@ struct ServicePanel: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .background(Theme.bg)
         .sheet(item: $openDeployment) { deployment in
             DeploymentSheet(context: context, deployment: deployment)
         }
         .onChange(of: context.service.id) { tab = .overview }
+        .task(id: request) { await apply(request) }
+    }
+
+    /// Shows what a notification or link asked for: its tab, and its deployment's sheet.
+    private func apply(_ request: PanelRequest?) async {
+        guard let request else { return }
+        if let wanted = request.tab, PanelTab.tabs(for: context.service.kind).contains(wanted) { tab = wanted }
+        if let id = request.deploymentID {
+            struct Detail: Decodable, Sendable { let deployment: Deployment }
+            if let detail: Detail = try? await context.client.get("/deployments/\(id.uuidString)") {
+                openDeployment = detail.deployment
+            }
+        }
     }
 
     private var header: some View {
@@ -71,7 +90,10 @@ struct ServicePanel: View {
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 HStack(spacing: 5) {
-                    Text(serviceKindLabel(context.item)).foregroundStyle(Theme.fgMuted)
+                    Text(serviceKindLabel(context.item))
+                        .foregroundStyle(Theme.fgMuted)
+                        .lineLimit(1)
+                        .fixedSize()
                     if let domain = context.item.domains?.first(where: \.openable), let url = domain.url {
                         Text("·").foregroundStyle(Theme.fgSubtle)
                         Link(destination: url) {
@@ -87,12 +109,15 @@ struct ServicePanel: View {
             }
             Spacer(minLength: 8)
             if let onClose {
-                Button("Close", systemImage: "xmark", action: onClose)
-                    .labelStyle(.iconOnly)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Theme.fgMuted)
-                    .frame(width: 36, height: 36)
-                    .contentShape(.rect)
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Theme.fgMuted)
+                        .frame(width: 30, height: 30)
+                        .background(Theme.fg.opacity(0.08), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
             }
         }
         .padding(.horizontal, 20)
@@ -100,31 +125,17 @@ struct ServicePanel: View {
         .padding(.bottom, 16)
     }
 
-    /// The tabs as the dashboard draws them: words, the chosen one underlined.
+    /// The tabs, in the dashboard's order, as the system's segmented control.
     private var tabBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 24) {
-                ForEach(PanelTab.tabs(for: context.service.kind)) { item in
-                    Button {
-                        tab = item
-                    } label: {
-                        Text(item.rawValue)
-                            .font(.subheadline.weight(tab == item ? .semibold : .regular))
-                            .foregroundStyle(tab == item ? Theme.fg : Theme.fgMuted)
-                            .padding(.vertical, 10)
-                            .overlay(alignment: .bottom) {
-                                Rectangle()
-                                    .fill(tab == item ? Theme.fg : .clear)
-                                    .frame(height: 2)
-                                    .offset(y: 1)
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(tab == item ? .isSelected : [])
-                }
+        Picker("Section", selection: $tab) {
+            ForEach(PanelTab.tabs(for: context.service.kind)) { item in
+                Text(item.rawValue).tag(item)
             }
-            .padding(.horizontal, 20)
         }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(.horizontal, 20)
+        .padding(.bottom, 8)
     }
 }
 
@@ -176,6 +187,7 @@ struct SmallButton: View {
             .frame(height: 34)
             .background(primary ? Theme.accent : Theme.surface2, in: .rect(cornerRadius: Theme.control))
             .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(primary ? .clear : Theme.border, lineWidth: 1))
+            .fixedSize()
         }
         .buttonStyle(PressableStyle())
         .disabled(busy)

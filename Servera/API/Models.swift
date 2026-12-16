@@ -69,6 +69,7 @@ struct ServicePreview: Decodable, Sendable, Identifiable, Hashable {
 
 struct Canvas: Decodable, Sendable {
     let services: [CanvasService]
+    let connections: [Connection]?
 }
 
 struct CanvasService: Decodable, Sendable, Identifiable {

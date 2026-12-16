@@ -1,14 +1,38 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct ServeraApp: App {
-    @State private var model = AppModel()
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environment(model)
+                .environment(delegate.model)
         }
+    }
+}
+
+/// The app's side of notifications: one tapped opens the place its `link` names (Destination); one
+/// that arrives while the app is open shows as a banner all the same.
+@MainActor
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    let model = AppModel()
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let link = response.notification.request.content.userInfo["link"] as? String
+        await MainActor.run {
+            if let link, let url = URL(string: link), let destination = Destination(url) { model.open(destination) }
+        }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
     }
 }
 
@@ -28,13 +52,20 @@ struct RootView: View {
             }
         }
         .onOpenURL { url in
-            if let link = PairingLink(url) { offered = link }
+            if let link = PairingLink(url) {
+                offered = link
+            } else if let destination = Destination(url) {
+                model.open(destination)
+            }
         }
         #if DEBUG
-        // UI tests hand a pairing link in as a launch argument (-pairLink …): the system's
+        // UI tests hand links in as launch arguments (-pairLink …, -openLink …): the system's
         // "Open in Servera?" prompt for a URL is not the app's to tap through.
         .task {
             if let text = UserDefaults.standard.string(forKey: "pairLink"), let link = PairingLink(text: text) { offered = link }
+            if let text = UserDefaults.standard.string(forKey: "openLink"), let url = URL(string: text), let destination = Destination(url) {
+                model.open(destination)
+            }
         }
         #endif
         .sheet(item: $offered) { link in
