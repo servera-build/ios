@@ -296,8 +296,18 @@ struct ProjectCanvas: View {
         let bounds = rects.dropFirst().reduce(first) { $0.union($1) }
         let width = visibleWidth ?? size.width
         let height = visibleHeight ?? size.height
-        let scale = min(max(min(width * 0.76 / bounds.width, height * 0.76 / bounds.height), Self.minScale), 1)
-        let target = Camera(offset: CGPoint(x: width / 2 - bounds.midX * scale, y: height / 2 - bounds.midY * scale), scale: scale)
+        let whole = min(max(min(width * 0.76 / bounds.width, height * 0.76 / bounds.height), Self.minScale), 1)
+        // On a phone, a project too wide to read whole opens readable, on its first cards: the rest
+        // is a drag away, and the fit button shows everything.
+        let readable = width < 600 ? width * 0.45 / Self.nodeWidth : 0
+        let scale = animated ? whole : max(whole, min(readable, 1))
+        let target: Camera
+        if scale > whole {
+            let left = boxes(layout()).values.min { $0.minX < $1.minX }.map(\.minX) ?? bounds.minX
+            target = Camera(offset: CGPoint(x: 20 - min(left, bounds.minX) * scale, y: height / 2 - bounds.midY * scale), scale: scale)
+        } else {
+            target = Camera(offset: CGPoint(x: width / 2 - bounds.midX * scale, y: height / 2 - bounds.midY * scale), scale: scale)
+        }
         fitted = true
         if animated { withAnimation(.smooth(duration: 0.45)) { camera = target } } else { camera = target }
     }

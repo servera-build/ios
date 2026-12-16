@@ -32,7 +32,7 @@ struct MainTabs: View {
                 NavigationStack(path: $router.settingsPath) { SettingsScreen() }
             }
         }
-        .tabViewStyle(.sidebarAdaptable)
+        .tabViewStyle(.tabBarOnly)
         .tint(Theme.fg)
         .environment(session)
         .environment(router)

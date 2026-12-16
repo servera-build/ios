@@ -20,8 +20,9 @@ final class ScreensUITests: XCTestCase {
         let name = env["PROJECT"].flatMap { $0.isEmpty ? nil : $0 }
         let card = name.map { app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", $0)).firstMatch }
             ?? app.buttons.containing(NSPredicate(format: "label CONTAINS 'production'")).firstMatch
+        // The grid is lazy: a card far down exists only once it is scrolled to.
+        for _ in 0..<8 where !(card.exists && card.isHittable) { app.swipeUp() }
         XCTAssertTrue(card.waitForExistence(timeout: 10), "no project card")
-        for _ in 0..<8 where !card.isHittable { app.swipeUp() }
         card.tap()
         sleep(4)
         shot(app, prefix + "project", env)

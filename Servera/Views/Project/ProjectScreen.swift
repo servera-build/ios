@@ -47,6 +47,7 @@ struct ProjectScreen: View {
                 if let context { ProjectSettingsScreen(context: context) }
             }
         }
+        .tabViewStyle(.tabBarOnly)
         .tint(Theme.fg)
         // The project has its own bar: the app's tabs step aside while it is open.
         .toolbar(.hidden, for: .tabBar)
