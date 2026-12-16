@@ -1,0 +1,258 @@
+import PhotosUI
+import SwiftUI
+
+/// General (GeneralSection.tsx): the logo, name, description and ID; build logs on GitHub; and the
+/// move to another workspace when the person administers one.
+struct ProjGeneralSection: View {
+    let context: ProjectContext
+    let detail: ProjDetail
+    let reload: () async -> Void
+    @Environment(Session.self) private var session
+    @State private var name = ""
+    @State private var description = ""
+    @State private var saving = false
+    @State private var saved = false
+    @State private var failure: String?
+    @State private var buildLogsBusy = false
+    @State private var toast: Toast?
+
+    private var project: ProjProject { detail.project }
+    private var dirty: Bool { name.trimmingCharacters(in: .whitespaces) != project.name || description != project.description }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            ProjSectionHeader(title: "General",
+                              info: "The logo is shown next to the project's name everywhere: the bar, the project switcher, Projects and search. Any image is cropped to a square from its centre.")
+            VStack(alignment: .leading, spacing: 14) {
+                CardList {
+                    FormRow(label: "Logo") {
+                        ProjLogoPicker(context: context, logo: project.logo, label: project.name, changed: reload)
+                    }
+                    FieldRow(label: "Name", text: $name)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Description").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                        ProjInput(text: $description, axis: .vertical)
+                            .lineLimit(2...5)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    ValueRow(label: "Project ID", value: project.id.uuidString.lowercased(), mono: true, copyable: true)
+                }
+                if let failure { Text(failure).font(.footnote).foregroundStyle(Theme.danger) }
+                Button(action: save) {
+                    HStack(spacing: 8) {
+                        if saving { ProgressView().tint(Theme.accentFg) }
+                        if saved { Image(systemName: "checkmark") }
+                        Text(saved ? "Saved" : "Save Changes")
+                    }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(!saved && (!dirty || name.trimmingCharacters(in: .whitespaces).isEmpty || saving))
+                .sensoryFeedback(.success, trigger: saved) { _, new in new }
+            }
+            PaneSection("GitHub") {
+                CardList {
+                    ToggleRow(label: "Build logs on GitHub",
+                              detail: "A failed build's last 50 lines in its check, for everyone who can read the repository. Private repositories only.",
+                              isOn: Binding(get: { project.githubBuildLogs }, set: { setBuildLogs($0) }), disabled: buildLogsBusy)
+                }
+            }
+            ProjMoveProject(context: context, project: project, reload: reload)
+        }
+        .toast($toast)
+        .onAppear {
+            name = project.name
+            description = project.description
+        }
+        .task(id: saved) {
+            guard saved else { return }
+            try? await Task.sleep(for: .seconds(1.6))
+            saved = false
+        }
+    }
+
+    private struct Update: Encodable, Sendable {
+        var name: String?
+        var description: String?
+        var githubBuildLogs: Bool?
+    }
+
+    private func save() {
+        Task {
+            saving = true
+            defer { saving = false }
+            do {
+                try await context.client.patch("/projects/\(project.id.uuidString)",
+                                               body: Update(name: String(name.trimmingCharacters(in: .whitespaces).prefix(80)), description: description))
+                failure = nil
+                saved = true
+                await reload()
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    private func setBuildLogs(_ on: Bool) {
+        Task {
+            buildLogsBusy = true
+            defer { buildLogsBusy = false }
+            do {
+                try await context.client.patch("/projects/\(project.id.uuidString)", body: Update(githubBuildLogs: on))
+                await reload()
+                toast = Toast(text: on ? "Failed builds show their log on GitHub" : "Build logs stay in Servera")
+            } catch {
+                toast = Toast(text: error.localizedDescription, failed: true)
+            }
+        }
+    }
+}
+
+/// A square logo to tap (LogoPicker.tsx): the image or the placeholder, Change and Remove in its
+/// menu. Any image is cropped to a 256-pixel square from its centre before it is uploaded.
+struct ProjLogoPicker: View {
+    let context: ProjectContext
+    let logo: String?
+    let label: String
+    let changed: () async -> Void
+    @State private var item: PhotosPickerItem?
+    @State private var choosing = false
+    @State private var busy = false
+    @State private var failure: String?
+
+    var body: some View {
+        Menu {
+            Button(logo == nil ? "Choose Image…" : "Change…", systemImage: "photo") { choosing = true }
+            if logo != nil {
+                Button("Remove", systemImage: "trash", role: .destructive) { Task { await remove() } }
+            }
+        } label: {
+            ZStack {
+                if logo != nil {
+                    ProjectLogo(address: logo, installation: context.installation, size: 56)
+                } else {
+                    RoundedRectangle(cornerRadius: Theme.card)
+                        .strokeBorder(Theme.borderStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .frame(width: 56, height: 56)
+                        .overlay { Image(systemName: "photo.badge.plus").font(.title3).foregroundStyle(Theme.fgSubtle) }
+                }
+                if busy {
+                    RoundedRectangle(cornerRadius: Theme.control).fill(Theme.surface.opacity(0.8)).frame(width: 56, height: 56)
+                    ProgressView()
+                }
+            }
+        } primaryAction: {
+            choosing = true
+        }
+        .accessibilityLabel(logo == nil ? "Upload a logo for \(label)" : "Change the logo of \(label)")
+        .photosPicker(isPresented: $choosing, selection: $item, matching: .images)
+        .onChange(of: item) {
+            guard let item else { return }
+            self.item = nil
+            Task { await upload(item) }
+        }
+        .alert("Logo not changed", isPresented: Binding(present: $failure)) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(failure ?? "")
+        }
+    }
+
+    private func upload(_ item: PhotosPickerItem) async {
+        busy = true
+        defer { busy = false }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
+                  let png = Self.square(image)
+            else { throw APIError(status: 0, message: "The image could not be read.") }
+            try await context.client.upload("PUT", "/projects/\(context.project.id.uuidString)/logo", data: png, type: "image/png")
+            await changed()
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    private func remove() async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await context.client.delete("/projects/\(context.project.id.uuidString)/logo")
+            await changed()
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    /// The image's centre square, drawn at 256 pixels, as PNG (lib/logo.ts).
+    static func square(_ image: UIImage) -> Data? {
+        let side = min(image.size.width, image.size.height)
+        guard side > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let out: CGFloat = 256
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: out, height: out), format: format)
+        let scale = out / side
+        let drawn = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        return renderer.pngData { _ in
+            image.draw(in: CGRect(x: (out - drawn.width) / 2, y: (out - drawn.height) / 2, width: drawn.width, height: drawn.height))
+        }
+    }
+}
+
+/// Move to another workspace (ADR 0042): offered once the person administers another workspace.
+/// Nothing the project runs changes; only who sees it.
+struct ProjMoveProject: View {
+    let context: ProjectContext
+    let project: ProjProject
+    let reload: () async -> Void
+    @Environment(Session.self) private var session
+    @State private var to: UUID?
+    @State private var confirming = false
+    @State private var failure: String?
+
+    private var targets: [Session.Workspace] {
+        session.workspaces.filter { $0.id != project.workspaceId && ($0.role == "owner" || $0.role == "admin") }
+    }
+
+    var body: some View {
+        if !targets.isEmpty {
+            let here = session.workspaces.first { $0.id == project.workspaceId }
+            let target = targets.first { $0.id == to }
+            PaneSection("Workspace") {
+                Text("In \(Text(here?.name ?? "another workspace").fontWeight(.medium).foregroundStyle(Theme.fg)). Moving it changes who can see it; its services, domains and data stay as they are.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.fgMuted)
+                CardList {
+                    PickerRow(label: "Move to workspace", selection: $to,
+                              options: [(nil, "Choose a workspace…")] + targets.map { (Optional($0.id), $0.name) })
+                }
+                SmallButton(title: "Move") { confirming = true }
+                    .disabled(to == nil)
+            }
+            .confirmationDialog("Move \(project.name) to \(target?.name ?? "")?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Move") { Task { await move() } }
+            } message: {
+                Text("Its services, domains, volumes and deployments stay as they are; people in that workspace will see it.")
+            }
+            .alert("Not moved", isPresented: Binding(present: $failure)) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(failure ?? "")
+            }
+        }
+    }
+
+    private struct Payload: Encodable, Sendable { let workspaceId: UUID }
+
+    private func move() async {
+        guard let to else { return }
+        do {
+            try await context.client.send("POST", "/projects/\(project.id.uuidString)/move", body: Payload(workspaceId: to))
+            session.workspaceID = to
+            self.to = nil
+            await reload()
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+}

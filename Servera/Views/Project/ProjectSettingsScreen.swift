@@ -1,11 +1,211 @@
 import SwiftUI
 
-/// The project's Settings. (Being ported.)
+/// The project's Settings (SettingsPage.tsx): one page per section, the sections a row of pills
+/// above it on a phone and a column beside it on a wide window, as the dashboard lays them out.
 struct ProjectSettingsScreen: View {
     let context: ProjectContext
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var section: ProjSettingsSection = .general
+    @Namespace private var pillSpace
 
     var body: some View {
-        ScreenMessage(title: "Settings", detail: "Coming next.")
-            .background(Theme.bg)
+        Group {
+            if sizeClass == .regular {
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(ProjSettingsSection.allCases) { s in sideItem(s) }
+                        Spacer()
+                    }
+                    .padding(12)
+                    .padding(.top, 12)
+                    .frame(width: 230)
+                    Rectangle().fill(Theme.border).frame(width: 1).ignoresSafeArea(edges: .bottom)
+                    page
+                }
+            } else {
+                VStack(spacing: 0) {
+                    pills
+                    Rectangle().fill(Theme.border).frame(height: 1)
+                    page
+                }
+            }
+        }
+        .background(Theme.bg)
+        .sensoryFeedback(.selection, trigger: section)
+    }
+
+    private var page: some View {
+        ProjSettingsSectionView(context: context, section: section)
+            .id(section)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var pills: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(ProjSettingsSection.allCases) { s in
+                        let on = section == s
+                        Button {
+                            withAnimation(.snappy(duration: 0.25)) { section = s }
+                        } label: {
+                            Label(s.title, systemImage: s.icon)
+                                .labelStyle(.titleAndIcon)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(on ? (s == .danger ? Theme.danger : Theme.accentFg) : s == .danger ? Theme.danger.opacity(0.8) : Theme.fgMuted)
+                                .padding(.horizontal, 14)
+                                .frame(height: 34)
+                                .background {
+                                    if on {
+                                        Capsule().fill(s == .danger ? Theme.danger.opacity(0.16) : Theme.accent).matchedGeometryEffect(id: "pill", in: pillSpace)
+                                    } else {
+                                        Capsule().fill(Theme.fg.opacity(0.06))
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .id(s)
+                        .accessibilityIdentifier("proj-settings-\(s.rawValue)")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+            }
+            .onChange(of: section) { withAnimation { proxy.scrollTo(section, anchor: .center) } }
+        }
+    }
+
+    private func sideItem(_ s: ProjSettingsSection) -> some View {
+        let on = section == s
+        return Button { section = s } label: {
+            Label(s.title, systemImage: s.icon)
+                .font(.subheadline.weight(on ? .medium : .regular))
+                .foregroundStyle(s == .danger ? Theme.danger : on ? Theme.fg : Theme.fgMuted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .frame(height: 38)
+                .background(on ? (s == .danger ? Theme.danger.opacity(0.14) : Theme.surface2) : .clear, in: .rect(cornerRadius: Theme.control))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, s == .danger ? 16 : 0)
+        .accessibilityIdentifier("proj-settings-\(s.rawValue)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The sections of the project's settings, in the dashboard's order.
+enum ProjSettingsSection: String, CaseIterable, Identifiable {
+    case general, variables, environments, previews, tokens, webhooks, danger
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .variables: "Shared Variables"
+        case .environments: "Environments"
+        case .previews: "Previews"
+        case .tokens: "Tokens"
+        case .webhooks: "Webhooks"
+        case .danger: "Danger Zone"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .general: "gearshape"
+        case .variables: "slider.horizontal.3"
+        case .environments: "square.3.layers.3d"
+        case .previews: "arrow.triangle.pull"
+        case .tokens: "key"
+        case .webhooks: "point.3.connected.trianglepath.dotted"
+        case .danger: "exclamationmark.triangle"
+        }
+    }
+}
+
+/// The project as Settings works on it: its record and environments as they are now, reloaded after
+/// each change so every section shows the same.
+@MainActor
+@Observable
+final class ProjSettingsModel {
+    var detail: Loadable<ProjDetail> = .loading
+
+    func load(_ context: ProjectContext) async {
+        do {
+            detail = .loaded(try await context.client.projDetail(context.project.id))
+        } catch {
+            if detail.value == nil { detail = .failed(error.localizedDescription) }
+        }
+    }
+}
+
+/// One section's page.
+struct ProjSettingsSectionView: View {
+    let context: ProjectContext
+    let section: ProjSettingsSection
+    @State private var model = ProjSettingsModel()
+
+    var body: some View {
+        PaneScroll {
+            LoadableView(state: model.detail, retry: { await model.load(context) }) { detail in
+                switch section {
+                case .general: ProjGeneralSection(context: context, detail: detail, reload: reload)
+                case .variables: ProjSharedVariablesSection(context: context, environments: detail.environments)
+                case .environments: ProjEnvironmentsSection(context: context, environments: detail.environments, reload: reload)
+                case .previews: ProjPreviewsSection(context: context, environments: detail.environments, reload: reload)
+                case .tokens: ProjTokensSection(context: context)
+                case .webhooks: ProjWebhooksSection(context: context, environments: detail.environments)
+                case .danger: ProjDangerSection(context: context, project: detail.project)
+                }
+            }
+        }
+        .refreshable { await model.load(context) }
+        .task { await model.load(context) }
+    }
+
+    private func reload() async { await model.load(context) }
+}
+
+/// A section's title, with an (i) for what it would otherwise explain in text, and its action
+/// (SectionHeader).
+struct ProjSectionHeader<Action: View>: View {
+    let title: String
+    var info: String?
+    @ViewBuilder var action: Action
+    @State private var showInfo = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).font(.title2.weight(.bold)).foregroundStyle(Theme.fg)
+            if let info {
+                Button { showInfo = true } label: {
+                    Image(systemName: "info.circle").font(.body).foregroundStyle(Theme.fgSubtle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("About \(title)")
+                .popover(isPresented: $showInfo) {
+                    Text(info)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(width: 280)
+                        .padding(16)
+                        .presentationCompactAdaptation(.popover)
+                }
+            }
+            Spacer(minLength: 8)
+            action
+        }
+    }
+}
+
+extension ProjSectionHeader where Action == EmptyView {
+    init(title: String, info: String? = nil) {
+        self.title = title
+        self.info = info
+        self.action = EmptyView()
     }
 }
