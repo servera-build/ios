@@ -2,17 +2,47 @@ import SwiftUI
 
 /// One installation's projects, laid out as the dashboard's Projects page: cards in as many columns
 /// as the window holds (one on an iPhone, more on an iPad or an unfolded iPhone Duo), starred first.
+/// The bar has the workspace, the status of everything and a new project; the notices for the
+/// installation's administrator come before the cards.
 struct InstallationView: View {
     let installation: Installation
     @Environment(AppModel.self) private var model
+    @Environment(Session.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Every project the person can see, in every workspace: the status and links cover them all.
     @State private var projects: [ProjectSummary]?
+    /// Which workspace each project is in: the tab shows the current workspace's.
+    @State private var workspaceOf: [UUID: UUID] = [:]
     @State private var failure: String?
     @State private var query = ""
     @State private var addingAnother = false
     @State private var confirmUnpair = false
     @State private var offered: PairingLink?
-    @State private var path: [ProjectSummary] = []
+    @State private var path: [HomeRoute] = []
+    @State private var newProject: HomeNewRequest?
+    @State private var welcome: HomeWelcomeStep?
+    @State private var addingWorkspace = false
+    @State private var toast: Toast?
+    @State private var loads = 0
+
+    /// A place pushed on the Projects tab: a project, a server from the status, or Settings.
+    enum HomeRoute: Hashable {
+        case project(ProjectSummary)
+        case node(UUID)
+        case settings
+    }
+
+    /// The new-project sheet, opened on its first page or on one of its pages.
+    struct HomeNewRequest: Identifiable {
+        let id = UUID()
+        var start: HomeNewRoute?
+    }
+
+    /// The current workspace's projects (ADR 0042).
+    private var visible: [ProjectSummary]? {
+        guard let projects, let current = session.workspace?.id else { return projects }
+        return projects.filter { workspaceOf[$0.id].map { $0 == current } ?? true }
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -28,10 +58,20 @@ struct InstallationView: View {
             .toolbarBackground(Theme.bg, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { switcher }
+                ToolbarItem(placement: .topBarTrailing) { status }
+                if #available(iOS 26.0, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("New Project", systemImage: "plus") { newProject = HomeNewRequest() }
+                        .accessibilityIdentifier("new-project")
+                }
                 ToolbarItem(placement: .topBarTrailing) { account }
             }
-            .navigationDestination(for: ProjectSummary.self) { project in
-                ProjectScreen(installation: installation, project: project)
+            .navigationDestination(for: HomeRoute.self) { route in
+                switch route {
+                case .project(let project): ProjectScreen(installation: installation, project: project)
+                case .node(let id): NodeScreen(nodeID: id)
+                case .settings: SettingsScreen()
+                }
             }
             .refreshable { await load() }
             .onChange(of: model.destination, initial: true) { follow() }
@@ -54,6 +94,22 @@ struct InstallationView: View {
         .sheet(item: $offered) { link in
             ConnectSheet(link: link)
         }
+        .sheet(item: $newProject) { request in
+            HomeNewProjectSheet(installation: installation, workspaceID: session.workspace?.id, start: request.start) { created in
+                newProject = nil
+                Task { await open(created) }
+            }
+        }
+        .sheet(item: $welcome) { step in
+            HomeWelcomeSheet(step: step) { start in
+                welcome = nil
+                newProject = HomeNewRequest(start: start)
+            }
+        }
+        .sheet(isPresented: $addingWorkspace) {
+            HomeNewWorkspaceSheet { _, name in toast = Toast(text: "\(name) created") }
+        }
+        .toast($toast)
         .confirmationDialog("Unpair from \(installation.title)?", isPresented: $confirmUnpair, titleVisibility: .visible) {
             Button("Unpair", role: .destructive) {
                 Task { await model.unpair(installation) }
@@ -65,11 +121,17 @@ struct InstallationView: View {
 
     @ViewBuilder
     private var content: some View {
-        if let projects {
+        HomeNotices(refresh: loads, openSettings: { path.append(.settings) }, openStep: { welcome = $0 })
+            .padding(.top, 8)
+        if let projects = visible {
             header(count: projects.count, failing: projects.filter { $0.failing > 0 }.count)
             if projects.isEmpty {
-                ScreenMessage(title: "No projects yet", detail: "Projects made on the dashboard show here.")
-                    .padding(.top, 80)
+                // A new workspace of someone with projects elsewhere is not their first app.
+                let elsewhere = !(self.projects ?? []).isEmpty
+                ScreenMessage(title: elsewhere ? "\(session.workspace?.name ?? "This workspace") has no projects yet" : "Put your first app online",
+                              detail: elsewhere ? "Start one here, or move a project in from its settings." : "A project holds an app and everything it needs.",
+                              action: ("New Project", { newProject = HomeNewRequest() }))
+                    .padding(.top, 60)
             } else {
                 let shown = filtered(projects)
                 let starred = shown.filter { $0.favorite == true }
@@ -157,7 +219,7 @@ struct InstallationView: View {
     private func grid(_ projects: [ProjectSummary]) -> some View {
         columns {
             ForEach(projects) { project in
-                NavigationLink(value: project) {
+                NavigationLink(value: HomeRoute.project(project)) {
                     ProjectCard(project: project, installation: installation) { toggleStar(project) }
                 }
                 .buttonStyle(PressableStyle())
@@ -170,40 +232,29 @@ struct InstallationView: View {
                   spacing: sizeClass == .regular ? 20 : 14, content: content)
     }
 
-    /// The installation, as the dashboard's bar shows the workspace: the mark and its name, a menu
-    /// to switch to another or connect one more.
+    /// The workspace, as the dashboard's bar shows it, with the installation it is on: the mark and
+    /// its name, a menu to switch workspace or installation, join a workspace, or connect one more.
     private var switcher: some View {
-        Menu {
-            ForEach(model.installations) { other in
-                Button {
-                    model.select(other.id)
-                } label: {
-                    if other.id == installation.id {
-                        Label(other.title, systemImage: "checkmark")
-                    } else {
-                        Text(other.title)
-                    }
-                }
-            }
-            Divider()
-            Button("Connect Another", systemImage: "plus") { addingAnother = true }
-        } label: {
-            HStack(spacing: 10) {
-                Mark(motion: .still)
-                    .frame(width: 22, height: 22)
-                    .foregroundStyle(Theme.fg)
-                Rectangle().fill(Theme.borderStrong).frame(width: 1, height: 18)
-                Text(installation.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.fg)
-                    .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Theme.fgSubtle)
-            }
-            .fixedSize()
-        }
-        .accessibilityLabel("Installation \(installation.title)")
+        HomeWorkspaceMenu(installation: installation, counts: counts,
+                          onConnectAnother: { addingAnother = true },
+                          onNewWorkspace: { addingWorkspace = true },
+                          onWorkspaceSettings: { path.append(.settings) },
+                          onToast: { toast = $0 })
+    }
+
+    /// How many projects each workspace has, once the projects are known.
+    private var counts: [UUID: Int]? {
+        guard projects != nil else { return nil }
+        return workspaceOf.values.reduce(into: [:]) { $0[$1, default: 0] += 1 }
+    }
+
+    /// One status for everything, as the dashboard's bar: failing projects and offline servers.
+    private var status: some View {
+        HomeStatusButton(installation: installation, projects: projects,
+                         openProject: { project, service in
+                             model.destination = Destination(installationID: installation.id, projectID: project.id, serviceID: service)
+                         },
+                         openNode: { path = [.node($0)] })
     }
 
     /// The person, as a round initial: who is signed in here, and unpairing.
@@ -252,14 +303,25 @@ struct InstallationView: View {
         guard let id = destination.projectID else { model.destination = nil; path = []; return }
         guard let projects else { return }
         guard let project = projects.first(where: { $0.id == id }) else { model.destination = nil; return }
-        if path.first?.id != id { path = [project] }
+        if case .project(let shown)? = path.first, shown.id == id { return }
+        path = [.project(project)]
+    }
+
+    /// Opens what was just made: the project, on the service picked, once the list has it.
+    private func open(_ created: HomeCreated) async {
+        await load()
+        if let note = created.note { toast = Toast(text: note, failed: created.failed) }
+        model.destination = Destination(installationID: installation.id, projectID: created.projectID,
+                                        environmentID: created.environmentID, serviceID: created.serviceID)
     }
 
     private func load() async {
         do {
-            let loaded: [ProjectSummary] = try await installation.client().get("/projects")
-            projects = loaded
+            let loaded: [HomeProjectRow] = try await installation.client().get("/projects")
+            workspaceOf = Dictionary(loaded.compactMap { row in row.workspaceId.map { (row.summary.id, $0) } }, uniquingKeysWith: { a, _ in a })
+            projects = loaded.map(\.summary)
             failure = nil
+            loads += 1
         } catch let error as APIError where error.signedOut {
             // Unpaired from the dashboard: this installation is gone from the app too.
             model.forget(installation.id)
