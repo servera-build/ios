@@ -15,6 +15,9 @@ struct OverviewTab: View {
             VStack(alignment: .leading, spacing: 36) {
                 StatusHero(context: context, toast: $toast, showLogs: { showTab(.logs) })
                 Facts(context: context, toast: $toast)
+                if context.item.config?.source?.type == "code", context.item.deployment?.status == .active {
+                    FnActivitySection(context: context)
+                }
                 if context.service.kind != "bucket" {
                     Activity(context: context)
                 }

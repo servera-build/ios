@@ -13,6 +13,7 @@ struct ProjectView: View {
     @State private var failure: String?
     @State private var selectedID: UUID?
     @State private var followAttempts = 0
+    @State private var panelTab: PanelTab = .overview
     @State private var detent: PresentationDetent = .medium
     @State private var canvasSize: CGSize = .zero
     @State private var bottomInset: CGFloat = 0
@@ -34,7 +35,7 @@ struct ProjectView: View {
         .overlay(alignment: .trailing) { floatingPanel }
         .sheet(isPresented: Binding(get: { !wide && selectedID != nil }, set: { if !$0 { selectedID = nil } })) {
             if let id = selectedID, let context = context(for: id) {
-                ServicePanel(context: context, request: panelRequest, onClose: { selectedID = nil })
+                ServicePanel(context: context, request: panelRequest, tab: $panelTab, onClose: { selectedID = nil })
                     .presentationDetents([.medium, .large], selection: $detent)
                     .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                     .presentationContentInteraction(.scrolls)
@@ -48,6 +49,7 @@ struct ProjectView: View {
         }
         .animation(.spring(duration: 0.4, bounce: 0.12), value: selectedID == nil)
         .onChange(of: model.destination, initial: true) { follow() }
+        .onChange(of: selectedID) { panelTab = .overview }
         .onChange(of: services?.map(\.id)) { follow() }
         .task(id: environmentID) {
             if environmentID == nil { environmentID = environments.first?.id; return }
@@ -93,7 +95,7 @@ struct ProjectView: View {
     @ViewBuilder
     private var floatingPanel: some View {
         if wide, let id = selectedID, let context = context(for: id) {
-            ServicePanel(context: context, request: panelRequest, onClose: { selectedID = nil })
+            ServicePanel(context: context, request: panelRequest, tab: $panelTab, onClose: { selectedID = nil })
                 .frame(width: panelWidth)
                 .frame(maxHeight: .infinity)
                 .modifier(GlassPanel())

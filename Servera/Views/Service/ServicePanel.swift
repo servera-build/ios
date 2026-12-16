@@ -59,8 +59,10 @@ struct PanelRequest: Equatable {
 struct ServicePanel: View {
     let context: ServiceContext
     var request: PanelRequest?
+    /// The tab in view, kept by whoever shows the panel: the sheet that holds it can rebuild it (a
+    /// keyboard closing does), and the person must stay where they were.
+    @Binding var tab: PanelTab
     var onClose: (() -> Void)?
-    @State private var tab: PanelTab = .overview
     @State private var openDeployment: Deployment?
     @Namespace private var tabSpace
 
@@ -96,7 +98,6 @@ struct ServicePanel: View {
         .sheet(item: $openDeployment) { deployment in
             DeploymentSheet(context: context, deployment: deployment)
         }
-        .onChange(of: context.service.id) { tab = .overview }
         .task(id: request) { await apply(request) }
     }
 
