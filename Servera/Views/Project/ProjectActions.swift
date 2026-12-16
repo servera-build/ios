@@ -1,8 +1,100 @@
 import SwiftUI
 
-/// The project bar's buttons: what needs attention, activity, and adding to the project. (Being ported.)
+/// The project bar's buttons (ProjectLayout.tsx): what needs attention (only when something does),
+/// the environment's activity, the move from Railway while one is under way, and adding to the
+/// project. On a wide window, the pointer to the webhooks as well.
 struct ProjectActions: View {
     let context: ProjectContext
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var canvas: ProjCanvas?
+    @State private var migration: ProjMigration?
+    @State private var showAttention = false
+    @State private var showActivity = false
+    @State private var showMigration = false
+    @State private var showNotifications = false
+    @State private var showWebhooks = false
 
-    var body: some View { EmptyView() }
+    private var attention: [ProjCanvas.Item] { (canvas?.services ?? []).filter { !($0.attention ?? []).isEmpty } }
+    private var attentionCount: Int { attention.reduce(0) { $0 + ($1.attention?.count ?? 0) } }
+    private var moving: Bool {
+        guard let migration, migration.finishedAt == nil else { return false }
+        return migration.environments.contains { $0.environmentId == context.environmentID }
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if attentionCount > 0 {
+                Button { showAttention = true } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle")
+                        Text("\(attentionCount)").monospacedDigit().fontWeight(.semibold)
+                    }
+                    .foregroundStyle(Theme.warning)
+                }
+                .accessibilityLabel("\(projPlural(attentionCount, "item")) need attention")
+                .accessibilityIdentifier("proj-attention")
+                .popover(isPresented: $showAttention) {
+                    NavigationStack { ProjAttentionList(context: context, items: attention) }
+                        .frame(minWidth: 360, minHeight: 320)
+                        .presentationDetents([.medium, .large])
+                }
+            }
+            if moving {
+                Button { showMigration = true } label: { Image(systemName: "arrow.left.arrow.right") }
+                    .accessibilityLabel("Moving from Railway")
+                    .sheet(isPresented: $showMigration) {
+                        NavigationStack { ProjMigrationPanel(context: context, migration: $migration, canvas: canvas) }
+                            .presentationDetents([.medium, .large])
+                    }
+            }
+            Button { showActivity = true } label: { Image(systemName: "waveform.path.ecg") }
+                .accessibilityLabel("Activity")
+                .accessibilityIdentifier("proj-activity")
+                .popover(isPresented: $showActivity) {
+                    NavigationStack { ProjActivityFeed(context: context, canvas: canvas) }
+                        .frame(minWidth: 380, minHeight: 420)
+                        .presentationDetents([.medium, .large])
+                }
+            if sizeClass == .regular {
+                Button { showNotifications = true } label: { Image(systemName: "bell") }
+                    .accessibilityLabel("Notifications")
+                    .popover(isPresented: $showNotifications) {
+                        ProjNotificationsNote {
+                            showNotifications = false
+                            showWebhooks = true
+                        }
+                    }
+                    .sheet(isPresented: $showWebhooks) {
+                        NavigationStack {
+                            ProjSettingsSectionView(context: context, section: .webhooks)
+                                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { showWebhooks = false } } }
+                        }
+                    }
+            }
+            ProjAddMenu(context: context, canvas: canvas, reload: load)
+        }
+        .foregroundStyle(Theme.fgMuted)
+        .task(id: context.environmentID) {
+            await loadMigration()
+            while !Task.isCancelled {
+                await load()
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
+    }
+
+    private func load() async {
+        if let fresh = try? await context.client.projCanvas(context) { canvas = fresh }
+    }
+
+    /// Only a project imported from Railway has a move; any other answers 404.
+    private func loadMigration() async {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["PROJ_SAMPLE_MIGRATION"] == "1" {
+            migration = ProjMigration.sample(environmentID: context.environmentID)
+            return
+        }
+        #endif
+        migration = try? await context.client.get("/projects/\(context.project.id.uuidString)/migration")
+    }
 }
