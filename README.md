@@ -34,6 +34,18 @@ open Servera.xcodeproj
 
 A development installation answers on `http://servera.localhost`, which the app allows without TLS.
 
+## Template marks
+
+The templates' marks are bundled as vector assets, drawn as the dashboard draws them. After templates
+change in Servera, copy them in again:
+
+```sh
+scripts/sync-template-marks.py ../servera
+```
+
+A template the app does not bundle yet shows its mark anyway: the app fetches it from the
+installation (`/api/v1/stacks/<key>/icon.svg`) once, draws it, and keeps it on disk.
+
 ## Tests
 
 The UI tests drive the app against a running installation:

@@ -475,10 +475,7 @@ private struct HomeTemplatePage: View {
     private func row(_ stack: HomeStack) -> some View {
         Button { model.deployStack(stack) } label: {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "square.3.layers.3d")
-                    .font(.title3)
-                    .foregroundStyle(stack.mark?.color.flatMap(Color.init(homeHex:)) ?? Theme.fgMuted)
-                    .frame(width: 26)
+                TemplateMark(icon: stack.icon, size: 26)
                     .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {

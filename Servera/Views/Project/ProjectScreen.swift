@@ -65,7 +65,7 @@ struct ProjectScreen: View {
                 ToolbarItem(placement: .topBarLeading) { breadcrumb }
             }
             if let context {
-                ToolbarItemGroup(placement: .topBarTrailing) { ProjectActions(context: context) }
+                ToolbarItem(placement: .topBarTrailing) { ProjectActions(context: context) }
             }
         }
         .onChange(of: model.destination) { if model.destination?.projectID == project.id { section = .architecture } }

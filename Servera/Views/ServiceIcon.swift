@@ -13,6 +13,7 @@ struct ServiceIcon: View {
     var size: CGFloat = 28
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(RemoteMarks.self) private var remote: RemoteMarks?
 
     var body: some View {
         switch mark {
@@ -30,6 +31,8 @@ struct ServiceIcon: View {
                 .frame(width: size * 0.82, height: size * 0.82)
                 .foregroundStyle(Theme.fg)
                 .frame(width: size, height: size)
+        case let .mark(icon):
+            TemplateMark(icon: icon, size: size)
         case let .symbol(name):
             Image(systemName: name)
                 .font(.system(size: size * 0.66, weight: .regular))
@@ -41,6 +44,7 @@ struct ServiceIcon: View {
     private enum Mark {
         case logo(String, lift: Bool)
         case github
+        case mark(String)
         case symbol(String)
     }
 
@@ -56,6 +60,8 @@ struct ServiceIcon: View {
     private var mark: Mark {
         if kind == "bucket" { return .symbol("archivebox") }
         if let logo = Self.logos[template ?? ""] ?? Self.logos[icon ?? ""] { return .logo(logo.0, lift: logo.1) }
+        // The mark of the template an app came from (stacks.go sets its icon), as the dashboard's.
+        if let icon, TemplateMark.has(icon) || remote?.mark(icon) != nil { return .mark(icon) }
         if sourceType == "image", let logo = Self.logo(ofImage: image) { return .logo(logo.0, lift: logo.1) }
         if kind == "database" { return .symbol("cylinder") }
         switch sourceType {

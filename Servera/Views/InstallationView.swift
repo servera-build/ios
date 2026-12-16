@@ -30,6 +30,8 @@ struct InstallationView: View {
     @State private var addingWorkspace = false
     @State private var toast: Toast?
     @State private var loads = 0
+    /// What the bar and the inset above it cover at the top.
+    @State private var barHeight: CGFloat = 0
 
     /// A place pushed on the Projects tab: a server from the status, or Settings.
     enum HomeRoute: Hashable {
@@ -59,6 +61,17 @@ struct InstallationView: View {
                     .frame(maxWidth: .infinity)
             }
             .background(Theme.bg)
+            // The bar's ground up to the screen's edge: a narrow inset above the bar (an iPhone Duo's)
+            // must not show the cards scrolling under it. As tall as the bar and the inset together,
+            // and shorter when the bar steps aside on a scroll.
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
+            .overlay(alignment: .top) {
+                Theme.bg
+                    .frame(height: barHeight)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.bg, for: .navigationBar)
             .toolbar {

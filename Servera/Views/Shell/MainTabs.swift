@@ -7,12 +7,15 @@ struct MainTabs: View {
     @Environment(AppModel.self) private var model
     @State private var session: Session
     @State private var router = AppRouter()
+    /// Template marks newer than the app, from this installation.
+    @State private var marks: RemoteMarks
 
     enum AppTab: Hashable { case projects, servers, agents, settings }
 
     init(installation: Installation) {
         self.installation = installation
         _session = State(initialValue: Session(installation: installation))
+        _marks = State(initialValue: RemoteMarks(installation: installation))
     }
 
     var body: some View {
@@ -36,6 +39,7 @@ struct MainTabs: View {
         .tint(Theme.fg)
         .environment(session)
         .environment(router)
+        .environment(marks)
         .task { await session.load() }
         .onChange(of: model.destination) { if model.destination != nil { router.tab = .projects } }
     }

@@ -21,9 +21,23 @@ struct ProjectActions: View {
         return migration.environments.contains { $0.environmentId == context.environmentID }
     }
 
-    /// Each button its own item of the bar (ProjectScreen puts them in one group): one control in
-    /// the bar per button, so a tap lands at once, as the system's own bar buttons do.
+    /// One control group in the bar: the system's own segmented buttons, so a tap lands at once, and
+    /// one item, so the bar keeps them together at the top (an iPhone Duo puts separate items in its
+    /// side column, over the project's tabs).
     var body: some View {
+        ControlGroup { buttons }
+            .controlGroupStyle(.navigation)
+            .task(id: context.environmentID) {
+                await loadMigration()
+                while !Task.isCancelled {
+                    await load()
+                    try? await Task.sleep(for: .seconds(15))
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
             if attentionCount > 0 {
                 Button { showAttention = true } label: {
                     HStack(spacing: 4) {
@@ -72,13 +86,6 @@ struct ProjectActions: View {
                 }
             ProjAddMenu(context: context, canvas: canvas, reload: load)
                 .foregroundStyle(Theme.fgMuted)
-                .task(id: context.environmentID) {
-                    await loadMigration()
-                    while !Task.isCancelled {
-                        await load()
-                        try? await Task.sleep(for: .seconds(15))
-                    }
-                }
     }
 
     private func load() async {
