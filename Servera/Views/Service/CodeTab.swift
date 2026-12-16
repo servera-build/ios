@@ -20,6 +20,8 @@ struct CodeTab: View {
     @State private var config: JSONValue?
     @State private var toast: Toast?
     @State private var bridge = FnEditorBridge()
+    /// The editor open full screen, where it has room to type.
+    @State private var expanded = false
 
     private var saved: [FnFile] { code.value?.files ?? [] }
     private var fromRepo: Bool { !(code.value?.repo ?? "").isEmpty }
@@ -63,19 +65,135 @@ struct CodeTab: View {
             await load()
         }
         .onChange(of: draft) { FnDrafts.all[FnDrafts.key(context)] = draft }
-        .sheet(isPresented: $adding) {
-            FnAddFileSheet(taken: files.map(\.path)) { path in
-                removed.remove(path)
-                edits[path] = ""
-                added.append(path)
-                open = path
-                bridge.focusWhenShown = true
-            }
-        }
-        .sheet(isPresented: $testing) {
-            FnTestPanel(context: context, running: running)
+        .modifier(CodeSheets(adding: shownOver(false, $adding), testing: shownOver(false, $testing),
+                             addFile: addFile, taken: files.map(\.path), context: context, running: running))
+        .fullScreenCover(isPresented: $expanded) {
+            if let value = code.value { fullScreen(value) }
         }
         .toast($toast)
+    }
+
+    /// A sheet shows over the panel or over the full-screen editor, whichever is in front.
+    private func shownOver(_ full: Bool, _ flag: Binding<Bool>) -> Binding<Bool> {
+        Binding(get: { flag.wrappedValue && expanded == full }, set: { flag.wrappedValue = $0 })
+    }
+
+    private func addFile(_ path: String) {
+        removed.remove(path)
+        edits[path] = ""
+        added.append(path)
+        open = path
+        bridge.focusWhenShown = true
+    }
+
+    private func expand() {
+        bridge.focusWhenShown = !fromRepo
+        expanded = true
+    }
+
+    /// The editor with the whole screen: the function and its runtime in the bar with Test and
+    /// Deploy, its files, and the code down to the keyboard.
+    private func fullScreen(_ value: FnCode) -> some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                fileTabs.padding(.top, 8)
+                Rectangle().fill(Theme.border).frame(height: 1)
+                editorArea
+            }
+            .background(Theme.bg)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Close", systemImage: "xmark") { expanded = false }
+                }
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 1) {
+                        Text(context.service.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                        Text(FnRules.runtimeLabel(value)).font(.caption2).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                    }
+                }
+                if answers {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Test", systemImage: "flask") { testing = true }
+                            .accessibilityIdentifier("code-test-full")
+                    }
+                }
+                if !fromRepo {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { Task { await deploy() } } label: {
+                            if deploying { ProgressView() } else { Text("Deploy").fontWeight(.semibold) }
+                        }
+                        .disabled(!dirty && context.item.deployment != nil)
+                        .keyboardShortcut("s", modifiers: .command)
+                        .accessibilityIdentifier("code-deploy-full")
+                    }
+                }
+            }
+            .modifier(CodeSheets(adding: shownOver(true, $adding), testing: shownOver(true, $testing),
+                                 addFile: addFile, taken: files.map(\.path), context: context, running: running))
+            .toast($toast)
+        }
+    }
+
+    /// The open file in the editor, or why there is none.
+    @ViewBuilder
+    private var editorArea: some View {
+        Group {
+            if let shown {
+                FnEditor(path: shown,
+                         text: Binding(get: { files.first { $0.path == shown }?.content ?? "" },
+                                       set: { edits[shown] = $0 }),
+                         readOnly: fromRepo,
+                         variables: names,
+                         indent: indentUnit,
+                         bridge: bridge)
+            } else {
+                Text(fromRepo ? "Its files show here once it deploys." : "No files yet.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.fgMuted)
+                    .padding(20)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.bgSubtle)
+    }
+
+    /// The open file's first lines, as the panel shows them: a tap opens the editor full screen.
+    private var glance: some View {
+        let text = shown.flatMap { path in files.first { $0.path == path }?.content } ?? ""
+        let lines = Array(text.split(separator: "\n", omittingEmptySubsequences: false).prefix(16))
+        return Button(action: expand) {
+            VStack(alignment: .leading, spacing: 3) {
+                if shown == nil {
+                    Text(fromRepo ? "Its files show here once it deploys." : "No files yet.").foregroundStyle(Theme.fgMuted)
+                } else {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text("\(index + 1)").foregroundStyle(Theme.fgSubtle).frame(width: 18, alignment: .trailing)
+                            Text(line.isEmpty ? " " : String(line)).foregroundStyle(Theme.fg).lineLimit(1)
+                        }
+                    }
+                }
+            }
+            .font(.system(size: 13, design: .monospaced))
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(16)
+            .background(Theme.bgSubtle)
+            .overlay(alignment: .topTrailing) {
+                Label(fromRepo ? "Read" : "Edit", systemImage: "arrow.up.left.and.arrow.down.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.fg)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Theme.surface2, in: .capsule)
+                    .padding(12)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(fromRepo ? "Read the code" : "Edit the code")
+        .accessibilityIdentifier("code-open")
     }
 
     private func editor(_ value: FnCode) -> some View {
@@ -83,25 +201,8 @@ struct CodeTab: View {
             header(value)
             fileTabs
             Rectangle().fill(Theme.border).frame(height: 1)
-            Group {
-                if let shown {
-                    FnEditor(path: shown,
-                             text: Binding(get: { files.first { $0.path == shown }?.content ?? "" },
-                                           set: { edits[shown] = $0 }),
-                             readOnly: fromRepo,
-                             variables: names,
-                             indent: indentUnit,
-                             bridge: bridge)
-                } else {
-                    Text(fromRepo ? "Its files show here once it deploys." : "No files yet.")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.fgMuted)
-                        .padding(20)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.bgSubtle)
+            glance
+            Spacer(minLength: 0)
         }
     }
 
@@ -366,5 +467,21 @@ struct FnKeyBar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
+    }
+}
+
+/// The Code tab's sheets: a new file, and a test request.
+private struct CodeSheets: ViewModifier {
+    @Binding var adding: Bool
+    @Binding var testing: Bool
+    let addFile: (String) -> Void
+    let taken: [String]
+    let context: ServiceContext
+    let running: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $adding) { FnAddFileSheet(taken: taken, add: addFile) }
+            .sheet(isPresented: $testing) { FnTestPanel(context: context, running: running) }
     }
 }
