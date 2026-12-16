@@ -8,6 +8,8 @@ struct ServiceContext {
     let environmentID: UUID
     let item: CanvasService
     let reload: @MainActor () async -> Void
+    /// Opens another service of the project in the panel (a database just restored into a new one).
+    var select: @MainActor (UUID) -> Void = { _ in }
 
     var client: APIClient { installation.client() }
     var service: Service { item.service }

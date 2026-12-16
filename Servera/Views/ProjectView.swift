@@ -142,7 +142,7 @@ struct ProjectView: View {
     private func context(for id: UUID) -> ServiceContext? {
         guard let environmentID, let item = services?.first(where: { $0.id == id }) else { return nil }
         return ServiceContext(installation: installation, projectID: project.id, environmentID: environmentID, item: item,
-                              reload: { await load() })
+                              reload: { await load() }, select: { id in Task { await load(); selectedID = id } })
     }
 
     /// A card let go somewhere new: its place is the service's, for every environment and the dashboard.

@@ -223,7 +223,7 @@ struct DBPitrCard: View {
 
     private func restore() async {
         struct Body: Encodable, Sendable { let targetTime: String }
-        struct Created: Decodable, Sendable { let name: String }
+        struct Created: Decodable, Sendable { let id: UUID; let name: String }
         guard await OwnerCheck.confirm("Restore \(context.service.name) to a new database") else { return }
         restoring = true
         defer { restoring = false }
@@ -231,7 +231,8 @@ struct DBPitrCard: View {
             let created: Created = try await context.client.call("POST", "\(context.dbPath)/pitr", query: context.query,
                                                                  body: Body(targetTime: ISO8601DateFormatter.withFraction.string(from: target)))
             toast = Toast(text: "\(created.name) created. \(context.service.name) was not changed.")
-            await context.reload()
+            // The new database opens, as the dashboard opens it.
+            context.select(created.id)
         } catch {
             toast = Toast(text: error.localizedDescription, failed: true)
         }
