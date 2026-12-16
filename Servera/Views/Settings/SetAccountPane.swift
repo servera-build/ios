@@ -1,0 +1,167 @@
+import SwiftUI
+
+/// Settings → Profile & security (AccountSection.tsx, DevicesCard.tsx): who you are, how you sign
+/// in, where you are signed in, and the phones paired with the account. The server lets only a
+/// dashboard session change how an account signs in (and read its sessions), so those actions open
+/// the dashboard; the phones are managed here.
+struct SetAccountPane: View {
+    @Environment(Session.self) private var session
+    @Environment(AppModel.self) private var model
+    @State private var devices: Loadable<[SetDevice]> = .loading
+    @State private var unpairing: SetDevice?
+    @State private var dashboard: SetDashboardOnly?
+    @State private var toast: Toast?
+
+    var body: some View {
+        SetPaneBody(pane: .account) {
+            profile
+            security
+            sessions
+            phones
+        }
+        .refreshable { await load() }
+        .task { await load() }
+        .dashboardOnly($dashboard)
+        .toast($toast)
+    }
+
+    // MARK: Profile
+
+    private var profile: some View {
+        let user = session.user
+        return CardList {
+            HStack(spacing: 14) {
+                SetInitials(name: (user?.name).flatMap { $0.isEmpty ? nil : $0 } ?? user?.email ?? "?", size: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Name").font(.caption).foregroundStyle(Theme.fgMuted)
+                    Text(user?.name ?? " ").font(.body.weight(.medium)).foregroundStyle(Theme.fg)
+                    Text("What the people in your workspaces see, on members and invitations.")
+                        .font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                SmallButton(title: "Change") { dashboard = SetDashboardOnly(title: "Change Your Name", pane: "account") }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            FormRow(label: "Email", detail: "You sign in with it. Ask the installation's administrator to change it.") {
+                Text(user?.email ?? "").font(.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+    }
+
+    // MARK: Security
+
+    private var security: some View {
+        let on = session.user?.twoStep == true
+        return SetSection("Security") {
+            CardList {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 10) {
+                            Text("Two-step sign-in").font(.subheadline).foregroundStyle(Theme.fg)
+                            HStack(spacing: 5) {
+                                SetDot(tone: on ? Theme.success : Theme.warning)
+                                Text(on ? "On" : "Off").font(.caption).foregroundStyle(on ? Theme.success : Theme.warning)
+                            }
+                        }
+                        if !on {
+                            Text("A password alone signs in. Add a code from an authenticator app on your phone (1Password, Google Authenticator, Authy…).")
+                                .font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        if on {
+                            SmallButton(title: "New Recovery Codes") { dashboard = SetDashboardOnly(title: "New Recovery Codes", pane: "account") }
+                            Button("Turn Off") { dashboard = SetDashboardOnly(title: "Turn Off Two-Step Sign-In", pane: "account") }
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Theme.fgMuted)
+                                .padding(.horizontal, 6)
+                        } else {
+                            SmallButton(title: "Set Up", primary: true) { dashboard = SetDashboardOnly(title: "Set Up Two-Step Sign-In", pane: "account") }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                FormRow(label: "Password", detail: "At least 12 characters. Changing it signs you out everywhere but here.") {
+                    SmallButton(title: "Change Password") { dashboard = SetDashboardOnly(title: "Change Password", pane: "account") }
+                }
+            }
+        }
+    }
+
+    // MARK: Sessions
+
+    private var sessions: some View {
+        SetSection("Sessions",
+                   info: "Browsers signed in to this installation. Signing in from the command line makes an API token instead, listed under API Tokens.") {
+            CardList {
+                FormRow(label: "Browsers signed in", detail: "Listed, and signed out one by one or everywhere else, in the dashboard.") {
+                    SmallButton(title: "Open", systemImage: "arrow.up.right") {
+                        dashboard = SetDashboardOnly(title: "Sessions", pane: "account")
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Phones
+
+    private var phones: some View {
+        SetSection(title: "Phones", count: devices.value.flatMap { $0.isEmpty ? nil : $0.count },
+                   info: "The Servera app on your iPhone. Each phone signs in on its own, and stops the moment you unpair it.") {
+            SmallButton(title: "Connect a Phone") { dashboard = SetDashboardOnly(title: "Connect a Phone", pane: "account") }
+        } content: {
+            LoadableView(state: devices, skeletonRows: 1, retry: load) { list in
+                CardList {
+                    if list.isEmpty { EmptyRow(text: "No phone yet.") }
+                    ForEach(sorted(list)) { d in deviceRow(d) }
+                }
+            }
+        }
+    }
+
+    /// This iPhone first, then the others as the server lists them (newest first).
+    private func sorted(_ list: [SetDevice]) -> [SetDevice] {
+        list.filter { $0.id == session.installation.deviceID } + list.filter { $0.id != session.installation.deviceID }
+    }
+
+    private func deviceRow(_ d: SetDevice) -> some View {
+        let mine = d.id == session.installation.deviceID
+        let used = mine ? nil : d.lastUsedAt.map { "Active \(setRelative($0))" } ?? "Not used yet"
+        let detail = [d.model, "paired \(setRelative(d.createdAt))"].filter { !$0.isEmpty }.joined(separator: " · ") + (used.map { "\n\($0)" } ?? "")
+        return SetItemRow(title: d.name, detail: detail) {
+            SetMark(name: "iphone", size: 18, tone: Theme.fgMuted)
+        } trailing: {
+            if mine { SetStateLabel(text: "This iPhone", tone: Theme.success) }
+            SetMoreMenu(label: "More for \(d.name)") {
+                Button(mine ? "Unpair This iPhone…" : "Unpair…", systemImage: "iphone.slash", role: .destructive) { unpairing = d }
+            }
+        }
+        .accessibilityIdentifier(mine ? "device-this" : "device-\(d.id.uuidString)")
+        .setConfirm($unpairing, id: d.id, title: "Unpair \(d.name)?", action: "Unpair",
+                    message: mine ? "This app signs out of \(session.installation.title) at once. You can connect it again with a new code."
+                        : "The app on it signs out at once. You can connect it again with a new code.") {
+            Task { await unpair(d) }
+        }
+    }
+
+    private func load() async {
+        devices = setApply(await setFetch(session.client, "/account/devices"), to: devices)
+        await session.load()
+    }
+
+    private func unpair(_ d: SetDevice) async {
+        if d.id == session.installation.deviceID {
+            await model.unpair(session.installation)
+            return
+        }
+        do {
+            try await session.client.delete("/account/devices/\(d.id.uuidString)")
+            toast = Toast(text: "\(d.name) unpaired")
+            await load()
+        } catch {
+            toast = Toast(text: error.localizedDescription, failed: true)
+        }
+    }
+}
