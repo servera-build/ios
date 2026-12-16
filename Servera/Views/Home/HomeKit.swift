@@ -1,0 +1,168 @@
+import SwiftUI
+import UIKit
+
+// Small pieces the Projects top, Servers and Agents share: a section with a count and an info
+// button, the info button itself, a copyable snippet and a meter.
+
+/// What the dashboard says in a tooltip: an ⓘ that shows it in a popover, on a phone too.
+struct HomeInfoButton: View {
+    let text: String
+    @State private var shown = false
+
+    var body: some View {
+        Button { shown = true } label: {
+            Image(systemName: "info.circle")
+                .font(.footnote)
+                .foregroundStyle(Theme.fgSubtle)
+                .padding(4)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("More about this")
+        .popover(isPresented: $shown) {
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(Theme.fg)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 280, alignment: .leading)
+                .padding(16)
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+}
+
+/// A part of a screen as the dashboard's Section: its title, how many it holds, an ⓘ, and an
+/// action on the right.
+struct HomeSection<Content: View, Action: View>: View {
+    let title: String
+    var count: Int?
+    var info: String?
+    @ViewBuilder var action: Action
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 6) {
+                Text(title).font(.headline).foregroundStyle(Theme.fg)
+                if let count {
+                    Text("\(count)").font(.headline).foregroundStyle(Theme.fgSubtle).monospacedDigit()
+                }
+                if let info { HomeInfoButton(text: info) }
+                Spacer(minLength: 8)
+                action
+            }
+            content
+        }
+    }
+}
+
+extension HomeSection where Action == EmptyView {
+    init(_ title: String, count: Int? = nil, info: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.count = count
+        self.info = info
+        self.action = EmptyView()
+        self.content = content()
+    }
+}
+
+/// A command or snippet in a monospaced block, with its copy button, as the dashboard's CodeBlock.
+struct HomeSnippet: View {
+    let code: String
+    var title: String?
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let title {
+                HStack {
+                    Text(title).font(.caption.monospaced()).foregroundStyle(Theme.fgMuted)
+                    Spacer()
+                    copy
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, 6)
+                .frame(height: 38)
+                Rectangle().fill(Theme.border).frame(height: 1)
+            }
+            HStack(alignment: code.contains("\n") ? .top : .center, spacing: 8) {
+                Text(code)
+                    .font(.footnote.monospaced())
+                    .foregroundStyle(Theme.fg)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 12)
+                    .padding(.leading, 14)
+                if title == nil { copy.padding(.top, code.contains("\n") ? 6 : 0) }
+            }
+            .padding(.trailing, title == nil ? 6 : 14)
+        }
+        .background(Theme.bgSubtle, in: .rect(cornerRadius: Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
+    }
+
+    private var copy: some View {
+        Button {
+            UIPasteboard.general.string = code
+            copied = true
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .font(.footnote)
+                .foregroundStyle(copied ? Theme.success : Theme.fgMuted)
+                .frame(width: 36, height: 36)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title.map { "Copy \($0)" } ?? "Copy")
+        .sensoryFeedback(.success, trigger: copied) { _, new in new }
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            copied = false
+        }
+    }
+}
+
+/// A ratio against its limit: a neutral bar, red only past 90% (the figure beside it says so too).
+struct HomeMeter: View {
+    let percent: Double
+    var label = ""
+
+    var body: some View {
+        let v = max(0, min(100, percent))
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.surface3)
+                Capsule()
+                    .fill(v > 90 ? Theme.danger : Theme.fg.opacity(0.8))
+                    .frame(width: proxy.size.width * max(v, 1.5) / 100)
+            }
+        }
+        .frame(height: 6)
+        .animation(.easeOut(duration: 0.5), value: v)
+        .accessibilityElement()
+        .accessibilityLabel("\(label) used")
+        .accessibilityValue("\(Int(v.rounded())) percent")
+    }
+}
+
+/// A failure said inline, in the danger colour, as the dashboard's ErrorState in a form.
+struct HomeErrorLine: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.circle").font(.footnote)
+            Text(text).font(.footnote).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Theme.danger)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// An error's words with a capital first letter, as the dashboard shows them.
+func homeMessage(_ error: Error) -> String {
+    let text = error.localizedDescription
+    return text.prefix(1).uppercased() + text.dropFirst()
+}
