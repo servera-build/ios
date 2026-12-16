@@ -179,7 +179,11 @@ struct ProjSectionHeader<Action: View>: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            // One line, never broken inside a word: the title has the room first, a long one gets smaller.
             Text(title).font(.title2.weight(.bold)).foregroundStyle(Theme.fg)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .layoutPriority(1)
             if let info {
                 Button { showInfo = true } label: {
                     Image(systemName: "info.circle").font(.body).foregroundStyle(Theme.fgSubtle)
@@ -207,5 +211,19 @@ extension ProjSectionHeader where Action == EmptyView {
         self.title = title
         self.info = info
         self.action = EmptyView()
+    }
+}
+
+/// A section's add button: "New Environment" where it fits, "New" where the title needs the room.
+struct ProjNewButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            SmallButton(title: title, systemImage: "plus", primary: true, action: action)
+            SmallButton(title: "New", systemImage: "plus", primary: true, action: action)
+                .accessibilityLabel(title)
+        }
     }
 }

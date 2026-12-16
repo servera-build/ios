@@ -16,7 +16,7 @@ struct ProjEnvironmentsSection: View {
         VStack(alignment: .leading, spacing: 20) {
             ProjSectionHeader(title: "Environments",
                               info: "Separate copies of the project, each with its own services, variables, databases, buckets and domains.") {
-                SmallButton(title: "New Environment", systemImage: "plus", primary: true) { creating = true }
+                ProjNewButton(title: "New Environment") { creating = true }
             }
             CardList {
                 ForEach(environments) { e in row(e) }

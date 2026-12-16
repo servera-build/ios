@@ -24,7 +24,7 @@ struct ProjWebhooksSection: View {
         VStack(alignment: .leading, spacing: 20) {
             ProjSectionHeader(title: "Webhooks",
                               info: "Send this project's events to a URL. Slack and Discord URLs get messages in their own format; any other URL gets JSON, signed with X-Servera-Signature using the webhook's secret.") {
-                SmallButton(title: "New Webhook", systemImage: "plus", primary: true) { sheet = .new }
+                ProjNewButton(title: "New Webhook") { sheet = .new }
                     .disabled(hooks.value == nil)
             }
             if let secret {
