@@ -7,13 +7,14 @@ struct ProjectView: View {
     let project: ProjectSummary
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var environmentID: UUID?
+    @Binding var environmentID: UUID?
     @State private var services: [CanvasService]?
     @State private var connections: [Connection] = []
     @State private var failure: String?
     @State private var selectedID: UUID?
     @State private var detent: PresentationDetent = .medium
     @State private var canvasSize: CGSize = .zero
+    @State private var bottomInset: CGFloat = 0
     @State private var panelWidth: CGFloat = 460
     @State private var moveFailed: String?
     /// What a notification or link asked the service's panel to show.
@@ -28,12 +29,8 @@ struct ProjectView: View {
             content
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { canvasSize = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
         .overlay(alignment: .trailing) { floatingPanel }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.bg, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .principal) { breadcrumb }
-        }
         .sheet(isPresented: Binding(get: { !wide && selectedID != nil }, set: { if !$0 { selectedID = nil } })) {
             if let id = selectedID, let context = context(for: id) {
                 ServicePanel(context: context, request: panelRequest, onClose: { selectedID = nil })
@@ -69,8 +66,14 @@ struct ProjectView: View {
                 ProjectCanvas(services: services, connections: connections, selectedID: $selectedID,
                               visibleWidth: wide && selectedID != nil ? canvasSize.width - panelWidth - 32 : nil,
                               visibleHeight: wide || selectedID == nil ? nil : detent == .large ? canvasSize.height * 0.12 : canvasSize.height * 0.46,
-                              move: move)
+                              bottomInset: bottomInset, move: move)
                     .ignoresSafeArea(edges: .bottom)
+                    .overlay(alignment: .topLeading) {
+                        if let context = projectContext {
+                            PendingChangesBar(context: context, services: services, reload: { await load() })
+                                .padding(12)
+                        }
+                    }
             }
         } else if let failure {
             ScreenMessage(title: "Not loaded", detail: failure, action: ("Try Again", { Task { await load() } }))
@@ -114,41 +117,6 @@ struct ProjectView: View {
             .accessibilityHidden(true)
     }
 
-    /// "logo name / environment", as the dashboard's bar names a project; the environment is a menu.
-    private var breadcrumb: some View {
-        HStack(spacing: 8) {
-            ProjectLogo(address: project.logo, installation: installation, size: 22)
-            Text(project.name)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.fg)
-                .lineLimit(1)
-            if let environment {
-                Text("/").foregroundStyle(Theme.fgSubtle)
-                if environments.count > 1 {
-                    Menu {
-                        Picker("Environment", selection: $environmentID) {
-                            ForEach(environments) { env in
-                                Text(env.name).tag(Optional(env.id))
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(environment.name)
-                            Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.fg)
-                    }
-                } else {
-                    Text(environment.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.fg)
-                }
-            }
-        }
-        .lineLimit(1)
-    }
-
     /// A notification or link names this project: its environment first, then, once the canvas is
     /// in, its service, tab and deployment. Then the way is followed to its end.
     private func follow() {
@@ -165,6 +133,10 @@ struct ProjectView: View {
             selectedID = id
         }
         model.destination = nil
+    }
+
+    private var projectContext: ProjectContext? {
+        environmentID.map { ProjectContext(installation: installation, project: project, environmentID: $0) }
     }
 
     private func context(for id: UUID) -> ServiceContext? {

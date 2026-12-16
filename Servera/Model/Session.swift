@@ -1,0 +1,72 @@
+import Foundation
+import Observation
+
+/// Who is signed in on an installation, and which workspace is in view: what every screen asks
+/// before it shows what the person may see and do (GET /me).
+@MainActor
+@Observable
+final class Session {
+    struct User: Decodable, Sendable, Equatable {
+        let id: UUID
+        let email: String
+        let name: String
+        let twoStep: Bool?
+        /// An administrator of the installation (servers, settings, upgrades).
+        let admin: Bool?
+    }
+
+    struct Workspace: Decodable, Sendable, Identifiable, Hashable {
+        let id: UUID
+        let name: String
+        let slug: String?
+        let role: String?
+        let logo: String?
+    }
+
+    struct Invitation: Decodable, Sendable, Identifiable, Hashable {
+        let id: UUID
+        let workspace: String?
+        let role: String?
+        let invitedBy: String?
+    }
+
+    private struct Me: Decodable, Sendable {
+        let user: User
+        let workspaces: [Workspace]?
+        let invitations: [Invitation]?
+        let baseDomain: String?
+    }
+
+    let installation: Installation
+    private(set) var user: User?
+    private(set) var workspaces: [Workspace] = []
+    private(set) var invitations: [Invitation] = []
+    private(set) var baseDomain: String?
+    var workspaceID: UUID? {
+        didSet { UserDefaults.standard.set(workspaceID?.uuidString, forKey: storeKey) }
+    }
+
+    init(installation: Installation) {
+        self.installation = installation
+        workspaceID = UserDefaults.standard.string(forKey: "workspace-\(installation.id.uuidString)").flatMap(UUID.init(uuidString:))
+    }
+
+    private var storeKey: String { "workspace-\(installation.id.uuidString)" }
+
+    var client: APIClient { installation.client() }
+    var isAdmin: Bool { user?.admin == true }
+    var workspace: Workspace? { workspaces.first { $0.id == workspaceID } ?? workspaces.first }
+
+    /// The person's role in the workspace in view: owner, admin, member or viewer.
+    var role: String { workspace?.role ?? "viewer" }
+    var isWorkspaceAdmin: Bool { role == "owner" || role == "admin" }
+
+    func load() async {
+        guard let me: Me = try? await client.get("/me") else { return }
+        user = me.user
+        workspaces = me.workspaces ?? []
+        invitations = me.invitations ?? []
+        baseDomain = me.baseDomain
+        if workspace?.id != workspaceID { workspaceID = workspace?.id }
+    }
+}

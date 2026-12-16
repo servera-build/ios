@@ -14,6 +14,8 @@ enum Theme {
     static let fg = dynamic(dark: 0xF5F5F7, light: 0x1D1D1F)
     static let fgMuted = dynamic(dark: 0xAEAEB2, light: 0x58585D)
     static let fgSubtle = dynamic(dark: 0x8E8E93, light: 0x6E6E73)
+    /// A text field's ground (--field).
+    static let field = dynamic(dark: 0x1C1C1E, light: 0xFFFFFF)
     static let accent = dynamic(dark: 0xFFFFFF, light: 0x000000)
     static let accentFg = dynamic(dark: 0x000000, light: 0xFFFFFF)
     static let success = dynamic(dark: 0x30D158, light: 0x248A3D)

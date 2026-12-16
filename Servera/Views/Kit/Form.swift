@@ -1,0 +1,421 @@
+import SwiftUI
+
+// The pieces every settings-like screen is made of, in the dashboard's look and with the system's
+// controls: a titled section, one grouped container per list with hairlines between its rows (never
+// a box in a box), rows that hold a label and a native control, and the confirmations.
+
+/// A part of a screen: its title, a line under it when it needs one, and its content.
+struct PaneSection<Content: View, Aside: View>: View {
+    let title: String
+    var detail: String?
+    @ViewBuilder var aside: Aside
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline).foregroundStyle(Theme.fg)
+                    if let detail {
+                        Text(detail).font(.footnote).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 8)
+                aside
+            }
+            content
+        }
+    }
+}
+
+extension PaneSection where Aside == EmptyView {
+    init(_ title: String, detail: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.detail = detail
+        self.aside = EmptyView()
+        self.content = content()
+    }
+}
+
+/// One grouped container for a list: its rows with hairlines between them.
+struct CardList<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Group(subviews: content) { subviews in
+                ForEach(Array(subviews.enumerated()), id: \.offset) { index, subview in
+                    if index > 0 {
+                        Rectangle().fill(Theme.border).frame(height: 1).padding(.leading, 16)
+                    }
+                    subview
+                }
+            }
+        }
+        .background(Theme.surface2.opacity(0.5), in: .rect(cornerRadius: Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
+    }
+}
+
+/// A row: a label (and a line under it) on the left, whatever it holds on the right.
+struct FormRow<Trailing: View>: View {
+    let label: String
+    var detail: String?
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.subheadline).foregroundStyle(Theme.fg)
+                if let detail {
+                    Text(detail).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(minHeight: 48)
+    }
+}
+
+extension FormRow where Trailing == EmptyView {
+    init(_ label: String, detail: String? = nil) {
+        self.label = label
+        self.detail = detail
+        self.trailing = EmptyView()
+    }
+}
+
+/// A row that reads a value, with a copy button when it is worth copying.
+struct ValueRow: View {
+    let label: String
+    let value: String
+    var mono = false
+    var copyable = false
+    @State private var copied = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted).frame(minWidth: 90, alignment: .leading)
+            Text(value)
+                .font(mono ? .footnote.monospaced() : .subheadline)
+                .foregroundStyle(Theme.fg)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if copyable {
+                Button {
+                    UIPasteboard.general.string = value
+                    copied = true
+                } label: {
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.footnote)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(copied ? Theme.success : Theme.fgSubtle)
+                .sensoryFeedback(.success, trigger: copied) { _, new in new }
+                .task(id: copied) {
+                    guard copied else { return }
+                    try? await Task.sleep(for: .seconds(1.5))
+                    copied = false
+                }
+                .accessibilityLabel("Copy \(label)")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+}
+
+/// A switch row.
+struct ToggleRow: View {
+    let label: String
+    var detail: String?
+    @Binding var isOn: Bool
+    var disabled = false
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.subheadline).foregroundStyle(Theme.fg)
+                if let detail { Text(detail).font(.caption).foregroundStyle(Theme.fgMuted) }
+            }
+        }
+        .tint(Theme.success)
+        .disabled(disabled)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+}
+
+/// A text field row, label above, as the dashboard's form fields.
+struct FieldRow: View {
+    let label: String
+    var detail: String?
+    @Binding var text: String
+    var placeholder = ""
+    var mono = false
+    var keyboard: UIKeyboardType = .default
+    var secure = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Group {
+                if secure {
+                    SecureField(placeholder, text: $text)
+                } else {
+                    TextField(placeholder, text: $text)
+                }
+            }
+            .font(mono ? .body.monospaced() : .body)
+            .keyboardType(keyboard)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .foregroundStyle(Theme.fg)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(Theme.field, in: .rect(cornerRadius: Theme.control))
+            .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
+            if let detail { Text(detail).font(.caption).foregroundStyle(Theme.fgSubtle) }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+}
+
+/// A row that chooses one of a few values from the system's menu.
+struct PickerRow<Value: Hashable>: View {
+    let label: String
+    var detail: String?
+    @Binding var selection: Value
+    let options: [(Value, String)]
+
+    var body: some View {
+        FormRow(label: label, detail: detail) {
+            Picker(label, selection: $selection) {
+                ForEach(options, id: \.0) { value, title in Text(title).tag(value) }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .tint(Theme.fgMuted)
+        }
+    }
+}
+
+/// A row that opens something: a chevron on the right.
+struct LinkRow: View {
+    let label: String
+    var detail: String?
+    var value: String?
+    var systemImage: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                if let systemImage {
+                    Image(systemName: systemImage).font(.body).foregroundStyle(Theme.fgMuted).frame(width: 24)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label).font(.subheadline).foregroundStyle(Theme.fg)
+                    if let detail { Text(detail).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(2) }
+                }
+                Spacer(minLength: 8)
+                if let value { Text(value).font(.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1) }
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(minHeight: 48)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A line that says how something is doing: a dot in its tone, a title, and a line under it.
+struct StatusLine: View {
+    let tone: Color
+    let title: String
+    var detail: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Circle().fill(tone).frame(width: 9, height: 9).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
+                if let detail { Text(detail).font(.subheadline).foregroundStyle(Theme.fgMuted) }
+            }
+        }
+    }
+}
+
+/// A quiet line for an empty list, inside its container.
+struct EmptyRow: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(Theme.fgSubtle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+    }
+}
+
+/// Grey rows standing in for a list that is on its way.
+struct SkeletonRows: View {
+    var rows = 4
+
+    var body: some View {
+        CardList {
+            ForEach(0..<rows, id: \.self) { _ in
+                HStack(spacing: 12) {
+                    SkeletonBlock().frame(width: 140, height: 12)
+                    Spacer()
+                    SkeletonBlock().frame(width: 60, height: 12)
+                }
+                .padding(16)
+            }
+        }
+    }
+}
+
+/// What a screen loads: on its way, there, or not loaded with the reason.
+enum Loadable<Value> {
+    case loading
+    case loaded(Value)
+    case failed(String)
+
+    var value: Value? { if case .loaded(let v) = self { v } else { nil } }
+}
+
+/// Shows a Loadable: skeleton rows while it loads, the reason and Try Again when it failed.
+struct LoadableView<Value, Content: View>: View {
+    let state: Loadable<Value>
+    var skeletonRows = 4
+    let retry: () async -> Void
+    @ViewBuilder let content: (Value) -> Content
+
+    var body: some View {
+        switch state {
+        case .loading:
+            SkeletonRows(rows: skeletonRows)
+        case .failed(let reason):
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Not loaded").font(.headline).foregroundStyle(Theme.fg)
+                Text(reason).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                SmallButton(title: "Try Again", systemImage: "arrow.clockwise") { Task { await retry() } }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Theme.surface2.opacity(0.5), in: .rect(cornerRadius: Theme.card))
+        case .loaded(let value):
+            content(value)
+        }
+    }
+}
+
+/// The confirmation for what cannot be undone: the name typed out, as the dashboard asks for it.
+struct TypeToConfirmSheet: View {
+    let title: String
+    let message: String
+    let name: String
+    let action: String
+    let run: () async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var typed = ""
+    @State private var busy = false
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(message).font(.subheadline).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Type \(name) to confirm").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                    TextField(name, text: $typed)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.body.monospaced())
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(Theme.field, in: .rect(cornerRadius: Theme.control))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
+                }
+                if let failure { Text(failure).font(.footnote).foregroundStyle(Theme.danger) }
+                Spacer()
+                Button(role: .destructive) {
+                    Task {
+                        busy = true
+                        defer { busy = false }
+                        do {
+                            try await run()
+                            dismiss()
+                        } catch {
+                            failure = error.localizedDescription
+                        }
+                    }
+                } label: {
+                    Text(busy ? "Working…" : action)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(Theme.danger.opacity(typed == name ? 1 : 0.4), in: .rect(cornerRadius: Theme.card))
+                }
+                .disabled(typed != name || busy)
+            }
+            .padding(20)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+/// A one-time secret (a token, a webhook secret): shown once, to copy now.
+struct SecretOnceView: View {
+    let title: String
+    let secret: String
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            HStack {
+                Text(secret).font(.footnote.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled).lineLimit(3)
+                Spacer()
+                Button(copied ? "Copied" : "Copy") {
+                    UIPasteboard.general.string = secret
+                    copied = true
+                }
+                .font(.subheadline.weight(.medium))
+            }
+            .padding(12)
+            .background(Theme.field, in: .rect(cornerRadius: Theme.control))
+            Text("It is shown once. Keep it somewhere safe.").font(.caption).foregroundStyle(Theme.fgSubtle)
+        }
+    }
+}
+
+/// A screen's scrolling body, at a readable width on a wide window.
+struct PaneScroll<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) { content }
+                .padding(.horizontal, sizeClass == .regular ? 32 : 16)
+                .padding(.vertical, 20)
+                .frame(maxWidth: 860, alignment: .leading)
+                .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.bg)
+    }
+}

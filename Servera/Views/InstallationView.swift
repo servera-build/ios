@@ -31,7 +31,7 @@ struct InstallationView: View {
                 ToolbarItem(placement: .topBarTrailing) { account }
             }
             .navigationDestination(for: ProjectSummary.self) { project in
-                ProjectView(installation: installation, project: project)
+                ProjectScreen(installation: installation, project: project)
             }
             .refreshable { await load() }
             .onChange(of: model.destination, initial: true) { follow() }

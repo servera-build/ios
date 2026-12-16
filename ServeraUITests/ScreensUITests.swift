@@ -34,14 +34,14 @@ final class ScreensUITests: XCTestCase {
         sleep(4)
         shot(app, prefix + "service-overview", env)
         for tab in ["Deployments", "Logs"] {
-            let button = app.buttons[tab]
+            let button = app.buttons["panel-tab-" + tab.lowercased()]
             guard button.waitForExistence(timeout: 5) else { continue }
             button.tap()
             sleep(4)
             shot(app, prefix + "service-" + tab.lowercased(), env)
         }
-        if app.buttons["Deployments"].exists {
-            app.buttons["Deployments"].tap()
+        if app.buttons["panel-tab-deployments"].exists {
+            app.buttons["panel-tab-deployments"].tap()
             sleep(2)
             let row = app.buttons.containing(NSPredicate(format: "label CONTAINS 'from a push' OR label CONTAINS 'imported' OR label CONTAINS 'by hand'")).firstMatch
             if row.waitForExistence(timeout: 5) {

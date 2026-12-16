@@ -16,17 +16,32 @@ struct ServiceContext {
 
 enum PanelTab: String, CaseIterable, Identifiable {
     case overview = "Overview"
+    case code = "Code"
     case deployments = "Deployments"
+    case database = "Database"
+    case backups = "Backups"
     case logs = "Logs"
+    case terminal = "Terminal"
+    case variables = "Variables"
+    case settings = "Settings"
 
     var id: String { rawValue }
 
-    /// The tabs a kind of service has, in the dashboard's order (ServicePanel.tsx, sectionsFor).
-    static func tabs(for kind: String) -> [PanelTab] {
-        switch kind {
-        case "bucket": [.overview]
-        case "database": [.overview, .logs]
-        default: [.overview, .deployments, .logs]
+    /// The tabs a service has, in the dashboard's order (ServicePanel.tsx, sectionsFor).
+    static func tabs(for item: CanvasService, projectAdmin: Bool = true) -> [PanelTab] {
+        switch item.service.kind {
+        case "bucket":
+            return [.overview, .settings]
+        case "database":
+            var tabs: [PanelTab] = [.overview, .database]
+            if item.service.standbyOf == nil { tabs.append(.backups) }
+            tabs.append(.logs)
+            if projectAdmin { tabs.append(.terminal) }
+            return tabs + [.variables, .settings]
+        default:
+            var tabs: [PanelTab] = [.overview]
+            if item.config?.source?.type == "code" { tabs.append(.code) }
+            return tabs + [.deployments, .logs, .terminal, .variables, .settings]
         }
     }
 }
@@ -45,11 +60,13 @@ struct ServicePanel: View {
     var onClose: (() -> Void)?
     @State private var tab: PanelTab = .overview
     @State private var openDeployment: Deployment?
+    @Namespace private var tabSpace
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             tabBar
+            ServiceChangesBar(context: context)
             Group {
                 switch tab {
                 case .overview:
@@ -58,6 +75,18 @@ struct ServicePanel: View {
                     DeploymentsTab(context: context, open: { openDeployment = $0 })
                 case .logs:
                     LogsTab(context: context)
+                case .code:
+                    CodeTab(context: context)
+                case .database:
+                    DatabaseTab(context: context)
+                case .backups:
+                    BackupsTab(context: context)
+                case .terminal:
+                    TerminalTab(context: context)
+                case .variables:
+                    VariablesTab(context: context)
+                case .settings:
+                    ServiceSettingsTab(context: context)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -72,7 +101,7 @@ struct ServicePanel: View {
     /// Shows what a notification or link asked for: its tab, and its deployment's sheet.
     private func apply(_ request: PanelRequest?) async {
         guard let request else { return }
-        if let wanted = request.tab, PanelTab.tabs(for: context.service.kind).contains(wanted) { tab = wanted }
+        if let wanted = request.tab, PanelTab.tabs(for: context.item).contains(wanted) { tab = wanted }
         if let id = request.deploymentID {
             struct Detail: Decodable, Sendable { let deployment: Deployment }
             if let detail: Detail = try? await context.client.get("/deployments/\(id.uuidString)") {
@@ -125,17 +154,41 @@ struct ServicePanel: View {
         .padding(.bottom, 16)
     }
 
-    /// The tabs, in the dashboard's order, as the system's segmented control.
+    /// The tabs, in the dashboard's order: a row of pills that scrolls when they do not fit, the
+    /// chosen one filled, as the system's own filter rows.
     private var tabBar: some View {
-        Picker("Section", selection: $tab) {
-            ForEach(PanelTab.tabs(for: context.service.kind)) { item in
-                Text(item.rawValue).tag(item)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(PanelTab.tabs(for: context.item)) { item in
+                        Button {
+                            withAnimation(.snappy(duration: 0.25)) { tab = item }
+                        } label: {
+                            Text(item.rawValue)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(tab == item ? Theme.accentFg : Theme.fgMuted)
+                                .padding(.horizontal, 14)
+                                .frame(height: 32)
+                                .background {
+                                    if tab == item {
+                                        Capsule().fill(Theme.accent).matchedGeometryEffect(id: "tab", in: tabSpace)
+                                    } else {
+                                        Capsule().fill(Theme.fg.opacity(0.06))
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .id(item)
+                        .accessibilityIdentifier("panel-tab-\(item.slug)")
+                        .accessibilityAddTraits(tab == item ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 20)
             }
+            .onChange(of: tab) { withAnimation { proxy.scrollTo(tab, anchor: .center) } }
+            .sensoryFeedback(.selection, trigger: tab)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .padding(.horizontal, 20)
-        .padding(.bottom, 8)
+        .padding(.bottom, 10)
     }
 }
 

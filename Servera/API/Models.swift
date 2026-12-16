@@ -95,6 +95,8 @@ struct Service: Decodable, Sendable, Hashable {
     let kind: String
     let template: String?
     let icon: String?
+    /// The database this one follows as a standby, when it is one.
+    let standbyOf: UUID?
     let canvasX: Double?
     let canvasY: Double?
 }

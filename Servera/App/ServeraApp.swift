@@ -45,7 +45,7 @@ struct RootView: View {
     var body: some View {
         Group {
             if let installation = model.current {
-                InstallationView(installation: installation)
+                MainTabs(installation: installation)
                     .id(installation.id)
             } else {
                 WelcomeView(onLink: { offered = $0 })

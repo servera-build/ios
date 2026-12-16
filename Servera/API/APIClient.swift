@@ -31,6 +31,35 @@ struct APIClient: Sendable {
         let _: Empty? = try await send("POST", path, query: query, body: Optional<Empty>.none)
     }
 
+    /// Any call with a JSON body and a JSON answer: the screens' general way to the API.
+    func call<T: Decodable & Sendable, B: Encodable & Sendable>(_ method: String, _ path: String, query: [String: String] = [:],
+                                                                body: B) async throws -> T {
+        try await send(method, path, query: query, body: body)
+    }
+
+    /// Any call with a JSON body whose answer the caller does not need.
+    func send<B: Encodable & Sendable>(_ method: String, _ path: String, query: [String: String] = [:], body: B) async throws {
+        let _: Empty? = try await send(method, path, query: query, body: body)
+    }
+
+    /// A call with no body whose answer the caller does not need (a DELETE, an action).
+    func send(_ method: String, _ path: String, query: [String: String] = [:]) async throws {
+        let _: Empty? = try await send(method, path, query: query, body: Optional<Empty>.none)
+    }
+
+    /// Raw bytes up (a logo): the body as given, with its type.
+    func upload(_ method: String, _ path: String, data: Data, type: String) async throws {
+        var request = URLRequest(url: server.appending(path: "/api/v1" + path))
+        request.httpMethod = method
+        request.setValue(type, forHTTPHeaderField: "Content-Type")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (body, response) = try await URLSession.shared.upload(for: request, from: data)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            throw APIError(status: status, message: (try? JSONDecoder().decode(ErrorBody.self, from: body))?.error)
+        }
+    }
+
     /// A PATCH whose answer the caller does not need.
     func patch<B: Encodable & Sendable>(_ path: String, body: B) async throws {
         let _: Empty? = try await send("PATCH", path, body: body)
@@ -69,8 +98,8 @@ struct APIClient: Sendable {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
-            throw APIError(status: status, message: message)
+            let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
+            throw APIError(status: status, message: body?.error, code: body?.code)
         }
         if T.self == Empty.self || T.self == Optional<Empty>.self || data.isEmpty {
             return try Self.jsonDecoder.decode(T.self, from: Data("{}".utf8))
@@ -81,12 +110,13 @@ struct APIClient: Sendable {
 
 struct Empty: Codable, Sendable {}
 
-private struct ErrorBody: Decodable { let error: String }
+private struct ErrorBody: Decodable { let error: String; let code: String? }
 
 /// A failed request, in the installation's own words when it gave any.
 struct APIError: Error, LocalizedError, Equatable {
     let status: Int
     let message: String?
+    var code: String?
 
     /// The device token was revoked (unpaired from the dashboard) or has expired.
     var signedOut: Bool { status == 401 }

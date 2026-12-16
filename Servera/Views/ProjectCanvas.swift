@@ -36,6 +36,8 @@ struct ProjectCanvas: View {
     /// The part of the canvas not under the service's sheet, from the top: a selected card is
     /// centred in it.
     var visibleHeight: CGFloat?
+    /// What the bottom bar covers: the controls sit above it.
+    var bottomInset: CGFloat = 0
     let move: (UUID, CGPoint) -> Void
 
     static let nodeWidth: CGFloat = 292
@@ -236,6 +238,7 @@ struct ProjectCanvas: View {
         }
         .modifier(GlassCircle())
         .padding(16)
+        .padding(.bottom, bottomInset)
         .accessibilityLabel("Fit the canvas")
     }
 
