@@ -32,6 +32,36 @@ final class PolishUITests: XCTestCase {
         shot(app, "after-swipe", env)
     }
 
+    /// Switches to the workspace WORKSPACE and back to Personal, keeping screenshots of Projects
+    /// and Settings in each.
+    @MainActor
+    func testWorkspaceSwitch() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let other = env["WORKSPACE"] else { throw XCTSkip("no WORKSPACE") }
+        let app = XCUIApplication()
+        app.launch()
+        guard app.staticTexts["Projects"].waitForExistence(timeout: 20) else { throw XCTSkip("not paired") }
+        sleep(2)
+        shot(app, "ws-1-personal", env)
+        app.buttons["workspace-switcher"].tap()
+        let item = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", other)).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(other) in the menu")
+        shot(app, "ws-2-menu", env)
+        item.tap()
+        sleep(3)
+        shot(app, "ws-3-other", env)
+        app.tabBars.buttons["Settings"].firstMatch.tap()
+        sleep(2)
+        shot(app, "ws-4-settings", env)
+        app.tabBars.buttons["Projects"].firstMatch.tap()
+        app.buttons["workspace-switcher"].tap()
+        let personal = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Personal'")).firstMatch
+        XCTAssertTrue(personal.waitForExistence(timeout: 5))
+        personal.tap()
+        sleep(3)
+        shot(app, "ws-5-back", env)
+    }
+
     @MainActor
     private func shot(_ app: XCUIApplication, _ name: String, _ env: [String: String]) {
         let png = app.screenshot().pngRepresentation
