@@ -166,10 +166,36 @@ struct CodeTab: View {
         .background(Theme.bgSubtle)
     }
 
+    /// The first lines of a file, coloured as the editor colours them (FnSyntax), one per line.
+    private static func highlighted(_ text: String, path: String, lines count: Int) -> [AttributedString] {
+        let head = text.split(separator: "\n", omittingEmptySubsequences: false).prefix(count).joined(separator: "\n")
+        let storage = NSTextStorage(string: head, attributes: FnSyntax.base)
+        FnSyntax.highlight(storage, path: path)
+        var out: [AttributedString] = []
+        var start = 0
+        let ns = head as NSString
+        while start <= ns.length {
+            let end = ns.range(of: "\n", range: NSRange(location: start, length: ns.length - start)).location
+            let stop = end == NSNotFound ? ns.length : end
+            let line = storage.attributedSubstring(from: NSRange(location: start, length: stop - start))
+            var colored = AttributedString()
+            line.enumerateAttributes(in: NSRange(location: 0, length: line.length)) { attributes, range, _ in
+                var run = AttributedString((line.string as NSString).substring(with: range))
+                if let color = attributes[.foregroundColor] as? UIColor { run.foregroundColor = Color(uiColor: color) }
+                if let font = attributes[.font] as? UIFont { run.font = Font(font) }
+                colored += run
+            }
+            out.append(colored)
+            if end == NSNotFound { break }
+            start = stop + 1
+        }
+        return out
+    }
+
     /// The open file's first lines, as the panel shows them: a tap opens the editor full screen.
     private var glance: some View {
         let text = shown.flatMap { path in files.first { $0.path == path }?.content } ?? ""
-        let lines = Array(text.split(separator: "\n", omittingEmptySubsequences: false).prefix(16))
+        let lines = Self.highlighted(text, path: shown ?? "", lines: 16)
         return Button(action: expand) {
             VStack(alignment: .leading, spacing: 3) {
                 if shown == nil {
@@ -178,7 +204,7 @@ struct CodeTab: View {
                     ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text("\(index + 1)").foregroundStyle(Theme.fgSubtle).frame(width: 18, alignment: .trailing)
-                            Text(line.isEmpty ? " " : String(line)).foregroundStyle(Theme.fg).lineLimit(1)
+                            Text(line.characters.isEmpty ? AttributedString(" ") : line).foregroundStyle(Theme.fg).lineLimit(1)
                         }
                     }
                 }
