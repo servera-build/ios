@@ -22,9 +22,10 @@ struct Camera: Equatable {
     }
 }
 
-/// The project's canvas as the dashboard draws it: the cards where the project placed them, on dots
-/// that move with the view, joined by dashed lines from a service to the services it uses. Drag to
-/// look around, pinch to zoom, touch and hold a card to move it; a tap opens the service.
+/// The project's canvas as the dashboard draws it: the cards where the project placed them, on dots,
+/// joined by dashed lines from a service to the services it uses. Dots, lines and cards are one
+/// world under one camera, so they move as one: drag to look around, pinch to zoom, touch and hold
+/// a card to move it along the dots. A tap opens the service.
 struct ProjectCanvas: View {
     let services: [CanvasService]
     let connections: [Connection]
@@ -38,7 +39,7 @@ struct ProjectCanvas: View {
     let move: (UUID, CGPoint) -> Void
 
     static let nodeWidth: CGFloat = 292
-    static let grid: CGFloat = 20
+    nonisolated static let grid: CGFloat = 20
     private static let minScale: CGFloat = 0.25
     private static let maxScale: CGFloat = 1.75
 
@@ -46,77 +47,87 @@ struct ProjectCanvas: View {
     @State private var fitted = false
     @State private var heights: [UUID: CGFloat] = [:]
     @State private var size: CGSize = .zero
-    @State private var dragging: (id: UUID, translation: CGSize)?
+    /// The card held up to move, and where it is now, on the grid.
     @State private var lifted: UUID?
+    @State private var liftedAt: CGPoint?
+    /// Where a moved card was let go, until the canvas says the same.
     @State private var moved: [UUID: CGPoint] = [:]
-    @State private var pan: CGSize = .zero
-    /// A pinch took over this drag: its movement is the pinch's now.
-    @State private var panBlocked = false
+    /// The drag in progress: the camera and finger it started from. A new finger, or one that
+    /// stays after a pinch, starts afresh, so nothing is left half-done.
+    @State private var panStart: (camera: Camera, translation: CGSize, location: CGPoint)?
+    @State private var liftStart: (origin: CGPoint, translation: CGSize)?
     @State private var pinchStart: Camera?
 
     var body: some View {
-        let positions = layout()
-        let view = livecamera
-        ZStack(alignment: .topLeading) {
-            Dots(camera: view)
-            Edges(connections: connections, boxes: boxes(positions), camera: view, focus: selectedID ?? lifted)
-            ForEach(services) { item in
-                node(item, at: positions[item.id] ?? .zero, camera: view)
+        let boxes = boxes(layout())
+        let world = worldBounds(boxes)
+        Color.clear
+            .overlay(alignment: .topLeading) {
+                DotsShape(offset: camera.offset, scale: camera.scale)
+                    .fill(Theme.canvasDotPlain)
+                    .allowsHitTesting(false)
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .contentShape(.rect)
-        .clipped()
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { new in
-            size = new
-            if !fitted, !services.isEmpty, new.width > 0 { fit(animated: false) }
-        }
-        .gesture(panGesture.simultaneously(with: pinchGesture))
-        .onTapGesture(count: 2) { location in
-            withAnimation(.smooth(duration: 0.35)) {
-                camera = camera.zoomed(to: min(camera.scale * 1.6, Self.maxScale), about: location)
+            .overlay(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    EdgeLayer(connections: connections, boxes: boxes, origin: world.origin, focus: selectedID ?? lifted)
+                    ForEach(services) { item in
+                        if let box = boxes[item.id] {
+                            node(item, box: box, origin: world.origin)
+                        }
+                    }
+                }
+                .frame(width: world.width, height: world.height, alignment: .topLeading)
+                .scaleEffect(camera.scale, anchor: .topLeading)
+                .offset(x: camera.offset.x + world.minX * camera.scale, y: camera.offset.y + world.minY * camera.scale)
             }
-        }
-        .onTapGesture { if selectedID != nil { selectedID = nil } }
-        .overlay(alignment: .bottomLeading) { controls }
-        .onChange(of: selectedID) { _, id in if let id { center(on: id) } }
-        .onChange(of: visibleHeight) { if let id = selectedID { center(on: id) } }
-        .onChange(of: visibleWidth) { if let id = selectedID { center(on: id) } }
-        .onChange(of: services.count) { if !fitted { fit(animated: false) } }
-        .sensoryFeedback(.selection, trigger: selectedID)
-        .sensoryFeedback(.impact(weight: .medium), trigger: lifted) { _, new in new != nil }
-    }
-
-    /// The camera with the pan in progress.
-    private var livecamera: Camera {
-        var c = camera
-        c.offset.x += pan.width
-        c.offset.y += pan.height
-        return c
+            .contentShape(.rect)
+            .clipped()
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { new in
+                size = new
+                if !fitted, !services.isEmpty, new.width > 0 { fit(animated: false) }
+            }
+            .simultaneousGesture(dragGesture)
+            .simultaneousGesture(pinchGesture)
+            .onTapGesture(count: 2) { location in
+                withAnimation(.smooth(duration: 0.35)) {
+                    camera = camera.zoomed(to: min(camera.scale * 1.6, Self.maxScale), about: location)
+                }
+            }
+            .onTapGesture { if selectedID != nil { selectedID = nil } }
+            .overlay(alignment: .bottomLeading) { controls }
+            .onChange(of: selectedID) { _, id in if let id { center(on: id) } }
+            .onChange(of: visibleHeight) { if let id = selectedID { center(on: id) } }
+            .onChange(of: visibleWidth) { if let id = selectedID { center(on: id) } }
+            .onChange(of: services.count) { if !fitted { fit(animated: false) } }
+            .onChange(of: services.map(\.service.canvasX)) { reconcile() }
+            .onChange(of: services.map(\.service.canvasY)) { reconcile() }
+            .sensoryFeedback(.selection, trigger: selectedID)
+            .sensoryFeedback(.impact(weight: .medium), trigger: lifted) { _, new in new != nil }
+            .sensoryFeedback(.selection, trigger: liftedAt)
     }
 
     // MARK: Cards
 
-    private func node(_ item: CanvasService, at origin: CGPoint, camera view: Camera) -> some View {
-        let isDragging = dragging?.id == item.id
-        let translation = isDragging ? dragging!.translation : .zero
-        let point = view.screen(origin)
+    private func node(_ item: CanvasService, box: CGRect, origin: CGPoint) -> some View {
         let selected = selectedID == item.id
+        let isLifted = lifted == item.id
         let dimmed = selectedID != nil && !selected && !neighbours.contains(item.id)
-        return ServiceNode(item: item, selected: selected || lifted == item.id)
+        return ServiceNode(item: item, selected: selected || isLifted)
             .frame(width: Self.nodeWidth)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[item.id] = $0 }
-            .scaleEffect(lifted == item.id ? 1.04 : selected ? 1.02 : 1)
-            .shadow(color: .black.opacity(lifted == item.id ? 0.35 : 0), radius: 24, y: 14)
+            .scaleEffect(isLifted ? 1.03 : 1)
+            .shadow(color: .black.opacity(isLifted ? 0.35 : 0), radius: 24, y: 14)
             .opacity(dimmed ? 0.45 : 1)
-            .scaleEffect(view.scale, anchor: .topLeading)
-            .offset(x: point.x + translation.width, y: point.y + translation.height)
-            .zIndex(isDragging || lifted == item.id ? 2 : selected ? 1 : 0)
-            .animation(.smooth(duration: 0.25), value: selected)
             .animation(.smooth(duration: 0.25), value: dimmed)
-            .animation(.spring(duration: 0.3, bounce: 0.25), value: lifted)
+            .animation(.spring(duration: 0.3, bounce: 0.25), value: isLifted)
+            .offset(x: box.minX - origin.x, y: box.minY - origin.y)
+            .zIndex(isLifted ? 2 : selected ? 1 : 0)
             .onTapGesture { selectedID = item.id }
-            .gesture(moveGesture(for: item.id, origin: origin))
+            .onLongPressGesture(minimumDuration: 0.35, maximumDistance: 8) {
+                lifted = item.id
+                liftedAt = box.origin
+                liftStart = nil
+            }
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(named: "Open") { selectedID = item.id }
     }
@@ -126,53 +137,52 @@ struct ProjectCanvas: View {
         return Set(connections.flatMap { c in c.from == id ? [c.to] : c.to == id ? [c.from] : [] })
     }
 
-    /// Touch and hold lifts a card; dragging moves it, and it lands on the grid when let go.
-    private func moveGesture(for id: UUID, origin: CGPoint) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.35)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+    // MARK: Gestures
+
+    /// One drag for everything a finger does on the canvas: it moves a held card along the dots,
+    /// or the view. It starts afresh whenever its start is not this finger's, so it never sticks.
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
             .onChanged { value in
-                switch value {
-                case .second(true, let drag):
-                    if lifted != id { lifted = id }
-                    dragging = (id, drag?.translation ?? .zero)
-                default:
-                    break
+                if pinchStart != nil { panStart = nil; return }
+                if let id = lifted {
+                    let origin = layout()[id] ?? .zero
+                    if liftStart == nil { liftStart = (origin, value.translation) }
+                    guard let start = liftStart else { return }
+                    let x = start.origin.x + (value.translation.width - start.translation.width) / camera.scale
+                    let y = start.origin.y + (value.translation.height - start.translation.height) / camera.scale
+                    let snapped = CGPoint(x: (x / Self.grid).rounded() * Self.grid, y: (y / Self.grid).rounded() * Self.grid)
+                    if snapped != liftedAt { liftedAt = snapped }
+                    return
                 }
+                if panStart == nil || panStart?.location != value.startLocation {
+                    panStart = (camera, value.translation, value.startLocation)
+                }
+                guard let start = panStart else { return }
+                camera.offset = CGPoint(x: start.camera.offset.x + value.translation.width - start.translation.width,
+                                        y: start.camera.offset.y + value.translation.height - start.translation.height)
             }
             .onEnded { value in
-                guard case .second(true, let drag) = value else { lifted = nil; return }
-                let t = drag?.translation ?? .zero
-                let world = CGPoint(x: origin.x + t.width / camera.scale, y: origin.y + t.height / camera.scale)
-                let snapped = CGPoint(x: (world.x / Self.grid).rounded() * Self.grid, y: (world.y / Self.grid).rounded() * Self.grid)
-                withAnimation(.spring(duration: 0.3, bounce: 0.2)) {
-                    moved[id] = snapped
-                    dragging = nil
+                defer { panStart = nil }
+                if let id = lifted {
+                    let origin = layout()[id] ?? .zero
+                    let landed = liftedAt ?? origin
+                    moved[id] = landed
                     lifted = nil
+                    liftedAt = nil
+                    liftStart = nil
+                    if landed != origin || services.first(where: { $0.id == id }).map({ CGPoint(x: $0.service.canvasX ?? 0, y: $0.service.canvasY ?? 0) }) != landed {
+                        move(id, landed)
+                    }
+                    return
                 }
-                if snapped != origin { move(id, snapped) }
-            }
-    }
-
-    // MARK: Looking around
-
-    private var panGesture: some Gesture {
-        DragGesture(minimumDistance: 4)
-            .onChanged { value in
-                guard dragging == nil, lifted == nil, !panBlocked else { return }
-                pan = value.translation
-            }
-            .onEnded { value in
-                defer { pan = .zero; panBlocked = false }
-                guard dragging == nil, lifted == nil, !panBlocked else { return }
-                pan = .zero
-                camera.offset.x += value.translation.width
-                camera.offset.y += value.translation.height
-                // Let it glide on, as a scroll view does.
-                let fling = CGSize(width: (value.predictedEndTranslation.width - value.translation.width) * 0.5,
-                                   height: (value.predictedEndTranslation.height - value.translation.height) * 0.5)
-                withAnimation(.smooth(duration: 0.5)) {
-                    camera.offset.x += fling.width
-                    camera.offset.y += fling.height
+                guard panStart != nil, pinchStart == nil else { return }
+                // Glide on with the finger's speed, slowing as a scroll view does.
+                let v = value.velocity
+                guard hypot(v.width, v.height) > 200 else { return }
+                withAnimation(.timingCurve(0.2, 0.7, 0.3, 1, duration: 0.6)) {
+                    camera.offset.x += v.width * 0.18
+                    camera.offset.y += v.height * 0.18
                 }
             }
     }
@@ -180,15 +190,8 @@ struct ProjectCanvas: View {
     private var pinchGesture: some Gesture {
         MagnifyGesture()
             .onChanged { value in
-                if pinchStart == nil {
-                    // What the fingers dragged so far stays; from here the pinch moves the view.
-                    camera.offset.x += pan.width
-                    camera.offset.y += pan.height
-                    pan = .zero
-                    panBlocked = true
-                    pinchStart = camera
-                }
-                let start = pinchStart ?? camera
+                if pinchStart == nil { pinchStart = camera; panStart = nil }
+                guard let start = pinchStart else { return }
                 let scale = min(max(start.scale * value.magnification, Self.minScale), Self.maxScale)
                 camera = start.zoomed(to: scale, about: value.startLocation)
             }
@@ -211,8 +214,8 @@ struct ProjectCanvas: View {
 
     // MARK: Layout
 
-    /// Where each card is drawn: as the project placed it, with cards that share a spot spread on a
-    /// grid (canvasLayout.ts), and a card just moved where it was let go.
+    /// Where each card is: as the project placed it, cards that share a spot spread on a grid
+    /// (canvasLayout.ts), a card just moved where it was let go, a card held where the finger is.
     private func layout() -> [UUID: CGPoint] {
         var out: [UUID: CGPoint] = [:]
         var taken = Set<String>()
@@ -235,14 +238,25 @@ struct ProjectCanvas: View {
     private func boxes(_ positions: [UUID: CGPoint]) -> [UUID: CGRect] {
         var out: [UUID: CGRect] = [:]
         for (id, p) in positions {
-            var origin = p
-            if let d = dragging, d.id == id {
-                origin.x += d.translation.width / camera.scale
-                origin.y += d.translation.height / camera.scale
-            }
+            let origin = id == lifted ? (liftedAt ?? p) : p
             out[id] = CGRect(origin: origin, size: CGSize(width: Self.nodeWidth, height: heights[id] ?? 140))
         }
         return out
+    }
+
+    /// The part of the world the cards and lines take, with room around it for a held card.
+    private func worldBounds(_ boxes: [UUID: CGRect]) -> CGRect {
+        guard let first = boxes.values.first else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
+        return boxes.values.reduce(first) { $0.union($1) }.insetBy(dx: -400, dy: -400)
+    }
+
+    /// Forgets where cards were let go once the canvas has them there.
+    private func reconcile() {
+        for item in services {
+            if let p = moved[item.id], p == CGPoint(x: item.service.canvasX ?? 0, y: item.service.canvasY ?? 0) {
+                moved[item.id] = nil
+            }
+        }
     }
 
     /// The whole project in view, as the dashboard opens it: 12% around, never larger than life.
@@ -250,15 +264,16 @@ struct ProjectCanvas: View {
         let rects = Array(boxes(layout()).values)
         guard let first = rects.first, size.width > 0 else { return }
         let bounds = rects.dropFirst().reduce(first) { $0.union($1) }
+        let width = visibleWidth ?? size.width
         let height = visibleHeight ?? size.height
-        let scale = min(max(min(size.width * 0.76 / bounds.width, height * 0.76 / bounds.height), Self.minScale), 1)
-        let target = Camera(offset: CGPoint(x: size.width / 2 - bounds.midX * scale, y: height / 2 - bounds.midY * scale), scale: scale)
+        let scale = min(max(min(width * 0.76 / bounds.width, height * 0.76 / bounds.height), Self.minScale), 1)
+        let target = Camera(offset: CGPoint(x: width / 2 - bounds.midX * scale, y: height / 2 - bounds.midY * scale), scale: scale)
         fitted = true
         if animated { withAnimation(.smooth(duration: 0.45)) { camera = target } } else { camera = target }
     }
 
-    /// The selected card in the middle of what the sheet leaves in view, as the dashboard centres it
-    /// beside its panel.
+    /// The selected card in the middle of what the panel or sheet leaves in view, as the dashboard
+    /// centres it beside its panel.
     private func center(on id: UUID) {
         guard let box = boxes(layout())[id], size.width > 0 else { return }
         let height = visibleHeight ?? size.height
@@ -271,71 +286,83 @@ struct ProjectCanvas: View {
 
 // MARK: - Dots
 
-/// The canvas's dots: 20 world units apart, growing and moving with the view (React Flow's dots).
-private struct Dots: View {
-    let camera: Camera
+/// The canvas's dots, 20 world units apart, drawn for the screen from the camera. A shape, so an
+/// animated camera moves them frame by frame with the cards above them.
+private struct DotsShape: Shape {
+    var offset: CGPoint
+    var scale: CGFloat
+
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { AnimatablePair(AnimatablePair(offset.x, offset.y), scale) }
+        set {
+            offset = CGPoint(x: newValue.first.first, y: newValue.first.second)
+            scale = newValue.second
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var gap = ProjectCanvas.grid * scale
+        // Far out, every other dot: the pattern stays a pattern instead of a grey wash.
+        while gap < 9 { gap *= 2 }
+        let radius = max(0.7 * scale, 0.5)
+        var x0 = offset.x.truncatingRemainder(dividingBy: gap)
+        if x0 > 0 { x0 -= gap }
+        var y0 = offset.y.truncatingRemainder(dividingBy: gap)
+        if y0 > 0 { y0 -= gap }
+        var path = Path()
+        var y = y0
+        while y < rect.height + gap {
+            var x = x0
+            while x < rect.width + gap {
+                path.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+                x += gap
+            }
+            y += gap
+        }
+        return path
+    }
+}
+
+// MARK: - Lines
+
+/// The connections, in world units inside the world layer, so they move with the cards: a dashed,
+/// right-angled line from the service that uses to the service used, ending in an arrow
+/// (ConnectionEdge.tsx). Lines of the selected card are lit and flow; the rest fade.
+private struct EdgeLayer: View {
+    let connections: [Connection]
+    let boxes: [UUID: CGRect]
+    let origin: CGPoint
+    let focus: UUID?
 
     var body: some View {
-        SwiftUI.Canvas { context, size in
-            var gap = ProjectCanvas.grid * camera.scale
-            // Far out, every other dot: the pattern stays a pattern instead of a grey wash.
-            while gap < 9 { gap *= 2 }
-            let radius = max(0.7 * camera.scale, 0.5)
-            let startX = camera.offset.x.truncatingRemainder(dividingBy: gap) - gap
-            let startY = camera.offset.y.truncatingRemainder(dividingBy: gap) - gap
-            var path = Path()
-            var y = startY
-            while y < size.height + gap {
-                var x = startX
-                while x < size.width + gap {
-                    path.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
-                    x += gap
+        TimelineView(.animation(paused: focus == nil)) { timeline in
+            let phase = CGFloat(timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.8) / 0.8) * -10
+            ZStack(alignment: .topLeading) {
+                ForEach(connections, id: \.self) { c in
+                    if let s = boxes[c.from], let t = boxes[c.to] {
+                        let touches = focus != nil && (c.from == focus || c.to == focus)
+                        let route = EdgeRoute.route(from: s.offsetBy(dx: -origin.x, dy: -origin.y), to: t.offsetBy(dx: -origin.x, dy: -origin.y))
+                        let color = touches ? Theme.fg : Theme.edge
+                        ZStack(alignment: .topLeading) {
+                            EdgeRoute.rounded(route.points, radius: 5)
+                                .stroke(color, style: StrokeStyle(lineWidth: touches ? 1.5 : 1.25, dash: [5, 5],
+                                                                  dashPhase: touches ? phase : 0))
+                            EdgeRoute.arrow(tip: route.tip, direction: route.direction)
+                                .fill(color)
+                        }
+                        .opacity(focus != nil && !touches ? 0.12 : 1)
+                        .animation(.smooth(duration: 0.25), value: touches)
+                    }
                 }
-                y += gap
             }
-            context.fill(path, with: .color(Theme.canvasDotPlain))
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
 
-// MARK: - Edges
-
-/// The connections: a dashed, right-angled line from the service that uses to the service used,
-/// ending in an arrow (ConnectionEdge.tsx). Lines that touch the selected card are lit and flow;
-/// the rest fade.
-private struct Edges: View {
-    let connections: [Connection]
-    let boxes: [UUID: CGRect]
-    let camera: Camera
-    let focus: UUID?
-
-    var body: some View {
-        TimelineView(.animation(paused: focus == nil)) { timeline in
-            SwiftUI.Canvas { context, _ in
-                let phase = CGFloat(timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.8) / 0.8) * -10
-                for c in connections {
-                    guard let s = boxes[c.from], let t = boxes[c.to] else { continue }
-                    let touches = focus != nil && (c.from == focus || c.to == focus)
-                    let faded = focus != nil && !touches
-                    let route = Self.route(from: s, to: t)
-                    let line = Self.rounded(route.points.map(camera.screen), radius: 5 * camera.scale)
-                    let color = touches ? Theme.fg : Theme.edge
-                    var ctx = context
-                    ctx.opacity = faded ? 0.12 : 1
-                    ctx.stroke(line, with: .color(color),
-                               style: StrokeStyle(lineWidth: (touches ? 1.5 : 1.25) * max(camera.scale, 0.6),
-                                                  dash: [5 * camera.scale, 5 * camera.scale],
-                                                  dashPhase: touches ? phase * camera.scale : 0))
-                    ctx.fill(Self.arrow(tip: camera.screen(route.tip), direction: route.direction, scale: camera.scale), with: .color(color))
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
+/// How a connection runs between two cards (ConnectionEdge.tsx, anchors).
+enum EdgeRoute {
     private static let gap: CGFloat = 4
     private static let arrowLength: CGFloat = 7
     private static let arrowHalf: CGFloat = 4.5
@@ -390,8 +417,8 @@ private struct Edges: View {
         return path
     }
 
-    static func arrow(tip: CGPoint, direction d: CGVector, scale: CGFloat) -> Path {
-        let length = arrowLength * scale, half = arrowHalf * scale
+    static func arrow(tip: CGPoint, direction d: CGVector) -> Path {
+        let length = arrowLength, half = arrowHalf
         let base = CGPoint(x: tip.x - d.dx * length, y: tip.y - d.dy * length)
         var path = Path()
         path.move(to: tip)

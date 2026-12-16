@@ -21,6 +21,7 @@ final class ScreensUITests: XCTestCase {
         let card = name.map { app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", $0)).firstMatch }
             ?? app.buttons.containing(NSPredicate(format: "label CONTAINS 'production'")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 10), "no project card")
+        for _ in 0..<8 where !card.isHittable { app.swipeUp() }
         card.tap()
         sleep(4)
         shot(app, prefix + "project", env)
@@ -78,6 +79,50 @@ final class ScreensUITests: XCTestCase {
         start.press(forDuration: 0.6, thenDragTo: start.withOffset(CGVector(dx: 60, dy: 120)))
         sleep(2)
         shot(app, prefix + "moved", env)
+    }
+
+    /// Moves the canvas the ways a person does, quickly one after another, and checks every drag
+    /// moved the cards: none may stick. MOTION names the project; the caller records the screen.
+    @MainActor
+    func testCanvasMotion() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let project = env["MOTION"].flatMap({ $0.isEmpty ? nil : $0 }) else { throw XCTSkip("no MOTION") }
+        let app = XCUIApplication()
+        app.launch()
+        guard app.staticTexts["Projects"].waitForExistence(timeout: 20) else { throw XCTSkip("the app is not paired") }
+        let projectCard = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", project)).firstMatch
+        for _ in 0..<8 where !(projectCard.exists && projectCard.isHittable) { app.swipeUp() }
+        projectCard.tap()
+        let card = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Running'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        sleep(2)
+        let window = app.windows.firstMatch
+        let middle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+        let moves: [CGVector] = [CGVector(dx: -120, dy: 0), CGVector(dx: 160, dy: 60), CGVector(dx: 0, dy: -140),
+                                 CGVector(dx: -80, dy: 90), CGVector(dx: 140, dy: -40)]
+        for (i, delta) in moves.enumerated() {
+            let before = card.frame.origin
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(delta), withVelocity: i % 2 == 0 ? 600 : 2000,
+                         thenHoldForDuration: 0)
+            let after = card.frame.origin
+            XCTAssertGreaterThan(hypot(after.x - before.x, after.y - before.y), 20, "drag \(i + 1) did not move the canvas")
+            if i == 2 {
+                app.pinch(withScale: 1.4, velocity: 1.5)
+                let pinched = card.frame.origin
+                middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 90, dy: 30)))
+                XCTAssertGreaterThan(hypot(card.frame.origin.x - pinched.x, card.frame.origin.y - pinched.y), 20,
+                                     "the drag right after a pinch did not move the canvas")
+            }
+        }
+        // The whole canvas back in view, then centring on a card.
+        app.buttons["Fit the canvas"].tap()
+        sleep(2)
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(2)
+        shot(app, (env["PREFIX"] ?? "") + "motion-centred", env)
+        app.buttons["Close"].firstMatch.tap()
+        sleep(1)
+        shot(app, (env["PREFIX"] ?? "") + "motion-end", env)
     }
 
     /// Opens the app at a place, as a tapped notification does: OPEN_LINK is a servera://open link.

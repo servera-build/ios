@@ -27,6 +27,9 @@ enum Theme {
     static let canvasDotPlain = dynamic(dark: 0xFFFFFF, darkAlpha: 0.11, light: 0x000000, lightAlpha: 0.1)
     static let edge = dynamic(dark: 0xFFFFFF, darkAlpha: 0.32, light: 0x000000, lightAlpha: 0.3)
 
+    /// The floating panel's tint: a step up from the canvas, as the dashboard's panel is surface on bg.
+    static let panelTint = dynamic(dark: 0x1C1C1E, darkAlpha: 0.88, light: 0xFFFFFF, lightAlpha: 0.9)
+
     // Chart series (--series-1, -2, -3, -7).
     static let series1 = dynamic(dark: 0x338CED, light: 0x257DE0)
     static let series2 = dynamic(dark: 0xE76624, light: 0xF47230)

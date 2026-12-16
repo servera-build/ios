@@ -280,21 +280,25 @@ private struct ServiceNodeSkeleton: View {
     }
 }
 
-/// The floating panel's ground: Liquid Glass where the system has it, a thick material before it.
+/// The floating panel's ground: Liquid Glass where the system has it, a thick material before it,
+/// raised off the canvas by a hairline edge and a soft shadow so the two never run together.
 private struct GlassPanel: ViewModifier {
     private let shape = RoundedRectangle(cornerRadius: 32, style: .continuous)
 
     func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content
-                .clipShape(shape)
-                .glassEffect(.regular.tint(Theme.bg.opacity(0.55)), in: shape)
-        } else {
-            content
-                .background(.thickMaterial, in: shape)
-                .clipShape(shape)
-                .overlay(shape.strokeBorder(Theme.border, lineWidth: 1))
-                .shadow(color: .black.opacity(0.3), radius: 30, y: 12)
+        Group {
+            if #available(iOS 26, *) {
+                content
+                    .clipShape(shape)
+                    .glassEffect(.regular.tint(Theme.panelTint), in: shape)
+            } else {
+                content
+                    .background(.thickMaterial, in: shape)
+                    .background(Theme.panelTint, in: shape)
+                    .clipShape(shape)
+            }
         }
+        .overlay(shape.strokeBorder(Theme.borderStrong, lineWidth: 1))
+        .shadow(color: .black.opacity(0.45), radius: 40, x: -8, y: 16)
     }
 }
