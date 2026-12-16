@@ -12,6 +12,7 @@ struct ProjectView: View {
     @State private var connections: [Connection] = []
     @State private var failure: String?
     @State private var selectedID: UUID?
+    @State private var followAttempts = 0
     @State private var detent: PresentationDetent = .medium
     @State private var canvasSize: CGSize = .zero
     @State private var bottomInset: CGFloat = 0
@@ -127,6 +128,16 @@ struct ProjectView: View {
             return
         }
         guard let services else { return }
+        // A service just created may not be on the canvas yet: look again for a few seconds.
+        if let id = destination.serviceID, !services.contains(where: { $0.id == id }), followAttempts < 6 {
+            followAttempts += 1
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                await load()
+            }
+            return
+        }
+        followAttempts = 0
         if let id = destination.serviceID, services.contains(where: { $0.id == id }) {
             panelRequest = PanelRequest(tab: destination.tab, deploymentID: destination.deploymentID)
             detent = destination.tab == nil ? .medium : .large

@@ -8,6 +8,8 @@ struct ProjEnvironmentMenu: View {
     @Binding var environmentID: UUID?
     /// Reloads the project, so a new environment is in its list.
     var reload: () async -> Void = {}
+    /// Under the project's name in a narrow bar: a smaller line.
+    var compact = false
     @State private var environments: [ProjEnvironment] = []
     @State private var creating = false
     @State private var syncing = false
@@ -52,8 +54,8 @@ struct ProjEnvironmentMenu: View {
                 }
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
             }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Theme.fg)
+            .font(compact ? .caption.weight(.medium) : .subheadline.weight(.semibold))
+            .foregroundStyle(compact ? Theme.fgMuted : Theme.fg)
             .lineLimit(1)
         }
         .accessibilityLabel("Environment: \(current?.name ?? ""). Switch environment")

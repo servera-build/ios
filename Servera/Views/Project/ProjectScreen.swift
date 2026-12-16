@@ -16,8 +16,14 @@ struct ProjectContext {
 /// shows it on a phone.
 struct ProjectScreen: View {
     let installation: Installation
-    let project: ProjectSummary
+    @State private var project: ProjectSummary
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    init(installation: Installation, project: ProjectSummary) {
+        self.installation = installation
+        _project = State(initialValue: project)
+    }
     @State private var environmentID: UUID?
     @State private var section: Section = .architecture
 
@@ -53,6 +59,13 @@ struct ProjectScreen: View {
             }
         }
         .onChange(of: model.destination) { if model.destination?.projectID == project.id { section = .architecture } }
+        .task(id: project.id) {
+            // The name, logo and environments change from Settings and the dashboard: keep them current.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                await reloadProject()
+            }
+        }
         .task {
             if environmentID == nil {
                 let wanted = model.destination?.projectID == project.id ? model.destination?.environmentID : nil
@@ -65,38 +78,40 @@ struct ProjectScreen: View {
         environmentID.map { ProjectContext(installation: installation, project: project, environmentID: $0) }
     }
 
-    /// "logo name / environment", as the dashboard's bar names a project; the environment is a menu.
+    private func reloadProject() async {
+        let list: [ProjectSummary]? = try? await installation.client().get("/projects")
+        if let fresh = list?.first(where: { $0.id == project.id }) { project = fresh }
+    }
+
+    /// "logo name / environment", as the dashboard's bar names a project, the environment a menu with
+    /// new environments and syncing. A narrow bar, which also holds the project's buttons, puts the
+    /// environment under the name.
+    @ViewBuilder
     private var breadcrumb: some View {
-        HStack(spacing: 8) {
-            ProjectLogo(address: project.logo, installation: installation, size: 22)
-            Text(project.name)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.fg)
-                .lineLimit(1)
-            if let environment {
-                Text("/").foregroundStyle(Theme.fgSubtle)
-                if environments.count > 1 {
-                    Menu {
-                        Picker("Environment", selection: $environmentID) {
-                            ForEach(environments) { env in
-                                Text(env.name).tag(Optional(env.id))
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(environment.name)
-                            Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.fg)
-                    }
-                } else {
-                    Text(environment.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.fg)
+        if sizeClass == .compact {
+            VStack(spacing: 0) {
+                Text(project.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.fg)
+                    .lineLimit(1)
+                if let context {
+                    ProjEnvironmentMenu(context: context, environmentID: $environmentID, reload: { await reloadProject() }, compact: true)
                 }
             }
+            .frame(maxWidth: 180)
+        } else {
+            HStack(spacing: 8) {
+                ProjectLogo(address: project.logo, installation: installation, size: 22)
+                Text(project.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.fg)
+                    .lineLimit(1)
+                if let context {
+                    Text("/").foregroundStyle(Theme.fgSubtle)
+                    ProjEnvironmentMenu(context: context, environmentID: $environmentID, reload: { await reloadProject() })
+                }
+            }
+            .lineLimit(1)
         }
-        .lineLimit(1)
     }
 }
