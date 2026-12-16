@@ -10,6 +10,8 @@ struct ProjEnvironmentMenu: View {
     var reload: () async -> Void = {}
     /// Under the project's name in a narrow bar: a smaller line.
     var compact = false
+    /// The project's name above the environment, both in the one button, so they line up.
+    var title: String?
     @State private var environments: [ProjEnvironment] = []
     @State private var creating = false
     @State private var syncing = false
@@ -45,19 +47,18 @@ struct ProjEnvironmentMenu: View {
                 }
             }
         } label: {
-            HStack(spacing: 4) {
-                if let preview = current?.preview {
-                    Image(systemName: "arrow.triangle.pull").font(.caption).foregroundStyle(Theme.fgMuted)
-                    Text("#\(preview.number) \(preview.title)")
-                } else {
-                    Text(current?.name ?? context.environment?.name ?? "")
+            VStack(alignment: .leading, spacing: 0) {
+                if let title {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.fg)
+                        .lineLimit(1)
                 }
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                environmentLine
             }
-            .font(compact ? .caption.weight(.medium) : .subheadline.weight(.semibold))
-            .foregroundStyle(compact ? Theme.fgMuted : Theme.fg)
-            .lineLimit(1)
         }
+        // No button insets: it lines up under the project's name.
+        .buttonStyle(.plain)
         .accessibilityLabel("Environment: \(current?.name ?? ""). Switch environment")
         // Environments made elsewhere (Settings, the dashboard) show up within a few seconds.
         .task(id: context.project.id) {
@@ -78,6 +79,21 @@ struct ProjEnvironmentMenu: View {
         .sheet(isPresented: $syncing) {
             if let current { ProjSyncEnvironmentSheet(context: context, environments: environments, target: current) }
         }
+    }
+
+    private var environmentLine: some View {
+            HStack(spacing: 4) {
+                if let preview = current?.preview {
+                    Image(systemName: "arrow.triangle.pull").font(.caption).foregroundStyle(Theme.fgMuted)
+                    Text("#\(preview.number) \(preview.title)")
+                } else {
+                    Text(current?.name ?? context.environment?.name ?? "")
+                }
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+            }
+            .font(compact ? .caption.weight(.medium) : .subheadline.weight(.semibold))
+            .foregroundStyle(compact ? Theme.fgMuted : Theme.fg)
+            .lineLimit(1)
     }
 
     private func load() async {

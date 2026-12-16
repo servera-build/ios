@@ -34,9 +34,7 @@ struct ProjVariablesEditor: View {
     @State private var variables: Loadable<[ProjVariable]> = .loading
     @State private var filter = ""
     @State private var searching = false
-    @State private var newKey = ""
-    @State private var newValue = ""
-    @State private var touched = false
+    @State private var adding = false
     @State private var saving = false
     @State private var revealed: Set<String> = []
     @State private var editing: ProjVariable?
@@ -75,8 +73,20 @@ struct ProjVariablesEditor: View {
                             .accessibilityLabel("Search variables")
                     }
                     SmallButton(title: "Edit as Text", systemImage: "doc.text") { asText = true }
+                    Button { adding = true } label: {
+                        Image(systemName: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accentFg)
+                            .frame(width: 36, height: 36)
+                            .background(Theme.fg, in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("New Variable")
+                    .accessibilityIdentifier("proj-variable-new")
                 }
-                if filter.isEmpty { addRow(existing: list.map(\.key), empty: list.isEmpty) }
+                if list.isEmpty {
+                    Text("No shared variables in \(environment.name) yet.").font(.footnote).foregroundStyle(Theme.fgSubtle)
+                }
                 if !shown.isEmpty {
                     CardList {
                         ForEach(shown) { v in row(v) }
@@ -89,7 +99,18 @@ struct ProjVariablesEditor: View {
         .task { await load() }
         .toast($toast)
         .sheet(item: $editing) { v in
-            ProjVariableEditSheet(variable: v) { value in try await patch(ProjVariablesPatch(set: [v.key: value])) }
+            SvcVariableSheet(purpose: .edit(key: v.key, value: v.value, sealed: v.sealed == true)) { set in
+                (try? await patch(ProjVariablesPatch(set: set))) != nil
+            }
+        }
+        .sheet(isPresented: $adding) {
+            let existing = Set(variables.value?.map(\.key) ?? [])
+            SvcVariableSheet(purpose: .new(existing: existing)) { set in
+                let updated = set.keys.filter { existing.contains($0) }.count
+                guard (try? await patch(ProjVariablesPatch(set: set))) != nil else { return false }
+                if set.count > 1 { toast = Toast(text: "\(set.count - updated) added\(updated > 0 ? ", \(updated) updated" : "")") }
+                return true
+            }
         }
         .sheet(isPresented: $asText) {
             ProjVariablesTextSheet(variables: variables.value ?? []) { patch in try await self.patch(patch) }
@@ -106,80 +127,8 @@ struct ProjVariablesEditor: View {
         }
     }
 
-    private static let validKey = #"^[A-Za-z_][A-Za-z0-9_]*$"#
     /// A value that is one reference and nothing else, e.g. ${{Postgres.DATABASE_URL}}.
     private static let wholeReference = #"^\s*\$\{\{\s*(?:([^{}]+?)\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\}\}\s*$"#
-
-    private func keyError(_ existing: [String]) -> String? {
-        let k = newKey.trimmingCharacters(in: .whitespaces)
-        if k.isEmpty { return "Name is required" }
-        if k.range(of: Self.validKey, options: .regularExpression) == nil || k.count > 256 {
-            return "Letters, digits and underscores, not starting with a digit"
-        }
-        if existing.contains(k) { return "Exists already: edit it above" }
-        return nil
-    }
-
-    /// The first row: a name and a value to add one variable. A .env file pasted into the value adds
-    /// every variable in it.
-    private func addRow(existing: [String], empty: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ProjInput(text: Binding(get: { newKey }, set: { newKey = $0.replacingOccurrences(of: " ", with: "_") }),
-                              placeholder: "NEW_VARIABLE", mono: true)
-                        .accessibilityLabel("New variable's name")
-                    if touched, !newKey.isEmpty, let error = keyError(existing) {
-                        Text(error).font(.caption2).foregroundStyle(Theme.danger)
-                    }
-                }
-                .frame(maxWidth: 170)
-                ProjInput(text: $newValue, placeholder: "Value", mono: true, axis: .vertical)
-                    .lineLimit(1...4)
-                    .accessibilityLabel("Value")
-                    .onChange(of: newValue) { _, value in pasted(value, existing: existing) }
-            }
-            HStack {
-                if empty {
-                    Text("No shared variables in \(environment.name) yet. Paste a .env file to add many at once.")
-                        .font(.caption).foregroundStyle(Theme.fgSubtle)
-                }
-                Spacer(minLength: 8)
-                SmallButton(title: "Add", systemImage: "plus", primary: true, busy: saving) { add(existing: existing) }
-                    .accessibilityIdentifier("proj-variable-add")
-                    .disabled(newKey.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-    }
-
-    private func add(existing: [String]) {
-        touched = true
-        guard keyError(existing) == nil else { return }
-        let key = newKey.trimmingCharacters(in: .whitespaces)
-        Task {
-            do {
-                try await patch(ProjVariablesPatch(set: [key: newValue]))
-                newKey = ""
-                newValue = ""
-                touched = false
-            } catch {}
-        }
-    }
-
-    /// A pasted .env file, with at least two variables in it: every one of them is added.
-    private func pasted(_ value: String, existing: [String]) {
-        guard value.contains("\n"), value.contains("=") else { return }
-        let parsed = ProjDotenv.parse(value)
-        guard parsed.values.count >= 2 else { return }
-        newValue = ""
-        let updated = parsed.values.keys.filter { existing.contains($0) }.count
-        Task {
-            do {
-                try await patch(ProjVariablesPatch(set: parsed.values))
-                toast = Toast(text: "\(parsed.values.count - updated) added\(updated > 0 ? ", \(updated) updated" : "")")
-            } catch {}
-        }
-    }
 
     private func row(_ v: ProjVariable) -> some View {
         let sealed = v.sealed == true
@@ -259,37 +208,6 @@ struct ProjVariablesEditor: View {
         } catch {
             toast = Toast(text: error.localizedDescription, failed: true)
             throw error
-        }
-    }
-}
-
-/// One variable's value, edited; a sealed one is replaced, since it cannot be shown.
-struct ProjVariableEditSheet: View {
-    let variable: ProjVariable
-    let save: (String) async throws -> Void
-    @State private var value = ""
-    @State private var busy = false
-    @State private var failure: String?
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        ProjFormSheet(title: variable.key, action: "Save", busy: busy, failure: failure, detents: [.medium, .large], run: submit) {
-            ProjField(label: "Value", text: $value, placeholder: variable.sealed == true ? "New value (stays sealed)" : "Value",
-                      mono: true, axis: .vertical)
-        }
-        .onAppear { value = variable.sealed == true ? "" : variable.value }
-    }
-
-    private func submit() {
-        Task {
-            busy = true
-            defer { busy = false }
-            do {
-                try await save(value)
-                dismiss()
-            } catch {
-                failure = error.localizedDescription
-            }
         }
     }
 }

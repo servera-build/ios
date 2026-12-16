@@ -20,15 +20,19 @@ struct InstallationView: View {
     @State private var confirmUnpair = false
     @State private var offered: PairingLink?
     @State private var path: [HomeRoute] = []
+    /// The project open over the app.
+    @State private var opened: ProjectSummary?
+    /// The open project's terminal sessions: they end when it closes.
+    @State private var terminals = TermSessions()
+    @Namespace private var cards
     @State private var newProject: HomeNewRequest?
     @State private var welcome: HomeWelcomeStep?
     @State private var addingWorkspace = false
     @State private var toast: Toast?
     @State private var loads = 0
 
-    /// A place pushed on the Projects tab: a project, a server from the status, or Settings.
+    /// A place pushed on the Projects tab: a server from the status, or Settings.
     enum HomeRoute: Hashable {
-        case project(ProjectSummary)
         case node(UUID)
         case settings
     }
@@ -69,7 +73,6 @@ struct InstallationView: View {
             }
             .navigationDestination(for: HomeRoute.self) { route in
                 switch route {
-                case .project(let project): ProjectScreen(installation: installation, project: project)
                 case .node(let id): NodeScreen(nodeID: id)
                 case .settings: SettingsScreen()
                 }
@@ -86,6 +89,14 @@ struct InstallationView: View {
             }
         }
         .tint(Theme.fg)
+        // A project covers the app, its own tabs in place of the app's: one tab bar on screen, never
+        // one inside another, which an iPhone Duo's side rail would not draw.
+        .fullScreenCover(item: $opened) { project in
+            NavigationStack { ProjectScreen(installation: installation, project: project) }
+                .environment(terminals)
+                .navigationTransition(.zoom(sourceID: project.id, in: cards))
+        }
+        .onChange(of: opened?.id) { terminals.closeAll() }
         .sheet(isPresented: $addingAnother) {
             WelcomeView(onLink: { link in
                 addingAnother = false
@@ -220,10 +231,11 @@ struct InstallationView: View {
     private func grid(_ projects: [ProjectSummary]) -> some View {
         columns {
             ForEach(projects) { project in
-                NavigationLink(value: HomeRoute.project(project)) {
+                Button { opened = project } label: {
                     ProjectCard(project: project, installation: installation) { toggleStar(project) }
                 }
                 .buttonStyle(PressableStyle())
+                .matchedTransitionSource(id: project.id, in: cards)
             }
         }
     }
@@ -301,11 +313,12 @@ struct InstallationView: View {
     /// project takes the rest of the way.
     private func follow() {
         guard let destination = model.destination, destination.installationID == installation.id else { return }
-        guard let id = destination.projectID else { model.destination = nil; path = []; return }
+        guard let id = destination.projectID else { model.destination = nil; path = []; opened = nil; return }
         guard let projects else { return }
         guard let project = projects.first(where: { $0.id == id }) else { model.destination = nil; return }
-        if case .project(let shown)? = path.first, shown.id == id { return }
-        path = [.project(project)]
+        if opened?.id == id { return }
+        path = []
+        opened = project
     }
 
     /// Opens what was just made: the project, on the service picked, once the list has it.

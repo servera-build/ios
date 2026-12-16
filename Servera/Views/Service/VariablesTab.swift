@@ -15,7 +15,7 @@ struct VariablesTab: View {
     @State private var searching = false
     @State private var raw = false
     @State private var providedOpen = false
-    @State private var addEpoch = 0
+    @State private var adding = false
 
     private var path: String { "/services/\(context.service.id.uuidString)" }
 
@@ -30,6 +30,12 @@ struct VariablesTab: View {
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await load() }
         .task(id: context.service.id) { await load() }
+        .sheet(isPresented: $adding) {
+            let existing = Set(state.value?.variables.map(\.key) ?? [])
+            SvcVariableSheet(purpose: .new(existing: existing), references: references) { set in
+                await add(set, existing: existing)
+            }
+        }
         .sheet(isPresented: $raw) {
             if let data = state.value {
                 SvcRawVariablesSheet(variables: data.variables, references: references) { patch in
@@ -59,11 +65,10 @@ struct VariablesTab: View {
             }
             VStack(alignment: .leading, spacing: 12) {
                 header(count: data.variables.count)
-                if q.isEmpty {
-                    SvcAddVariable(existing: Set(data.variables.map(\.key)), references: references, saving: saving,
-                                   hint: data.variables.isEmpty ? "Configuration and secrets, encrypted at rest and injected at deploy." : nil,
-                                   add: { set in await add(set, existing: Set(data.variables.map(\.key))) })
-                        .id(addEpoch)
+                if data.variables.isEmpty {
+                    Text("Configuration and secrets, encrypted at rest and injected at deploy.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.fgSubtle)
                 }
                 if !visible.isEmpty || !removed.isEmpty || (visible.isEmpty && !data.variables.isEmpty) {
                     CardList {
@@ -136,6 +141,16 @@ struct VariablesTab: View {
                 }
             }
             SmallButton(title: "Edit as Text", systemImage: "doc.plaintext") { raw = true }
+            Button { adding = true } label: {
+                Image(systemName: "plus")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accentFg)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.fg, in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("New Variable")
+            .accessibilityIdentifier("variable-new")
         }
     }
 
@@ -166,7 +181,6 @@ struct VariablesTab: View {
                 let updated = set.keys.filter { existing.contains($0) }.count
                 toast = Toast(text: "\(set.count - updated) added\(updated > 0 ? ", \(updated) updated" : "")")
             }
-            addEpoch += 1
         }
         return ok
     }

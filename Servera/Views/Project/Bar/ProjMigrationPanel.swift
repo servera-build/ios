@@ -47,7 +47,6 @@ struct ProjMigrationPanel: View {
                 .padding(20)
             }
         }
-        .background(Theme.bg)
         .navigationTitle("Moving from Railway")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

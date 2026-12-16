@@ -25,7 +25,6 @@ struct ProjAttentionList: View {
             }
             .padding(16)
         }
-        .background(Theme.bg)
         .navigationTitle("Needs Attention")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -87,7 +86,8 @@ struct ProjActivityFeed: View {
                     if items.isEmpty {
                         ProjEmpty(text: "Nothing has happened here yet.")
                     } else {
-                        CardList {
+                        // A plain list, as the dashboard's feed: no box, no dividers.
+                        LazyVStack(alignment: .leading, spacing: 2) {
                             ForEach(items) { item in
                                 switch item {
                                 case .set(let set): setRow(set)
@@ -104,10 +104,8 @@ struct ProjActivityFeed: View {
             }
             .padding(16)
         }
-        .background(Theme.bg)
         .navigationTitle("Activity")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await load() }
         .task { await load() }
     }
 
@@ -139,14 +137,14 @@ struct ProjActivityFeed: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
-                Text([trigger.prefix(1).uppercased() + trigger.dropFirst(), projRelative(d.createdAt)].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([trigger, projRelative(d.createdAt)].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption)
                     .foregroundStyle(Theme.fgSubtle)
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 10)
     }
 
     // The status a change set shows: the one that needs a look first.
@@ -217,8 +215,8 @@ struct ProjActivityFeed: View {
                 .padding(.leading, 20)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 10)
     }
 }
 

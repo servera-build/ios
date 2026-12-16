@@ -2,53 +2,196 @@ import SwiftUI
 
 /// The service panel's Terminal (TerminalTab.tsx): a shell in the service's running container, on
 /// the exec WebSocket `servera ssh` uses. A database also offers its own client (psql, mysql,
-/// valkey-cli, mongosh), which the server allows admins only, as `servera connect` does.
+/// valkey-cli, mongosh), which the server allows admins only, as `servera connect` does. The panel
+/// holds a glance at the session; the terminal itself opens full screen, where it has room to type.
 struct TerminalTab: View {
     let context: ServiceContext
-    @State private var mode: TermMode
-    @State private var replica = 0
-    @State private var session = 0
-    @State private var state: TermState = .connecting
-
-    init(context: ServiceContext) {
-        self.context = context
-        _mode = State(initialValue: context.service.kind == "database" ? .db : .shell)
-    }
-
-    private var isDatabase: Bool { context.service.kind == "database" }
-    private var count: Int { max(context.item.replicas?.count ?? 0, 1) }
-    /// A replica that went away when the service scaled down: back to the first one.
-    private var shown: Int { replica < count ? replica : 0 }
+    @Environment(TermSessions.self) private var sessions
 
     var body: some View {
         if let deployment = context.item.deployment, deployment.status == .active {
+            let choice = TermChoice(context: context, sessions: sessions)
+            let session = choice.session(deploymentID: deployment.id)
             VStack(alignment: .leading, spacing: 12) {
-                if isDatabase || count > 1 { pickers }
-                statusRow
-                TermScreen(client: context.client, serviceID: context.service.id, environmentID: context.environmentID,
-                           mode: mode, replica: shown, onState: { state = $0 })
-                    .id("\(mode.rawValue)-\(shown)-\(session)-\(deployment.id)")
-                    .padding(10)
-                    .background(Theme.bgSubtle, in: .rect(cornerRadius: Theme.card))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
+                if choice.isDatabase || choice.count > 1 { choice.pickers }
+                Button { sessions.expanded = context.service.id } label: { glance(session) }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityIdentifier("terminal-glance")
+                HStack(spacing: 12) {
+                    TermStatus(session: session, mode: choice.mode)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if session.state.isOver {
+                        SmallButton(title: "Reconnect", systemImage: "arrow.clockwise") { session.restart() }
+                    }
+                    SmallButton(title: "Open", systemImage: "arrow.up.left.and.arrow.down.right", primary: true) {
+                        sessions.expanded = context.service.id
+                    }
+                    .accessibilityIdentifier("terminal-open")
+                }
+                .frame(minHeight: 36)
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
             .padding(.bottom, 12)
-            .sensoryFeedback(trigger: state) { _, new in
-                switch new {
-                case .open: .success
-                case .failed: .error
-                default: nil
-                }
+            .fullScreenCover(isPresented: Binding(get: { sessions.expanded == context.service.id },
+                                                  set: { if !$0 { sessions.expanded = nil } })) {
+                TermFullScreen(context: context, deploymentID: deployment.id)
+                    .environment(sessions)
             }
         } else {
             ScreenMessage(title: "Nothing is running", detail: "A terminal opens in the service's running container. Deploy it first.")
         }
     }
 
+    /// The last lines of the session, or a prompt where none has started.
+    private func glance(_ session: TermSession) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if session.preview.isEmpty {
+                Text("$ _").foregroundStyle(Theme.fgSubtle)
+            } else {
+                ForEach(Array(session.preview.enumerated()), id: \.offset) { _, line in
+                    Text(line.isEmpty ? " " : line).lineLimit(1)
+                }
+            }
+        }
+        .font(.system(size: 12, design: .monospaced))
+        .foregroundStyle(Theme.fg)
+        .frame(maxWidth: .infinity, minHeight: 132, alignment: .bottomLeading)
+        .padding(12)
+        .background(Theme.bgSubtle, in: .rect(cornerRadius: Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
+        .overlay(alignment: .topTrailing) {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.fgMuted)
+                .padding(12)
+        }
+        .contentShape(.rect)
+    }
+}
+
+/// The terminal with the whole screen: a slim bar (the service, where the session is, its choices),
+/// the rest the terminal down to the keyboard.
+struct TermFullScreen: View {
+    let context: ServiceContext
+    let deploymentID: UUID
+    @Environment(TermSessions.self) private var sessions
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let choice = TermChoice(context: context, sessions: sessions)
+        let session = choice.session(deploymentID: deploymentID)
+        NavigationStack {
+            TermHost(session: session)
+                .background(TermPalette.background(dark: colorScheme == .dark).ignoresSafeArea())
+                .overlay { if session.state != .open { banner(session) } }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(TermPalette.background(dark: colorScheme == .dark), for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Close", systemImage: "xmark") { sessions.expanded = nil }
+                    }
+                    ToolbarItem(placement: .principal) {
+                        VStack(spacing: 1) {
+                            Text(context.service.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.fg)
+                                .lineLimit(1)
+                            TermStatus(session: session, mode: choice.mode, font: .caption2)
+                        }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) { menu(choice, session: session) }
+                }
+        }
+        .sensoryFeedback(trigger: session.state) { _, new in
+            switch new {
+            case .open: .success
+            case .failed: .error
+            default: nil
+            }
+        }
+    }
+
+    /// Where the session is, over the terminal while it is not open: on its way, or over.
+    @ViewBuilder
+    private func banner(_ session: TermSession) -> some View {
+        switch session.state {
+        case .idle, .connecting:
+            ProgressView().controlSize(.large)
+        case .open:
+            EmptyView()
+        case .ended, .failed:
+            VStack {
+                Spacer()
+                Button("Reconnect", systemImage: "arrow.clockwise") { session.restart() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .tint(Theme.fg)
+                    .foregroundStyle(Theme.bg)
+                    .padding(.bottom, 24)
+            }
+        }
+    }
+
+    private func menu(_ choice: TermChoice, session: TermSession) -> some View {
+        Menu {
+            if choice.isDatabase {
+                Picker("Program", selection: choice.modeBinding) {
+                    Label("Database client", systemImage: "cylinder").tag(TermMode.db)
+                    Label("Shell", systemImage: "terminal").tag(TermMode.shell)
+                }
+            }
+            if choice.count > 1 {
+                Picker("Replica", selection: choice.replicaBinding) {
+                    ForEach(0..<choice.count, id: \.self) { i in Text("Replica \(i + 1)").tag(i) }
+                }
+            }
+            Section {
+                Button(session.state.isOver ? "Reconnect" : "Restart", systemImage: "arrow.clockwise") { session.restart() }
+            }
+            Section("Text size") {
+                Button("Larger", systemImage: "textformat.size.larger") { session.setFontSize(session.view.font.pointSize + 1) }
+                Button("Smaller", systemImage: "textformat.size.smaller") { session.setFontSize(session.view.font.pointSize - 1) }
+                Button("Default size", systemImage: "textformat.size") { session.setFontSize(TermSession.defaultFontSize) }
+            }
+        } label: {
+            Label("Terminal options", systemImage: "ellipsis")
+        }
+        .accessibilityIdentifier("terminal-menu")
+    }
+}
+
+/// Which program and replica a service's terminal runs, kept with the project's sessions so the
+/// panel and the full screen agree.
+@MainActor
+struct TermChoice {
+    let context: ServiceContext
+    let sessions: TermSessions
+
+    var isDatabase: Bool { context.service.kind == "database" }
+    var count: Int { max(context.item.replicas?.count ?? 0, 1) }
+    var mode: TermMode { sessions.modes[context.service.id] ?? (isDatabase ? .db : .shell) }
+    /// A replica that went away when the service scaled down: back to the first one.
+    var replica: Int {
+        let picked = sessions.replicas[context.service.id] ?? 0
+        return picked < count ? picked : 0
+    }
+
+    func session(deploymentID: UUID) -> TermSession {
+        sessions.session(client: context.client, serviceID: context.service.id, environmentID: context.environmentID,
+                         mode: mode, replica: replica, deploymentID: deploymentID)
+    }
+
+    var modeBinding: Binding<TermMode> {
+        Binding(get: { mode }, set: { sessions.modes[context.service.id] = $0 })
+    }
+
+    var replicaBinding: Binding<Int> {
+        Binding(get: { replica }, set: { sessions.replicas[context.service.id] = $0 })
+    }
+
     /// The database's client or a shell, and which replica: each choice is a new session.
-    private var pickers: some View {
+    var pickers: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) { modePicker; replicaPicker }
             VStack(alignment: .leading, spacing: 10) { modePicker; replicaPicker }
@@ -58,7 +201,7 @@ struct TerminalTab: View {
     @ViewBuilder
     private var modePicker: some View {
         if isDatabase {
-            Picker("Terminal kind", selection: Binding(get: { mode }, set: { mode = $0; reconnect() })) {
+            Picker("Terminal kind", selection: modeBinding) {
                 Text("Database client").tag(TermMode.db)
                 Text("Shell").tag(TermMode.shell)
             }
@@ -70,33 +213,36 @@ struct TerminalTab: View {
     @ViewBuilder
     private var replicaPicker: some View {
         if count > 1 {
-            Picker("Replica", selection: Binding(get: { shown }, set: { replica = $0; reconnect() })) {
+            Picker("Replica", selection: replicaBinding) {
                 ForEach(0..<count, id: \.self) { i in Text("Replica \(i + 1)").tag(i) }
             }
             .pickerStyle(.segmented)
             .fixedSize()
         }
     }
+}
 
-    private var statusRow: some View {
-        HStack(spacing: 12) {
-            Text(statusText)
-                .font(.subheadline)
-                .foregroundStyle(failed ? Theme.danger : Theme.fgMuted)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("terminal-status")
-            SmallButton(title: state.isOver ? "Reconnect" : "Restart", systemImage: "arrow.clockwise", action: reconnect)
-        }
-        .frame(minHeight: 36)
+/// Where a session is, in a line.
+struct TermStatus: View {
+    let session: TermSession
+    let mode: TermMode
+    var font: Font = .subheadline
+
+    var body: some View {
+        Text(text)
+            .font(font)
+            .foregroundStyle(failed ? Theme.danger : Theme.fgMuted)
+            .lineLimit(2)
+            .accessibilityIdentifier("terminal-status")
     }
 
     private var failed: Bool {
-        if case .failed = state { true } else { false }
+        if case .failed = session.state { true } else { false }
     }
 
-    private var statusText: String {
-        switch state {
+    private var text: String {
+        switch session.state {
+        case .idle: "Not open yet."
         case .connecting: "Connecting…"
         case .open: mode == .db ? "Connected to the database client." : "Connected to the container."
         case .ended(_, true): "This image has no shell."
@@ -104,10 +250,5 @@ struct TerminalTab: View {
         case .ended(nil, false): "Session ended."
         case .failed(let message): message
         }
-    }
-
-    private func reconnect() {
-        state = .connecting
-        session += 1
     }
 }

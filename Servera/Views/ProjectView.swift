@@ -12,6 +12,17 @@ struct ProjectView: View {
     @State private var connections: [Connection] = []
     @State private var failure: String?
     @State private var selectedID: UUID?
+    /// A service's volume, open in its own sheet (VolumePanel.tsx).
+    @State private var openVolume: VolumeRequest?
+
+    struct VolumeRequest: Identifiable {
+        let serviceID: UUID
+        let volume: SvcVolume
+        var id: UUID { volume.id }
+    }
+    /// When the canvas last changed width: a sheet that ends then was ended by the system (an
+    /// unfolded Duo), not by a swipe, and the service stays open.
+    @State private var resizedAt = Date.distantPast
     @State private var followAttempts = 0
     @State private var panelTab: PanelTab = .overview
     @State private var detent: PresentationDetent = .medium
@@ -30,16 +41,27 @@ struct ProjectView: View {
             Theme.bg.ignoresSafeArea()
             content
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { canvasSize = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            if abs(size.width - canvasSize.width) > 40 { resizedAt = .now }
+            canvasSize = size
+        }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
         .overlay(alignment: .trailing) { floatingPanel }
-        .sheet(isPresented: Binding(get: { !wide && selectedID != nil }, set: { if !$0 { selectedID = nil } })) {
+        // Closed by a swipe on a narrow screen. Unfolding a Duo also ends the sheet, before the size class
+        // says the screen is wide: the service stays open, and moves to the floating panel.
+        .sheet(isPresented: Binding(get: { !wide && selectedID != nil },
+                                    set: { if !$0, !wide, Date().timeIntervalSince(resizedAt) > 1.5 { selectedID = nil } })) {
             if let id = selectedID, let context = context(for: id) {
                 ServicePanel(context: context, request: panelRequest, tab: $panelTab, onClose: { selectedID = nil })
                     .presentationDetents([.medium, .large], selection: $detent)
                     .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                     .presentationContentInteraction(.scrolls)
                     .presentationDragIndicator(.visible)
+            }
+        }
+        .sheet(item: $openVolume, onDismiss: { Task { await load() } }) { request in
+            if let context = context(for: request.serviceID) {
+                SvcVolumeSheet(context: context, volume: request.volume)
             }
         }
         .alert("Not moved", isPresented: Binding(get: { moveFailed != nil }, set: { if !$0 { moveFailed = nil } })) {
@@ -69,7 +91,8 @@ struct ProjectView: View {
                 ProjectCanvas(services: services, connections: connections, selectedID: $selectedID,
                               visibleWidth: wide && selectedID != nil ? canvasSize.width - panelWidth - 32 : nil,
                               visibleHeight: wide || selectedID == nil ? nil : detent == .large ? canvasSize.height * 0.12 : canvasSize.height * 0.46,
-                              bottomInset: bottomInset, move: move)
+                              bottomInset: bottomInset, move: move,
+                              openVolume: { id, volume in openVolume = VolumeRequest(serviceID: id, volume: volume) })
                     .ignoresSafeArea(edges: .bottom)
                     .overlay(alignment: .topLeading) {
                         if let context = projectContext {
@@ -90,7 +113,9 @@ struct ProjectView: View {
 
     /// An iPad or an unfolded iPhone Duo: the service floats in a panel on the right, as the
     /// dashboard's; a narrower window opens it in a sheet from the bottom.
-    private var wide: Bool { sizeClass == .regular && canvasSize.width >= 700 }
+    /// Room for the floating panel beside the canvas: an iPad, an unfolded Duo (still a compact size
+    /// class), a phone on its side.
+    private var wide: Bool { canvasSize.width >= 700 }
 
     @ViewBuilder
     private var floatingPanel: some View {
@@ -196,9 +221,55 @@ struct ProjectView: View {
 struct ServiceNode: View {
     let item: CanvasService
     var selected = false
+    /// Opens the service's volume, from the strip under the card (VolumePanel.tsx).
+    var openVolume: ((SvcVolume) -> Void)?
 
     var body: some View {
+        VStack(spacing: 0) {
+            card.zIndex(1)
+            if let summary = item.volumes?.first, let volume = summary.volume { strip(volume) }
+        }
+    }
+
+    /// The volume, hanging under the card: a tap opens it, the card above opens the service.
+    private func strip(_ volume: SvcVolume) -> some View {
+        let changed = pendingChanges > 0 && !NodeStatus(item).busy
+        return Button { openVolume?(volume) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "externaldrive").font(.subheadline)
+                Text(volume.name).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                if let used = volume.usedBytes, used > 0 {
+                    Text(formatBytes(Double(used))).font(.caption.monospaced()).monospacedDigit()
+                }
+            }
+            .foregroundStyle(Theme.fgMuted)
+            .padding(.horizontal, 20)
+            .padding(.top, 16 + 10)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Opaque, as the dashboard's (fg 3% over the ground): the dots stay behind it.
+            .background(UnevenRoundedRectangle(bottomLeadingRadius: Theme.card, bottomTrailingRadius: Theme.card)
+                .fill(Theme.fg.opacity(0.03))
+                .background(UnevenRoundedRectangle(bottomLeadingRadius: Theme.card, bottomTrailingRadius: Theme.card).fill(Theme.bg)))
+            .overlay(UnevenRoundedRectangle(bottomLeadingRadius: Theme.card, bottomTrailingRadius: Theme.card)
+                .strokeBorder(changed ? Theme.change.opacity(0.35) : Theme.borderStrong, lineWidth: 1))
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressableStyle())
+        .padding(.top, -16)
+        .accessibilityLabel("\(volume.name), volume at \(volume.mountPath)")
+        .accessibilityHint("Opens the volume")
+        .accessibilityIdentifier("volume-strip")
+    }
+
+    @ViewBuilder
+    private var card: some View {
         let status = NodeStatus(item)
+        // Edited since the live deployment (pending.ts): the card turns blue until a deploy, unless
+        // one is already on its way.
+        let changes = pendingChanges
+        let changed = changes > 0 && !status.busy
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
                 ServiceIcon(item, size: 28)
@@ -217,11 +288,33 @@ struct ServiceNode: View {
                 }
                 Spacer(minLength: 0)
             }
+            // Clear of the Edited tag.
+            .padding(.trailing, changed ? 52 : 0)
             HStack(spacing: 10) {
-                StatusDot(tone: status.tone, pulsing: status.busy)
-                Text(status.label)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(status.tone == Theme.fgSubtle ? Theme.fgMuted : status.tone)
+                if changed {
+                    Image(systemName: "exclamationmark.circle")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.change)
+                    Text(changes == 1 ? "1 Change" : "\(changes) Changes")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.change)
+                } else {
+                    StatusDot(tone: status.tone, pulsing: status.busy)
+                    Text(status.label)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(status.tone == Theme.fgSubtle ? Theme.fgMuted : status.tone)
+                }
+                // Works, but something needs a person: amber and still, unlike work in progress.
+                if let count = item.attention?.count, count > 0 {
+                    Spacer(minLength: 8)
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle")
+                        Text("\(count)").monospacedDigit()
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.warning)
+                    .accessibilityLabel(count == 1 ? "1 item needs attention" : "\(count) items need attention")
+                }
             }
             .padding(.top, 24)
             if status.failing, let detail = (item.next ?? item.deployment)?.statusDetail, !detail.isEmpty {
@@ -237,11 +330,36 @@ struct ServiceNode: View {
         .padding(.bottom, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: .rect(cornerRadius: Theme.card))
+        .background {
+            if changed { RoundedRectangle(cornerRadius: Theme.card).fill(Theme.change.opacity(0.09)) }
+        }
+        .overlay(alignment: .topTrailing) {
+            if changed {
+                Text("Edited")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Theme.change, in: .rect(cornerRadius: 6))
+                    .padding(14)
+            }
+        }
         .overlay(RoundedRectangle(cornerRadius: Theme.card)
-            .strokeBorder(selected ? Theme.accent : status.failing ? Theme.danger.opacity(0.55) : Theme.borderStrong,
+            .strokeBorder(selected ? Theme.accent : changed ? Theme.change.opacity(0.55) : status.failing ? Theme.danger.opacity(0.55) : Theme.borderStrong,
                           lineWidth: selected ? 1.5 : 1))
         .shadow(color: .black.opacity(0.18), radius: 15, y: 10)
+        .animation(.smooth(duration: 0.3), value: changed)
         .accessibilityElement(children: .combine)
+        .accessibilityHint(changed ? "Changes wait for a deploy" : "")
+    }
+
+    /// How many changes wait for the next deploy: settings and variables, as the server counts them.
+    private var pendingChanges: Int {
+        guard let d = item.deployment, d.status != .removed, item.service.kind != "bucket" else { return 0 }
+        let settings = item.settingsChanged ?? false
+        let variables = item.variablesChanged ?? false
+        guard settings || variables else { return 0 }
+        return max(item.changes ?? 0, (settings ? 1 : 0) + (variables ? 1 : 0))
     }
 
     private var subtitle: String? {

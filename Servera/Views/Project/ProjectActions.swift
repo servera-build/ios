@@ -21,8 +21,9 @@ struct ProjectActions: View {
         return migration.environments.contains { $0.environmentId == context.environmentID }
     }
 
+    /// Each button its own item of the bar (ProjectScreen puts them in one group): one control in
+    /// the bar per button, so a tap lands at once, as the system's own bar buttons do.
     var body: some View {
-        HStack(spacing: 2) {
             if attentionCount > 0 {
                 Button { showAttention = true } label: {
                     HStack(spacing: 4) {
@@ -35,52 +36,49 @@ struct ProjectActions: View {
                 .accessibilityIdentifier("proj-attention")
                 .popover(isPresented: $showAttention) {
                     NavigationStack { ProjAttentionList(context: context, items: attention) }
-                        .frame(minWidth: 360, minHeight: 320)
+                        .frame(minWidth: sizeClass == .regular ? 360 : nil, minHeight: sizeClass == .regular ? 320 : nil)
                         .presentationDetents([.medium, .large])
                 }
             }
             if moving {
-                Button { showMigration = true } label: { Image(systemName: "arrow.left.arrow.right") }
+                Button { showMigration = true } label: { Image(systemName: "arrow.left.arrow.right").foregroundStyle(Theme.fgMuted) }
                     .accessibilityLabel("Moving from Railway")
                     .sheet(isPresented: $showMigration) {
                         NavigationStack { ProjMigrationPanel(context: context, migration: $migration, canvas: canvas) }
                             .presentationDetents([.medium, .large])
                     }
             }
-            Button { showActivity = true } label: { Image(systemName: "waveform.path.ecg") }
+            Button { showActivity = true } label: { Image(systemName: "waveform.path.ecg").foregroundStyle(Theme.fgMuted) }
                 .accessibilityLabel("Activity")
                 .accessibilityIdentifier("proj-activity")
                 .popover(isPresented: $showActivity) {
                     NavigationStack { ProjActivityFeed(context: context, canvas: canvas) }
-                        .frame(minWidth: 380, minHeight: 420)
+                        .frame(minWidth: sizeClass == .regular ? 380 : nil, minHeight: sizeClass == .regular ? 420 : nil)
                         .presentationDetents([.medium, .large])
                 }
-            if sizeClass == .regular {
-                Button { showNotifications = true } label: { Image(systemName: "bell") }
-                    .accessibilityLabel("Notifications")
-                    .popover(isPresented: $showNotifications) {
-                        ProjNotificationsNote {
-                            showNotifications = false
-                            showWebhooks = true
-                        }
+            Button { showNotifications = true } label: { Image(systemName: "bell").foregroundStyle(Theme.fgMuted) }
+                .accessibilityLabel("Notifications")
+                .popover(isPresented: $showNotifications) {
+                    ProjNotificationsNote {
+                        showNotifications = false
+                        showWebhooks = true
                     }
-                    .sheet(isPresented: $showWebhooks) {
-                        NavigationStack {
-                            ProjSettingsSectionView(context: context, section: .webhooks)
-                                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { showWebhooks = false } } }
-                        }
+                }
+                .sheet(isPresented: $showWebhooks) {
+                    NavigationStack {
+                        ProjSettingsSectionView(context: context, section: .webhooks)
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { showWebhooks = false } } }
                     }
-            }
+                }
             ProjAddMenu(context: context, canvas: canvas, reload: load)
-        }
-        .foregroundStyle(Theme.fgMuted)
-        .task(id: context.environmentID) {
-            await loadMigration()
-            while !Task.isCancelled {
-                await load()
-                try? await Task.sleep(for: .seconds(15))
-            }
-        }
+                .foregroundStyle(Theme.fgMuted)
+                .task(id: context.environmentID) {
+                    await loadMigration()
+                    while !Task.isCancelled {
+                        await load()
+                        try? await Task.sleep(for: .seconds(15))
+                    }
+                }
     }
 
     private func load() async {

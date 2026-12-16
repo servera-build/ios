@@ -98,43 +98,12 @@ struct DeploymentsTab: View {
 
     @ViewBuilder
     private func menu(_ d: Deployment) -> some View {
-        if d.status == .active {
-            Button("Deploy Latest", systemImage: "arrow.up.circle") { Task { await act(d, .latest) } }
-        }
-        if !d.inProgress {
-            Button("Redeploy", systemImage: "arrow.counterclockwise") { Task { await act(d, .redeploy) } }
-        }
-        if d.status != .active, !d.inProgress, d.status != .waiting {
-            Button("Roll Back to This", systemImage: "clock.arrow.circlepath") { Task { await act(d, .rollback) } }
-        }
-        if d.inProgress {
-            Button("Cancel Deployment", systemImage: "xmark.circle", role: .destructive) { Task { await act(d, .cancel) } }
-        }
-        if d.status == .active || d.status == .crashed {
-            Button("Stop Deployment…", systemImage: "stop.circle", role: .destructive) { stopping = d }
-        }
+        DeploymentMenuItems(deployment: d, run: { action in Task { await act(d, action) } }, stop: { stopping = d })
     }
 
-    enum Action { case latest, redeploy, rollback, cancel, stop }
-
-    private func act(_ d: Deployment, _ action: Action) async {
-        let name = context.service.name
-        let (reason, done): (String, String) = switch action {
-        case .latest: ("Deploy \(name)", "Deploying \(name)")
-        case .redeploy: ("Redeploy \(name)", "Redeploying \(name)")
-        case .rollback: ("Roll back \(name)", "Rolling back \(name)")
-        case .cancel: ("Cancel the deployment of \(name)", "Deployment cancelled")
-        case .stop: ("Stop \(name)", "\(name) stopped")
-        }
-        guard await OwnerCheck.confirm(reason) else { return }
+    private func act(_ d: Deployment, _ action: DeploymentAction) async {
         do {
-            let id = d.id.uuidString
-            switch action {
-            case .latest: try await context.client.post("/services/\(context.service.id.uuidString)/deployments", query: context.query)
-            case .redeploy: try await context.client.post("/deployments/\(id)/redeploy")
-            case .rollback: try await context.client.post("/deployments/\(id)/redeploy", query: ["rollback": "true"])
-            case .cancel, .stop: try await context.client.post("/deployments/\(id)/cancel")
-            }
+            guard let done = try await action.run(d, context: context) else { return }
             toast = Toast(text: done)
             await load()
             await context.reload()
@@ -249,142 +218,6 @@ struct DeploymentRow: View {
             if lead, let live = d.liveAt { parts.append("live for \(relativeTime(live).replacingOccurrences(of: " ago", with: ""))") }
         }
         return parts.joined(separator: " · ")
-    }
-}
-
-/// A deployment's sheet (DeploymentSheet in the dashboard): its details, and its build and deploy logs.
-struct DeploymentSheet: View {
-    let context: ServiceContext
-    @State var deployment: Deployment
-    @Environment(\.dismiss) private var dismiss
-    @State private var tab = 0
-    @State private var lines: [DeploymentLogLine] = []
-    @State private var ended = false
-
-    var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Circle().fill(DeploymentTone.of(deployment.status)).frame(width: 8, height: 8)
-                        Text(DeploymentTone.label(deployment.status))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(DeploymentTone.of(deployment.status) == Theme.fgSubtle ? Theme.fgMuted : DeploymentTone.of(deployment.status))
-                    }
-                    Text(deployment.title)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Theme.fg)
-                        .lineLimit(2)
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 12)
-                HStack(spacing: 24) {
-                    ForEach(Array(["Details", "Build Logs", "Deploy Logs"].enumerated()), id: \.offset) { index, title in
-                        Button { tab = index } label: {
-                            Text(title)
-                                .font(.subheadline.weight(tab == index ? .semibold : .regular))
-                                .foregroundStyle(tab == index ? Theme.fg : Theme.fgMuted)
-                                .padding(.vertical, 10)
-                                .overlay(alignment: .bottom) {
-                                    Rectangle().fill(tab == index ? Theme.fg : .clear).frame(height: 2).offset(y: 1)
-                                }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 20)
-                Rectangle().fill(Theme.border).frame(height: 1)
-                switch tab {
-                case 0: details
-                case 1: LogLines(lines: build.map { ($0.ts, $0.stream, $0.line) }, empty: ended ? "No build output" : "Waiting for the build…")
-                default: LogLines(lines: deploy.map { ($0.ts, $0.stream, $0.line) }, empty: ended ? "No output" : "Waiting for it to start…")
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Theme.bg)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.foregroundStyle(Theme.fg)
-                }
-            }
-        }
-        .presentationBackground(Theme.bg)
-        .task { await follow() }
-    }
-
-    /// The build's output: its own stream, and system lines up to the end of the build.
-    private var build: [DeploymentLogLine] {
-        lines.filter { $0.stream == "build" || ($0.stream == "system" && $0.ts <= (deployment.buildFinishedAt ?? .distantFuture)) }
-    }
-
-    private var deploy: [DeploymentLogLine] {
-        lines.filter { !($0.stream == "build" || ($0.stream == "system" && $0.ts <= (deployment.buildFinishedAt ?? .distantFuture))) }
-    }
-
-    private var details: some View {
-        let d = deployment
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if [.failed, .crashed].contains(d.status), let detail = d.statusDetail, !detail.isEmpty {
-                    Text(detail)
-                        .font(.callout)
-                        .foregroundStyle(Theme.fg)
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.danger.opacity(0.12), in: .rect(cornerRadius: Theme.card))
-                        .padding(.bottom, 16)
-                }
-                if let repo = d.source?.repo, !repo.isEmpty { fact("Repository", repo) }
-                if let branch = d.source?.branch, !branch.isEmpty { fact("Branch", branch) }
-                if let sha = d.shortSHA { fact("Commit", sha, mono: true) }
-                if let author = d.source?.authorName, !author.isEmpty { fact("Author", author) }
-                if let image = d.source?.image ?? d.image, d.source?.commit == nil { fact("Image", image, mono: true) }
-                fact("Trigger", triggerName(d.trigger).capitalizedFirst)
-                Rectangle().fill(Theme.border).frame(height: 1).padding(.vertical, 12)
-                fact("Queued", d.createdAt.formatted(Date.FormatStyle(date: .abbreviated, time: .standard, locale: Locale(identifier: "en_GB"))))
-                if let start = d.buildStartedAt, let end = d.buildFinishedAt { fact("Build", formatDuration(end.timeIntervalSince(start))) }
-                if let start = d.startedAt, let live = d.liveAt { fact("Start", formatDuration(live.timeIntervalSince(start))) }
-                if let live = d.liveAt { fact("Live", live.formatted(Date.FormatStyle(date: .abbreviated, time: .standard, locale: Locale(identifier: "en_GB")))) }
-                if let end = d.finishedAt { fact("Ended", end.formatted(Date.FormatStyle(date: .abbreviated, time: .standard, locale: Locale(identifier: "en_GB")))) }
-            }
-            .padding(20)
-        }
-    }
-
-    private func fact(_ label: String, _ value: String, mono: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label).foregroundStyle(Theme.fgMuted).frame(width: 92, alignment: .leading)
-            Text(value)
-                .font(mono ? .footnote.monospaced() : .subheadline)
-                .foregroundStyle(Theme.fg)
-                .textSelection(.enabled)
-            Spacer(minLength: 0)
-        }
-        .font(.subheadline)
-        .padding(.vertical, 7)
-    }
-
-    /// Follows the deployment's log stream: lines and the deployment as they change, until it ends.
-    private func follow() async {
-        let stream = context.client.events("/deployments/\(deployment.id.uuidString)/logs")
-        do {
-            for try await event in stream {
-                switch event.name {
-                case "logs":
-                    if let batch = try? APIClient.decode([DeploymentLogLine].self, from: event.data) {
-                        let known = Set(lines.map(\.seq))
-                        lines.append(contentsOf: batch.filter { !known.contains($0.seq) })
-                    }
-                case "deployment":
-                    if let d = try? APIClient.decode(Deployment.self, from: event.data) { deployment = d }
-                case "end":
-                    ended = true
-                default:
-                    break
-                }
-            }
-        } catch {}
-        ended = true
     }
 }
 

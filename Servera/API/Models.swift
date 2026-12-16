@@ -90,6 +90,8 @@ struct CanvasService: Decodable, Sendable, Identifiable {
     let settingsChanged: Bool?
     let variablesChanged: Bool?
     let changes: Int?
+    /// What works but needs a person (a domain not pointing here, a reference that resolves to nothing).
+    let attention: [ProjAttention]?
     var id: UUID { service.id }
 }
 
@@ -143,8 +145,20 @@ struct DomainSummary: Decodable, Sendable, Identifiable {
     }
 }
 
+/// A service's volume as the canvas has it: shown in a strip under its card, opened in its own sheet.
 struct VolumeSummary: Decodable, Sendable {
+    let id: UUID?
+    let name: String?
+    let mountPath: String?
+    let nodeId: UUID?
     let usedBytes: Int64?
+    let createdAt: Date?
+
+    /// The whole volume, for its sheet, once the canvas gave all of it.
+    var volume: SvcVolume? {
+        guard let id, let name, let mountPath, let createdAt else { return nil }
+        return SvcVolume(id: id, name: name, mountPath: mountPath, nodeId: nodeId, usedBytes: usedBytes, createdAt: createdAt)
+    }
 }
 
 struct Replica: Decodable, Sendable {
@@ -173,6 +187,8 @@ struct Deployment: Decodable, Sendable, Hashable, Identifiable {
     let image: String?
     let nodeId: UUID?
     let changeMessage: String?
+    /// The configuration it was deployed with: the deployment sheet's Configuration.
+    let config: JSONValue?
     let createdAt: Date
     let updatedAt: Date?
     let buildStartedAt: Date?

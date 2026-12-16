@@ -15,84 +15,6 @@ struct SvcChangeTag: View {
     }
 }
 
-/// The add row: a name and a value, Return or Add to save. Pasting a .env file adds every variable in it.
-struct SvcAddVariable: View {
-    let existing: Set<String>
-    let references: SvcReferenceSet
-    let saving: Bool
-    let hint: String?
-    let add: ([String: String]) async -> Bool
-    @State private var key = ""
-    @State private var value = ""
-    @State private var touched = false
-
-    private var trimmed: String { key.trimmingCharacters(in: .whitespaces) }
-
-    private var keyError: String? {
-        if trimmed.isEmpty { return "Name is required" }
-        if !SvcDotenv.isValidKey(trimmed) { return "Letters, digits and underscores, not starting with a digit" }
-        if existing.contains(trimmed) { return "Exists already: edit it above" }
-        return nil
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TextField("NEW_VARIABLE", text: $key, axis: .vertical)
-                .font(.subheadline.monospaced())
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .foregroundStyle(Theme.fg)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(Theme.field, in: .rect(cornerRadius: Theme.control))
-                .overlay(RoundedRectangle(cornerRadius: Theme.control)
-                    .strokeBorder(touched && keyError != nil && !key.isEmpty ? Theme.danger : Theme.border, lineWidth: 1))
-                .accessibilityLabel("New variable's name")
-                .accessibilityIdentifier("variable-key")
-                .onChange(of: key) { old, new in keyChanged(old: old, new: new) }
-            if touched, let keyError, !key.isEmpty {
-                Text(keyError).font(.caption).foregroundStyle(Theme.danger)
-            }
-            HStack(alignment: .top, spacing: 8) {
-                SvcValueField(placeholder: "Value", text: $value, references: references, onSubmit: submit,
-                              onPasteEnv: { set in Task { _ = await add(set) } })
-                SmallButton(title: "Add", systemImage: "plus", primary: true, busy: saving, action: submit)
-                    .disabled(trimmed.isEmpty)
-                    .opacity(trimmed.isEmpty ? 0.4 : 1)
-                    .padding(.top, 5)
-            }
-            if let hint {
-                Text("\(hint) Paste a .env file to add many at once.").font(.caption).foregroundStyle(Theme.fgSubtle)
-            }
-        }
-    }
-
-    /// Spaces become underscores; a pasted .env file adds every variable in it.
-    private func keyChanged(old: String, new: String) {
-        if new.contains("\n"), new.contains("=") {
-            let parsed = SvcDotenv.parse(new)
-            if parsed.values.count >= 2 {
-                key = old
-                Task { _ = await add(parsed.values) }
-                return
-            }
-        }
-        if new.hasSuffix("\n") {
-            key = old
-            submit()
-            return
-        }
-        let cleaned = new.replacing(#/\s/#, with: "_")
-        if cleaned != new { key = cleaned }
-    }
-
-    private func submit() {
-        touched = true
-        guard keyError == nil else { return }
-        Task { _ = await add([trimmed: value]) }
-    }
-}
-
 /// One variable: its name, its value hidden until the eye shows it (a reference shown as what it
 /// points at, a sealed one never), what changed, and its actions in a menu. A tap edits it.
 struct SvcVariableRow: View {
@@ -105,7 +27,6 @@ struct SvcVariableRow: View {
     let patch: (SvcVariablesPatch) async -> Bool
     @State private var revealed = false
     @State private var editing = false
-    @State private var draft = ""
     @State private var confirmSeal = false
     @State private var confirmDelete = false
     @State private var copied = false
@@ -116,8 +37,11 @@ struct SvcVariableRow: View {
     private var canSeal: Bool { !sealed && !whole && !variable.value.isEmpty }
 
     var body: some View {
-        Group {
-            if editing { editor } else { row }
+        row
+        .sheet(isPresented: $editing) {
+            SvcVariableSheet(purpose: .edit(key: variable.key, value: variable.value, sealed: sealed), references: references) { set in
+                await patch(SvcVariablesPatch(set: set))
+            }
         }
         .confirmationDialog("Seal \(variable.key)?", isPresented: $confirmSeal, titleVisibility: .visible) {
             Button("Seal Variable") { Task { _ = await patch(SvcVariablesPatch(seal: [variable.key])) } }
@@ -218,31 +142,8 @@ struct SvcVariableRow: View {
         Button("Delete…", systemImage: "trash", role: .destructive) { confirmDelete = true }
     }
 
-    private var editor: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(variable.key).font(.subheadline.monospaced()).foregroundStyle(Theme.fg)
-            // A sealed value cannot be shown, so it is replaced, not edited.
-            SvcValueField(placeholder: sealed ? "New value (stays sealed)" : "Value", text: $draft, references: references,
-                          autofocus: true, onSubmit: save)
-            HStack(spacing: 8) {
-                Spacer()
-                SmallButton(title: "Cancel") { editing = false }
-                SmallButton(title: "Save", primary: true, busy: saving, action: save)
-            }
-        }
-        .padding(16)
-        .background(Theme.surface2)
-    }
-
     private func startEditing() {
-        draft = sealed ? "" : variable.value
         editing = true
-    }
-
-    private func save() {
-        Task {
-            if await patch(SvcVariablesPatch(set: [variable.key: draft])) { editing = false }
-        }
     }
 }
 

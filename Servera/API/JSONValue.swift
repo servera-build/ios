@@ -34,6 +34,13 @@ enum JSONValue: Codable, Sendable, Equatable, Hashable {
         }
     }
 
+    /// The value as indented JSON, keys in order: for reading.
+    var prettyPrinted: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
     /// The value at a dotted path ("deploy.resources.cpus"), or null.
     subscript(path: String) -> JSONValue {
         get {

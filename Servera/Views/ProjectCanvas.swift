@@ -39,14 +39,18 @@ struct ProjectCanvas: View {
     /// What the bottom bar covers: the controls sit above it.
     var bottomInset: CGFloat = 0
     let move: (UUID, CGPoint) -> Void
+    /// A service's volume, opened from the strip under its card.
+    var openVolume: (UUID, SvcVolume) -> Void = { _, _ in }
 
     static let nodeWidth: CGFloat = 292
     nonisolated static let grid: CGFloat = 20
-    private static let minScale: CGFloat = 0.25
+    private static let minScale: CGFloat = 0.1
     private static let maxScale: CGFloat = 1.75
 
     @State private var camera = Camera()
     @State private var fitted = false
+    /// Where the last fit put the camera: while it is still there, a new size fits again.
+    @State private var lastFit: Camera?
     @State private var heights: [UUID: CGFloat] = [:]
     @State private var size: CGSize = .zero
     /// The card held up to move, and where it is now, on the grid.
@@ -88,8 +92,9 @@ struct ProjectCanvas: View {
             .clipped()
             .onGeometryChange(for: CGSize.self) { $0.size } action: { new in
                 size = new
-                if !fitted, !services.isEmpty, new.width > 0 { fit(animated: false) }
+                if !services.isEmpty, new.width > 0, !fitted || untouched { fit(animated: false) }
             }
+            .onChange(of: bottomInset) { if untouched { fit(animated: false) } }
             .simultaneousGesture(dragGesture)
             .simultaneousGesture(pinchGesture)
             .onTapGesture(count: 2) { location in
@@ -116,7 +121,7 @@ struct ProjectCanvas: View {
         let selected = selectedID == item.id
         let isLifted = lifted == item.id
         let dimmed = lifted == nil && selectedID != nil && !selected && !neighbours.contains(item.id)
-        return ServiceNode(item: item, selected: selected || isLifted)
+        return ServiceNode(item: item, selected: selected || isLifted, openVolume: { openVolume(item.id, $0) })
             .frame(width: Self.nodeWidth)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[item.id] = $0 }
             .scaleEffect(isLifted ? 1.03 : 1)
@@ -290,25 +295,21 @@ struct ProjectCanvas: View {
     }
 
     /// The whole project in view, as the dashboard opens it: 12% around, never larger than life.
+    /// Not moved since the last fit, and no card selected: a new size or inset fits again, so a
+    /// rotation or an unfolded iPhone Duo still shows the whole project.
+    private var untouched: Bool { selectedID == nil && lastFit != nil && camera == lastFit }
+
+    /// The whole project, centred in what the bars leave in view, as the dashboard opens it.
     private func fit(animated: Bool) {
         let rects = Array(boxes(layout()).values)
         guard let first = rects.first, size.width > 0 else { return }
         let bounds = rects.dropFirst().reduce(first) { $0.union($1) }
         let width = visibleWidth ?? size.width
-        let height = visibleHeight ?? size.height
-        let whole = min(max(min(width * 0.76 / bounds.width, height * 0.76 / bounds.height), Self.minScale), 1)
-        // On a phone, a project too wide to read whole opens readable, on its first cards: the rest
-        // is a drag away, and the fit button shows everything.
-        let readable = width < 600 ? width * 0.45 / Self.nodeWidth : 0
-        let scale = animated ? whole : max(whole, min(readable, 1))
-        let target: Camera
-        if scale > whole {
-            let left = boxes(layout()).values.min { $0.minX < $1.minX }.map(\.minX) ?? bounds.minX
-            target = Camera(offset: CGPoint(x: 20 - min(left, bounds.minX) * scale, y: height / 2 - bounds.midY * scale), scale: scale)
-        } else {
-            target = Camera(offset: CGPoint(x: width / 2 - bounds.midX * scale, y: height / 2 - bounds.midY * scale), scale: scale)
-        }
+        let height = visibleHeight ?? max(size.height - bottomInset, 1)
+        let scale = min(max(min(width * 0.86 / bounds.width, height * 0.86 / bounds.height), Self.minScale), 1)
+        let target = Camera(offset: CGPoint(x: width / 2 - bounds.midX * scale, y: height / 2 - bounds.midY * scale), scale: scale)
         fitted = true
+        lastFit = target
         if animated { withAnimation(.smooth(duration: 0.45)) { camera = target } } else { camera = target }
     }
 

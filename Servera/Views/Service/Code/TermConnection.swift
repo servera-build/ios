@@ -6,8 +6,10 @@ enum TermMode: String, Hashable, Sendable {
     case shell, db
 }
 
-/// Where a terminal session is: on its way, open, over (with its exit code), or refused.
+/// Where a terminal session is: not started, on its way, open, over (with its exit code), or refused.
 enum TermState: Equatable, Sendable {
+    /// Not shown yet: a session connects the first time it is on screen.
+    case idle
     case connecting
     case open
     /// noShell: the shell could not start (exit 127 before anything was typed): the image has none.

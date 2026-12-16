@@ -19,6 +19,7 @@ struct ProjectScreen: View {
     @State private var project: ProjectSummary
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dismiss) private var dismiss
 
     init(installation: Installation, project: ProjectSummary) {
         self.installation = installation
@@ -49,14 +50,22 @@ struct ProjectScreen: View {
         }
         .tabViewStyle(.tabBarOnly)
         .tint(Theme.fg)
-        // The project has its own bar: the app's tabs step aside while it is open.
-        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.bg, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .principal) { breadcrumb }
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Projects", systemImage: "chevron.left") { dismiss() }
+                    .accessibilityIdentifier("project-back")
+            }
+            // Where the dashboard has it: at the start of the bar, after the way back.
+            if #available(iOS 26.0, *) {
+                ToolbarItem(placement: .topBarLeading) { breadcrumb }
+                    .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarLeading) { breadcrumb }
+            }
             if let context {
-                ToolbarItem(placement: .topBarTrailing) { ProjectActions(context: context) }
+                ToolbarItemGroup(placement: .topBarTrailing) { ProjectActions(context: context) }
             }
         }
         .onChange(of: model.destination) { if model.destination?.projectID == project.id { section = .architecture } }
@@ -90,16 +99,14 @@ struct ProjectScreen: View {
     @ViewBuilder
     private var breadcrumb: some View {
         if sizeClass == .compact {
-            VStack(spacing: 0) {
-                Text(project.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.fg)
-                    .lineLimit(1)
-                if let context {
-                    ProjEnvironmentMenu(context: context, environmentID: $environmentID, reload: { await reloadProject() }, compact: true)
-                }
+            if let context {
+                // The name and the environment in one button: they line up, and the whole is the menu.
+                ProjEnvironmentMenu(context: context, environmentID: $environmentID, reload: { await reloadProject() },
+                                    compact: true, title: project.name)
+                    .frame(maxWidth: 170, alignment: .leading)
+            } else {
+                Text(project.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
             }
-            .frame(maxWidth: 180)
         } else {
             HStack(spacing: 8) {
                 ProjectLogo(address: project.logo, installation: installation, size: 22)
