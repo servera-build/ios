@@ -125,6 +125,45 @@ final class ScreensUITests: XCTestCase {
         shot(app, (env["PREFIX"] ?? "") + "motion-end", env)
     }
 
+    /// Slides a finger along a service's CPU chart, and lifts a card with a short hold and moves it,
+    /// for a recording to show both. CHART names the project and SERVICE the service.
+    @MainActor
+    func testTouches() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let project = env["CHART"].flatMap({ $0.isEmpty ? nil : $0 }), let service = env["SERVICE"] else { throw XCTSkip("no CHART") }
+        let app = XCUIApplication()
+        app.launch()
+        guard app.staticTexts["Projects"].waitForExistence(timeout: 20) else { throw XCTSkip("the app is not paired") }
+        let projectCard = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", project)).firstMatch
+        for _ in 0..<8 where !(projectCard.exists && projectCard.isHittable) { app.swipeUp() }
+        projectCard.tap()
+        let node = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", service + ",")).firstMatch
+        XCTAssertTrue(node.waitForExistence(timeout: 10))
+        sleep(2)
+        // A short hold lifts the card and it moves on its own: its distance to another card changes,
+        // which a pan of the whole canvas would not do. Then it goes back.
+        let other = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Running' AND NOT (label BEGINSWITH %@)", service + ",")).firstMatch
+        let gap = { node.frame.minY - other.frame.minY }
+        let before = gap()
+        let start = node.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.3, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 60)), withVelocity: 80, thenHoldForDuration: 0.5)
+        sleep(1)
+        XCTAssertGreaterThan(abs(gap() - before), 30, "a short hold did not lift the card")
+        let moved = node.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        moved.press(forDuration: 0.3, thenDragTo: moved.withOffset(CGVector(dx: 0, dy: -60)), withVelocity: 80, thenHoldForDuration: 0.3)
+        sleep(1)
+        XCTAssertLessThan(abs(gap() - before), 12, "the card did not come back")
+        node.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let cpu = app.otherElements.containing(NSPredicate(format: "label BEGINSWITH 'CPU'")).firstMatch
+        let chart = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'CPU'")).firstMatch
+        XCTAssertTrue(chart.waitForExistence(timeout: 10) || cpu.exists)
+        sleep(2)
+        let left = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
+        left.press(forDuration: 0.4, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)),
+                   withVelocity: 120, thenHoldForDuration: 1)
+        sleep(1)
+    }
+
     /// Opens the app at a place, as a tapped notification does: OPEN_LINK is a servera://open link.
     @MainActor
     func testOpenLink() throws {

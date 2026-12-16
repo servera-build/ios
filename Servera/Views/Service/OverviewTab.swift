@@ -431,12 +431,12 @@ private struct Activity: View {
             SectionHeading(title: "Activity") { rangePicker }
             let points = resources?.points ?? []
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 28, alignment: .top)], alignment: .leading, spacing: 18) {
-                Trend(label: "CPU",
+                TrendChart(label: "CPU",
                       value: running ? formatPercent(item.cpuPercent ?? 0) : "—",
                       values: points.map { ($0.ts, $0.cpuPercent) },
                       format: formatPercent,
                       tone: Theme.series1)
-                Trend(label: "Memory",
+                TrendChart(label: "Memory",
                       value: running ? formatMegabytes(item.memoryMB ?? 0) : "—",
                       values: points.map { ($0.ts, $0.memoryBytes / 1_048_576) },
                       format: formatMegabytes,
@@ -444,13 +444,13 @@ private struct Activity: View {
                 if hasHTTP {
                     let hp = http?.points ?? []
                     let requests = http?.summary?.requests ?? 0
-                    Trend(label: "Requests",
+                    TrendChart(label: "Requests",
                           value: Int(requests).formatted(),
                           note: requests > 0 ? String(format: "%.1f%% errors", (http?.summary?.errorRate ?? 0) * 100) : nil,
                           values: hp.map { ($0.ts, $0.requests) },
                           format: { Int($0.rounded()).formatted() },
                           tone: Theme.series3)
-                    Trend(label: "Response time",
+                    TrendChart(label: "Response time",
                           value: requests > 0 ? milliseconds(http?.summary?.p95Ms ?? 0) : "—",
                           values: hp.map { ($0.ts, $0.requests > 0 ? ($0.p95Ms ?? 0) : 0) },
                           format: milliseconds,
@@ -494,47 +494,5 @@ private struct Activity: View {
             query["since"] = range == "168h" ? "24h" : range
             http = try? await context.client.get("/services/\(id)/http-metrics", query: query)
         }
-    }
-}
-
-/// One measure: its name, value now and peak, and a line of it over the range.
-private struct Trend: View {
-    let label: String
-    let value: String
-    var note: String?
-    let values: [(Date, Double)]
-    let format: (Double) -> String
-    let tone: Color
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted)
-                Text(value).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg).monospacedDigit()
-                if let line = note ?? peak {
-                    Text(line).font(.caption).foregroundStyle(Theme.fgSubtle)
-                }
-            }
-            .frame(width: 104, alignment: .leading)
-            Chart {
-                ForEach(Array(values.enumerated()), id: \.offset) { _, point in
-                    LineMark(x: .value("Time", point.0), y: .value(label, point.1))
-                        .foregroundStyle(tone)
-                        .lineStyle(StrokeStyle(lineWidth: 1.5))
-                        .interpolationMethod(.monotone)
-                }
-            }
-            .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
-            .chartYScale(domain: 0...max(values.map(\.1).max() ?? 1, 0.0001) * 1.15)
-            .frame(height: 48)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label) \(value)")
-    }
-
-    private var peak: String? {
-        guard let max = values.map(\.1).max(), max > 0 else { return nil }
-        return "peak \(format(max))"
     }
 }

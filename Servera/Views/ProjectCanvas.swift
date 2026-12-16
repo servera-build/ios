@@ -50,12 +50,13 @@ struct ProjectCanvas: View {
     /// The card held up to move, and where it is now, on the grid.
     @State private var lifted: UUID?
     @State private var liftedAt: CGPoint?
+    /// Where the held card was when it was lifted: the drag is measured from there.
+    @State private var liftOrigin: CGPoint?
     /// Where a moved card was let go, until the canvas says the same.
     @State private var moved: [UUID: CGPoint] = [:]
     /// The drag in progress: the camera and finger it started from. A new finger, or one that
     /// stays after a pinch, starts afresh, so nothing is left half-done.
     @State private var panStart: (camera: Camera, translation: CGSize, location: CGPoint)?
-    @State private var liftStart: (origin: CGPoint, translation: CGSize)?
     @State private var pinchStart: Camera?
 
     var body: some View {
@@ -69,7 +70,8 @@ struct ProjectCanvas: View {
             }
             .overlay(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
-                    EdgeLayer(connections: connections, boxes: boxes, origin: world.origin, focus: selectedID ?? lifted)
+                    EdgeLayer(connections: connections, boxes: boxes, origin: world.origin, focus: selectedID ?? lifted,
+                              fadeOthers: selectedID != nil && lifted == nil)
                     ForEach(services) { item in
                         if let box = boxes[item.id] {
                             node(item, box: box, origin: world.origin)
@@ -111,7 +113,7 @@ struct ProjectCanvas: View {
     private func node(_ item: CanvasService, box: CGRect, origin: CGPoint) -> some View {
         let selected = selectedID == item.id
         let isLifted = lifted == item.id
-        let dimmed = selectedID != nil && !selected && !neighbours.contains(item.id)
+        let dimmed = lifted == nil && selectedID != nil && !selected && !neighbours.contains(item.id)
         return ServiceNode(item: item, selected: selected || isLifted)
             .frame(width: Self.nodeWidth)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[item.id] = $0 }
@@ -123,11 +125,7 @@ struct ProjectCanvas: View {
             .offset(x: box.minX - origin.x, y: box.minY - origin.y)
             .zIndex(isLifted ? 2 : selected ? 1 : 0)
             .onTapGesture { selectedID = item.id }
-            .onLongPressGesture(minimumDuration: 0.35, maximumDistance: 8) {
-                lifted = item.id
-                liftedAt = box.origin
-                liftStart = nil
-            }
+            .gesture(liftGesture(for: item.id, origin: box.origin))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(named: "Open") { selectedID = item.id }
     }
@@ -139,22 +137,58 @@ struct ProjectCanvas: View {
 
     // MARK: Gestures
 
+    /// A short hold lifts a card, as on the Home Screen: quick enough to feel direct, long enough
+    /// that a drag across the canvas still moves the view. The card is lifted the moment the hold
+    /// is recognised, before it moves, and from then this gesture carries it along the dots.
+    private func liftGesture(for id: UUID, origin: CGPoint) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.2, maximumDistance: 6)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .onChanged { value in
+                switch value {
+                case .first(true):
+                    lift(id, at: origin)
+                case .second(true, let drag):
+                    lift(id, at: origin)
+                    let start = liftOrigin ?? origin
+                    let t = drag?.translation ?? .zero
+                    let x = start.x + t.width / camera.scale
+                    let y = start.y + t.height / camera.scale
+                    let snapped = CGPoint(x: (x / Self.grid).rounded() * Self.grid, y: (y / Self.grid).rounded() * Self.grid)
+                    if snapped != liftedAt { liftedAt = snapped }
+                default:
+                    break
+                }
+            }
+            .onEnded { _ in drop() }
+    }
+
+    private func lift(_ id: UUID, at origin: CGPoint) {
+        guard lifted != id else { return }
+        lifted = id
+        liftedAt = origin
+        liftOrigin = origin
+        panStart = nil
+    }
+
+    /// Lets a held card go where it is: on the grid, saved for the dashboard too.
+    private func drop() {
+        guard let id = lifted else { return }
+        let origin = layout()[id] ?? .zero
+        let landed = liftedAt ?? origin
+        moved[id] = landed
+        lifted = nil
+        liftedAt = nil
+        liftOrigin = nil
+        let saved = services.first { $0.id == id }.map { CGPoint(x: $0.service.canvasX ?? 0, y: $0.service.canvasY ?? 0) }
+        if saved != landed { move(id, landed) }
+    }
+
     /// One drag for everything a finger does on the canvas: it moves a held card along the dots,
     /// or the view. It starts afresh whenever its start is not this finger's, so it never sticks.
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                if pinchStart != nil { panStart = nil; return }
-                if let id = lifted {
-                    let origin = layout()[id] ?? .zero
-                    if liftStart == nil { liftStart = (origin, value.translation) }
-                    guard let start = liftStart else { return }
-                    let x = start.origin.x + (value.translation.width - start.translation.width) / camera.scale
-                    let y = start.origin.y + (value.translation.height - start.translation.height) / camera.scale
-                    let snapped = CGPoint(x: (x / Self.grid).rounded() * Self.grid, y: (y / Self.grid).rounded() * Self.grid)
-                    if snapped != liftedAt { liftedAt = snapped }
-                    return
-                }
+                if pinchStart != nil || lifted != nil { panStart = nil; return }
                 if panStart == nil || panStart?.location != value.startLocation {
                     panStart = (camera, value.translation, value.startLocation)
                 }
@@ -164,16 +198,9 @@ struct ProjectCanvas: View {
             }
             .onEnded { value in
                 defer { panStart = nil }
-                if let id = lifted {
-                    let origin = layout()[id] ?? .zero
-                    let landed = liftedAt ?? origin
-                    moved[id] = landed
-                    lifted = nil
-                    liftedAt = nil
-                    liftStart = nil
-                    if landed != origin || services.first(where: { $0.id == id }).map({ CGPoint(x: $0.service.canvasX ?? 0, y: $0.service.canvasY ?? 0) }) != landed {
-                        move(id, landed)
-                    }
+                if lifted != nil {
+                    // The card's own gesture lets it go; should that one be cancelled, this does.
+                    Task { @MainActor in drop() }
                     return
                 }
                 guard panStart != nil, pinchStart == nil else { return }
@@ -333,6 +360,9 @@ private struct EdgeLayer: View {
     let boxes: [UUID: CGRect]
     let origin: CGPoint
     let focus: UUID?
+    /// A selected card's lines stand out by fading the rest; a held card's only light up, so the
+    /// whole map stays in view while it moves.
+    var fadeOthers = true
 
     var body: some View {
         TimelineView(.animation(paused: focus == nil)) { timeline in
@@ -350,7 +380,7 @@ private struct EdgeLayer: View {
                             EdgeRoute.arrow(tip: route.tip, direction: route.direction)
                                 .fill(color)
                         }
-                        .opacity(focus != nil && !touches ? 0.12 : 1)
+                        .opacity(fadeOthers && focus != nil && !touches ? 0.12 : 1)
                         .animation(.smooth(duration: 0.25), value: touches)
                     }
                 }
