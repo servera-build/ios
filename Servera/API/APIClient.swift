@@ -1,0 +1,97 @@
+import Foundation
+
+/// Servera's API (`/api/v1`), as one installation answers it. The contract is the OpenAPI
+/// document each release publishes; this client reads only what the app shows.
+struct APIClient: Sendable {
+    let server: URL
+    let token: String?
+
+    private static let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .custom { decoder in
+            let text = try decoder.singleValueContainer().decode(String.self)
+            if let date = ISO8601DateFormatter.withFraction.date(from: text) ?? ISO8601DateFormatter.plain.date(from: text) {
+                return date
+            }
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "not a date: \(text)"))
+        }
+        return d
+    }()
+
+    func get<T: Decodable & Sendable>(_ path: String, query: [String: String] = [:]) async throws -> T {
+        try await send("GET", path, query: query, body: Optional<Empty>.none)
+    }
+
+    func post<T: Decodable & Sendable, B: Encodable & Sendable>(_ path: String, body: B) async throws -> T {
+        try await send("POST", path, body: body)
+    }
+
+    func put(_ path: String) async throws {
+        let _: Empty? = try await send("PUT", path, body: Optional<Empty>.none)
+    }
+
+    func delete(_ path: String) async throws {
+        let _: Empty? = try await send("DELETE", path, body: Optional<Empty>.none)
+    }
+
+    /// The bytes at an address the installation gave, such as a project's logo.
+    func data(at address: String) async throws -> Data {
+        guard let url = URL(string: address, relativeTo: server) else { throw APIError(status: 0, message: nil) }
+        var request = URLRequest(url: url)
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw APIError(status: status, message: nil) }
+        return data
+    }
+
+    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, query: [String: String] = [:], body: B?) async throws -> T {
+        var components = URLComponents(url: server.appending(path: "/api/v1" + path), resolvingAgainstBaseURL: false)!
+        if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(body)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
+            throw APIError(status: status, message: message)
+        }
+        if T.self == Empty.self || T.self == Optional<Empty>.self || data.isEmpty {
+            return try Self.decoder.decode(T.self, from: Data("{}".utf8))
+        }
+        return try Self.decoder.decode(T.self, from: data)
+    }
+}
+
+struct Empty: Codable, Sendable {}
+
+private struct ErrorBody: Decodable { let error: String }
+
+/// A failed request, in the installation's own words when it gave any.
+struct APIError: Error, LocalizedError, Equatable {
+    let status: Int
+    let message: String?
+
+    /// The device token was revoked (unpaired from the dashboard) or has expired.
+    var signedOut: Bool { status == 401 }
+
+    var errorDescription: String? {
+        if let message, !message.isEmpty { return message.prefix(1).uppercased() + message.dropFirst() }
+        return status == 0 ? "The server could not be reached." : "The server answered \(status)."
+    }
+}
+
+extension ISO8601DateFormatter {
+    nonisolated(unsafe) static let withFraction: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    nonisolated(unsafe) static let plain = ISO8601DateFormatter()
+}

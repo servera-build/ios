@@ -1,0 +1,94 @@
+import Foundation
+import Observation
+import UIKit
+
+/// An installation this iPhone is paired with. Its token is in the Keychain, not here.
+struct Installation: Codable, Equatable, Identifiable, Sendable {
+    let id: UUID
+    var server: URL
+    var deviceID: UUID
+    var userName: String
+    var userEmail: String
+    var version: String
+
+    /// How the installation is named in the app: its host.
+    var title: String { server.host() ?? server.absoluteString }
+
+    func client() -> APIClient { APIClient(server: server, token: Keychain.token(for: id)) }
+}
+
+/// The installations this iPhone is paired with, and which one shows.
+@MainActor
+@Observable
+final class AppModel {
+    private(set) var installations: [Installation] = []
+    var currentID: UUID?
+
+    private static let storeKey = "installations"
+    private static let currentKey = "currentInstallation"
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: Self.storeKey),
+           let saved = try? JSONDecoder().decode([Installation].self, from: data) {
+            // One whose token is gone (a restored backup on another phone) is paired no more.
+            installations = saved.filter { Keychain.token(for: $0.id) != nil }
+        }
+        currentID = UserDefaults.standard.string(forKey: Self.currentKey).flatMap(UUID.init(uuidString:)) ?? installations.first?.id
+        if current == nil { currentID = installations.first?.id }
+    }
+
+    var current: Installation? { installations.first { $0.id == currentID } }
+
+    func select(_ id: UUID) {
+        currentID = id
+        UserDefaults.standard.set(id.uuidString, forKey: Self.currentKey)
+    }
+
+    /// Pairs with the installation a QR code names: the code becomes this iPhone's device token.
+    func pair(_ link: PairingLink) async throws {
+        let device = UIDevice.current
+        let request = PairRequest(code: link.code, name: device.name, model: Self.modelName())
+        let paired: PairResponse = try await APIClient(server: link.server, token: nil).post("/devices/pair", body: request)
+        // The id the installation gives must be the one its QR code showed.
+        guard paired.installationId == link.installationID else { throw APIError(status: 0, message: "The server is not the installation the code came from.") }
+        try Keychain.save(paired.token, for: paired.installationId)
+        let me: Me = try await APIClient(server: link.server, token: paired.token).get("/me")
+        let installation = Installation(id: paired.installationId, server: link.server, deviceID: paired.deviceId,
+                                        userName: me.user.name, userEmail: me.user.email, version: paired.version)
+        installations.removeAll { $0.id == installation.id }
+        installations.append(installation)
+        save()
+        select(installation.id)
+    }
+
+    /// Unpairs from an installation: its device token is revoked there, then forgotten here.
+    func unpair(_ installation: Installation) async {
+        try? await installation.client().delete("/account/devices/\(installation.deviceID.uuidString)")
+        forget(installation.id)
+    }
+
+    /// Forgets an installation whose token stopped working (unpaired from its dashboard).
+    func forget(_ id: UUID) {
+        Keychain.delete(for: id)
+        installations.removeAll { $0.id == id }
+        if currentID == id { currentID = installations.first?.id }
+        save()
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(installations) {
+            UserDefaults.standard.set(data, forKey: Self.storeKey)
+        }
+    }
+
+    /// The hardware model, as "iPhone17,1"; the simulator says so.
+    private static func modelName() -> String {
+        var info = utsname()
+        uname(&info)
+        let machine = withUnsafeBytes(of: &info.machine) { raw in
+            String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return "\(simulated) (Simulator)" }
+        return machine
+    }
+}

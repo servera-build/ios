@@ -1,0 +1,40 @@
+import XCTest
+
+/// Walks an app that is already paired through its screens and keeps a screenshot of each, for a
+/// look at the design on every device and appearance. Skipped when the app is not paired.
+/// SHOTS names a folder for the screenshots, PREFIX starts their names, PROJECT names the project
+/// to open (the first one otherwise).
+final class ScreensUITests: XCTestCase {
+    @MainActor
+    func testScreens() throws {
+        let env = ProcessInfo.processInfo.environment
+        let prefix = env["PREFIX"] ?? ""
+        let app = XCUIApplication()
+        app.launch()
+        guard app.staticTexts["Projects"].waitForExistence(timeout: 20) else {
+            throw XCTSkip("the app is not paired")
+        }
+        sleep(3)
+        shot(app, prefix + "projects", env)
+
+        let name = env["PROJECT"].flatMap { $0.isEmpty ? nil : $0 }
+        let card = name.map { app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", $0)).firstMatch }
+            ?? app.buttons.containing(NSPredicate(format: "label CONTAINS 'production'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "no project card")
+        card.tap()
+        sleep(4)
+        shot(app, prefix + "project", env)
+    }
+
+    @MainActor
+    private func shot(_ app: XCUIApplication, _ name: String, _ env: [String: String]) {
+        let png = app.screenshot().pngRepresentation
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let dir = env["SHOTS"] {
+            try? png.write(to: URL(fileURLWithPath: dir).appending(path: name + ".png"))
+        }
+    }
+}
