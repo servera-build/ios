@@ -100,6 +100,7 @@ enum SetPane: String, CaseIterable, Identifiable, Hashable {
 struct SettingsScreen: View {
     @Environment(Session.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(AppRouter.self) private var router
     @State private var selected: SetPane?
 
     var body: some View {
@@ -113,6 +114,7 @@ struct SettingsScreen: View {
             }
         }
         .navigationDestination(for: SetPane.self) { SetPaneView(pane: $0) }
+        .onChange(of: router.settingsPane, initial: true) { if let pane = router.settingsPane { selected = pane } }
     }
 
     private var panes: [SetPane] { SetPane.visible(in: session) }

@@ -6,7 +6,7 @@ struct MainTabs: View {
     let installation: Installation
     @Environment(AppModel.self) private var model
     @State private var session: Session
-    @State private var tab: AppTab = .projects
+    @State private var router = AppRouter()
 
     enum AppTab: Hashable { case projects, servers, agents, settings }
 
@@ -16,7 +16,7 @@ struct MainTabs: View {
     }
 
     var body: some View {
-        TabView(selection: $tab) {
+        TabView(selection: $router.tab) {
             Tab("Projects", systemImage: "square.grid.2x2", value: AppTab.projects) {
                 InstallationView(installation: installation)
             }
@@ -29,13 +29,14 @@ struct MainTabs: View {
                 NavigationStack { AgentsScreen() }
             }
             Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
-                NavigationStack { SettingsScreen() }
+                NavigationStack(path: $router.settingsPath) { SettingsScreen() }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
         .tint(Theme.fg)
         .environment(session)
+        .environment(router)
         .task { await session.load() }
-        .onChange(of: model.destination) { if model.destination != nil { tab = .projects } }
+        .onChange(of: model.destination) { if model.destination != nil { router.tab = .projects } }
     }
 }

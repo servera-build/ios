@@ -7,6 +7,7 @@ import SwiftUI
 struct InstallationView: View {
     let installation: Installation
     @Environment(AppModel.self) private var model
+    @Environment(AppRouter.self) private var router
     @Environment(Session.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Every project the person can see, in every workspace: the status and links cover them all.
@@ -121,7 +122,7 @@ struct InstallationView: View {
 
     @ViewBuilder
     private var content: some View {
-        HomeNotices(refresh: loads, openSettings: { path.append(.settings) }, openStep: { welcome = $0 })
+        HomeNotices(refresh: loads, openSettings: { router.openSettings($0) }, openStep: { welcome = $0 })
             .padding(.top, 8)
         if let projects = visible {
             header(count: projects.count, failing: projects.filter { $0.failing > 0 }.count)
@@ -238,7 +239,7 @@ struct InstallationView: View {
         HomeWorkspaceMenu(installation: installation, counts: counts,
                           onConnectAnother: { addingAnother = true },
                           onNewWorkspace: { addingWorkspace = true },
-                          onWorkspaceSettings: { path.append(.settings) },
+                          onWorkspaceSettings: { router.openSettings(session.isWorkspaceAdmin ? .workspace : .members) },
                           onToast: { toast = $0 })
     }
 

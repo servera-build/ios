@@ -34,6 +34,7 @@ struct EnvironmentSummary: Decodable, Sendable, Identifiable, Hashable {
 
 struct ProjectSummary: Decodable, Sendable, Identifiable, Hashable {
     let id: UUID
+    let workspaceId: UUID?
     let name: String
     let description: String?
     /// The address of the project's logo on its installation (/api/v1/projects/…/logo?v=…).
@@ -85,6 +86,10 @@ struct CanvasService: Decodable, Sendable, Identifiable {
     let memoryMB: Double?
     let idle: Bool?
     let asleep: Bool?
+    /// What waits for a deploy: settings or variables edited since the live deployment.
+    let settingsChanged: Bool?
+    let variablesChanged: Bool?
+    let changes: Int?
     var id: UUID { service.id }
 }
 

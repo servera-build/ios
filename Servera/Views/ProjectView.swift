@@ -166,6 +166,8 @@ struct ProjectView: View {
                                                                       query: ["environment": environmentID.uuidString])
             services = canvas.services
             connections = canvas.connections ?? []
+            // A service deleted from its own panel takes the panel with it.
+            if let id = selectedID, !canvas.services.contains(where: { $0.id == id }) { selectedID = nil }
             failure = nil
         } catch let error as APIError where error.signedOut {
             model.forget(installation.id)

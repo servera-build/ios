@@ -6,6 +6,7 @@ import UIKit
 /// each agent, a token for agents without a browser, a note for the repository; beside them who is
 /// signed in, the guardrails and what an agent can do.
 struct AgentsScreen: View {
+    @Environment(AppRouter.self) private var router
     @Environment(Session.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var agent = "claude"
@@ -134,7 +135,7 @@ struct AgentsScreen: View {
 
         HomeSection(title: "Without a browser",
                     info: "For CI jobs, servers and cloud agents. Limit the token to the projects it needs, with the least role that does the job, and an expiry. The MCP server and every CLI command read these variables.") {
-            NavigationLink { SettingsScreen() } label: {
+            Button { router.openSettings(.tokens) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "key").font(.caption.weight(.semibold))
                     Text("Create Token")
@@ -207,7 +208,7 @@ struct AgentsScreen: View {
     private var aside: some View {
         let list = (tokens ?? []).sorted { ($0.lastUsedAt ?? .distantPast) > ($1.lastUsedAt ?? .distantPast) }
         HomeSection(title: "Signed in", count: tokens == nil ? nil : list.count) {
-            NavigationLink { SettingsScreen() } label: {
+            Button { router.openSettings(.tokens) } label: {
                 HStack(spacing: 4) {
                     Text("Manage")
                     Image(systemName: "arrow.right").font(.caption2.weight(.semibold))

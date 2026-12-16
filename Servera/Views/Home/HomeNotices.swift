@@ -8,7 +8,7 @@ import SwiftUI
 struct HomeNotices: View {
     /// Changes when the projects reload, so the notices follow what was just set up.
     let refresh: Int
-    let openSettings: () -> Void
+    let openSettings: (SetPane) -> Void
     let openStep: (HomeWelcomeStep) -> Void
     @Environment(Session.self) private var session
     @State private var version: HomeVersionInfo?
@@ -17,10 +17,10 @@ struct HomeNotices: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 36) {
             if session.isAdmin {
-                if let version { HomeUpdateNotice(version: version, openUpdates: openSettings) { self.version = $0 } }
+                if let version { HomeUpdateNotice(version: version, openUpdates: { openSettings(.updates) }) { self.version = $0 } }
                 if let checklist {
                     HomeSetupChecklist(checklist: checklist, openStep: openStep) { self.checklist = $0 }
-                    HomeOffsiteNotice(checklist: checklist, openBackups: openSettings) { self.checklist = $0 }
+                    HomeOffsiteNotice(checklist: checklist, openBackups: { openSettings(.backups) }) { self.checklist = $0 }
                 }
             }
         }
