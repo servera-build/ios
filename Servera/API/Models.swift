@@ -78,6 +78,10 @@ struct CanvasService: Decodable, Sendable, Identifiable {
     /// A newer deployment on its way, while one runs.
     let next: Deployment?
     let domains: [DomainSummary]?
+    let volumes: [VolumeSummary]?
+    let replicas: [Replica]?
+    let cpuPercent: Double?
+    let memoryMB: Double?
     let idle: Bool?
     let asleep: Bool?
     var id: UUID { service.id }
@@ -86,6 +90,7 @@ struct CanvasService: Decodable, Sendable, Identifiable {
 struct Service: Decodable, Sendable, Hashable {
     let id: UUID
     let name: String
+    let slug: String?
     let kind: String
     let template: String?
     let icon: String?
@@ -98,23 +103,86 @@ struct ServiceConfig: Decodable, Sendable {
         let type: String?
         let repo: String?
         let image: String?
+        let branch: String?
+        let runtime: String?
     }
     struct Deploy: Decodable, Sendable {
+        struct Resources: Decodable, Sendable {
+            let memoryMB: Double?
+            let cpus: Double?
+        }
         let cronSchedule: String?
+        let resources: Resources?
+    }
+    struct Networking: Decodable, Sendable {
+        let port: Int?
+        let aliases: [String]?
     }
     let source: Source?
     let deploy: Deploy?
+    let networking: Networking?
 }
 
-struct DomainSummary: Decodable, Sendable {
+struct DomainSummary: Decodable, Sendable, Identifiable {
+    struct DNS: Decodable, Sendable { let state: String? }
+    let id: UUID?
     let hostname: String
+    let dns: DNS?
+    var identity: String { hostname }
+    var openable: Bool { !hostname.hasPrefix("*.") }
+    var url: URL? {
+        URL(string: "\(hostname.hasSuffix(".localhost") ? "http" : "https")://\(hostname)")
+    }
 }
 
-struct Deployment: Decodable, Sendable, Hashable {
+struct VolumeSummary: Decodable, Sendable {
+    let usedBytes: Int64?
+}
+
+struct Replica: Decodable, Sendable {
+    let name: String?
+    let state: String?
+    let restarts: Int?
+    let oomKilled: Bool?
+    let node: String?
+}
+
+struct Deployment: Decodable, Sendable, Hashable, Identifiable {
+    struct Source: Decodable, Sendable, Hashable {
+        let repo: String?
+        let branch: String?
+        let commit: String?
+        let message: String?
+        let authorName: String?
+        let authorLogin: String?
+        let image: String?
+    }
     let id: UUID
     let status: DeploymentStatus
     let statusDetail: String?
+    let trigger: String?
+    let source: Source?
+    let image: String?
+    let nodeId: UUID?
+    let changeMessage: String?
     let createdAt: Date
+    let updatedAt: Date?
+    let buildStartedAt: Date?
+    let buildFinishedAt: Date?
+    let startedAt: Date?
+    let finishedAt: Date?
+    let liveAt: Date?
+
+    var inProgress: Bool { [.waiting, .queued, .building, .deploying].contains(status) }
+
+    /// What it deployed, as its title: the commit's first line, the commit, or the image.
+    var title: String {
+        if let line = source?.message?.split(separator: "\n").first, !line.isEmpty { return String(line) }
+        if let sha = shortSHA { return "Commit \(sha)" }
+        return source?.image ?? image ?? source?.repo ?? "Deployment"
+    }
+
+    var shortSHA: String? { source?.commit.map { String($0.prefix(7)) } }
 }
 
 enum DeploymentStatus: String, Decodable, Sendable {

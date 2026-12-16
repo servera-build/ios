@@ -11,6 +11,7 @@ struct ProjectView: View {
     @State private var environmentID: UUID?
     @State private var services: [CanvasService]?
     @State private var failure: String?
+    @State private var selectedID: UUID?
 
     private var environments: [EnvironmentSummary] { project.environments ?? [] }
     private var environment: EnvironmentSummary? { environments.first { $0.id == environmentID } }
@@ -25,6 +26,22 @@ struct ProjectView: View {
         .toolbarBackground(Theme.bg, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) { breadcrumb }
+        }
+        // A narrow window opens a service as a screen of its own; a wide one beside the canvas, as
+        // the dashboard's panel.
+        .navigationDestination(item: sizeClass == .regular ? .constant(nil) : $selectedID) { id in
+            if let context = context(for: id) {
+                ServicePanel(context: context)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbarBackground(Theme.bg, for: .navigationBar)
+            }
+        }
+        .inspector(isPresented: Binding(get: { sizeClass == .regular && selectedID != nil },
+                                        set: { if !$0 { selectedID = nil } })) {
+            if let id = selectedID, let context = context(for: id) {
+                ServicePanel(context: context, onClose: { selectedID = nil })
+                    .inspectorColumnWidth(min: 400, ideal: 520, max: 680)
+            }
         }
         .task(id: environmentID) {
             if environmentID == nil { environmentID = environments.first?.id; return }
@@ -41,7 +58,7 @@ struct ProjectView: View {
             if services.isEmpty {
                 ScreenMessage(title: "No services", detail: "\(environment?.name ?? "This environment") runs nothing yet.")
             } else if sizeClass == .regular, let layout = CanvasLayout(services) {
-                CanvasBoard(layout: layout, services: services)
+                CanvasBoard(layout: layout, services: services, node: node)
                     .refreshable { await load() }
             } else {
                 stack(services)
@@ -62,7 +79,7 @@ struct ProjectView: View {
     private func stack(_ services: [CanvasService]) -> some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 292), spacing: 16, alignment: .top)], spacing: 14) {
-                ForEach(services) { ServiceNode(item: $0) }
+                ForEach(services) { node($0) }
             }
             .padding(.horizontal, sizeClass == .regular ? 32 : 16)
             .padding(.vertical, 16)
@@ -105,6 +122,19 @@ struct ProjectView: View {
             }
         }
         .lineLimit(1)
+    }
+
+    private func context(for id: UUID) -> ServiceContext? {
+        guard let environmentID, let item = services?.first(where: { $0.id == id }) else { return nil }
+        return ServiceContext(installation: installation, projectID: project.id, environmentID: environmentID, item: item,
+                              reload: { await load() })
+    }
+
+    private func node(_ item: CanvasService) -> some View {
+        Button { selectedID = item.id } label: {
+            ServiceNode(item: item, selected: selectedID == item.id)
+        }
+        .buttonStyle(PressableStyle())
     }
 
     private func load() async {
@@ -156,9 +186,10 @@ struct CanvasLayout {
 }
 
 /// The canvas as the project arranged it, scaled down to the window's width when it is wider.
-private struct CanvasBoard: View {
+private struct CanvasBoard<Node: View>: View {
     let layout: CanvasLayout
     let services: [CanvasService]
+    let node: (CanvasService) -> Node
 
     var body: some View {
         GeometryReader { geometry in
@@ -168,7 +199,7 @@ private struct CanvasBoard: View {
                 ZStack(alignment: .topLeading) {
                     ForEach(services) { item in
                         let origin = layout.origins[item.id] ?? .zero
-                        ServiceNode(item: item)
+                        node(item)
                             .frame(width: CanvasLayout.nodeWidth)
                             .offset(x: origin.x, y: origin.y)
                     }
@@ -187,6 +218,7 @@ private struct CanvasBoard: View {
 /// A service as the canvas draws it: its mark and name, its address, and how it is doing.
 struct ServiceNode: View {
     let item: CanvasService
+    var selected = false
 
     var body: some View {
         let status = NodeStatus(item)
@@ -229,7 +261,8 @@ struct ServiceNode: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: .rect(cornerRadius: Theme.card))
         .overlay(RoundedRectangle(cornerRadius: Theme.card)
-            .strokeBorder(status.failing ? Theme.danger.opacity(0.55) : Theme.borderStrong, lineWidth: 1))
+            .strokeBorder(selected ? Theme.accent : status.failing ? Theme.danger.opacity(0.55) : Theme.borderStrong,
+                          lineWidth: selected ? 1.5 : 1))
         .shadow(color: .black.opacity(0.18), radius: 15, y: 10)
         .accessibilityElement(children: .combine)
     }

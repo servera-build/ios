@@ -24,6 +24,36 @@ final class ScreensUITests: XCTestCase {
         card.tap()
         sleep(4)
         shot(app, prefix + "project", env)
+
+        // A service's panel, tab by tab: SERVICE names it.
+        guard let serviceName = env["SERVICE"].flatMap({ $0.isEmpty ? nil : $0 }) else { return }
+        let node = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", serviceName + ",")).firstMatch
+        XCTAssertTrue(node.waitForExistence(timeout: 10), "no card for \(serviceName)")
+        node.tap()
+        sleep(4)
+        shot(app, prefix + "service-overview", env)
+        for tab in ["Deployments", "Logs"] {
+            let button = app.buttons[tab]
+            guard button.waitForExistence(timeout: 5) else { continue }
+            button.tap()
+            sleep(4)
+            shot(app, prefix + "service-" + tab.lowercased(), env)
+        }
+        if app.buttons["Deployments"].exists {
+            app.buttons["Deployments"].tap()
+            sleep(2)
+            let row = app.buttons.containing(NSPredicate(format: "label CONTAINS 'from a push' OR label CONTAINS 'imported' OR label CONTAINS 'by hand'")).firstMatch
+            if row.waitForExistence(timeout: 5) {
+                row.tap()
+                sleep(3)
+                shot(app, prefix + "deployment", env)
+                if app.buttons["Build Logs"].exists {
+                    app.buttons["Build Logs"].tap()
+                    sleep(3)
+                    shot(app, prefix + "deployment-build", env)
+                }
+            }
+        }
     }
 
     @MainActor

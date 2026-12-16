@@ -48,6 +48,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan the code your Servera dashboard shows to connect this device.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Confirm a redeploy, a rollback or a stop with Face ID.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

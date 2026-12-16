@@ -6,7 +6,7 @@ struct APIClient: Sendable {
     let server: URL
     let token: String?
 
-    private static let decoder: JSONDecoder = {
+    static let jsonDecoder: JSONDecoder = {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .custom { decoder in
             let text = try decoder.singleValueContainer().decode(String.self)
@@ -24,6 +24,11 @@ struct APIClient: Sendable {
 
     func post<T: Decodable & Sendable, B: Encodable & Sendable>(_ path: String, body: B) async throws -> T {
         try await send("POST", path, body: body)
+    }
+
+    /// A POST with no body and no answer worth reading: an action such as redeploy or restart.
+    func post(_ path: String, query: [String: String] = [:]) async throws {
+        let _: Empty? = try await send("POST", path, query: query, body: Optional<Empty>.none)
     }
 
     func put(_ path: String) async throws {
@@ -63,9 +68,9 @@ struct APIClient: Sendable {
             throw APIError(status: status, message: message)
         }
         if T.self == Empty.self || T.self == Optional<Empty>.self || data.isEmpty {
-            return try Self.decoder.decode(T.self, from: Data("{}".utf8))
+            return try Self.jsonDecoder.decode(T.self, from: Data("{}".utf8))
         }
-        return try Self.decoder.decode(T.self, from: data)
+        return try Self.jsonDecoder.decode(T.self, from: data)
     }
 }
 

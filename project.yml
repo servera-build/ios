@@ -7,7 +7,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
 targets:
   Servera:
     type: application
@@ -30,6 +30,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: build.servera.pair
             CFBundleURLSchemes: [servera]
+        NSFaceIDUsageDescription: Confirm a redeploy, a rollback or a stop with Face ID.
         NSCameraUsageDescription: Scan the code your Servera dashboard shows to connect this device.
         # A development installation answers on http://servera.localhost.
         NSAppTransportSecurity:

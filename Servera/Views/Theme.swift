@@ -23,6 +23,12 @@ enum Theme {
     /// The dots of a canvas: the text colour at 22%.
     static let canvasDot = dynamic(dark: 0xF5F5F7, darkAlpha: 0.22, light: 0x1D1D1F, lightAlpha: 0.22)
 
+    // Chart series (--series-1, -2, -3, -7).
+    static let series1 = dynamic(dark: 0x338CED, light: 0x257DE0)
+    static let series2 = dynamic(dark: 0xE76624, light: 0xF47230)
+    static let series3 = dynamic(dark: 0x00A888, light: 0x00B894)
+    static let series7 = dynamic(dark: 0x9887EF, light: 0x6A4CE2)
+
     // Radii: --radius-control, --radius-card, --radius-panel.
     static let control: CGFloat = 10
     static let card: CGFloat = 14

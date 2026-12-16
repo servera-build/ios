@@ -1,0 +1,123 @@
+import SwiftUI
+
+/// The panel's Logs: the service's output as it happens, from its log stream, with a filter.
+struct LogsTab: View {
+    let context: ServiceContext
+    @State private var lines: [RuntimeLogLine] = []
+    @State private var query = ""
+    @State private var connected = false
+    @State private var lost = false
+
+    private static let limit = 2000
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.fgSubtle)
+                    TextField("Filter logs", text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .foregroundStyle(Theme.fg)
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .background(Theme.surface2, in: .rect(cornerRadius: Theme.control))
+                .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
+                HStack(spacing: 6) {
+                    Circle().fill(connected ? Theme.success : lost ? Theme.danger : Theme.fgSubtle).frame(width: 7, height: 7)
+                    Text(connected ? "Live" : lost ? "Reconnecting" : "Connecting")
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Theme.fgMuted)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            LogLines(lines: filtered.map { ($0.ts, $0.level == "error" ? "stderr" : $0.stream ?? "stdout", $0.line) },
+                     empty: connected ? (query.isEmpty ? "No output yet" : "No line matches") : "Connecting…")
+        }
+        .task(id: context.service.id) { await follow() }
+    }
+
+    private var filtered: [RuntimeLogLine] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? lines : lines.filter { $0.line.localizedCaseInsensitiveContains(q) }
+    }
+
+    /// Follows the stream; on a dropped connection, waits a moment and follows again, starting over
+    /// from the lines the server replays.
+    private func follow() async {
+        while !Task.isCancelled {
+            let stream = context.client.events("/services/\(context.service.id.uuidString)/logs",
+                                               query: context.query.merging(["tail": "500"]) { $1 })
+            var first = true
+            do {
+                for try await event in stream where event.name == "logs" {
+                    guard let batch = try? APIClient.decode([RuntimeLogLine].self, from: event.data) else { continue }
+                    if first { lines = []; first = false }
+                    connected = true
+                    lost = false
+                    lines.append(contentsOf: batch)
+                    if lines.count > Self.limit { lines.removeFirst(lines.count - Self.limit) }
+                }
+            } catch {}
+            connected = false
+            guard !Task.isCancelled else { return }
+            lost = true
+            try? await Task.sleep(for: .seconds(2))
+        }
+    }
+}
+
+/// Lines of output in a terminal's type, newest at the bottom, kept in view as more arrive.
+struct LogLines: View {
+    let lines: [(Date, String, String)]
+    let empty: String
+
+    var body: some View {
+        if lines.isEmpty {
+            Text(empty)
+                .font(.subheadline)
+                .foregroundStyle(Theme.fgSubtle)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView([.vertical]) {
+                    LazyVStack(alignment: .leading, spacing: 1) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(Clock.time(line.0))
+                                    .foregroundStyle(Theme.fgSubtle)
+                                Text(Self.plain(line.2))
+                                    .foregroundStyle(tone(line.1))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .textSelection(.enabled)
+                            }
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .id(index)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+                .background(Theme.bgSubtle)
+                .onAppear { proxy.scrollTo(lines.count - 1, anchor: .bottom) }
+                .onChange(of: lines.count) { proxy.scrollTo(lines.count - 1, anchor: .bottom) }
+            }
+        }
+    }
+
+    private func tone(_ stream: String) -> Color {
+        switch stream {
+        case "stderr": Theme.danger
+        case "system": Theme.fgMuted
+        default: Theme.fg
+        }
+    }
+
+    /// Without terminal colour codes, which the phone draws in its own colours.
+    static func plain(_ line: String) -> String {
+        line.replacingOccurrences(of: #"\u001B\[[0-9;]*[A-Za-z]"#, with: "", options: .regularExpression)
+    }
+}

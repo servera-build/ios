@@ -1,0 +1,539 @@
+import Charts
+import SwiftUI
+
+/// The panel's Overview, as the dashboard lays it out (OverviewTab.tsx): how the service is doing and
+/// what to do about it, its addresses and where it runs, its activity, and its last deploys.
+struct OverviewTab: View {
+    let context: ServiceContext
+    let showTab: (PanelTab) -> Void
+    let openDeployment: (Deployment) -> Void
+    @State private var deployments: [Deployment] = []
+    @State private var toast: Toast?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 36) {
+                StatusHero(context: context, toast: $toast, showLogs: { showTab(.logs) })
+                Facts(context: context, toast: $toast)
+                if context.service.kind != "bucket" {
+                    Activity(context: context)
+                }
+                recentDeploys
+            }
+            .padding(20)
+            .padding(.bottom, 20)
+        }
+        .refreshable { await context.reload(); await loadDeployments() }
+        .task(id: context.service.id) {
+            while !Task.isCancelled {
+                await loadDeployments()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+        .toast($toast)
+    }
+
+    @ViewBuilder
+    private var recentDeploys: some View {
+        let recent = Array(deployments.prefix(3))
+        if context.service.kind != "bucket", !recent.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeading(title: "Deploys") {
+                    if deployments.count > 3, context.service.kind != "database" {
+                        Button("All deploys") { showTab(.deployments) }
+                            .font(.footnote)
+                            .foregroundStyle(Theme.fgMuted)
+                    }
+                }
+                ForEach(recent) { d in
+                    Button { openDeployment(d) } label: {
+                        HStack(spacing: 12) {
+                            Circle()
+                                .fill(d.status == .active ? Theme.success : DeploymentTone.of(d.status))
+                                .frame(width: 8, height: 8)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(d.title)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.fg)
+                                    .lineLimit(1)
+                                Text(reason(d) ?? "\(relativeTime(d.createdAt)) \(triggerName(d.trigger))")
+                                    .font(.caption)
+                                    .foregroundStyle(failing(d) ? Theme.danger : Theme.fgSubtle)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.fgSubtle)
+                        }
+                        .padding(.vertical, 8)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func failing(_ d: Deployment) -> Bool { d.status == .failed || d.status == .crashed }
+
+    /// Why a deployment is where it is, when that is worth a line (lib/status.ts, deploymentReason).
+    private func reason(_ d: Deployment) -> String? {
+        guard let detail = d.statusDetail, !detail.isEmpty else { return nil }
+        return [.failed, .crashed, .skipped, .waiting].contains(d.status) ? detail : nil
+    }
+
+    private func loadDeployments() async {
+        if let list: [Deployment] = try? await context.client.get("/services/\(context.service.id.uuidString)/deployments",
+                                                                   query: context.query.merging(["limit": "30"]) { $1 }) {
+            deployments = list
+        }
+    }
+}
+
+/// The colour of a deployment's state, as its dot shows it.
+enum DeploymentTone {
+    static func of(_ status: DeploymentStatus) -> Color {
+        switch status {
+        case .active: Theme.success
+        case .queued, .building, .deploying: Theme.warning
+        case .waiting: Theme.fgMuted
+        case .failed, .crashed: Theme.danger
+        default: Theme.fgSubtle
+        }
+    }
+
+    static func label(_ status: DeploymentStatus) -> String {
+        switch status {
+        case .waiting: "Waiting"
+        case .queued: "Queued"
+        case .building: "Building"
+        case .deploying: "Deploying"
+        case .active: "Running"
+        case .failed: "Failed"
+        case .crashed: "Crashed"
+        case .removed: "Removed"
+        case .cancelled: "Cancelled"
+        case .skipped: "Skipped"
+        case .unknown: "Unknown"
+        }
+    }
+}
+
+// MARK: - Status
+
+/// How the service is doing, in a word, and the one or two things to do about it.
+private struct StatusHero: View {
+    let context: ServiceContext
+    @Binding var toast: Toast?
+    let showLogs: () -> Void
+    @State private var busy: String?
+
+    private var item: CanvasService { context.item }
+    private var current: Deployment? { item.next ?? item.deployment }
+    private var asleep: Bool { item.asleep == true && item.next == nil }
+    private var schedule: String? { item.config?.deploy?.cronSchedule.flatMap { $0.isEmpty ? nil : $0 } }
+
+    var body: some View {
+        if let d = item.deployment, d.status == .failed || d.status == .crashed {
+            failed(d)
+        } else {
+            healthy
+        }
+    }
+
+    private func failed(_ d: Deployment) -> some View {
+        let oom = item.replicas?.contains { $0.oomKilled == true } == true
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Circle().fill(Theme.danger).frame(width: 10, height: 10)
+                Text(DeploymentTone.label(d.status))
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Theme.danger)
+                Text(relativeTime(d.finishedAt ?? d.updatedAt ?? d.createdAt))
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.fgMuted)
+            }
+            Text(oom ? "It ran out of memory. Raise its memory limit or find what holds on to memory."
+                     : (d.statusDetail.flatMap { $0.isEmpty ? nil : $0 } ?? "It stopped without a message."))
+                .font(.callout)
+                .foregroundStyle(Theme.fg)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                SmallButton(title: "Redeploy", systemImage: "arrow.counterclockwise", primary: true, busy: busy == "redeploy") {
+                    Task { await redeploy(d) }
+                }
+                SmallButton(title: "View Logs", systemImage: "text.alignleft", action: showLogs)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.danger.opacity(0.12), in: .rect(cornerRadius: Theme.panel))
+    }
+
+    private var healthy: some View {
+        let status = NodeStatus(item)
+        let d = item.deployment
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 16) {
+                titles(status, d)
+                Spacer(minLength: 8)
+                actions(d)
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                titles(status, d)
+                actions(d)
+            }
+        }
+    }
+
+    private func titles(_ status: NodeStatus, _ d: Deployment?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 10) {
+                StatusDot(tone: status.tone, pulsing: status.busy)
+                Text(heading(status, d))
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.fg)
+            }
+            if let summary = summary(d) {
+                Text(summary)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.fgMuted)
+                    .lineLimit(2)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func actions(_ d: Deployment?) -> some View {
+        HStack(spacing: 8) {
+            if d == nil, item.config?.source?.type != nil {
+                SmallButton(title: "Deploy Now", primary: true, busy: busy == "deploy") { Task { await deployNow() } }
+            }
+            if asleep {
+                SmallButton(title: "Wake Up", primary: true, busy: busy == "wake") { Task { await wake() } }
+            }
+            if schedule != nil, d?.status == .active {
+                SmallButton(title: "Run Now", systemImage: "play.fill", primary: true, busy: busy == "run") { Task { await runNow() } }
+            }
+            if let d, !d.inProgress {
+                SmallButton(title: "Redeploy", systemImage: "arrow.counterclockwise", busy: busy == "redeploy") {
+                    Task { await redeploy(d) }
+                }
+            }
+            if d?.status == .active, let url = openURL {
+                Link(destination: url) {
+                    HStack(spacing: 5) {
+                        Text("Open")
+                        Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.fg)
+                    .padding(.horizontal, 12)
+                    .frame(height: 34)
+                    .background(Theme.surface2, in: .rect(cornerRadius: Theme.control))
+                }
+            }
+        }
+    }
+
+    private var openURL: URL? {
+        let domains = (item.domains ?? []).filter(\.openable)
+        let best = domains.first { $0.dns?.state == "live" } ?? domains.first { $0.dns?.state == "local" } ?? domains.first
+        return best?.url
+    }
+
+    private func heading(_ status: NodeStatus, _ d: Deployment?) -> String {
+        if asleep { return "Asleep" }
+        if d?.status == .active, item.next == nil { return schedule != nil ? "Scheduled" : "Online" }
+        return status.label
+    }
+
+    private func summary(_ d: Deployment?) -> String? {
+        if asleep { return "Wakes on its first request" }
+        guard let d = current else {
+            return item.config?.source?.type != nil ? "Not deployed yet" : "Connect a repository or an image in Settings"
+        }
+        if d.status == .active {
+            if let schedule { return "\(d.title) · runs \(schedule) (UTC)" }
+            return "\(d.title) · \(relativeTime(d.liveAt ?? d.startedAt ?? d.updatedAt ?? d.createdAt))"
+        }
+        if d.inProgress { return "Started \(relativeTime(d.createdAt))" }
+        if d.status == .removed { return "Stopped \(relativeTime(d.finishedAt ?? d.updatedAt ?? d.createdAt))" }
+        return nil
+    }
+
+    // MARK: Actions
+
+    private func run(_ key: String, done: String, _ work: () async throws -> Void) async {
+        busy = key
+        defer { busy = nil }
+        do {
+            try await work()
+            toast = Toast(text: done)
+            await context.reload()
+        } catch {
+            toast = Toast(text: error.localizedDescription, failed: true)
+        }
+    }
+
+    private func redeploy(_ d: Deployment) async {
+        guard await OwnerCheck.confirm("Redeploy \(context.service.name)") else { return }
+        await run("redeploy", done: "Redeploying \(context.service.name)") {
+            let _: Deployment = try await context.client.post("/deployments/\(d.id.uuidString)/redeploy", body: Empty())
+        }
+    }
+
+    private func deployNow() async {
+        guard await OwnerCheck.confirm("Deploy \(context.service.name)") else { return }
+        await run("deploy", done: "Deploying \(context.service.name)") {
+            try await context.client.post("/services/\(context.service.id.uuidString)/deployments", query: context.query)
+        }
+    }
+
+    private func wake() async {
+        await run("wake", done: "\(context.service.name) is waking up") {
+            try await context.client.post("/services/\(context.service.id.uuidString)/wake", query: context.query)
+        }
+    }
+
+    private func runNow() async {
+        await run("run", done: "A run of \(context.service.name) started") {
+            try await context.client.post("/services/\(context.service.id.uuidString)/cron/run", query: context.query)
+        }
+    }
+}
+
+// MARK: - Facts
+
+/// Label and value rows: its public and private addresses, schedule, where it runs, its disk.
+private struct Facts: View {
+    let context: ServiceContext
+    @Binding var toast: Toast?
+    @State private var showAll = false
+    @State private var nodes: [NodeSummary] = []
+
+    private var item: CanvasService { context.item }
+
+    var body: some View {
+        let domains = item.domains ?? []
+        let shown = showAll ? domains : Array(domains.prefix(3))
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(shown.enumerated()), id: \.element.hostname) { index, domain in
+                row(index == 0 ? "Public" : "", copy: domain.hostname) {
+                    HStack(spacing: 8) {
+                        if let url = domain.url, domain.openable {
+                            Link(domain.hostname, destination: url).foregroundStyle(Theme.fg)
+                        } else {
+                            Text(domain.hostname)
+                        }
+                        if let state = domain.dns?.state, !["live", "local", "unchecked"].contains(state) {
+                            Text(state == "pending" ? "Not pointing here yet" : state.capitalized).foregroundStyle(Theme.warning)
+                        }
+                    }
+                    .lineLimit(1)
+                }
+            }
+            if domains.count > 3, !showAll {
+                row("") {
+                    Button("\(domains.count - 3) more") { showAll = true }.foregroundStyle(Theme.fgMuted)
+                }
+            }
+            row("Private", copy: privateHost) {
+                HStack(spacing: 8) {
+                    Text(privateHost).font(.footnote.monospaced())
+                    Text("also \(aliases.joined(separator: ", "))").foregroundStyle(Theme.fgSubtle)
+                }
+                .lineLimit(1)
+            }
+            if let schedule = item.config?.deploy?.cronSchedule, !schedule.isEmpty {
+                row("Schedule") { Text("\(schedule) (UTC)").font(.footnote.monospaced()) }
+            }
+            if !runsOn.isEmpty {
+                row("Runs on") {
+                    Text("\(Text(runsOn.joined(separator: ", ")).foregroundStyle(Theme.fg))\(replicaNote)")
+                }
+            }
+            if let used = item.volumes?.first?.usedBytes, used > 0 {
+                row("Disk") { Text(formatBytes(Double(used))) }
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(Theme.fg)
+        .task { nodes = (try? await context.client.get("/nodes")) ?? [] }
+    }
+
+    private var replicaNote: Text {
+        let replicas = item.replicas ?? []
+        let restarts = replicas.reduce(0) { $0 + ($1.restarts ?? 0) }
+        let count = replicas.count > 1 ? Text(" · \(replicas.count) replicas").foregroundStyle(Theme.fgMuted) : Text("")
+        let restarted = restarts > 0
+            ? Text(" · restarted \(restarts == 1 ? "once" : "\(restarts) times")").foregroundStyle(Theme.warning)
+            : Text("")
+        return Text("\(count)\(restarted)")
+    }
+
+    private var privateHost: String {
+        let port = item.config?.networking?.port.map { ":\($0)" } ?? ""
+        return "\(item.service.slug ?? item.service.name).servera.internal\(port)"
+    }
+
+    private var aliases: [String] {
+        let slug = item.service.slug ?? item.service.name
+        return [slug] + (item.config?.networking?.aliases ?? []).filter { !$0.isEmpty && $0 != slug }
+    }
+
+    private var runsOn: [String] {
+        guard item.deployment?.status == .active, let id = item.deployment?.nodeId else { return [] }
+        let replicaNodes = (item.replicas ?? []).compactMap(\.node)
+        if !replicaNodes.isEmpty { return Array(Set(replicaNodes)).sorted() }
+        return nodes.first { $0.id == id }.map { [$0.name] } ?? []
+    }
+
+    private func row<Value: View>(_ label: String, copy: String? = nil, @ViewBuilder value: () -> Value) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(label)
+                .foregroundStyle(Theme.fgMuted)
+                .frame(width: 76, alignment: .leading)
+            value()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let copy {
+                Button("Copy", systemImage: "doc.on.doc") {
+                    UIPasteboard.general.string = copy
+                    toast = Toast(text: "Copied")
+                }
+                .labelStyle(.iconOnly)
+                .font(.footnote)
+                .foregroundStyle(Theme.fgSubtle)
+            }
+        }
+        .padding(.vertical, 9)
+    }
+}
+
+// MARK: - Activity
+
+/// CPU, memory and, for a service with an address, requests and response time over a range.
+private struct Activity: View {
+    let context: ServiceContext
+    @State private var range = "24h"
+    @State private var resources: ResourceMetrics?
+    @State private var http: HTTPMetrics?
+
+    private static let ranges = [("1H", "1h"), ("6H", "6h"), ("24H", "24h"), ("7D", "168h")]
+
+    private var item: CanvasService { context.item }
+    private var hasHTTP: Bool { !(item.domains ?? []).isEmpty && item.service.kind != "database" }
+    private var running: Bool { item.deployment?.status == .active }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeading(title: "Activity") { rangePicker }
+            let points = resources?.points ?? []
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 28, alignment: .top)], alignment: .leading, spacing: 18) {
+                Trend(label: "CPU",
+                      value: running ? formatPercent(item.cpuPercent ?? 0) : "—",
+                      values: points.map { ($0.ts, $0.cpuPercent) },
+                      format: formatPercent,
+                      tone: Theme.series1)
+                Trend(label: "Memory",
+                      value: running ? formatMegabytes(item.memoryMB ?? 0) : "—",
+                      values: points.map { ($0.ts, $0.memoryBytes / 1_048_576) },
+                      format: formatMegabytes,
+                      tone: Theme.series2)
+                if hasHTTP {
+                    let hp = http?.points ?? []
+                    let requests = http?.summary?.requests ?? 0
+                    Trend(label: "Requests",
+                          value: Int(requests).formatted(),
+                          note: requests > 0 ? String(format: "%.1f%% errors", (http?.summary?.errorRate ?? 0) * 100) : nil,
+                          values: hp.map { ($0.ts, $0.requests) },
+                          format: { Int($0.rounded()).formatted() },
+                          tone: Theme.series3)
+                    Trend(label: "Response time",
+                          value: requests > 0 ? milliseconds(http?.summary?.p95Ms ?? 0) : "—",
+                          values: hp.map { ($0.ts, $0.requests > 0 ? ($0.p95Ms ?? 0) : 0) },
+                          format: milliseconds,
+                          tone: Theme.series7)
+                }
+            }
+        }
+        .task(id: "\(item.service.id)-\(range)") {
+            while !Task.isCancelled {
+                await load()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+    }
+
+    private var rangePicker: some View {
+        HStack(spacing: 2) {
+            ForEach(Self.ranges, id: \.1) { label, value in
+                Button(label) { range = value }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(range == value ? Theme.fg : Theme.fgMuted)
+                    .frame(width: 38, height: 26)
+                    .background(range == value ? Theme.surface3 : .clear, in: .rect(cornerRadius: 7))
+                    .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(Theme.surface2, in: .rect(cornerRadius: 9))
+    }
+
+    private func milliseconds(_ ms: Double) -> String {
+        ms >= 1000 ? String(format: "%.1f s", ms / 1000) : "\(Int(ms.rounded())) ms"
+    }
+
+    private func load() async {
+        let id = item.service.id.uuidString
+        var query = context.query
+        query["since"] = range
+        resources = try? await context.client.get("/services/\(id)/metrics", query: query)
+        if hasHTTP {
+            query["since"] = range == "168h" ? "24h" : range
+            http = try? await context.client.get("/services/\(id)/http-metrics", query: query)
+        }
+    }
+}
+
+/// One measure: its name, value now and peak, and a line of it over the range.
+private struct Trend: View {
+    let label: String
+    let value: String
+    var note: String?
+    let values: [(Date, Double)]
+    let format: (Double) -> String
+    let tone: Color
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                Text(value).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg).monospacedDigit()
+                if let line = note ?? peak {
+                    Text(line).font(.caption).foregroundStyle(Theme.fgSubtle)
+                }
+            }
+            .frame(width: 104, alignment: .leading)
+            Chart {
+                ForEach(Array(values.enumerated()), id: \.offset) { _, point in
+                    LineMark(x: .value("Time", point.0), y: .value(label, point.1))
+                        .foregroundStyle(tone)
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
+                        .interpolationMethod(.monotone)
+                }
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .chartYScale(domain: 0...max(values.map(\.1).max() ?? 1, 0.0001) * 1.15)
+            .frame(height: 48)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label) \(value)")
+    }
+
+    private var peak: String? {
+        guard let max = values.map(\.1).max(), max > 0 else { return nil }
+        return "peak \(format(max))"
+    }
+}
