@@ -3,6 +3,13 @@ options:
   bundleIdPrefix: build.servera
   deploymentTarget:
     iOS: "18.0"
+packages:
+  # A real terminal emulator for the service panel's Terminal (MIT). Held at 1.11: later
+  # releases compile a Metal shader (an extra Xcode download) or run a build plugin that
+  # Xcode refuses until someone trusts it.
+  SwiftTerm:
+    url: https://github.com/migueldeicaza/SwiftTerm
+    exactVersion: 1.11.2
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -14,6 +21,8 @@ targets:
     platform: iOS
     sources:
       - Servera
+    dependencies:
+      - package: SwiftTerm
     info:
       path: Servera/Info.plist
       properties:
