@@ -33,8 +33,9 @@ installation seals each notification to that key; `ServeraNotifications`, the no
 extension, opens it with the private half, which the app keeps in a Keychain group shared with it
 (`Shared/PushBox.swift`).
 
-- The relay's address is the `SERVERA_PUSH_RELAY` build setting; empty, notifications cannot be
-  turned on. A development build takes `-pushRelay <url>` as a launch argument instead.
+- The relay's address is the `SERVERA_PUSH_RELAY` build setting, the project's own
+  `https://relay.servera.build` by default; empty, notifications cannot be turned on. A
+  development build takes `-pushRelay <url>` as a launch argument instead, for a relay run locally.
 - `xcrun simctl push` hands a notification to the simulator without running the extension. To see
   what the extension makes of one, launch with `-pushCheck <base64 of the relay's payload>`: the app
   runs the same code and shows the result as a local notification.

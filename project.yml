@@ -15,8 +15,9 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "7"
-    # The notification relay's address; set it for a build that is to receive notifications.
-    SERVERA_PUSH_RELAY: ""
+    # The notification relay's address (servera-build/push); empty, notifications cannot be
+    # turned on.
+    SERVERA_PUSH_RELAY: https://relay.servera.build
 targets:
   Servera:
     type: application
