@@ -406,6 +406,8 @@ final class DataUITests: XCTestCase {
             sleep(1)
         }
         for _ in 0..<8 where !(card.exists && card.isHittable) { app.swipeUp() }
+        // The databases are the run's own fixture: without it there is nothing to walk.
+        guard card.exists else { throw XCTSkip("no \(project) project on this installation") }
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
         let node = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", service + ",")).firstMatch
         if !node.waitForExistence(timeout: 15) { shot(app, "failure-no-card") }

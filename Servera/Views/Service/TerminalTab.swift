@@ -129,6 +129,7 @@ struct TermFullScreen: View {
                     .tint(Theme.fg)
                     .foregroundStyle(Theme.bg)
                     .padding(.bottom, 24)
+                    .accessibilityIdentifier("terminal-reconnect")
             }
         }
     }

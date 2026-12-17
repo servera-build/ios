@@ -27,32 +27,36 @@ final class ServiceConfigUITests: XCTestCase {
         sleep(2)
         shot(app, "variables")
 
-        // Show a value, then add one, which waits for the next deploy.
+        // Show a value, then add one in its sheet, which waits for the next deploy.
         let eye = app.buttons["Show GREETING"]
         if eye.waitForExistence(timeout: 5) { eye.tap() }
+        let new = app.buttons["variable-new"]
+        XCTAssertTrue(new.waitForExistence(timeout: 5), "no + for a new variable")
+        new.tap()
         let key = app.descendants(matching: .any)["variable-key"].firstMatch
-        if key.waitForExistence(timeout: 5) {
-            key.tap()
-            key.typeText("IOS_TEST_ADDED")
-            let value = app.descendants(matching: .any)["variable-value"].firstMatch
-            value.tap()
-            value.typeText("first value")
-            shot(app, "variables-adding")
-            app.buttons["Add"].firstMatch.tap()
-            sleep(3)
-        }
+        XCTAssertTrue(key.waitForExistence(timeout: 5), "the new variable's sheet did not open")
+        key.typeText("IOS_TEST_ADDED")
+        let value = app.descendants(matching: .any)["variable-value"].firstMatch
+        value.tap()
+        value.typeText("first value")
+        shot(app, "variables-adding")
+        app.buttons["variable-add"].tap()
+        sleep(3)
+        XCTAssertFalse(key.exists, "the sheet stayed open after Add")
+        XCTAssertTrue(app.staticTexts["IOS_TEST_ADDED"].waitForExistence(timeout: 5), "the added variable is not listed")
         shot(app, "variables-added")
 
-        // Typing a reference lists what it can point at.
-        let value = app.descendants(matching: .any)["variable-value"].firstMatch
-        if value.waitForExistence(timeout: 5) {
-            value.tap()
-            value.typeText("${{cach")
+        // Typing a reference lists what it can point at, with the sheet grown to show them.
+        new.tap()
+        let refValue = app.descendants(matching: .any)["variable-value"].firstMatch
+        if refValue.waitForExistence(timeout: 5) {
+            refValue.tap()
+            refValue.typeText("${{cach")
             sleep(2)
             shot(app, "variables-reference")
-            value.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7))
         }
-        dismissKeyboard(app)
+        app.buttons["Cancel"].firstMatch.tap()
+        sleep(1)
 
         // A row's menu, and its confirmation (cancelled).
         let actions = app.buttons["GREETING actions"]

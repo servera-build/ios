@@ -131,7 +131,7 @@ final class HomeUITests: XCTestCase {
             app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Import 2'")).firstMatch.tap()
             sleep(8)
             shot(app, p + "23-compose-imported", env)
-            back(app)
+            leaveProject(app)
             sleep(1)
 
             // A project from an image, made by the palette: it opens on its service.
@@ -142,7 +142,7 @@ final class HomeUITests: XCTestCase {
             app.buttons["Deploy"].tap()
             sleep(8)
             shot(app, p + "24-image-created", env)
-            back(app)
+            leaveProject(app)
             sleep(1)
         } else {
             back(app)
@@ -265,6 +265,14 @@ final class HomeUITests: XCTestCase {
     private func back(_ app: XCUIApplication) {
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
         edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+        sleep(1)
+    }
+
+    /// Leaves a project the app opened: it covers the screen, so its own back button.
+    @MainActor
+    private func leaveProject(_ app: XCUIApplication) {
+        let button = app.buttons["project-back"]
+        if button.waitForExistence(timeout: 5) { button.tap() } else { back(app) }
         sleep(1)
     }
 

@@ -32,7 +32,24 @@ final class CodeUITests: XCTestCase {
         app.buttons["Close"].firstMatch.tap()
         sleep(1)
 
+        // The code full screen, and Test from there with the keyboard put away first.
+        app.buttons["code-open"].tap()
+        XCTAssertTrue(app.textViews["code-editor"].waitForExistence(timeout: 10), "the editor did not open full screen")
+        sleep(1)
+        shot(app, prefix + "code-full", env)
+        app.buttons["code-test-full"].tap()
+        XCTAssertTrue(app.buttons["Send"].waitForExistence(timeout: 5), "Test did not open over the editor")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the editor's keyboard stayed over the Test sheet")
+        shot(app, prefix + "code-full-test", env)
+        // The sheet's own Close: the editor's, under it, is called Close too.
+        app.navigationBars["Test"].buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Send"].waitForNonExistence(timeout: 5), "the Test sheet did not close")
+        app.navigationBars.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["code-open"].waitForExistence(timeout: 5), "the editor did not close back to the panel")
+        sleep(1)
+
         tab(app, "terminal")
+        app.buttons["terminal-open"].tap()
         let connected = app.staticTexts["Connected to the container."]
         XCTAssertTrue(connected.waitForExistence(timeout: 20), "the terminal did not connect")
         dismissKeyboardTip(app)
@@ -47,8 +64,14 @@ final class CodeUITests: XCTestCase {
         // The installation's proxy ends open sessions when it reloads, so any end will do here.
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Session ended'")).firstMatch.waitForExistence(timeout: 10))
         shot(app, prefix + "terminal-ended", env)
-        app.buttons["Reconnect"].tap()
+        app.buttons["terminal-reconnect"].tap()
         XCTAssertTrue(connected.waitForExistence(timeout: 20), "the terminal did not reconnect")
+        // Closed, the panel keeps a glance at the session.
+        app.navigationBars.buttons["Close"].firstMatch.tap()
+        let glance = app.buttons["terminal-glance"]
+        XCTAssertTrue(glance.waitForExistence(timeout: 5) && glance.isHittable, "the terminal did not close back to the panel")
+        sleep(1)
+        shot(app, prefix + "terminal-glance", env)
         app.terminate()
 
         // A function from a repository: read only. A crashed service: no terminal.
@@ -74,9 +97,11 @@ final class CodeUITests: XCTestCase {
         if sections.contains("db"), let project = env["DB_PROJECT"], let service = env["DB_SERVICE"] {
             app = try open(project, service)
             tab(app, "terminal")
+            app.buttons["terminal-open"].tap()
             XCTAssertTrue(app.staticTexts["Connected to the database client."].waitForExistence(timeout: 25))
             sleep(3)
             shot(app, prefix + "terminal-db", env)
+            app.buttons["terminal-menu"].tap()
             app.buttons["Shell"].tap()
             XCTAssertTrue(app.staticTexts["Connected to the container."].waitForExistence(timeout: 20))
             sleep(1)
@@ -88,10 +113,10 @@ final class CodeUITests: XCTestCase {
         if sections.contains("replicas"), let project = env["FN_PROJECT"], let service = env["REPLICAS_SERVICE"] {
             app = try open(project, service)
             tab(app, "terminal")
-            XCTAssertTrue(app.staticTexts["Connected to the container."].waitForExistence(timeout: 20))
             sleep(2)
             shot(app, prefix + "terminal-replicas", env)
             app.buttons["Replica 2"].tap()
+            app.buttons["terminal-open"].tap()
             XCTAssertTrue(app.staticTexts["Connected to the container."].waitForExistence(timeout: 20))
             reconnectIfEnded(app)
             app.typeText("hostname\n")
@@ -107,6 +132,7 @@ final class CodeUITests: XCTestCase {
         shot(app, prefix + "overview-requests", env)
         tab(app, "code")
         sleep(2)
+        app.buttons["code-open"].tap()
         let editor = app.textViews["code-editor"]
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
         editor.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.97)).tap()
@@ -119,14 +145,10 @@ final class CodeUITests: XCTestCase {
         if suggestion.waitForExistence(timeout: 3) { suggestion.tap() }
         sleep(1)
         app.buttons["Hide Keyboard"].tap()
-        sleep(2)
-        // The panel's sheet rebuilds itself when a UIKit text view gives up the keyboard (it opens
-        // on Overview again); the edits wait in Code.
-        if !app.textViews["code-editor"].exists { tab(app, "code") }
         sleep(1)
         shot(app, prefix + "code-edited", env)
 
-        app.buttons["Add a file"].tap()
+        app.buttons["Add a file"].firstMatch.tap()
         let path = app.textFields["add-file-path"]
         XCTAssertTrue(path.waitForExistence(timeout: 5))
         path.typeText("bad name")
@@ -140,8 +162,6 @@ final class CodeUITests: XCTestCase {
         sleep(1)
         app.typeText("export const twice = (n: number) => n * 2;\n")
         app.buttons["Hide Keyboard"].tap()
-        sleep(2)
-        if !app.textViews["code-editor"].exists { tab(app, "code") }
         sleep(1)
         shot(app, prefix + "code-new-file", env)
         app.buttons["code-file-\(added)"].press(forDuration: 1)
@@ -153,7 +173,7 @@ final class CodeUITests: XCTestCase {
         // Deploy asks the phone's owner first (Face ID or the passcode), which a test cannot answer:
         // it stops at that question.
         if env["FN_DEPLOY"] == "1" {
-            app.buttons["code-deploy"].tap()
+            app.buttons["code-deploy-full"].tap()
             sleep(2)
             shot(app, prefix + "code-deploy-owner-check", env)
         }
@@ -181,7 +201,7 @@ final class CodeUITests: XCTestCase {
     /// shared development installation is often: a session that ended before typing opens again.
     @MainActor
     private func reconnectIfEnded(_ app: XCUIApplication) {
-        let reconnect = app.buttons["Reconnect"]
+        let reconnect = app.buttons["terminal-reconnect"]
         if reconnect.exists {
             reconnect.tap()
             _ = app.staticTexts["Connected to the container."].waitForExistence(timeout: 20)

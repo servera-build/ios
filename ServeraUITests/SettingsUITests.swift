@@ -181,6 +181,19 @@ final class SettingsUITests: XCTestCase {
             back(app)
         }
 
+        // Phone notifications: the switch, with the events once on. A build without a relay says
+        // so and keeps the switch off; turning them on (Apple's token, the relay) is left to a device.
+        if open(app, "phone") {
+            sleep(2)
+            let toggle = app.switches["phone-notifications"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 10), "no notifications switch")
+            if !toggle.isEnabled {
+                XCTAssertTrue(app.staticTexts["This build of the app has no notification relay."].exists)
+            }
+            shot(app, "12-phone-notifications")
+            back(app)
+        }
+
         if open(app, "tokens") {
             sleep(1)
             shot(app, "12-tokens")
@@ -206,9 +219,11 @@ final class SettingsUITests: XCTestCase {
         app.swipeUp()
         shot(app, "12-tokens-create-projects")
         // Reaches one project of this run's own: the token is restricted, as the dialog makes it.
+        // One of the test runs' own projects: ios-test-proj, or what HomeUITests made.
         let project = app.buttons.containing(NSPredicate(format: "label CONTAINS 'ios-test-proj'")).firstMatch
-        if project.exists { project.tap() } else {
-            app.buttons.containing(NSPredicate(format: "label CONTAINS 'services' OR label CONTAINS 'service'")).firstMatch.tap()
+        let any = app.buttons.containing(NSPredicate(format: "label CONTAINS 'ios-test'")).firstMatch
+        if project.exists { project.tap() } else if any.exists { any.tap() } else {
+            app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'ios-test'")).firstMatch.tap()
         }
         sleep(1)
         shot(app, "12-tokens-create-chosen")
