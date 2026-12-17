@@ -23,6 +23,24 @@ servera://open?installation=<id>&project=<id>&environment=<id>&service=<id>&tab=
 
 Everything after `installation` is optional: the app goes as far as the link names.
 
+## Notifications
+
+Settings → Phone notifications turns them on for the installation in view
+([ADR 0077](https://github.com/servera-build/servera/blob/main/docs/adr/0077-phone-notifications.md)):
+the app asks Apple for a token, takes a grant from the relay ([servera-build/push](https://github.com/servera-build/push)),
+makes an X25519 key for the installation and hands it the grant and the public half. The
+installation seals each notification to that key; `ServeraNotifications`, the notification service
+extension, opens it with the private half, which the app keeps in a Keychain group shared with it
+(`Shared/PushBox.swift`).
+
+- The relay's address is the `SERVERA_PUSH_RELAY` build setting; empty, notifications cannot be
+  turned on. A development build takes `-pushRelay <url>` as a launch argument instead.
+- `xcrun simctl push` hands a notification to the simulator without running the extension. To see
+  what the extension makes of one, launch with `-pushCheck <base64 of the relay's payload>`: the app
+  runs the same code and shows the result as a local notification.
+- TestFlight and App Store builds need the Push Notifications capability on `build.servera.app` and
+  an App ID for `build.servera.app.notifications`; automatic signing adds both on the first archive.
+
 ## Building
 
 Requires Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).

@@ -23,6 +23,8 @@ struct Installation: Codable, Equatable, Identifiable, Sendable {
 final class AppModel {
     private(set) var installations: [Installation] = []
     var currentID: UUID?
+    /// Notifications on this phone, per installation.
+    let push = PushRegistry()
 
     private static let storeKey = "installations"
     private static let currentKey = "currentInstallation"
@@ -75,6 +77,7 @@ final class AppModel {
 
     /// Unpairs from an installation: its device token is revoked there, then forgotten here.
     func unpair(_ installation: Installation) async {
+        await push.dropGrant(installation.id)
         try? await installation.client().delete("/account/devices/\(installation.deviceID.uuidString)")
         forget(installation.id)
     }
@@ -82,6 +85,8 @@ final class AppModel {
     /// Forgets an installation whose token stopped working (unpaired from its dashboard).
     func forget(_ id: UUID) {
         Keychain.delete(for: id)
+        // Its notifications stop: the installation dropped the grant when it revoked the phone.
+        Task { await push.dropGrant(id) }
         installations.removeAll { $0.id == id }
         if currentID == id { currentID = installations.first?.id }
         save()

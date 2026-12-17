@@ -13,15 +13,25 @@ struct ServeraApp: App {
     }
 }
 
-/// The app's side of notifications: one tapped opens the place its `link` names (Destination); one
-/// that arrives while the app is open shows as a banner all the same.
+/// The app's side of notifications: Apple's token goes to the push registry; one tapped opens the
+/// place its `link` names (Destination); one that arrives while the app is open shows as a banner
+/// all the same.
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     let model = AppModel()
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        model.push.refresh(installations: model.installations.map(\.id))
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        model.push.tokenArrived(deviceToken, installations: model.installations.map(\.id))
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        model.push.tokenFailed(error)
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
@@ -65,6 +75,20 @@ struct RootView: View {
             if let text = UserDefaults.standard.string(forKey: "pairLink"), let link = PairingLink(text: text) { offered = link }
             if let text = UserDefaults.standard.string(forKey: "openLink"), let url = URL(string: text), let destination = Destination(url) {
                 model.open(destination)
+            }
+            // -pushCheck <base64 of a relay payload>: what the notification service extension does
+            // with it, shown as a local notification. The simulator's `simctl push` skips the
+            // extension; only Apple's servers run it.
+            if let text = UserDefaults.standard.string(forKey: "pushCheck"), let raw = Data(base64Encoded: text),
+               let userInfo = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] {
+                let content = UNMutableNotificationContent()
+                content.title = "Servera"
+                content.body = "New notification"
+                content.sound = .default
+                _ = PushBox.reveal(into: content, from: userInfo)
+                let request = UNNotificationRequest(identifier: UUID().uuidString, content: content,
+                                                    trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false))
+                try? await UNUserNotificationCenter.current().add(request)
             }
         }
         #endif

@@ -5,7 +5,7 @@ import SwiftUI
 enum SetPane: String, CaseIterable, Identifiable, Hashable {
     case workspace, members, registries, audit
     case backups, signin, github, cloudflare, notifications, updates
-    case account, tokens
+    case account, phone, tokens
 
     var id: String { rawValue }
 
@@ -19,7 +19,7 @@ enum SetPane: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .workspace, .members, .registries, .audit: .workspace
         case .backups, .signin, .github, .cloudflare, .notifications, .updates: .installation
-        case .account, .tokens: .account
+        case .account, .phone, .tokens: .account
         }
     }
 
@@ -36,6 +36,7 @@ enum SetPane: String, CaseIterable, Identifiable, Hashable {
         case .notifications: "Notifications"
         case .updates: "Updates"
         case .account: "Profile & security"
+        case .phone: "Phone notifications"
         case .tokens: "API Tokens"
         }
     }
@@ -56,6 +57,7 @@ enum SetPane: String, CaseIterable, Identifiable, Hashable {
         case .notifications: "Where Servera tells you about failed deploys, offline servers and full disks."
         case .updates: "The version this installation runs, and the releases after it."
         case .account: "Your name, how you sign in, and where you are signed in."
+        case .phone: "What this phone shows on its lock screen, sealed so only it can read them."
         case .tokens: "Tokens for the CLI, CI and AI agents, each limited to what it needs."
         }
     }
@@ -73,6 +75,7 @@ enum SetPane: String, CaseIterable, Identifiable, Hashable {
         case .notifications: "bell"
         case .updates: "arrow.up.circle"
         case .account: "person.crop.circle"
+        case .phone: "bell.badge"
         case .tokens: "key"
         }
     }
@@ -88,7 +91,7 @@ enum SetPane: String, CaseIterable, Identifiable, Hashable {
             case .members: workspace != nil
             case .registries: workspace != nil && session.role != "viewer"
             case .backups, .signin, .github, .cloudflare, .notifications, .updates: session.isAdmin
-            case .account, .tokens: true
+            case .account, .phone, .tokens: true
             }
         }
     }
@@ -204,6 +207,7 @@ struct SetPaneView: View {
             case .notifications: SetNotificationsPane()
             case .updates: SetUpdatesPane()
             case .account: SetAccountPane()
+            case .phone: SetPhonePane()
             case .tokens: SetTokensPane()
             }
         }

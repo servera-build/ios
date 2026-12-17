@@ -15,14 +15,25 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "7"
+    # The notification relay's address; set it for a build that is to receive notifications.
+    SERVERA_PUSH_RELAY: ""
 targets:
   Servera:
     type: application
     platform: iOS
     sources:
       - Servera
+      - Shared
     dependencies:
       - package: SwiftTerm
+      - target: ServeraNotifications
+    entitlements:
+      path: Servera/Servera.entitlements
+      properties:
+        # Remote notifications; the export for TestFlight and the App Store makes it production.
+        aps-environment: development
+        # The notification keys, shared with the notification service extension (ADR 0077).
+        keychain-access-groups: [$(AppIdentifierPrefix)build.servera.shared]
     info:
       path: Servera/Info.plist
       properties:
@@ -39,6 +50,9 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: build.servera.pair
             CFBundleURLSchemes: [servera]
+        # The relay the app was built with (ADR 0077): empty, notifications cannot be turned on.
+        ServeraPushRelay: $(SERVERA_PUSH_RELAY)
+        ServeraKeychainGroup: $(AppIdentifierPrefix)build.servera.shared
         NSFaceIDUsageDescription: Confirm a redeploy, a rollback or a stop with Face ID.
         NSCameraUsageDescription: Scan the code your Servera dashboard shows to connect this device.
         # A development installation answers on http://servera.localhost.
@@ -54,6 +68,34 @@ targets:
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_STRICT_CONCURRENCY: complete
+  # Opens the notifications installations seal for this phone (ADR 0077).
+  ServeraNotifications:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ServeraNotifications
+      - Shared
+    entitlements:
+      path: ServeraNotifications/ServeraNotifications.entitlements
+      properties:
+        keychain-access-groups: [$(AppIdentifierPrefix)build.servera.shared]
+    info:
+      path: ServeraNotifications/Info.plist
+      properties:
+        CFBundleDisplayName: Servera Notifications
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ServeraKeychainGroup: $(AppIdentifierPrefix)build.servera.shared
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: build.servera.app.notifications
+        DEVELOPMENT_TEAM: PDC2FEBG96
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_STRICT_CONCURRENCY: complete
   ServeraUITests:
     type: bundle.ui-testing
