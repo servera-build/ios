@@ -4,6 +4,7 @@ import VisionKit
 /// The first screen, until an installation is connected: scan the code the dashboard shows.
 struct WelcomeView: View {
     let onLink: (PairingLink) -> Void
+    let onDemo: () -> Void
     @State private var scanning = false
     @State private var pasteFailed = false
 
@@ -45,6 +46,12 @@ struct WelcomeView: View {
                         }
                     }
                     .buttonStyle(SecondaryButtonStyle())
+
+                    Button("Try the Demo", action: onDemo)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.fgMuted)
+                        .padding(.top, 4)
+                        .accessibilityIdentifier("try-demo")
                 }
                 .padding(.bottom, 32)
             }

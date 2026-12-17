@@ -21,8 +21,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     let model = AppModel()
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        Demo.register()
         UNUserNotificationCenter.current().delegate = self
-        model.push.refresh(installations: model.installations.map(\.id))
+        model.push.refresh(installations: model.installations.filter { !$0.isDemo }.map(\.id))
+        #if DEBUG
+        // -demo YES opens the demo at launch (screenshots, UI tests).
+        if UserDefaults.standard.bool(forKey: "demo") { model.startDemo() }
+        #endif
         return true
     }
 
@@ -58,7 +63,7 @@ struct RootView: View {
                 MainTabs(installation: installation)
                     .id(installation.id)
             } else {
-                WelcomeView(onLink: { offered = $0 })
+                WelcomeView(onLink: { offered = $0 }, onDemo: { model.startDemo() })
             }
         }
         .onOpenURL { url in

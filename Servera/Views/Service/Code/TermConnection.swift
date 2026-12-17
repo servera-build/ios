@@ -73,6 +73,10 @@ final class TermConnection {
 
     func start(cols: Int, rows: Int) {
         guard task == nil else { return }
+        if request.url?.host() == Demo.host {
+            startDemo()
+            return
+        }
         onState(.connecting)
         let task = Self.session.webSocketTask(with: request)
         self.task = task
@@ -101,6 +105,10 @@ final class TermConnection {
     /// What the person typed or a key of the bar sent.
     func send(_ bytes: [UInt8]) {
         guard opened, !finished else { return }
+        if demo {
+            demoTyped(bytes)
+            return
+        }
         typed = true
         post(TermMessage(type: "stdin", data: Data(bytes).base64EncodedString()))
     }
@@ -128,6 +136,59 @@ final class TermConnection {
         configuration.timeoutIntervalForResource = 12 * 60 * 60
         return URLSession(configuration: configuration)
     }()
+
+    // MARK: The demo's shell
+
+    /// In the demo (Demo.swift) there is no container: a small shell answers a few commands, so
+    /// the terminal can be tried.
+    private var demo = false
+    private var line: [UInt8] = []
+    private static let prompt = "/app # "
+
+    private func startDemo() {
+        demo = true
+        didOpen()
+        output(Array("\(Self.prompt)".utf8))
+    }
+
+    private func demoTyped(_ bytes: [UInt8]) {
+        for byte in bytes {
+            switch byte {
+            case 13, 10:
+                let command = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespaces)
+                line = []
+                var answer = Self.demoAnswer(command)
+                if !answer.isEmpty { answer += "\r\n" }
+                output(Array("\r\n\(answer)\(Self.prompt)".utf8))
+            case 127, 8:
+                guard !line.isEmpty else { continue }
+                line.removeLast()
+                output([8, 32, 8])
+            case 3:
+                line = []
+                output(Array("^C\r\n\(Self.prompt)".utf8))
+            default:
+                guard byte >= 32 else { continue }
+                line.append(byte)
+                output([byte])
+            }
+        }
+    }
+
+    private static func demoAnswer(_ command: String) -> String {
+        switch command.split(separator: " ").first.map(String.init) ?? "" {
+        case "": ""
+        case "ls": "Dockerfile  node_modules  package.json  public  server.js  src"
+        case "pwd": "/app"
+        case "whoami": "root"
+        case "hostname": "worker-7c9f6d"
+        case "uptime": " 11:42:07 up 3 days,  4:18,  load average: 0.08, 0.05, 0.01"
+        case "ps": "PID   USER     TIME  COMMAND\r\n    1 root      0:12 node server.js\r\n   42 root      0:00 sh"
+        case "env": "NODE_ENV=production\r\nPORT=8080\r\nRAILWAY_PRIVATE_DOMAIN=worker.railway.internal"
+        case "exit": "This is the demo: connect your own installation for a shell in its containers."
+        default: "\(command.split(separator: " ")[0]): this is the demo's shell (try ls, ps or env); your own installation opens a real one."
+        }
+    }
 
     private func didOpen() {
         guard !finished else { return }

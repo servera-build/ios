@@ -114,6 +114,9 @@ struct InstallationView: View {
             WelcomeView(onLink: { link in
                 addingAnother = false
                 offered = link
+            }, onDemo: {
+                addingAnother = false
+                model.startDemo()
             })
         }
         .sheet(item: $offered) { link in
@@ -135,12 +138,14 @@ struct InstallationView: View {
             HomeNewWorkspaceSheet { _, name in toast = Toast(text: "\(name) created") }
         }
         .toast($toast)
-        .confirmationDialog("Unpair from \(installation.title)?", isPresented: $confirmUnpair, titleVisibility: .visible) {
-            Button("Unpair", role: .destructive) {
+        .confirmationDialog(installation.isDemo ? "Leave the demo?" : "Unpair from \(installation.title)?",
+                            isPresented: $confirmUnpair, titleVisibility: .visible) {
+            Button(installation.isDemo ? "Leave Demo" : "Unpair", role: .destructive) {
                 Task { await model.unpair(installation) }
             }
         } message: {
-            Text("Connect again with a new code from the dashboard.")
+            Text(installation.isDemo ? "Connect your own installation with the code its dashboard shows."
+                                     : "Connect again with a new code from the dashboard.")
         }
     }
 
@@ -287,7 +292,8 @@ struct InstallationView: View {
     private var account: some View {
         Menu {
             Section("\(installation.userName) · \(installation.userEmail)") {
-                Button("Unpair", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmUnpair = true }
+                Button(installation.isDemo ? "Leave Demo" : "Unpair", systemImage: "rectangle.portrait.and.arrow.right",
+                       role: .destructive) { confirmUnpair = true }
             }
         } label: {
             Text(String(installation.userName.prefix(1)).uppercased())

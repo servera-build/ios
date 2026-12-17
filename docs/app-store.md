@@ -48,15 +48,16 @@ analytics, no crash reporting beyond what Apple collects for the developer.
 ## App Review
 
 The app does nothing without an installation, and pairing uses a QR code that works once, for two
-minutes. Review needs a way in that does not depend on someone scanning a fresh code at the right
-moment. Options, to decide before submitting:
+minutes. Review uses the demo inside the app instead ([demo.md](demo.md)).
 
-1. **A demo installation** run by the project, with a review account, and a way to pair from it
-   that a reviewer can use at any time.
-2. **A demo inside the app**: sample projects and services, no server, opened from the first
-   screen. Also useful to anyone who wants to look before installing Servera.
+**Review notes:**
 
-Review notes then say which one, and how.
+> Servera is a companion to a self-hosted server platform: it pairs with the user's own
+> installation by scanning a code from its web dashboard. To review without one, tap
+> **Try the Demo** on the first screen. It shows a sample installation with three projects and
+> every screen of the app; it needs no account or network, and actions that would change something
+> say that it is a demo. **Leave Demo** in the account menu (the round initial at the top) returns
+> to the first screen.
 
 ## Screenshots
 

@@ -79,8 +79,19 @@ final class AppModel {
         select(installation.id)
     }
 
+    /// Opens the demo (Demo.swift): an installation that answers from the app itself. It is not
+    /// kept: the next launch starts where the app was before it.
+    func startDemo() {
+        if !installations.contains(where: \.isDemo) { installations.append(Demo.installation) }
+        select(Demo.installationID)
+    }
+
     /// Unpairs from an installation: its device token is revoked there, then forgotten here.
     func unpair(_ installation: Installation) async {
+        if installation.isDemo {
+            forget(installation.id)
+            return
+        }
         await push.dropGrant(installation.id)
         try? await installation.client().delete("/account/devices/\(installation.deviceID.uuidString)")
         forget(installation.id)
@@ -97,7 +108,7 @@ final class AppModel {
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(installations) {
+        if let data = try? JSONEncoder().encode(installations.filter { !$0.isDemo }) {
             UserDefaults.standard.set(data, forKey: Self.storeKey)
         }
         shareDirectory()
@@ -105,7 +116,10 @@ final class AppModel {
 
     /// Tells the widgets which installations there are and which one shows, then has them look again.
     private func shareDirectory() {
-        Keychain.saveDirectory(.init(installations: installations.map { .init(id: $0.id, server: $0.server) }, current: currentID))
+        // The demo answers inside the app only; a widget could not reach it.
+        let real = installations.filter { !$0.isDemo }
+        Keychain.saveDirectory(.init(installations: real.map { .init(id: $0.id, server: $0.server) },
+                                     current: real.contains { $0.id == currentID } ? currentID : nil))
         WidgetCenter.shared.reloadAllTimelines()
     }
 

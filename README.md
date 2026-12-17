@@ -42,6 +42,11 @@ extension, opens it with the private half, which the app keeps in a Keychain gro
 - TestFlight and App Store builds need the Push Notifications capability on `build.servera.app` and
   an App ID for `build.servera.app.notifications`; automatic signing adds both on the first archive.
 
+## The demo
+
+**Try the Demo** on the first screen opens a sample installation answered from inside the app, for
+App Review and for anyone curious ([docs/demo.md](docs/demo.md), with how to record it again).
+
 ## Live Activities
 
 A deploy, redeploy or rollback started in the app shows on the Lock Screen and in the Dynamic
