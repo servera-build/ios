@@ -208,6 +208,7 @@ struct SetField: View {
     var mono = false
     var secure = false
     var keyboard: UIKeyboardType = .default
+    var capitalization: TextInputAutocapitalization = .never
     var error: String?
 
     var body: some View {
@@ -218,7 +219,7 @@ struct SetField: View {
             }
             .font(mono ? .body.monospaced() : .body)
             .keyboardType(keyboard)
-            .textInputAutocapitalization(.never)
+            .textInputAutocapitalization(capitalization)
             .autocorrectionDisabled()
             .foregroundStyle(Theme.fg)
             .padding(.horizontal, 12)
