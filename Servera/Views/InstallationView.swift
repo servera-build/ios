@@ -295,6 +295,10 @@ struct InstallationView: View {
                 Button(installation.isDemo ? "Leave Demo" : "Unpair", systemImage: "rectangle.portrait.and.arrow.right",
                        role: .destructive) { confirmUnpair = true }
             }
+            Section {
+                Link(destination: AppLinks.support) { Label("Help & Support", systemImage: "questionmark.circle") }
+                Link(destination: AppLinks.privacy) { Label("Privacy Policy", systemImage: "hand.raised") }
+            }
         } label: {
             Text(String(installation.userName.prefix(1)).uppercased())
                 .font(.footnote.weight(.semibold))

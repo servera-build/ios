@@ -28,7 +28,7 @@ redeploy with Face ID, and follow a deploy on your Lock Screen.
 >   read them
 > - A deploy you start follows on your Lock Screen and in the Dynamic Island
 > - A status widget for the Home Screen and the Lock Screen
-> - Approve `servera login` on a computer with the code it shows
+> - Approve servera login on a computer with the code it shows
 >
 > The app needs a Servera installation (servera.build). It talks only to your installation, and
 > to the project's notification relay when you turn notifications on.
@@ -43,10 +43,16 @@ installation.
 
 ## App privacy
 
-**Data not collected.** The app keeps its device token in the Keychain and talks to the user's own
-installation. With notifications on, the relay holds the phone's push token and a hash of a grant;
-notifications pass through it sealed (ADR 0077). Nothing is sent to the project otherwise: no
-analytics, no crash reporting beyond what Apple collects for the developer.
+**Identifiers → Device ID, not linked to the user, not used for tracking, purpose App
+Functionality.** Everything else: not collected. With notifications on, the relay keeps the phone's
+push token and a hash of a grant to deliver them; notifications pass through it sealed (ADR 0077).
+Nothing else leaves the phone for the project: no analytics, no crash reporting beyond what Apple
+collects for the developer. `Servera/PrivacyInfo.xcprivacy` says the same, and also gives the
+reasons for the APIs Apple asks about: UserDefaults (CA92.1) and file timestamps (C617.1, from
+SwiftTerm).
+
+**In the app:** the privacy policy and the support page are linked on the first screen and in the
+account menu, as App Review asks.
 
 ## App Review
 
@@ -102,5 +108,5 @@ starts a Live Activity. `tools/store/nocarrier.py` takes the carrier name off a 
 
 ## Version
 
-App Store Connect holds version 1.0 in Prepare for Submission; the app builds as 0.1.0
-(`MARKETING_VERSION` in `project.yml`). The first App Store build sets it to 1.0.
+The app builds as 1.0 (`MARKETING_VERSION` in `project.yml`), as App Store Connect's version
+in Prepare for Submission; raise `CURRENT_PROJECT_VERSION` for every upload.

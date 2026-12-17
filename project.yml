@@ -13,8 +13,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "10"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "11"
     # The notification relay's address (servera-build/push); empty, notifications cannot be
     # turned on.
     SERVERA_PUSH_RELAY: https://relay.servera.build
@@ -44,7 +44,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
-        # Only the system's HTTPS: nothing to declare for export.
+        # Only encryption built into iOS (HTTPS, and CryptoKit's HPKE for notifications): exempt,
+        # nothing to declare for export.
         ITSAppUsesNonExemptEncryption: false
         # Any shape the window takes: portrait or landscape, an iPad, an iPhone Duo open or closed.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -60,6 +61,8 @@ targets:
         # A deploy started on the phone follows on the Lock Screen (ADR 0077).
         NSSupportsLiveActivities: true
         NSCameraUsageDescription: Scan the code your Servera dashboard shows to connect this device.
+        # An installation can live on the local network; iOS asks before the app reaches it.
+        NSLocalNetworkUsageDescription: Connect to a Servera installation on your local network.
         # A development installation answers on http://servera.localhost.
         NSAppTransportSecurity:
           NSExceptionDomains:

@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import VisionKit
 
@@ -7,6 +8,8 @@ struct WelcomeView: View {
     let onDemo: () -> Void
     @State private var scanning = false
     @State private var pasteFailed = false
+    @State private var cameraOff = false
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         ZStack {
@@ -31,12 +34,12 @@ struct WelcomeView: View {
                 Spacer()
                 VStack(spacing: 12) {
                     Button {
-                        scanning = true
+                        Task { await scan() }
                     } label: {
                         Label("Scan Code", systemImage: "qrcode.viewfinder")
                     }
                     .buttonStyle(PrimaryButtonStyle())
-                    .disabled(!CodeScanner.isAvailable)
+                    .disabled(!DataScannerViewController.isSupported)
 
                     Button("Paste Link") {
                         if let text = UIPasteboard.general.string, let link = PairingLink(text: text) {
@@ -53,7 +56,9 @@ struct WelcomeView: View {
                         .padding(.top, 4)
                         .accessibilityIdentifier("try-demo")
                 }
-                .padding(.bottom, 32)
+                .padding(.bottom, 24)
+                LegalLinks()
+                    .padding(.bottom, 16)
             }
             .padding(.horizontal, 24)
             .frame(maxWidth: 420)
@@ -67,12 +72,50 @@ struct WelcomeView: View {
             }
             .ignoresSafeArea()
         }
+        .alert("Camera access is off", isPresented: $cameraOff) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Turn on the camera for Servera in Settings, or paste the link instead.")
+        }
         .alert("No link to paste", isPresented: $pasteFailed) {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Copy the link under the QR code in your dashboard, then paste it here.")
         }
     }
+
+    /// Asks for the camera the first time; once it is refused, says where to turn it back on.
+    private func scan() async {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            scanning = true
+        case .notDetermined:
+            if await AVCaptureDevice.requestAccess(for: .video) { scanning = true } else { cameraOff = true }
+        default:
+            cameraOff = true
+        }
+    }
+}
+
+/// The privacy policy and the support page, which the App Store asks to be reachable in the app.
+struct LegalLinks: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Link("Privacy", destination: AppLinks.privacy)
+            Text("·").accessibilityHidden(true)
+            Link("Support", destination: AppLinks.support)
+        }
+        .font(.footnote)
+        .foregroundStyle(Theme.fgSubtle)
+    }
+}
+
+enum AppLinks {
+    static let privacy = URL(string: "https://servera.build/privacy")!
+    static let support = URL(string: "https://servera.build/support")!
 }
 
 /// The camera, reading QR codes until one is a pairing link.
