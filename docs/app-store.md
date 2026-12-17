@@ -61,13 +61,16 @@ minutes. Review uses the demo inside the app instead ([demo.md](demo.md)).
 
 ## Screenshots
 
-`screenshots/iphone-6.3/` (1206 × 2622): black, a two-line headline over the screen, the lead-in in
+`screenshots/iphone-6.3/` (1206 × 2622) and `screenshots/iphone-duo/` (2853 × 2007, the open
+iPhone Duo held sideways): black, a two-line headline over the screen, the lead-in in
 gray and the point in white, no caption. In order: the project canvas, a notification, a Live
 Activity, a service with Redeploy, live logs, the widget.
 
 They come from the demo on an iPhone 17 Pro simulator with the status bar at 9:41
 (`xcrun simctl status_bar … override`), composed with `tools/store/compose.py <capture> <out>
-"<lead-in>" "<point>"`. A development build helps: `-demo YES` opens the demo, `-openLink` a place
+"<lead-in>" "<point>"`, or for any size `tools/store/compose_any.py <capture> <out> <width> <height>
+"<lead-in>" "<point>" [corner radius]`. On the Duo, `xcrun simctl io … screenshot --display=3` takes
+the inner screen. A development build helps: `-demo YES` opens the demo, `-openLink` a place
 in it, `-notifyDemo "title|body"` posts a notification eight seconds later, `-activityDemo <phase>`
 starts a Live Activity. `tools/store/nocarrier.py` takes the carrier name off a Lock Screen capture.
 

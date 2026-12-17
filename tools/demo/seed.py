@@ -47,22 +47,24 @@ def service(pid, env, name, x, y, **kw):
     out["projects"][[k for k, v in out["projects"].items() if v["id"] == pid][0]]["services"][name] = sid
     return sid
 
+# Cards are 292 wide: neighbours sit 340 apart (48 between), rows 230 apart, as on the
+# dashboard's grid (web/src/features/project/canvasLayout.ts).
 loop = lambda line: "sh -c 'i=0; while true; do i=$((i+1)); " + line + "; sleep 3; done'"
 
 pid, env = project("storefront", "The shop: web, API and the order worker")
-service(pid, env, "postgres", 80, 360, template="postgres", version="17")
-service(pid, env, "redis", 380, 360, template="redis")
-service(pid, env, "api", 230, 180, source={"type": "image", "image": "traefik/whoami:v1.10"},
+service(pid, env, "postgres", 0, 460, template="postgres", version="17")
+service(pid, env, "redis", 340, 460, template="redis")
+service(pid, env, "api", 170, 230, source={"type": "image", "image": "traefik/whoami:v1.10"},
         variables={"DATABASE_URL": "${{postgres.DATABASE_URL}}", "REDIS_URL": "${{redis.REDIS_URL}}", "LOG_LEVEL": "info"})
-service(pid, env, "web", 230, 0, source={"type": "image", "image": "nginx:1.27-alpine"},
+service(pid, env, "web", 170, 0, source={"type": "image", "image": "nginx:1.27-alpine"},
         variables={"API_URL": "http://api.railway.internal"})
-service(pid, env, "worker", 520, 180, source={"type": "image", "image": "busybox:1.36"},
+service(pid, env, "worker", 510, 230, source={"type": "image", "image": "busybox:1.36"},
         deploy={"startCommand": loop('echo "order #$((10400+i)) packed and labelled in $((RANDOM%80+20))ms"')})
 
 pid, env = project("analytics", "Events in, a report every night")
-service(pid, env, "postgres", 80, 300, template="postgres", version="17")
-service(pid, env, "ingest", 230, 80, source={"type": "code", "runtime": "bun"}, starter="http")
-service(pid, env, "nightly-report", 400, 300, source={"type": "image", "image": "busybox:1.36"},
+service(pid, env, "postgres", 0, 230, template="postgres", version="17")
+service(pid, env, "ingest", 170, 0, source={"type": "code", "runtime": "bun"}, starter="http")
+service(pid, env, "nightly-report", 340, 230, source={"type": "image", "image": "busybox:1.36"},
         deploy={"cronSchedule": "0 3 * * *", "startCommand": "sh -c 'echo report: 18,204 events, 1,312 sessions, 3.1% conversion'"})
 
 pid, env = project("docs", "The public documentation site")
