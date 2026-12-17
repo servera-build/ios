@@ -28,6 +28,7 @@ targets:
     dependencies:
       - package: SwiftTerm
       - target: ServeraNotifications
+      - target: ServeraWidgets
     entitlements:
       path: Servera/Servera.entitlements
       properties:
@@ -94,6 +95,41 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: build.servera.app.notifications
+        DEVELOPMENT_TEAM: PDC2FEBG96
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_STRICT_CONCURRENCY: complete
+  # The Home Screen and Lock Screen widgets (ADR 0075): they ask the installation the app shows,
+  # with the phone's token from the shared Keychain group.
+  ServeraWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ServeraWidgets
+      - Shared
+      - Servera/Views/Mark.swift
+      - Servera/Views/MarkPaths.swift
+    entitlements:
+      path: ServeraWidgets/ServeraWidgets.entitlements
+      properties:
+        keychain-access-groups: [$(AppIdentifierPrefix)build.servera.shared]
+    info:
+      path: ServeraWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Servera
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ServeraKeychainGroup: $(AppIdentifierPrefix)build.servera.shared
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            localhost:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: build.servera.app.widgets
         DEVELOPMENT_TEAM: PDC2FEBG96
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1,2"

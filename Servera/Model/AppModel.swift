@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import UIKit
+import WidgetKit
 
 /// An installation this iPhone is paired with. Its token is in the Keychain, not here.
 struct Installation: Codable, Equatable, Identifiable, Sendable {
@@ -37,6 +38,8 @@ final class AppModel {
         }
         currentID = UserDefaults.standard.string(forKey: Self.currentKey).flatMap(UUID.init(uuidString:)) ?? installations.first?.id
         if current == nil { currentID = installations.first?.id }
+        installations.forEach { Keychain.share($0.id) }
+        shareDirectory()
     }
 
     var current: Installation? { installations.first { $0.id == currentID } }
@@ -56,6 +59,7 @@ final class AppModel {
     func select(_ id: UUID) {
         currentID = id
         UserDefaults.standard.set(id.uuidString, forKey: Self.currentKey)
+        shareDirectory()
     }
 
     /// Pairs with the installation a QR code names: the code becomes this iPhone's device token.
@@ -96,6 +100,13 @@ final class AppModel {
         if let data = try? JSONEncoder().encode(installations) {
             UserDefaults.standard.set(data, forKey: Self.storeKey)
         }
+        shareDirectory()
+    }
+
+    /// Tells the widgets which installations there are and which one shows, then has them look again.
+    private func shareDirectory() {
+        Keychain.saveDirectory(.init(installations: installations.map { .init(id: $0.id, server: $0.server) }, current: currentID))
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// The hardware model, as "iPhone17,1"; the simulator says so.

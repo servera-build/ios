@@ -42,6 +42,16 @@ extension, opens it with the private half, which the app keeps in a Keychain gro
 - TestFlight and App Store builds need the Push Notifications capability on `build.servera.app` and
   an App ID for `build.servera.app.notifications`; automatic signing adds both on the first archive.
 
+## Widgets
+
+`ServeraWidgets` is a WidgetKit extension. **Status** (Home Screen small and medium, Lock Screen)
+shows what the dashboard's status shows for the installation the app is on: operational, or the
+projects with a failing service and the servers that are offline. It asks the installation itself
+with the phone's device token, which the app keeps in the Keychain group it shares with its
+extensions (`Shared/Keychain.swift`), with the list of installations beside it. The app asks the
+widgets to look again when that list or the installation in view changes; otherwise they refresh
+every 15 to 30 minutes.
+
 ## Building
 
 Requires Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
