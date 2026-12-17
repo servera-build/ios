@@ -62,7 +62,8 @@ minutes. Review uses the demo inside the app instead ([demo.md](demo.md)).
 ## Screenshots
 
 `screenshots/iphone-6.3/` (1206 × 2622) and `screenshots/iphone-duo/` (2853 × 2007, the open
-iPhone Duo held sideways): black, a two-line headline over the screen, the lead-in in
+iPhone Duo held sideways) and `screenshots/ipad-13/` (2752 × 2064, a 13-inch iPad held sideways, set
+to Full Screen Apps so no window grip shows): black, a two-line headline over the screen, the lead-in in
 gray and the point in white, no caption. In order: the project canvas, a notification, a Live
 Activity, a service with Redeploy, live logs, the widget.
 
