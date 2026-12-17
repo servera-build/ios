@@ -33,10 +33,13 @@ redeploy with Face ID, and follow a deploy on your Lock Screen.
 > The app needs a Servera installation (servera.build). It talks only to your installation, and
 > to the project's notification relay when you turn notifications on.
 
-**Keywords (100):** paas,deploy,self-hosted,servers,docker,devops,postgres,railway,heroku,hosting
+**Keywords (100):** paas,deploy,self-hosted,servers,docker,devops,postgres,hosting,monitoring,logs,cloud
 
-**Support URL:** https://servera.build (support page to come)
-**Privacy policy URL:** needed before submission (see below)
+**Support URL:** https://servera.build/support
+**Privacy policy URL:** https://servera.build/privacy
+
+Both pages are in the main repository's `www/` and run as a Servera service on the project's own
+installation.
 
 ## App privacy
 
