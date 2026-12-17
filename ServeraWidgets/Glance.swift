@@ -41,6 +41,10 @@ enum GlanceLoader {
         guard let installation = directory.shown else {
             return .failed("Servera", nil, "Open the app and connect it to an installation.")
         }
+        // The demo (docs/demo.md) answers inside the app only; here it is as the app shows it.
+        if installation.server.host() == "demo.servera.build" {
+            return Glance(installationID: installation.id, title: installation.title, services: 9, running: 9, issues: [])
+        }
         guard let token = Keychain.token(for: installation.id) else {
             return .failed(installation.title, installation.id, "Open the app to sign this phone in again.")
         }

@@ -46,6 +46,14 @@ enum DeployActivities {
     }
 
     #if DEBUG
+    /// A Live Activity for the demo's storefront api in a phase, started for the store's pictures.
+    static func startDemo(phase: String) {
+        let attributes = DeployAttributes(installationID: Demo.installationID, projectID: UUID(), environmentID: UUID(),
+                                          serviceID: UUID(), deploymentID: UUID(), service: "api", installation: "storefront")
+        let state = DeployAttributes.ContentState(phase: phase, since: Date().addingTimeInterval(-38).timeIntervalSince1970)
+        _ = try? Activity.request(attributes: attributes, content: .init(state: state, staleDate: nil), pushType: nil)
+    }
+
     /// What Apple does with a relay's Live Activity payload: decodes its content-state as the
     /// activity's and updates or ends every activity running.
     static func apply(_ payload: Data) async {

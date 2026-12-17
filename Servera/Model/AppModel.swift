@@ -116,10 +116,8 @@ final class AppModel {
 
     /// Tells the widgets which installations there are and which one shows, then has them look again.
     private func shareDirectory() {
-        // The demo answers inside the app only; a widget could not reach it.
-        let real = installations.filter { !$0.isDemo }
-        Keychain.saveDirectory(.init(installations: real.map { .init(id: $0.id, server: $0.server) },
-                                     current: real.contains { $0.id == currentID } ? currentID : nil))
+        // The demo goes too: the widget shows it as it is, all running.
+        Keychain.saveDirectory(.init(installations: installations.map { .init(id: $0.id, server: $0.server) }, current: currentID))
         WidgetCenter.shared.reloadAllTimelines()
     }
 

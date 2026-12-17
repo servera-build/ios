@@ -88,7 +88,12 @@ struct DeployElapsed: View {
 
     var body: some View {
         if DeployPhase.inProgress(state.phase) {
-            Text(state.sinceDate, style: .timer).multilineTextAlignment(.trailing).frame(maxWidth: 64, alignment: .trailing)
+            // On a dimmed Lock Screen the system shows it coarser ("5 minutes"): one line, whatever it says.
+            Text(state.sinceDate, style: .timer)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(width: 96, alignment: .trailing)
         } else {
             Text(state.sinceDate, style: .time)
         }

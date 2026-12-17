@@ -1,3 +1,4 @@
+import ActivityKit
 import SwiftUI
 import UserNotifications
 
@@ -99,6 +100,24 @@ struct RootView: View {
             // running, as Apple would apply it (the simulator cannot receive one from the relay).
             if let text = UserDefaults.standard.string(forKey: "activityCheck"), let raw = Data(base64Encoded: text) {
                 await DeployActivities.apply(raw)
+            }
+            // -notifyDemo "title|body": a notification eight seconds later, for the store's pictures.
+            if let text = UserDefaults.standard.string(forKey: "notifyDemo") {
+                for activity in Activity<DeployAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
+                let parts = text.split(separator: "|", maxSplits: 1).map(String.init)
+                let center = UNUserNotificationCenter.current()
+                _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
+                let content = UNMutableNotificationContent()
+                content.title = parts.first ?? ""
+                content.body = parts.count > 1 ? parts[1] : ""
+                content.sound = .default
+                try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content,
+                                                            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 8, repeats: false)))
+            }
+            // -activityDemo <phase>: a Live Activity for the demo's api, for the store's pictures.
+            if let phase = UserDefaults.standard.string(forKey: "activityDemo") {
+                UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+                DeployActivities.startDemo(phase: phase)
             }
         }
         #endif
