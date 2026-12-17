@@ -31,6 +31,11 @@ struct APIClient: Sendable {
         let _: Empty? = try await send("POST", path, query: query, body: Optional<Empty>.none)
     }
 
+    /// A call with no body whose answer is read: an action that returns what it made.
+    func call<T: Decodable & Sendable>(_ method: String, _ path: String, query: [String: String] = [:]) async throws -> T {
+        try await send(method, path, query: query, body: Optional<Empty>.none)
+    }
+
     /// Any call with a JSON body and a JSON answer: the screens' general way to the API.
     func call<T: Decodable & Sendable, B: Encodable & Sendable>(_ method: String, _ path: String, query: [String: String] = [:],
                                                                 body: B) async throws -> T {

@@ -42,6 +42,16 @@ extension, opens it with the private half, which the app keeps in a Keychain gro
 - TestFlight and App Store builds need the Push Notifications capability on `build.servera.app` and
   an App ID for `build.servera.app.notifications`; automatic signing adds both on the first archive.
 
+## Live Activities
+
+A deploy, redeploy or rollback started in the app shows on the Lock Screen and in the Dynamic
+Island (`Activities/DeployAttributes.swift`, drawn in `ServeraWidgets`). The app hands the
+activity's push token to the installation, which sends each new phase through the relay, so it
+needs notifications on for that installation. Its state is the phase and when it began; the
+service's name stays in the activity's attributes, on the phone. A development build takes
+`-activityCheck <base64 of the relay's payload>` to apply what the relay would send, as the
+simulator cannot receive it.
+
 ## Widgets
 
 `ServeraWidgets` is a WidgetKit extension. **Status** (Home Screen small and medium, Lock Screen)

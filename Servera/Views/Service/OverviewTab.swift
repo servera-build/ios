@@ -283,14 +283,17 @@ private struct StatusHero: View {
     private func redeploy(_ d: Deployment) async {
         guard await OwnerCheck.confirm("Redeploy \(context.service.name)") else { return }
         await run("redeploy", done: "Redeploying \(context.service.name)") {
-            let _: Deployment = try await context.client.post("/deployments/\(d.id.uuidString)/redeploy", body: Empty())
+            let started: Deployment = try await context.client.post("/deployments/\(d.id.uuidString)/redeploy", body: Empty())
+            DeployActivities.start(started, context: context)
         }
     }
 
     private func deployNow() async {
         guard await OwnerCheck.confirm("Deploy \(context.service.name)") else { return }
         await run("deploy", done: "Deploying \(context.service.name)") {
-            try await context.client.post("/services/\(context.service.id.uuidString)/deployments", query: context.query)
+            let started: Deployment = try await context.client.call("POST", "/services/\(context.service.id.uuidString)/deployments",
+                                                                    query: context.query)
+            DeployActivities.start(started, context: context)
         }
     }
 

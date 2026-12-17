@@ -25,6 +25,7 @@ targets:
     sources:
       - Servera
       - Shared
+      - Activities
     dependencies:
       - package: SwiftTerm
       - target: ServeraNotifications
@@ -56,6 +57,8 @@ targets:
         ServeraPushRelay: $(SERVERA_PUSH_RELAY)
         ServeraKeychainGroup: $(AppIdentifierPrefix)build.servera.shared
         NSFaceIDUsageDescription: Confirm a redeploy, a rollback or a stop with Face ID.
+        # A deploy started on the phone follows on the Lock Screen (ADR 0077).
+        NSSupportsLiveActivities: true
         NSCameraUsageDescription: Scan the code your Servera dashboard shows to connect this device.
         # A development installation answers on http://servera.localhost.
         NSAppTransportSecurity:
@@ -107,6 +110,7 @@ targets:
     sources:
       - ServeraWidgets
       - Shared
+      - Activities
       - Servera/Views/Mark.swift
       - Servera/Views/MarkPaths.swift
     entitlements:

@@ -50,6 +50,8 @@
 	<string>Scan the code your Servera dashboard shows to connect this device.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Confirm a redeploy, a rollback or a stop with Face ID.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>ServeraKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)build.servera.shared</string>
 	<key>ServeraPushRelay</key>

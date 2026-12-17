@@ -16,12 +16,14 @@ enum DeploymentAction {
         }
         guard await OwnerCheck.confirm(reason) else { return nil }
         let id = d.id.uuidString
+        var started: Deployment?
         switch self {
-        case .latest: try await context.client.post("/services/\(context.service.id.uuidString)/deployments", query: context.query)
-        case .redeploy: try await context.client.post("/deployments/\(id)/redeploy")
-        case .rollback: try await context.client.post("/deployments/\(id)/redeploy", query: ["rollback": "true"])
+        case .latest: started = try await context.client.call("POST", "/services/\(context.service.id.uuidString)/deployments", query: context.query)
+        case .redeploy: started = try await context.client.call("POST", "/deployments/\(id)/redeploy")
+        case .rollback: started = try await context.client.call("POST", "/deployments/\(id)/redeploy", query: ["rollback": "true"])
         case .cancel, .stop: try await context.client.post("/deployments/\(id)/cancel")
         }
+        if let started { await DeployActivities.start(started, context: context) }
         return done
     }
 }

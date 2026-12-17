@@ -90,6 +90,11 @@ struct RootView: View {
                                                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false))
                 try? await UNUserNotificationCenter.current().add(request)
             }
+            // -activityCheck <base64 of a relay's Live Activity payload>: applied to the activities
+            // running, as Apple would apply it (the simulator cannot receive one from the relay).
+            if let text = UserDefaults.standard.string(forKey: "activityCheck"), let raw = Data(base64Encoded: text) {
+                await DeployActivities.apply(raw)
+            }
         }
         #endif
         .sheet(item: $offered) { link in
