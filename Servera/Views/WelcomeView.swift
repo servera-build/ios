@@ -42,7 +42,9 @@ struct WelcomeView: View {
                     .disabled(!DataScannerViewController.isSupported)
 
                     Button("Paste Link") {
-                        if let text = UIPasteboard.general.string, let link = PairingLink(text: text) {
+                        // A copied link can arrive as a URL rather than as text, depending on where it was copied.
+                        let pasted = UIPasteboard.general.string ?? UIPasteboard.general.url?.absoluteString
+                        if let text = pasted, let link = PairingLink(text: text) {
                             onLink(link)
                         } else {
                             pasteFailed = true

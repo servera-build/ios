@@ -85,10 +85,17 @@ minutes. Review uses the demo inside the app instead ([demo.md](demo.md)).
 >
 > The app creates no accounts and offers no purchases. Accounts live on the user's own
 > installation and are managed from its web dashboard.
+>
+> The attached video shows the rest on a test installation: pairing, turning notifications on,
+> a redeploy confirmed with Face ID, its Live Activity on the Lock Screen, and the notification
+> when it went live.
 
-**Attachment:** none yet. A short screen recording of pairing, a notification and the Live
-Activity on a real installation would show review what the demo cannot. Record it on a
-development installation, so that no real installation's address is in it.
+**Attachment:** `docs/app-store/review/servera-review.mp4` (1 minute). It was recorded on a
+simulator paired with a development installation (`make dev` in servera-build/servera), so no real
+installation's address is in it: a user and workspace made for it, the demo's projects seeded with
+`tools/demo/seed.py`, a pairing link opened with `xcrun simctl openurl` (the simulator has no
+camera), and Face ID matched from the simulator. The web service started 15 seconds late for the
+take, so the Live Activity shows each stage.
 
 ## Screenshots
 
