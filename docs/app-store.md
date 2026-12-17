@@ -1,0 +1,70 @@
+# App Store listing (draft)
+
+What the App Store shows and what App Review needs, kept here so a release does not start from a
+blank page. Nothing in it is live until a version is submitted.
+
+## Listing
+
+- **Name:** Servera
+- **Subtitle (30):** Your servers, in your pocket
+- **Category:** Developer Tools (secondary: Utilities)
+- **Price:** free; no in-app purchases
+- **Age rating:** 4+ (no objectionable content; the terminal reaches only the user's own containers)
+
+**Promotional text (170):** Watch every project, service and server of your Servera installation,
+redeploy with Face ID, and follow a deploy on your Lock Screen.
+
+**Description:**
+
+> Servera is the open-source platform you run on your own servers to deploy apps, databases and
+> functions. This app is its companion: pair it with your installation by scanning the code your
+> dashboard shows, and everything the dashboard has is with you.
+>
+> - Projects and their services on a canvas, as the dashboard draws them
+> - Deploys and their logs, live; redeploy, roll back or stop with Face ID
+> - Metrics, databases, variables, backups and settings
+> - A terminal into a container, and the code of a function
+> - Notifications for failed deploys, crashes and offline servers, sealed so only your phone can
+>   read them
+> - A deploy you start follows on your Lock Screen and in the Dynamic Island
+> - A status widget for the Home Screen and the Lock Screen
+> - Approve `servera login` on a computer with the code it shows
+>
+> The app needs a Servera installation (servera.build). It talks only to your installation, and
+> to the project's notification relay when you turn notifications on.
+
+**Keywords (100):** paas,deploy,self-hosted,servers,docker,devops,postgres,railway,heroku,hosting
+
+**Support URL:** https://servera.build (support page to come)
+**Privacy policy URL:** needed before submission (see below)
+
+## App privacy
+
+**Data not collected.** The app keeps its device token in the Keychain and talks to the user's own
+installation. With notifications on, the relay holds the phone's push token and a hash of a grant;
+notifications pass through it sealed (ADR 0077). Nothing is sent to the project otherwise: no
+analytics, no crash reporting beyond what Apple collects for the developer.
+
+## App Review
+
+The app does nothing without an installation, and pairing uses a QR code that works once, for two
+minutes. Review needs a way in that does not depend on someone scanning a fresh code at the right
+moment. Options, to decide before submitting:
+
+1. **A demo installation** run by the project, with a review account, and a way to pair from it
+   that a reviewer can use at any time.
+2. **A demo inside the app**: sample projects and services, no server, opened from the first
+   screen. Also useful to anyone who wants to look before installing Servera.
+
+Review notes then say which one, and how.
+
+## Screenshots
+
+6.9-inch iPhone (1320 × 2868) and 13-inch iPad (2064 × 2752), from a clean demo dataset:
+projects canvas, a service with its deploys, logs, a Live Activity on the Lock Screen, the widget,
+notifications.
+
+## Version
+
+App Store Connect holds version 1.0 in Prepare for Submission; the app builds as 0.1.0
+(`MARKETING_VERSION` in `project.yml`). The first App Store build sets it to 1.0.
