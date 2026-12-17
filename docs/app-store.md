@@ -53,14 +53,36 @@ analytics, no crash reporting beyond what Apple collects for the developer.
 The app does nothing without an installation, and pairing uses a QR code that works once, for two
 minutes. Review uses the demo inside the app instead ([demo.md](demo.md)).
 
-**Review notes:**
+**Sign-in required:** off. The demo needs no account, and the app has no accounts of its own.
 
-> Servera is a companion to a self-hosted server platform: it pairs with the user's own
-> installation by scanning a code from its web dashboard. To review without one, tap
-> **Try the Demo** on the first screen. It shows a sample installation with three projects and
-> every screen of the app; it needs no account or network, and actions that would change something
-> say that it is a demo. **Leave Demo** in the account menu (the round initial at the top) returns
-> to the first screen.
+**Contact information:** the maintainer's name, phone and email, entered in App Store Connect only.
+
+**Review notes** (pasted as they are):
+
+> Servera is the companion app for Servera, an open-source, self-hosted server platform
+> (https://github.com/servera-build/servera). The app has no accounts of its own: it connects to
+> the user's own Servera installation by scanning a one-time code from that installation's web
+> dashboard, valid for two minutes.
+>
+> To review without an installation, tap "Try the Demo" on the first screen. The demo is a sample
+> installation built into the app, with three projects and every screen of the app. It needs no
+> account, sign-in or network. Actions that would change something (redeploy, rollback, stop) ask
+> for Face ID as they do on a real installation, then answer "This is a demo: nothing in it
+> changes." To leave, open the account menu (the round initial at the top) and tap "Leave Demo".
+>
+> Permissions:
+> - Camera: only to scan the pairing code.
+> - Face ID: to confirm a redeploy, a rollback or a stop.
+> - Notifications and Live Activities: alerts and deploy results from a paired installation, and a
+>   Live Activity that follows a deploy started on the phone. They need a paired installation, so
+>   the demo does not turn them on.
+>
+> The app creates no accounts and offers no purchases. Accounts live on the user's own
+> installation and are managed from its web dashboard.
+
+**Attachment:** none yet. A short screen recording of pairing, a notification and the Live
+Activity on a real installation would show review what the demo cannot. Record it on a
+development installation, so that no real installation's address is in it.
 
 ## Screenshots
 
