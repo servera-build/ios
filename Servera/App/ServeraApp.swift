@@ -40,16 +40,31 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         model.push.tokenFailed(error)
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    // The completion handler forms, not the async ones: an async delegate method finishes on a
+    // background thread, and UIKit asserts that a notification response's completion handler is
+    // called on the main thread, so tapping a notification crashed the app.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
         let link = response.notification.request.content.userInfo["link"] as? String
-        await MainActor.run {
-            if let link, let url = URL(string: link), let destination = Destination(url) { model.open(destination) }
+        let done = UncheckedSendable(value: completionHandler)
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if let link, let url = URL(string: link), let destination = Destination(url) { self.model.open(destination) }
+            }
+            done.value()
         }
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list, .sound])
     }
+}
+
+/// Carries a value the compiler cannot prove Sendable across a hop to the main queue, where it is
+/// used once (a UIKit completion handler).
+private struct UncheckedSendable<T>: @unchecked Sendable {
+    let value: T
 }
 
 /// The installation that shows, or how to connect one; a pairing link from the camera or
