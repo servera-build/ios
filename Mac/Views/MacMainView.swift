@@ -96,6 +96,10 @@ struct MacMainView: View {
         })
     }
 
+    /// The sidebar's narrowest still fits a project's name; its widest leaves the page its room.
+    static let sidebarMin: CGFloat = 230
+    static let sidebarMax: CGFloat = 376
+
     @State private var showingStatus = false
     /// The installation's release, for the administrator: a newer one puts a dot on Settings.
     @State private var version: HomeVersionInfo?
@@ -104,8 +108,7 @@ struct MacMainView: View {
         NavigationSplitView(columnVisibility: $columns) {
             MacSidebar(installation: installation, projects: visible, counts: counts, selection: $selection,
                        updateAvailable: version?.updateAvailable == true, actions: actions, toggleStar: toggleStar)
-                // The narrowest still fits a project's name; the widest leaves the page its room.
-                .navigationSplitViewColumnWidth(min: 230, ideal: 248, max: 376)
+                .navigationSplitViewColumnWidth(min: Self.sidebarMin, ideal: 248, max: Self.sidebarMax)
                 // The system's toggle stretches into a tall capsule in this bar: the sidebar's own
                 // button instead, beside the window's buttons. The bar keeps it there while the
                 // sidebar is hidden.
@@ -147,6 +150,7 @@ struct MacMainView: View {
         .sheet(isPresented: $openingLink) { MacOpenLinkSheet() }
         .background(MacWindowReader { found in
             window = found
+            found.limitSidebar(min: Self.sidebarMin, max: Self.sidebarMax)
             if found.isKeyWindow || MacActive.shared.frontMain == nil { MacActive.shared.frontMain = found.windowNumber }
         })
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
@@ -410,5 +414,29 @@ struct MacMainView: View {
         if let note = created.note { toast = Toast(text: note, failed: created.failed) }
         model.destination = Destination(installationID: installation.id, projectID: created.projectID,
                                         environmentID: created.environmentID, serviceID: created.serviceID)
+    }
+}
+
+extension NSWindow {
+    /// Holds the window's sidebar between these widths. SwiftUI hands the column's range to the
+    /// split view it makes, but a drag still went past it: the sidebar's pane gets the two widths
+    /// as constraints of its own, once.
+    func limitSidebar(min: CGFloat, max: CGFloat) {
+        func split(in view: NSView) -> NSSplitView? {
+            if let s = view as? NSSplitView, s.isVertical, s.arrangedSubviews.count >= 2 { return s }
+            return view.subviews.lazy.compactMap(split).first
+        }
+        guard let content = contentView, let splitView = split(in: content),
+              let sidebar = splitView.arrangedSubviews.first else { return }
+        let id = "servera.sidebar.width"
+        guard !sidebar.constraints.contains(where: { $0.identifier == id }) else { return }
+        let low = sidebar.widthAnchor.constraint(greaterThanOrEqualToConstant: min)
+        let high = sidebar.widthAnchor.constraint(lessThanOrEqualToConstant: max)
+        for c in [low, high] {
+            c.identifier = id
+            // Below required, so hiding the sidebar can still take it to nothing.
+            c.priority = .init(999)
+            c.isActive = true
+        }
     }
 }
