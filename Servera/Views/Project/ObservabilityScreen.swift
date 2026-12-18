@@ -73,8 +73,11 @@ struct ObservabilityScreen: View {
         .background(Theme.bg)
         .refreshable { await load() }
         .task(id: context.environmentID) {
+            // The services with the blocks, not after them: Add Block lists them, and the charts
+            // colour each by its place.
+            async let canvas = try? context.client.projCanvas(context)
             await load()
-            if let canvas = try? await context.client.projCanvas(context) { services = canvas.services }
+            if let canvas = await canvas { services = canvas.services }
         }
         .toast($toast)
         .sheet(item: $editing) { e in
