@@ -126,6 +126,10 @@ struct LogsTab: View {
 struct LogLines: View {
     let lines: [(Date, String, String)]
     let empty: String
+    #if os(macOS)
+    /// Following the newest line: true while the view is at its bottom (LogViewer.tsx's follow mode).
+    @State private var following = true
+    #endif
 
     var body: some View {
         if lines.isEmpty {
@@ -155,7 +159,37 @@ struct LogLines: View {
                 }
                 .background(Theme.bgSubtle)
                 .onAppear { proxy.scrollTo(lines.count - 1, anchor: .bottom) }
+                #if os(macOS)
+                // New lines keep the view at the bottom only while it is there: reading older lines,
+                // it stays put, and a button goes back to the newest.
+                .onScrollGeometryChange(for: Bool.self) { geo in
+                    geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 24
+                } action: { _, atBottom in
+                    following = atBottom
+                }
+                .onChange(of: lines.count) { if following { proxy.scrollTo(lines.count - 1, anchor: .bottom) } }
+                .overlay(alignment: .bottomTrailing) {
+                    if !following {
+                        Button {
+                            following = true
+                            withAnimation(.snappy) { proxy.scrollTo(lines.count - 1, anchor: .bottom) }
+                        } label: {
+                            Label("Newest", systemImage: "arrow.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.fg)
+                                .padding(.horizontal, 10)
+                                .frame(height: 28)
+                                .background(.regularMaterial, in: .capsule)
+                                .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(12)
+                        .help("Go to the newest line and follow")
+                    }
+                }
+                #else
                 .onChange(of: lines.count) { proxy.scrollTo(lines.count - 1, anchor: .bottom) }
+                #endif
             }
         }
     }

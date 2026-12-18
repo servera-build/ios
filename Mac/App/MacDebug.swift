@@ -102,6 +102,19 @@ enum MacDriver {
             case "scroll" where numbers.count >= 4:
                 scroll(at: CGPoint(x: numbers[0], y: numbers[1]), dx: numbers[2], dy: numbers[3], command: numbers.count > 4 && numbers[4] == 1)
             case "key": key(args)
+            case "hidscroll" where numbers.count >= 3:
+                // A real scroll at a point: the pointer goes there, then the wheel turns.
+                if let window {
+                    let screen = window.convertPoint(toScreen: windowPoint(CGPoint(x: numbers[0], y: numbers[1]), in: window))
+                    let target = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
+                    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left)?.post(tap: .cghidEventTap)
+                    try? await Task.sleep(for: .milliseconds(100))
+                    for _ in 0..<6 {
+                        CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(numbers[2] / 6), wheel2: 0, wheel3: 0)?
+                            .post(tap: .cghidEventTap)
+                        try? await Task.sleep(for: .milliseconds(30))
+                    }
+                }
             case "hidreturn":
                 // A real Return, for windows outside the app (the sandbox's save panel).
                 for down in [true, false] {

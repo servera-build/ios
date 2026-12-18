@@ -282,7 +282,9 @@ The tab set and order are identical:
   user agent on hover, every 5 s); the iPhone still has Output only.
 - Pause / Resume, Download of the shown lines (a save panel) and "Open in the project's Logs"
   (pre-filtered with `@service:<name>`): at parity on the Mac; missing on the iPhone.
-- **Missing: follow mode and the jump buttons.** The iPhone always scrolls to the bottom, even while the user reads older lines.
+- **Partial: follow mode.** The Mac follows the newest line only while at the bottom, with a "Newest"
+  button when it is not (also in a deployment's logs); the jump to the first line is missing. The
+  iPhone always scrolls to the bottom.
 - **Missing: filter match highlighting**, `/` to focus the filter, and Esc to clear it.
 - **Partial: per-line details.**
   - The warn level is not coloured.
