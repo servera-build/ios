@@ -72,6 +72,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
         UNUserNotificationCenter.current().delegate = self
         let model = self.model
         LiveNotifier.shared.start { model.installations.filter { !$0.isDemo } }
+        _ = MacUpdater.shared
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "demo") { model.startDemo() }
         MacDebug.launched(model: model)
