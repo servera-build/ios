@@ -168,8 +168,51 @@ struct ProjTokenCreated: View {
     }
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// The dashboard's TokenCreated: the check that pops with confetti beside what was made, the
+    /// token in a copy field said to be shown once, and how to use it as a code block whose tabs
+    /// sit in its title bar; all on a soft panel that rises in.
+    private var macBody: some View {
         let access = ProjTokensSection.access.first { $0.0 == created.role }?.1 ?? "Full"
-        VStack(alignment: .leading, spacing: 16) {
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 16) {
+                DSSuccessBurst()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Token created").ds(DS.Text.subtitle, .semibold, tracking: -0.01).foregroundStyle(DS.fg)
+                    Text("\(created.name) · \(access) access · \(created.days > 0 ? "expires in \(created.days) days" : "never expires")")
+                        .ds(DS.Text.body).foregroundStyle(DS.fgMuted)
+                }
+                .padding(.top, 2)
+                Spacer(minLength: 8)
+                DSIconButton(.x, label: "Done", size: .sm, iconSize: 16, action: close)
+            }
+            DSCopyField(created.token, label: "Copy token").padding(.top, 20)
+            Text("Shown only now. Store it in your CI secrets or password manager.")
+                .ds(DS.Text.caption).foregroundStyle(DS.fgSubtle)
+                .padding(.horizontal, 4).padding(.top, 8)
+            DSCodeBlock(title: tab == "shell" ? "Shell" : "MCP config", code: snippet,
+                        tabs: AnyView(DSCodeTabs(tabs: [("shell", "Use with the CLI"), ("mcp", "Use with an AI agent")], selection: $tab)))
+                .padding(.top, 24)
+        }
+        .padding(24)
+        .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.panel, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Token created")
+    }
+    #endif
+
+    private var iosBody: some View {
+        let access = ProjTokensSection.access.first { $0.0 == created.role }?.1 ?? "Full"
+        return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "checkmark.circle.fill").font(.ui.title).foregroundStyle(Theme.success).symbolEffect(.bounce, value: created.token)
                 VStack(alignment: .leading, spacing: 2) {

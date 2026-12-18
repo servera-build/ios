@@ -1013,11 +1013,14 @@ struct DSCodeBlock: View {
     let code: String
     var copyValue: String?
     var wrap = false
+    /// Tabs in the title bar in place of the title, when the snippet comes in several forms.
+    var tabs: AnyView?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                if let title { Text(title).ds(DS.Text.caption, .medium).foregroundStyle(DS.fgMuted) }
+                if let tabs { tabs }
+                else if let title { Text(title).ds(DS.Text.caption, .medium).foregroundStyle(DS.fgMuted) }
                 Spacer(minLength: 0)
                 DSCopyInline(value: copyValue ?? code, label: "Copy \(title ?? "snippet")")
             }
@@ -1036,6 +1039,76 @@ struct DSCodeBlock: View {
         .background(DS.logBg, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
         .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+    }
+}
+
+/// CodeTabs: the forms of a snippet in its code block's title bar, the chosen one on surface-3.
+struct DSCodeTabs<Value: Hashable>: View {
+    let tabs: [(Value, String)]
+    @Binding var selection: Value
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(tabs, id: \.0) { value, label in
+                Button { selection = value } label: {
+                    Text(label)
+                        .ds(DS.Text.caption, .medium, leading: .none)
+                        .foregroundStyle(selection == value ? DS.fg : DS.fgMuted)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(selection == value ? DS.surface3 : .clear, in: .rect(cornerRadius: DS.Radius.xs, style: .continuous))
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == value ? [.isSelected, .isButton] : .isButton)
+            }
+        }
+    }
+}
+
+/// The success mark (TokensSection.tsx): a green disc with a check that pops in, and a short
+/// burst of confetti around it in the chart colours. Reduce Motion shows the mark, still.
+struct DSSuccessBurst: View {
+    var size: CGFloat = 44
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    // A fixed, hand-spread burst, as the dashboard's: angle, distance, a dot or a bar, its colour.
+    private static let pieces: [(angle: Double, distance: CGFloat, bar: Bool, color: Color)] = [
+        (-160, 34, true, DS.series1), (-135, 44, false, DS.series2), (-112, 38, true, DS.series3), (-90, 46, false, DS.series4),
+        (-68, 36, true, DS.series5), (-45, 44, false, DS.series6), (-20, 34, true, DS.series7), (10, 40, false, DS.series8),
+        (35, 30, true, DS.series1), (150, 30, false, DS.series3), (178, 38, true, DS.series5), (-100, 26, false, DS.series7),
+    ]
+
+    var body: some View {
+        ZStack {
+            if !reduceMotion {
+                ForEach(Array(Self.pieces.enumerated()), id: \.offset) { i, p in
+                    let rad = p.angle * .pi / 180
+                    Group {
+                        if p.bar {
+                            RoundedRectangle(cornerRadius: 1).fill(p.color).frame(width: 8, height: 3)
+                        } else {
+                            Circle().fill(p.color).frame(width: 5, height: 5)
+                        }
+                    }
+                    .rotationEffect(.degrees(shown ? p.angle * 2 : 0))
+                    .scaleEffect(shown ? 1 : 0.4)
+                    .offset(x: shown ? cos(rad) * p.distance : 0, y: shown ? sin(rad) * p.distance + 10 : 0)
+                    .opacity(shown ? 0 : 1)
+                    .animation(.timingCurve(0.16, 0.8, 0.3, 1, duration: 0.9).delay(Double(i % 4) * 0.025), value: shown)
+                }
+            }
+            Circle().fill(DS.success)
+                .frame(width: size, height: size)
+                .overlay { DSIcon(.check, size: size * 0.45, stroke: 3).foregroundStyle(.white) }
+                .scaleEffect(shown || reduceMotion ? 1 : 0.5)
+                .opacity(shown || reduceMotion ? 1 : 0)
+                .animation(.spring(response: 0.42, dampingFraction: 0.55), value: shown)
+        }
+        .frame(width: size, height: size)
+        .onAppear { shown = true }
+        .accessibilityHidden(true)
     }
 }
 
