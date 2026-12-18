@@ -774,6 +774,7 @@ struct DSKbd: View {
             .frame(minWidth: 20, minHeight: 20)
             .background(DS.surface2, in: .rect(cornerRadius: DS.Radius.sm))
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.sm).strokeBorder(DS.borderStrong, lineWidth: 1))
+            .fixedSize()
     }
 }
 

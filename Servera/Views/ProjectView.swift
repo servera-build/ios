@@ -121,6 +121,7 @@ struct ProjectView: View {
                     .ignoresSafeArea(edges: .bottom)
                     #if os(macOS)
                     .overlay(alignment: .bottom) { macArrangedNotice }
+                    .overlay(alignment: .topTrailing) { macCanvasToolbar }
                     #endif
                     .overlay(alignment: .topLeading) {
                         if let context = projectContext {
@@ -187,6 +188,31 @@ struct ProjectView: View {
         panelWidth
         #endif
     }
+
+    #if os(macOS)
+    /// The canvas's floating toolbar (ProjectPage.tsx): Find with ⌘K, and Add, both opening the
+    /// palette, on the menus' material in the canvas's corner.
+    @ViewBuilder
+    private var macCanvasToolbar: some View {
+        if let commands = macCommands {
+            HStack(spacing: 6) {
+                Button { commands.showPalette(addOnly: false) } label: {
+                    HStack(spacing: 4) {
+                        Text("Find")
+                        DSKbd("⌘K").padding(.leading, 4)
+                    }
+                }
+                .buttonStyle(.ds(.ghost, size: .sm, icon: .search))
+                Button("Add") { commands.showPalette(addOnly: false) }
+                    .buttonStyle(.ds(.primary, size: .sm, icon: .plus))
+            }
+            .padding(6)
+            // shadow-pop: the deep shadow and its half-point ring, no hairline of its own.
+            .dsMaterial(radius: DS.Radius.card, ring: false)
+            .padding(16)
+        }
+    }
+    #endif
 
     /// The panel's left edge: drag it to make the panel wider or narrower.
     private var resizeHandle: some View {
@@ -360,10 +386,14 @@ struct ServiceNode: View {
         return Button { openVolume?(volume) } label: {
             HStack(spacing: 10) {
                 Image(systemName: "externaldrive").font(.subheadline)
-                Text(volume.name).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                Text(volume.name).nodeFont(mac: (13, .regular, false), ios: .subheadline).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 if let used = volume.usedBytes, used > 0 {
+                    #if os(macOS)
+                    Text(DSFormat.bytes(Double(used), digits: 0)).ds(DS.Text.micro, design: .mono).monospacedDigit()
+                    #else
                     Text(formatBytes(Double(used))).font(.caption.monospaced()).monospacedDigit()
+                    #endif
                 }
             }
             .foregroundStyle(Theme.fgMuted)
@@ -399,12 +429,12 @@ struct ServiceNode: View {
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.service.name)
-                        .font(.body.weight(.semibold))
+                        .nodeFont(mac: (15, .semibold, true), ios: .body.weight(.semibold))
                         .foregroundStyle(Theme.fg)
                         .lineLimit(1)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.subheadline)
+                            .nodeFont(mac: (13, .regular, false), ios: .subheadline)
                             .foregroundStyle(Theme.fgMuted)
                             .lineLimit(1)
                     }
@@ -419,12 +449,12 @@ struct ServiceNode: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Theme.change)
                     Text(changes == 1 ? "1 Change" : "\(changes) Changes")
-                        .font(.subheadline.weight(.medium))
+                        .nodeFont(mac: (13, .medium, false), ios: .subheadline.weight(.medium))
                         .foregroundStyle(Theme.change)
                 } else {
                     StatusDot(tone: status.tone, pulsing: status.busy)
                     Text(status.label)
-                        .font(.subheadline.weight(.medium))
+                        .nodeFont(mac: (13, .medium, false), ios: .subheadline.weight(.medium))
                         .foregroundStyle(status.tone == Theme.fgSubtle ? Theme.fgMuted : status.tone)
                 }
                 // Works, but something needs a person: amber and still, unlike work in progress.
@@ -439,7 +469,7 @@ struct ServiceNode: View {
                     .accessibilityLabel(count == 1 ? "1 item needs attention" : "\(count) items need attention")
                 }
             }
-            .padding(.top, 24)
+            .padding(.top, NodeCardMetrics.statusGap)
             if status.failing, let detail = (item.next ?? item.deployment)?.statusDetail, !detail.isEmpty {
                 Text(detail)
                     .font(.caption)
@@ -470,7 +500,7 @@ struct ServiceNode: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.card)
             .strokeBorder(selected ? Theme.accent : changed ? Theme.change.opacity(0.55) : status.failing ? Theme.danger.opacity(0.55) : Theme.borderStrong,
                           lineWidth: selected ? 1.5 : 1))
-        .shadow(color: .black.opacity(0.18), radius: 15, y: 10)
+        .nodeShadow(selected: selected)
         .animation(.smooth(duration: 0.3), value: changed)
         .accessibilityElement(children: .combine)
         .accessibilityHint(changed ? "Changes wait for a deploy" : "")
@@ -489,6 +519,39 @@ struct ServiceNode: View {
         if let host = (item.domains ?? []).primary?.hostname ?? item.domains?.first?.hostname { return host }
         if item.service.kind == "app", item.config?.source?.type == nil { return "No source yet" }
         return nil
+    }
+}
+
+/// The card's type and spacing: the dashboard's on the Mac (ProjectCanvas.tsx), the phone's own.
+private enum NodeCardMetrics {
+    #if os(macOS)
+    static let statusGap: CGFloat = 28
+    #else
+    static let statusGap: CGFloat = 24
+    #endif
+}
+
+private extension View {
+    /// The Mac's size and weight (tight lines for the title), or the phone's font.
+    @ViewBuilder
+    func nodeFont(mac: (size: CGFloat, weight: Font.Weight, tight: Bool), ios: Font) -> some View {
+        #if os(macOS)
+        self.ds(mac.size, mac.weight, leading: mac.tight ? .tight : .normal)
+        #else
+        self.font(ios)
+        #endif
+    }
+
+    /// The card's shadow: 0 10px 30px -16px rgb(0 0 0 / .35), deeper when selected, on the Mac.
+    @ViewBuilder
+    func nodeShadow(selected: Bool) -> some View {
+        #if os(macOS)
+        let rest = [ShadowLayer(x: 0, y: 10, blur: 30, spread: -16, color: RGBA(0, 0, 0, 0.35))]
+        let lifted = [ShadowLayer(x: 0, y: 24, blur: 60, spread: -18, color: RGBA(0, 0, 0, 0.5))]
+        self.dsShadow(DynamicShadow(light: selected ? lifted : rest, dark: selected ? lifted : rest), radius: Theme.card)
+        #else
+        self.shadow(color: .black.opacity(0.18), radius: 15, y: 10)
+        #endif
     }
 }
 

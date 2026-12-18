@@ -153,7 +153,7 @@ extension View {
 
     /// The menus' and popovers' material: translucent and blurred, as bg-material with
     /// backdrop-blur-xl.
-    func dsMaterial(radius: CGFloat) -> some View {
+    func dsMaterial(radius: CGFloat, ring: Bool = true) -> some View {
         self
             // The material over the page's own colour: what the dashboard's translucent menus show
             // over its pages, without the Mac's greyer system blur.
@@ -164,7 +164,9 @@ extension View {
                 }
                 .clipShape(.rect(cornerRadius: radius, style: .continuous))
             }
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 1))
+            .overlay {
+                if ring { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 1) }
+            }
             .dsShadow(DS.shadowLg, radius: radius)
     }
 

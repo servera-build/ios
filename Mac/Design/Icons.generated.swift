@@ -112,6 +112,7 @@ enum DSIcons: String, CaseIterable, Sendable {
     case rocket = "rocket"
     case rotateCcw = "rotate-ccw"
     case rotateCcwClock = "rotate-ccw-clock"
+    case scan = "scan"
     case scrollText = "scroll-text"
     case search = "search"
     case send = "send"
@@ -256,6 +257,7 @@ enum DSIcons: String, CaseIterable, Sendable {
         case .rocket: [.path("M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"), .path("M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09"), .path("M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z"), .path("M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05")]
         case .rotateCcw: [.path("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"), .path("M3 3v5h5")]
         case .rotateCcwClock: [.path("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"), .path("M3 3v5h5"), .path("M12 7v5l4 2")]
+        case .scan: [.path("M3 7V5a2 2 0 0 1 2-2h2"), .path("M17 3h2a2 2 0 0 1 2 2v2"), .path("M21 17v2a2 2 0 0 1-2 2h-2"), .path("M7 21H5a2 2 0 0 1-2-2v-2")]
         case .scrollText: [.path("M15 12h-5"), .path("M15 8h-5"), .path("M19 17V5a2 2 0 0 0-2-2H4"), .path("M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3")]
         case .search: [.path("m21 21-4.34-4.34"), .circle(11, 11, 8)]
         case .send: [.path("M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z"), .path("M20.7 3.3 9.34 14.66")]

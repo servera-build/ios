@@ -301,6 +301,26 @@ struct ProjectCanvas: View {
             .onEnded { _ in pinchStart = nil }
     }
 
+    #if os(macOS)
+    /// React Flow's Controls, as the dashboard shows them: a column of 26-point buttons in one
+    /// hairline group, 15 points from the canvas's corner.
+    private var controls: some View {
+        VStack(spacing: 0) {
+            MacCanvasControl(icon: .plus, label: "Zoom In (⌘+)") { zoom(.zoomIn) }
+            MacCanvasControl(icon: .minus, label: "Zoom Out (⌘−)") { zoom(.zoomOut) }
+            MacCanvasControl(icon: .scan, label: "Fit View (⌘9)") { fit(animated: true) }
+            if let arrange, services.count >= 2 {
+                MacCanvasControl(icon: .layoutDashboard, label: "Arrange by connections", action: arrange)
+            }
+        }
+        .background(DS.surface)
+        .clipShape(.rect(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(DS.border, lineWidth: 1))
+        .dsShadow(DS.shadowSm, radius: 8)
+        .padding(15)
+        .padding(.bottom, bottomInset)
+    }
+    #else
     private var controls: some View {
         HStack(spacing: 10) {
             #if os(macOS)
@@ -316,6 +336,7 @@ struct ProjectCanvas: View {
         .padding(16)
         .padding(.bottom, bottomInset)
     }
+    #endif
 
     private func controlButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -568,3 +589,33 @@ private struct GlassCircle: ViewModifier {
         }
     }
 }
+
+#if os(macOS)
+/// One of the canvas's controls: a 12-point glyph in a 26-point square over a hairline.
+private struct MacCanvasControl: View {
+    let icon: DSIcons
+    let label: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            // React Flow fills its controls' glyphs (fill: currentColor), lucide's too.
+            ZStack {
+                DSIconShape(icon: icon).fill()
+                DSIcon(icon, size: 12, stroke: 3)
+            }
+            .frame(width: 12, height: 12)
+                .foregroundStyle(hovering ? DS.fg : DS.fgMuted)
+                .frame(width: 26, height: 26)
+                .background(hovering ? DS.surface2 : DS.surface)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .overlay(alignment: .bottom) { DS.border.frame(height: 1) }
+        .dsTooltip(label, side: .trailing)
+        .accessibilityLabel(label)
+    }
+}
+#endif

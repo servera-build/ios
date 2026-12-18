@@ -29,7 +29,7 @@ for f in (web / "src").rglob("*.tsx"):
                 continue
             names.add(item.split(" as ")[0].strip())
 # Icons the Mac needs beyond the dashboard's (its own menus and window).
-names |= {"CircleAlert", "Eye", "EyeOff", "LayoutGrid", "List", "ArrowUpDown", "ChevronsUpDown", "Settings2", "PanelLeft", "Command", "Minus", "Square", "Ellipsis", "ExternalLink", "Star", "AppWindow"}
+names |= {"Scan", "LayoutDashboard", "HardDrive", "CircleAlert", "Eye", "EyeOff", "LayoutGrid", "List", "ArrowUpDown", "ChevronsUpDown", "Settings2", "PanelLeft", "Command", "Minus", "Square", "Ellipsis", "ExternalLink", "Star", "AppWindow"}
 
 exports = {}
 for m in re.finditer(r"export \{([^}]*)\} from '\./icons/([\w-]+)\.mjs'", (lucide / "lucide-react.mjs").read_text()):
