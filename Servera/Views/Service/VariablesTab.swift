@@ -210,7 +210,7 @@ struct VariablesTab: View {
                     .onChange(of: filterFocused) { if !filterFocused, filter.isEmpty { searching = false } }
             } else {
                 HStack(spacing: 6) {
-                    (Text("Variables").fontWeight(.semibold) + Text(count > 0 ? "  \(count)" : "").foregroundStyle(DS.fgSubtle))
+                    Text("\(Text("Variables").fontWeight(.semibold))\(Text(count > 0 ? "  \(count)" : "").foregroundStyle(DS.fgSubtle))")
                         .ds(DS.Text.body).foregroundStyle(DS.fgMuted)
                     DSInfoTip("Injected into the service at deploy time. Type $ in a value to reference another variable: its own as ${{NAME}}, another service's as ${{service.NAME}}, a shared one as ${{shared.NAME}}.")
                 }

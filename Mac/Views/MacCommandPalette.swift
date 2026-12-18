@@ -135,7 +135,7 @@ struct MacPalette: View {
         return MacPaletteItem(id: item.id, group: item.group, icon: item.icon, label: item.label, trailing: item.trailing,
                               more: item.more, busy: item.busy, tall: item.tall, iconBox: item.iconBox) {
             close?()
-            DispatchQueue.main.async(execute: run)
+            Task { @MainActor in run() }
         }
     }
 }
@@ -148,7 +148,7 @@ enum MacPaletteRow {
     static func item(_ id: String, group: String, iconBox: CGFloat = 24, icon: some View, title: String, suffix: String? = nil,
                      detail: String? = nil, note: String? = nil, badge: (String, DSTone)? = nil,
                      action: @escaping () -> Void) -> MacPaletteItem {
-        let titleText = suffix.map { Text(title) + Text("  \($0)").foregroundStyle(DS.fgSubtle) } ?? Text(title)
+        let titleText = suffix.map { Text("\(title)\(Text("  \($0)").foregroundStyle(DS.fgSubtle))") } ?? Text(title)
         let label: AnyView = if let detail {
             AnyView(VStack(alignment: .leading, spacing: 1) {
                 titleText.lineLimit(1)

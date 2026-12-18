@@ -467,8 +467,8 @@ private struct MacFacts: View {
         let replicas = item.replicas ?? []
         let restarts = replicas.reduce(0) { $0 + ($1.restarts ?? 0) }
         var text = Text(runsOn.joined(separator: ", "))
-        if replicas.count > 1 { text = text + Text(" · \(replicas.count) replicas").foregroundStyle(DS.fgMuted) }
-        if restarts > 0 { text = text + Text(" · restarted \(restarts == 1 ? "once" : "\(restarts) times")").foregroundStyle(DS.warning) }
+        if replicas.count > 1 { text = Text("\(text)\(Text(" · \(replicas.count) replicas").foregroundStyle(DS.fgMuted))") }
+        if restarts > 0 { text = Text("\(text)\(Text(" · restarted \(restarts == 1 ? "once" : "\(restarts) times")").foregroundStyle(DS.warning))") }
         return text
     }
 

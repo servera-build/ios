@@ -107,7 +107,6 @@ private struct SetLogoRow: View {
         #endif
     }
 
-    @ViewBuilder
     private var iosBody: some View {
         let pick = workspace.logo == nil ? "Upload Logo" : "Replace Logo"
         return VStack(alignment: .leading, spacing: 12) {

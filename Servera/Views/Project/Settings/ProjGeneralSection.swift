@@ -362,8 +362,7 @@ extension ProjMoveProject {
             let target = targets.first { $0.id == to }
             VStack(alignment: .leading, spacing: 12) {
                 Text("Workspace").ds(DS.Text.subtitle, .semibold).foregroundStyle(DS.fg)
-                (Text("In ") + Text(here?.name ?? "another workspace").fontWeight(.medium).foregroundStyle(DS.fg)
-                    + Text(". Moving it changes who can see it; its services, domains and data stay as they are."))
+                Text("In \(Text(here?.name ?? "another workspace").fontWeight(.medium).foregroundStyle(DS.fg)). Moving it changes who can see it; its services, domains and data stay as they are.")
                     .ds(DS.Text.body).foregroundStyle(DS.fgMuted)
                 HStack(spacing: 12) {
                     DSSelect(selection: $to, options: [(value: nil, title: "Choose a workspace…")] + targets.map { (value: Optional($0.id), title: $0.name) })

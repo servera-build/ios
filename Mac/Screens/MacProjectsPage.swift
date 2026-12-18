@@ -513,7 +513,7 @@ struct MacEnvLine: View {
                 : main.services == 0 ? "no services" : "\(main.running)/\(main.services) online"
             HStack(spacing: 6) {
                 DSStatusDot(tone: tone, busy: main.deploying > 0 && main.failing == 0, size: 6)
-                (Text(main.name).foregroundStyle(DS.fg) + Text(" · \(text)").foregroundStyle(main.failing > 0 ? DS.danger : DS.fgMuted))
+                Text("\(Text(main.name).foregroundStyle(DS.fg))\(Text(" · \(text)").foregroundStyle(main.failing > 0 ? DS.danger : DS.fgMuted))")
                     .ds(DS.Text.caption)
                     .lineLimit(1)
                 if environments.count > 1 {

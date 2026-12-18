@@ -697,7 +697,7 @@ extension SetSection {
     var macBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                (Text(title) + Text(count.map { "  \($0)" } ?? "").fontWeight(.regular).foregroundStyle(DS.fgSubtle))
+                Text("\(title)\(Text(count.map { "  \($0)" } ?? "").fontWeight(.regular).foregroundStyle(DS.fgSubtle))")
                     .ds(DS.Text.title, .semibold, design: .display, tracking: -0.01)
                     .foregroundStyle(DS.fg)
                     .monospacedDigit()

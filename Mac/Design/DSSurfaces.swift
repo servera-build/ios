@@ -277,8 +277,7 @@ struct DSConfirmDialog<Extra: View>: View {
                 extra
                 if let confirmText {
                     VStack(alignment: .leading, spacing: 6) {
-                        (Text("Type ") + Text(confirmText).font(.system(size: DS.Text.caption, weight: .medium, design: .monospaced)).foregroundStyle(DS.fg)
-                            + Text(" to confirm"))
+                        Text("Type \(Text(confirmText).font(.system(size: DS.Text.caption, weight: .medium, design: .monospaced)).foregroundStyle(DS.fg)) to confirm")
                             .ds(DS.Text.caption)
                             .foregroundStyle(DS.fgMuted)
                         DSTextField("", text: $typed, onSubmit: { if ok { onConfirm() } })
@@ -536,7 +535,7 @@ struct DSSection<Content: View, Action: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                (Text(title) + Text(count.map { "  \($0)" } ?? "").fontWeight(.regular).foregroundStyle(DS.fgSubtle))
+                Text("\(title)\(Text(count.map { "  \($0)" } ?? "").fontWeight(.regular).foregroundStyle(DS.fgSubtle))")
                     .ds(DS.Text.title, .semibold, design: .display, tracking: -0.01)
                     .foregroundStyle(DS.fg)
                     .monospacedDigit()
@@ -735,7 +734,7 @@ struct DSSideNavItem: View {
     /// SettingsPage.tsx's items: surface-2 when chosen, surface-2 at 60% on hover; Danger Zone in
     /// danger-soft and the danger colour (80% until chosen or hovered).
     private var fill: Color? {
-        if let tone { return selected ? DS.dangerSoft : hovering ? DS.dangerSoft.opacity(0.6) : nil }
+        if tone != nil { return selected ? DS.dangerSoft : hovering ? DS.dangerSoft.opacity(0.6) : nil }
         return selected ? DS.surface2 : hovering ? DS.surface2.opacity(0.6) : nil
     }
 

@@ -394,7 +394,7 @@ struct MacActivityFeed: View {
         return HStack(alignment: .top, spacing: 12) {
             DSStatusDot(tone: t, busy: busy).padding(.top, 6)
             VStack(alignment: .leading, spacing: 2) {
-                (Text(name).fontWeight(.medium).foregroundStyle(DS.fg) + Text(" ") + Text(status.label.lowercased()).foregroundStyle(DS.fgMuted))
+                Text("\(Text(name).fontWeight(.medium).foregroundStyle(DS.fg)) \(Text(status.label.lowercased()).foregroundStyle(DS.fgMuted))")
                     .ds(DS.Text.body).lineLimit(1)
                 Text([trigger, DSFormat.relative(d.createdAt)].filter { !$0.isEmpty }.joined(separator: " · "))
                     .ds(DS.Text.caption).foregroundStyle(DS.fgSubtle)

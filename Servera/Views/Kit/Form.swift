@@ -870,8 +870,7 @@ extension TypeToConfirmSheet {
     var macBody: some View {
         DSDialog(title: title, description: message) {
             VStack(alignment: .leading, spacing: 6) {
-                (Text("Type ") + Text(name).font(.system(size: DS.Text.caption, weight: .medium, design: .monospaced)).foregroundStyle(DS.fg)
-                    + Text(" to confirm"))
+                Text("Type \(Text(name).font(.system(size: DS.Text.caption, weight: .medium, design: .monospaced)).foregroundStyle(DS.fg)) to confirm")
                     .ds(DS.Text.caption).foregroundStyle(DS.fgMuted)
                 DSTextField("", text: $typed)
                 if let failure { DSErrorState(message: failure).padding(.top, 8) }

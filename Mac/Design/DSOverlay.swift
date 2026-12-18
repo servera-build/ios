@@ -284,9 +284,18 @@ struct DSDialogLayer<Content: View>: View {
     }
 }
 
+/// A closure never compares equal to another, so it is kept out of @Entry (which warns that its
+/// dependents would update every time); a plain key leaves that to the views that read it.
+private struct DSDialogCloseKey: EnvironmentKey {
+    static var defaultValue: (() -> Void)? { nil }
+}
+
 extension EnvironmentValues {
     /// Closes the dialog this view is in; nil outside a dialog or while it is busy.
-    @Entry var dsDialogClose: (() -> Void)?
+    var dsDialogClose: (() -> Void)? {
+        get { self[DSDialogCloseKey.self] }
+        set { self[DSDialogCloseKey.self] = newValue }
+    }
 }
 
 /// A popover's surface: the menus' material, rounded-card, the float shadow.
