@@ -114,9 +114,50 @@ struct TermFullScreen: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac's expanded terminal: the service and where its session is, the program and replica,
+    /// Restart and Close at the top; the terminal under it with room on every side. ⌘W closes
+    /// it, and Esc when the terminal isn't the one typed into.
+    private var macBody: some View {
         let choice = TermChoice(context: context, sessions: sessions)
         let session = choice.session(deploymentID: deploymentID)
-        NavigationStack {
+        let dark = colorScheme == .dark
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(context.service.name).ds(DS.Text.lead, .semibold).foregroundStyle(DS.fg).lineLimit(1)
+                TermStatus(session: session, mode: choice.mode)
+                Spacer(minLength: 8)
+                if choice.isDatabase || choice.count > 1 { choice.pickers.fixedSize() }
+                DSButton(session.state.isOver ? "Reconnect" : "Restart", variant: session.state.isOver ? .secondary : .ghost,
+                         size: .sm, icon: .refreshCw) { session.restart() }
+                // Esc belongs to the shell (vim, less, a prompt): ⌘W closes, as it closes a window.
+                DSIconButton(.x, label: "Close (⌘W)", size: .sm, iconSize: 18) { sessions.expanded = nil }
+                    .keyboardShortcut("w", modifiers: .command)
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 56)
+            .dsHairline(.bottom)
+            TermHost(session: session)
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(TermPalette.background(dark: dark))
+        }
+        .background(DS.surface)
+        .onExitCommand { sessions.expanded = nil }
+    }
+    #endif
+
+    private var iosBody: some View {
+        let choice = TermChoice(context: context, sessions: sessions)
+        let session = choice.session(deploymentID: deploymentID)
+        return NavigationStack {
             TermHost(session: session)
                 .background(TermPalette.background(dark: colorScheme == .dark).ignoresSafeArea())
                 .overlay { if session.state != .open { banner(session) } }
