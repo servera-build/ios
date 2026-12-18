@@ -237,8 +237,8 @@ The tab set and order are identical:
 
 ### 10.2 Overview (`OverviewTab.tsx`, `Attention.tsx`, `openAttention.ts`, `CronRuns.tsx`)
 
-- **Missing: Needs Attention list.** It shows the service's own attention items, each with a fix button (Variables, Domains, Source, Settings) that opens the right tab and section. The iPhone shows attention project-wide only (`ProjAttentionList`).
-- **Missing: the fix button on a failed status card.**
+- **Needs Attention list:** at parity on the Mac (`Mac/Views/MacServiceAttention.swift`). It shows the service's own attention items, each opening the right tab and section (Variables, Domains, Source, Settings). The iPhone shows attention project-wide only (`ProjAttentionList`).
+- **The fix button on a failed status card:** at parity on the Mac.
   - "Memory Limit" when the service was killed for running out of memory; it opens Settings → Scale.
   - "Build Settings" when the error names the Dockerfile or the build or start command; it opens Settings → Build.
   - The iPhone shows only Redeploy and View Logs.
@@ -490,7 +490,7 @@ Web: `features/auth/*`, `features/welcome/*`. iPhone: `WelcomeView.swift`, `Conn
 The iPhone never signs in with credentials. It pairs through a `servera://pair` link taken from the dashboard's QR code.
 
 - **Partial: sign-in** (`LoginPage.tsx`, `SignInButtons.tsx`). The Mac signs in with the installation's address, email and password, and the two-step code or a recovery code; the session asks for a pairing code and pairs the Mac, then ends (`Mac/Views/MacWelcomeView.swift`). Still missing:
-  - "Continue with <provider>" buttons (OIDC, SAML, GitHub), auto-redirect to the last provider used, the `sso_error` message; an account that signs in only through a provider can pair the Mac only with a pasted pairing link;
+  - "Continue with <provider>" buttons (OIDC, SAML, GitHub), auto-redirect to the last provider used, the `sso_error` message; an account that signs in only through a provider can pair the Mac only with a pasted pairing link, and the dashboard's Connect a Phone dialog shows that link only as a QR code. **Decision needed:** such accounts cannot pair a Mac today; the dashboard would need to offer the link as text (Copy Link) too;
   - providers-only mode;
   - the six-digit field submitting on its own.
 - **Missing: first-run setup** (`SetupPage.tsx`):

@@ -15,7 +15,17 @@ struct OverviewTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 36) {
+                #if os(macOS)
+                StatusHero(context: context, toast: $toast, showLogs: { showTab(.logs) }, openSettings: { section in
+                    MacLinks.shared.serviceSection = (context.service.id, section)
+                    showTab(.settings)
+                })
+                if let attention = context.item.attention, !attention.isEmpty {
+                    MacServiceAttention(context: context, items: attention, showTab: showTab)
+                }
+                #else
                 StatusHero(context: context, toast: $toast, showLogs: { showTab(.logs) })
+                #endif
                 Facts(context: context, toast: $toast)
                 #if os(macOS)
                 // A cron job's runs (CronRuns.tsx); the iPhone has them later.
@@ -136,6 +146,8 @@ private struct StatusHero: View {
     let context: ServiceContext
     @Binding var toast: Toast?
     let showLogs: () -> Void
+    /// Opens the service's Settings at a section: the Mac's fix button on a failure.
+    var openSettings: ((String) -> Void)? = nil
     @State private var busy: String?
 
     private var item: CanvasService { context.item }
@@ -173,12 +185,26 @@ private struct StatusHero: View {
                     Task { await redeploy(d) }
                 }
                 SmallButton(title: "View Logs", systemImage: "text.alignleft", action: showLogs)
+                if let openSettings, let fix = fix(d, oom: oom) {
+                    SmallButton(title: fix.label, systemImage: "slider.horizontal.3") { openSettings(fix.section) }
+                }
             }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.danger.opacity(0.12), in: .rect(cornerRadius: Theme.panel))
+    }
+
+    /// Where the fix is, when the failure says it (OverviewTab.tsx): the memory limit, or the build's settings.
+    private func fix(_ d: Deployment, oom: Bool) -> (section: String, label: String)? {
+        if oom { return ("scale", "Memory Limit") }
+        let detail = d.statusDetail ?? ""
+        if item.config?.source?.type == "repo",
+           detail.range(of: "dockerfile|build/start commands|build command|start command", options: [.regularExpression, .caseInsensitive]) != nil {
+            return ("build", "Build Settings")
+        }
+        return nil
     }
 
     private var healthy: some View {
