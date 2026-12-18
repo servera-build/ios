@@ -267,17 +267,16 @@ The tab set and order are identical:
 - **Partial: row details.**
   - No "started in X" on the live row.
   - "Waiting" instead of "Waiting for CI".
-  - The menu says "Deploy Latest" instead of "Deploy Latest Commit" / "Deploy Latest Image".
-  - No hints under Redeploy ("Its code, with today's settings") or Roll Back to This ("Its code and settings, as they were").
+  - The menu says "Deploy Latest" instead of "Deploy Latest Commit" / "Deploy Latest Image", with no hints under Redeploy ("Its code, with today's settings") or Roll Back to This ("Its code and settings, as they were"). *At parity on the Mac*, whose menu items show the hints as a second line.
 - **Partial: commit link and avatar are GitHub-only** (`DeploymentSheet.commitURL`). The web uses `commitUrl` and a provider mark, so GitLab, Gitea and Forgejo work too.
-- **Partial: the deployment sheet's build and deploy logs.** The iPhone uses a plain `LogLines` view. It lacks:
+- **Partial: the deployment sheet's build and deploy logs.** The iPhone uses a plain `LogLines` view. It lacks the following; the Mac has the filter with match highlighting, Download, and the newest line with follow mode:
   - the filter field and match highlighting;
   - **Download** (`<service>-<sha>-build.txt` / `-deploy.txt`);
-  - jump to the first and newest line, and follow mode;
+  - jump to the first and newest line, and follow mode (the Mac lacks the jump to the first line);
   - the level bar;
   - a date column when the lines span several days;
   - the stream state: Connecting…, Reconnecting…, "unavailable".
-- **Keyboard:** Esc closes the deployment sheet; `/` focuses the log filter. Both missing.
+- **Keyboard:** Esc closes the deployment sheet (first clearing a filter); `/` focuses the log filter. At parity on the Mac, where the sheet also carries its actions and Close in its header (a Mac sheet shows no toolbar); missing on the iPhone.
 
 ### 10.4 Logs tab (`LogsTab.tsx`, `LogViewer.tsx` vs `LogsTab.swift`)
 
@@ -582,7 +581,7 @@ The dialog opens with `?` (outside text fields) or from the account menu's "Keyb
 | ⇧↵ | Deploy the pending changes (on the canvas, not while typing) |
 | ⌘+ / ⌘− / ⌘0 | Terminal type size |
 
-Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), every `/` focus shortcut except the Projects, service Settings and service Logs filters, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits and the deployment sheet (it closes with the sheet's own Done; the Mac's volume panel takes Esc), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
+Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), every `/` focus shortcut except the Projects, service Settings and service Logs filters, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits (the Mac's deployment sheet and volume panel take Esc), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
 
 ### 18.3 Command palettes
 

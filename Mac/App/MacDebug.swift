@@ -189,7 +189,8 @@ enum MacDriver {
 
     /// "cmd+k", "escape", "return", "a"…
     static func key(_ text: String) {
-        guard let window else { return }
+        // Keys go where the person types: a sheet, when one is in front.
+        guard let window = NSApp.keyWindow ?? window else { return }
         var flags: NSEvent.ModifierFlags = []
         var name = text
         let prefixes: [(String, NSEvent.ModifierFlags)] = [("cmd+", .command), ("shift+", .shift), ("opt+", .option), ("ctrl+", .control)]

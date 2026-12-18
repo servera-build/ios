@@ -36,6 +36,25 @@ struct DeploymentMenuItems: View {
 
     var body: some View {
         let d = deployment
+        #if os(macOS)
+        // The web's words and hints (DeploymentsTab.tsx): a Mac menu item shows a second line.
+        if d.status == .active {
+            let image = d.source?.repo == nil && (d.source?.image ?? d.image) != nil
+            Button(image ? "Deploy Latest Image" : "Deploy Latest Commit", systemImage: "arrow.up.circle") { run(.latest) }
+        }
+        if !d.inProgress {
+            Button { run(.redeploy) } label: {
+                Text("Redeploy")
+                if d.status != .active { Text("Its code, with today's settings") }
+            }
+        }
+        if d.status != .active, !d.inProgress, d.status != .waiting {
+            Button { run(.rollback) } label: {
+                Text("Roll Back to This")
+                Text("Its code and settings, as they were")
+            }
+        }
+        #else
         if d.status == .active {
             Button("Deploy Latest", systemImage: "arrow.up.circle") { run(.latest) }
         }
@@ -45,6 +64,7 @@ struct DeploymentMenuItems: View {
         if d.status != .active, !d.inProgress, d.status != .waiting {
             Button("Roll Back to This", systemImage: "clock.arrow.circlepath") { run(.rollback) }
         }
+        #endif
         if d.inProgress {
             Button("Cancel Deployment", systemImage: "xmark.circle", role: .destructive) { run(.cancel) }
         }
@@ -67,6 +87,11 @@ struct DeploymentSheet: View {
     @State private var json = false
     @State private var stopping = false
     @State private var toast: Toast?
+    #if os(macOS)
+    /// The log filter (LogViewer.tsx), shared by both logs.
+    @State private var query = ""
+    @FocusState private var filterFocused: Bool
+    #endif
 
     enum Tab: Hashable { case details, build, deploy }
 
@@ -100,6 +125,12 @@ struct DeploymentSheet: View {
                 .frame(maxHeight: .infinity, alignment: .top)
             }
             .background(Theme.bg)
+            #if os(macOS)
+            // A Mac sheet shows no toolbar: the actions and Close sit in the header; Esc closes.
+            .onExitCommand { dismiss() }
+            .macKey(44, modifiers: []) { if current != .details { filterFocused = true } }
+            .frame(minWidth: 620, idealWidth: 720, minHeight: 480, idealHeight: 680)
+            #else
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -112,6 +143,7 @@ struct DeploymentSheet: View {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
             }
+            #endif
             .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Stop \(context.service.name)?", isPresented: $stopping, titleVisibility: .visible) {
                 Button("Stop", role: .destructive) { Task { await act(.stop) } }
@@ -139,6 +171,24 @@ struct DeploymentSheet: View {
                     Text(sha).font(.subheadline.monospaced().weight(.medium)).foregroundStyle(Theme.fgMuted)
                 }
                 StatusPill(status: d.status)
+                #if os(macOS)
+                Spacer(minLength: 8)
+                Menu {
+                    DeploymentMenuItems(deployment: deployment, run: { action in Task { await act(action) } }, stop: { stopping = true })
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(.rect)
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help("Deployment actions")
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 28, height: 28).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help("Close (Esc)")
+                #endif
             }
             Text("\(absolute(d.createdAt)) · \(triggerName(d.trigger))")
                 .font(.footnote)
@@ -149,6 +199,10 @@ struct DeploymentSheet: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
+        #if os(macOS)
+        .padding(.top, 18)
+        .foregroundStyle(Theme.fgMuted)
+        #endif
     }
 
     /// Details, Build Logs (once there was a build), Deploy Logs: underlined, as the dashboard's.
@@ -465,9 +519,54 @@ struct DeploymentSheet: View {
             .foregroundStyle(Theme.fgMuted)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
+            #if os(macOS)
+            macLogTools(list)
+            let q = query.trimmingCharacters(in: .whitespaces)
+            let shown = q.isEmpty ? list : list.filter { $0.line.localizedCaseInsensitiveContains(q) }
+            LogLines(lines: shown.map { ($0.ts, $0.stream, $0.line) }, empty: q.isEmpty ? empty : "No line matches",
+                     highlight: q)
+                .id("\(current)-\(q)")
+            #else
             LogLines(lines: list.map { ($0.ts, $0.stream, $0.line) }, empty: empty)
+            #endif
         }
     }
+
+    #if os(macOS)
+    /// The filter (`/` finds, Esc clears) and Download, over the build or deploy logs (LogViewer.tsx).
+    private func macLogTools(_ list: [DeploymentLogLine]) -> some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.fgSubtle)
+                TextField("Filter logs", text: $query)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .foregroundStyle(Theme.fg)
+                    .focused($filterFocused)
+                    .onExitCommand { if query.isEmpty { dismiss() } else { query = "" }; filterFocused = false }
+                    .help("Filter logs (/)")
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .background(Theme.surface2, in: .rect(cornerRadius: Theme.control))
+            .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
+            Button {
+                let text = list.map { "\(ISO8601DateFormatter.withFraction.string(from: $0.ts)) \($0.line)" }.joined(separator: "\n")
+                let sha = deployment.shortSHA ?? String(deployment.id.uuidString.prefix(8)).lowercased()
+                MacSave.text(text, name: "\(context.service.name)-\(sha)-\(current == .build ? "build" : "deploy").txt")
+            } label: {
+                Image(systemName: "arrow.down.to.line").frame(width: 28, height: 28).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.fgMuted)
+            .disabled(list.isEmpty)
+            .help("Download")
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 10)
+    }
+    #endif
 
     /// The build's output: its own stream, and system lines up to the end of the build.
     private var build: [DeploymentLogLine] {
