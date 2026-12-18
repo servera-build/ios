@@ -28,6 +28,7 @@ struct SetTwoStepConfirmSheet: View {
             SetIdentityFields(password: $password, code: $code, twoStep: true, focus: true)
             if let problem { SetProblemNote(summary: problem) }
         }
+        .onSubmit { if !password.isEmpty, !code.isEmpty, !busy { Task { await run() } } }
         #if os(macOS)
         .frame(width: 440)
         #endif

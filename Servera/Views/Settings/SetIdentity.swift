@@ -177,3 +177,45 @@ struct SetQRCode: View {
         return CIContext().createCGImage(output, from: output.extent)
     }
 }
+
+/// A confirmation that carries the password, and a code with two-step sign-in on, in its own
+/// request (an upgrade): the dashboard's ConfirmDialog with its Identity fields.
+struct SetIdentityConfirmSheet: View {
+    let title: String
+    let message: String
+    let action: String
+    let run: (_ password: String, _ code: String?) async throws -> Void
+    @Environment(Session.self) private var session
+    @State private var password = ""
+    @State private var code = ""
+    @State private var busy = false
+    @State private var problem: String?
+
+    private var twoStep: Bool { session.user?.twoStep == true }
+
+    var body: some View {
+        SetSheet(title: title, action: action,
+                 actionEnabled: !password.isEmpty && (!twoStep || !code.trimmingCharacters(in: .whitespaces).isEmpty),
+                 busy: busy, run: { Task { await confirm() } }) {
+            Text(message).font(.subheadline).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+            SetIdentityFields(password: $password, code: $code, twoStep: twoStep, focus: true)
+            if let problem { SetProblemNote(summary: problem) }
+        }
+        .onSubmit { if !password.isEmpty, !busy { Task { await confirm() } } }
+        #if os(macOS)
+        .frame(width: 440)
+        #endif
+    }
+
+    private func confirm() async {
+        busy = true
+        problem = nil
+        defer { busy = false }
+        let trimmed = code.trimmingCharacters(in: .whitespaces)
+        do {
+            try await run(password, trimmed.isEmpty ? nil : trimmed)
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+}

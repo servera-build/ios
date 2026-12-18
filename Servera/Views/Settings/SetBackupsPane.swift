@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Settings → Backups (backups/BackupsPane.tsx): whether everything is copied off this server, where
-/// to, the recovery kit, and Servera's own database. The destination and the kit are kept to a
-/// dashboard session by the server; their buttons open the dashboard.
+/// to, the recovery kit, and Servera's own database. The destination and the kit ask for the
+/// password first (IdentityGate, ADR 0079).
 struct SetBackupsPane: View {
     @Environment(Session.self) private var session
     @State private var overview: Loadable<SetBackupOverview> = .loading
@@ -12,8 +12,12 @@ struct SetBackupsPane: View {
     @State private var backingUp = false
     @State private var backedUp = false
     @State private var fresh: String?
-    @State private var dashboard: SetDashboardOnly?
+    @State private var editing = false
+    @State private var removing = false
+    @State private var testing = false
+    @State private var tested = false
     @State private var toast: Toast?
+    @Environment(IdentityGate.self) private var gate
 
     var body: some View {
         SetPaneBody(pane: .backups) {
@@ -23,7 +27,15 @@ struct SetBackupsPane: View {
                 LoadableView(state: target, skeletonRows: 2, retry: load) { state in
                     CardList {
                         destination(state.target)
-                        recoveryKit
+                        SetRecoveryKitRow(savedAt: overview.value?.kitSavedAt) { Task { await load() } }
+                    }
+                    .sheet(isPresented: $editing) {
+                        SetDestinationSheet(current: state.target) {
+                            editing = false
+                            toast = Toast(text: "Destination saved: a test file was written, read back and deleted")
+                            Task { await load() }
+                        }
+                        .identityGate()
                     }
                 }
             }
@@ -31,7 +43,6 @@ struct SetBackupsPane: View {
         }
         .refreshable { await load() }
         .task { await load() }
-        .dashboardOnly($dashboard)
         .toast($toast)
     }
 
@@ -71,41 +82,26 @@ struct SetBackupsPane: View {
                 }
             }
             HStack(spacing: 8) {
-                if current != nil {
-                    SmallButton(title: "Test") { dashboard = SetDashboardOnly(title: "Test", pane: "backups") }
-                    SmallButton(title: "Change") { dashboard = SetDashboardOnly(title: "Change", pane: "backups") }
-                    Button("Remove") { dashboard = SetDashboardOnly(title: "Remove Destination", pane: "backups") }
+                if let current {
+                    SmallButton(title: tested ? "Works" : "Test", systemImage: tested ? "checkmark" : nil, busy: testing) {
+                        Task { await test(current) }
+                    }
+                    .sensoryFeedback(.success, trigger: tested) { _, new in new }
+                    SmallButton(title: "Change") { editing = true }
+                    Button("Remove") { removing = true }
+                        .buttonStyle(.plain)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Theme.fgMuted)
                         .padding(.horizontal, 6)
+                        .confirmationDialog("Remove the off-site destination?", isPresented: $removing, titleVisibility: .visible) {
+                            Button("Remove Destination", role: .destructive) { Task { await remove() } }
+                        } message: {
+                            Text("New backups stay on this server only. Copies already uploaded are kept at the destination.")
+                        }
                 } else {
-                    SmallButton(title: "Add Destination", primary: true) { dashboard = SetDashboardOnly(title: "Add Destination", pane: "backups") }
+                    SmallButton(title: "Add Destination", primary: true) { editing = true }
+                        .accessibilityIdentifier("add-destination")
                 }
-            }
-            .padding(.leading, 32)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-    }
-
-    private var recoveryKit: some View {
-        let savedAt = overview.value?.kitSavedAt
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                SetMark(name: "key", tone: Theme.fgMuted)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Recovery kit").font(.subheadline).foregroundStyle(Theme.fg)
-                    if let savedAt {
-                        Label("Saved \(setDate(savedAt)). It decrypts the off-site copies.", systemImage: "checkmark")
-                            .font(.caption).foregroundStyle(Theme.success)
-                    } else {
-                        Text("Not saved yet: without it, the off-site copies cannot be read.")
-                            .font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-            SmallButton(title: savedAt == nil ? "Download Kit" : "Download Again", systemImage: "arrow.down.to.line") {
-                dashboard = SetDashboardOnly(title: savedAt == nil ? "Download Kit" : "Download Again", pane: "backups")
             }
             .padding(.leading, 32)
         }
@@ -187,6 +183,29 @@ struct SetBackupsPane: View {
         }
     }
 
+    /// Saving the stored target again runs the same write, read-back and delete test.
+    private func test(_ current: SetBackupTarget) async {
+        testing = true
+        defer { testing = false }
+        do {
+            try await gate.run { try await session.client.send("PUT", "/settings/backup-target", body: current) }
+            tested = true
+            try? await Task.sleep(for: .seconds(2.4))
+            tested = false
+        } catch where !error.cancelled {
+            toast = Toast(text: error.localizedDescription, failed: true)
+        } catch {}
+    }
+
+    private func remove() async {
+        do {
+            try await gate.run { try await session.client.delete("/settings/backup-target") }
+            await load()
+        } catch where !error.cancelled {
+            toast = Toast(text: error.localizedDescription, failed: true)
+        } catch {}
+    }
+
     private func backUp() async {
         backingUp = true
         defer { backingUp = false }
@@ -205,30 +224,5 @@ struct SetBackupsPane: View {
         } catch {
             toast = Toast(text: error.localizedDescription, failed: true)
         }
-    }
-}
-
-/// The places backups are usually copied to (backups/providers.ts), read back from a saved target.
-enum SetBackupProvider {
-    static func name(_ t: SetBackupTarget) -> String {
-        if t.type == "sftp" {
-            return (t.sftp?.host ?? "").lowercased().hasSuffix(".your-storagebox.de") ? "Hetzner Storage Box" : "Other SFTP server"
-        }
-        let endpoint = t.s3?.endpoint ?? ""
-        let shapes: [(String, String)] = [
-            (#"^s3\.[^.]+\.amazonaws\.com$"#, "Amazon S3"),
-            (#"^s3\.[^.]+\.backblazeb2\.com$"#, "Backblaze B2"),
-            (#"^[^.]+\.r2\.cloudflarestorage\.com$"#, "Cloudflare R2"),
-            (#"^s3\.[^.]+\.wasabisys\.com$"#, "Wasabi"),
-        ]
-        return shapes.first { endpoint.range(of: $0.0, options: .regularExpression) != nil }?.1 ?? "Other S3-compatible"
-    }
-
-    /// How a saved target reads in one line.
-    static func describe(_ t: SetBackupTarget) -> String {
-        let prefix = t.prefix.flatMap { $0.isEmpty ? nil : " · /\($0.hasPrefix("/") ? String($0.dropFirst()) : $0)" } ?? ""
-        if t.type == "sftp", let s = t.sftp { return "\(s.user)@\(s.host)\(prefix)" }
-        if t.type == "s3", let s = t.s3 { return "\(s.bucket) · \(s.endpoint)\(prefix)" }
-        return t.type
     }
 }

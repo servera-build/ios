@@ -111,15 +111,6 @@ struct SetBackupTargetState: Decodable, Sendable {
     let target: SetBackupTarget?
 }
 
-struct SetBackupTarget: Decodable, Sendable {
-    struct SFTP: Decodable, Sendable { let host: String; let port: Int?; let user: String }
-    struct S3: Decodable, Sendable { let endpoint: String; let bucket: String }
-    let type: String
-    let prefix: String?
-    let sftp: SFTP?
-    let s3: S3?
-}
-
 struct SetControlPlaneBackup: Decodable, Sendable, Identifiable {
     let location: String
     let createdAt: Date
@@ -134,19 +125,33 @@ struct SetSignInSettings: Decodable, Sendable {
     let providers: [SetSignInProvider]
     let policy: Policy
     let redirectUri: String
+    /// What a SAML identity provider knows Servera by, and where it posts the assertion back.
+    let samlEntityId: String
+    let samlAcsUrl: String
 }
 
 struct SetSignInProvider: Decodable, Sendable, Identifiable {
-    struct Mapping: Decodable, Sendable { let group: String }
+    /// A group, as the provider sends it, that gives a workspace with a role (GroupMapping).
+    struct Mapping: Codable, Sendable, Hashable {
+        let group: String
+        let workspaceId: UUID
+        let role: String
+    }
     let id: UUID
     let kind: String
     let name: String
     let issuer: String?
+    let clientId: String?
+    let hasSecret: Bool
     let samlMetadataUrl: String?
+    let hasSamlMetadata: Bool
     let allowedDomains: [String]
+    let trustEmail: Bool
     let joinWorkspaceId: UUID?
     let joinRole: String
+    let groupsClaim: String
     let groupMappings: [Mapping]
+    let requireGroup: Bool
     let scim: Bool
 }
 

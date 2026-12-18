@@ -2,8 +2,7 @@ import SwiftUI
 
 /// Settings → Updates (UpdatesSection.tsx, UpgradeFlow.tsx): whether Servera is up to date, the
 /// releases' notes, each server's agent, the last upgrade, and the same upgrade from a terminal.
-/// Starting an upgrade asks for the password, which the server takes only from a dashboard session:
-/// Upgrade opens the dashboard. Watching one that runs works here.
+/// Starting an upgrade asks for the password, and a code with two-step sign-in on, in the request.
 struct SetUpdatesPane: View {
     @Environment(Session.self) private var session
     @State private var version: Loadable<SetVersion> = .loading
@@ -12,7 +11,7 @@ struct SetUpdatesPane: View {
     @State private var checking = false
     @State private var checked = false
     @State private var checkError: String?
-    @State private var dashboard: SetDashboardOnly?
+    @State private var confirming: SetUpgradeAsk?
 
     private var watching: Bool { Self.underWay(upgrade) }
 
@@ -50,7 +49,13 @@ struct SetUpdatesPane: View {
                 try? await Task.sleep(for: .seconds(watching ? 2 : 60))
             }
         }
-        .dashboardOnly($dashboard)
+        .sheet(item: $confirming) { ask in
+            SetIdentityConfirmSheet(title: ask.title, message: ask.message, action: ask.action) { password, code in
+                try await start(ask, password: password, code: code)
+                confirming = nil
+                await load()
+            }
+        }
     }
 
     // MARK: Status
@@ -98,9 +103,9 @@ struct SetUpdatesPane: View {
         return SetStatus(tone: tone, title: line, detail: detail) {
             if let upgradeLabel {
                 SmallButton(title: upgradeLabel, primary: true) {
-                    dashboard = SetDashboardOnly(title: "Upgrade to \(v.latest?.version ?? "")?", pane: "updates",
-                                                 message: "An upgrade is confirmed with your password, which only the dashboard asks for. Continue there.")
+                    if let latest = v.latest?.version { confirming = .servera(latest, others: (u?.nodes ?? []).filter { !$0.controlPlane }.count) }
                 }
+                .accessibilityIdentifier("upgrade")
             } else if v.checkEnabled {
                 SmallButton(title: checking ? "Checking…" : checked ? "Checked" : "Check Now", systemImage: checked ? "checkmark" : "arrow.clockwise",
                             busy: checking) { Task { await check() } }
@@ -211,8 +216,7 @@ struct SetUpdatesPane: View {
                 Text("Upgrading \(u.nodesCurrent ?? "")…").font(.caption).foregroundStyle(Theme.fgMuted)
             } else if !behind.isEmpty, !v.updateAvailable, Self.isRelease(v.current) {
                 SmallButton(title: behind.count == 1 ? "Upgrade Server" : "Upgrade \(behind.count) Servers") {
-                    dashboard = SetDashboardOnly(title: "Upgrade the servers to \(v.current)?", pane: "updates",
-                                                 message: "An upgrade is confirmed with your password, which only the dashboard asks for. Continue there.")
+                    confirming = .servers(v.current)
                 }
             }
         } content: {
@@ -281,6 +285,17 @@ struct SetUpdatesPane: View {
         struct Body: Encodable, Sendable { let seen: String }
         if let fresh: SetVersion = try? await session.client.call("POST", "/system/version/notice", body: Body(seen: v.current)) {
             version = .loaded(fresh)
+        }
+    }
+
+    private func start(_ ask: SetUpgradeAsk, password: String, code: String?) async throws {
+        switch ask {
+        case .servera(let version, _):
+            struct Body: Encodable, Sendable { let version: String; let password: String; let code: String? }
+            try await session.client.send("POST", "/system/upgrade", body: Body(version: version, password: password, code: code))
+        case .servers:
+            struct Body: Encodable, Sendable { let password: String; let code: String? }
+            try await session.client.send("POST", "/system/upgrade/nodes", body: Body(password: password, code: code))
         }
     }
 
@@ -509,5 +524,43 @@ struct SetMarkdown: View {
         let attributed = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(text)
         return Text(attributed)
+    }
+}
+
+/// An upgrade waiting for the password: Servera to a release (then its other servers), or the
+/// servers to the version Servera runs.
+enum SetUpgradeAsk: Identifiable {
+    case servera(String, others: Int)
+    case servers(String)
+
+    var id: String {
+        switch self {
+        case .servera(let v, _): "servera-\(v)"
+        case .servers(let v): "servers-\(v)"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .servera(let v, _): "Upgrade to \(v)?"
+        case .servers(let v): "Upgrade the servers to \(v)?"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .servera(_, let others):
+            let them = others == 0 ? "Servera moves" : "Servera, then its \(others == 1 ? "other server" : "\(others) other servers"), move"
+            return "\(them) to it, with a backup first. Apps keep running."
+        case .servers:
+            return "Each server restarts its agent on the new version; its apps keep running."
+        }
+    }
+
+    var action: String {
+        switch self {
+        case .servera: "Upgrade"
+        case .servers: "Upgrade Servers"
+        }
     }
 }
