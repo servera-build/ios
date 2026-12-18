@@ -54,7 +54,7 @@ struct SvcVariableSheet: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if isNew { nameField }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Value").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                        Text("Value").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                         SvcValueField(placeholder: placeholder, text: $value, references: references,
                                       autofocus: !isNew, onSubmit: submit,
                                       onPasteEnv: isNew ? { set in pasted(set) } : nil)
@@ -62,7 +62,7 @@ struct SvcVariableSheet: View {
                     if isNew {
                         Text(references.refs == nil ? "Paste a .env file to add many at once."
                                                     : "Type $ to reference another variable. Paste a .env file to add many at once.")
-                            .font(.caption)
+                            .font(.ui.caption)
                             .foregroundStyle(Theme.fgSubtle)
                     }
                 }
@@ -101,9 +101,9 @@ struct SvcVariableSheet: View {
 
     private var nameField: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Name").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Text("Name").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             TextField("NEW_VARIABLE", text: $key, axis: .vertical)
-                .font(.subheadline.monospaced())
+                .font(.ui.subheadline.monospaced())
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .foregroundStyle(Theme.fg)
@@ -117,7 +117,7 @@ struct SvcVariableSheet: View {
                 .accessibilityIdentifier("variable-key")
                 .onChange(of: key) { old, new in keyChanged(old: old, new: new) }
             if touched, let keyError, !key.isEmpty {
-                Text(keyError).font(.caption).foregroundStyle(Theme.danger)
+                Text(keyError).font(.ui.caption).foregroundStyle(Theme.danger)
             }
         }
     }

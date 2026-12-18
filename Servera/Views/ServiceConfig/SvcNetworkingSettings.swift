@@ -48,14 +48,43 @@ private struct SvcPrivateName: View {
     var body: some View {
         let host = "\(slug).servera.internal"
         let others = [slug] + aliases.filter { !$0.isEmpty && $0 != slug }
+        #if os(macOS)
+        // PrivateName: the mark at 18, the host in mono lead, every other name as a code chip.
+        HStack(spacing: 14) {
+            DSIcon(ready ? .circleCheck : .circleDashed, size: 18)
+                .foregroundStyle(ready ? DS.success : DS.fgSubtle)
+                .accessibilityLabel(ready ? "Reachable" : "Reachable once it runs")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(host).ds(DS.Text.lead, design: .mono).foregroundStyle(DS.fg).lineLimit(1).truncationMode(.middle)
+                    .textSelection(.enabled)
+                HStack(spacing: 4) {
+                    Text("\(ready ? "Ready" : "Reachable once it runs") · also")
+                    ForEach(Array(others.enumerated()), id: \.offset) { i, name in
+                        HStack(spacing: 0) {
+                            Text(name).ds(DS.Text.caption, design: .mono, leading: .none).foregroundStyle(DS.fg)
+                                .padding(.horizontal, 4).padding(.vertical, 1)
+                                .background(DS.surface3, in: .rect(cornerRadius: DS.Radius.xs, style: .continuous))
+                            if i < others.count - 1 { Text(",") }
+                        }
+                    }
+                }
+                .ds(DS.Text.caption)
+                .foregroundStyle(DS.fgMuted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            DSCopyButton(value: host, label: "Copy private hostname")
+        }
+        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 12)
+        .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+        #else
         HStack(spacing: 12) {
             Image(systemName: ready ? "checkmark.circle" : "circle.dashed")
                 .foregroundStyle(ready ? Theme.success : Theme.fgSubtle)
                 .accessibilityLabel(ready ? "Reachable" : "Reachable once it runs")
             VStack(alignment: .leading, spacing: 3) {
-                Text(host).font(.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
+                Text(host).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
                 Text("\(ready ? "Ready" : "Reachable once it runs") · also \(others.joined(separator: ", "))")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
             }
             Spacer(minLength: 6)
@@ -65,6 +94,7 @@ private struct SvcPrivateName: View {
         .padding(.trailing, 6)
         .padding(.vertical, 10)
         .svcCard(padding: 0)
+        #endif
     }
 }
 
@@ -75,12 +105,20 @@ struct SvcCopyButton: View {
     @State private var copied = false
 
     var body: some View {
+        #if os(macOS)
+        DSCopyButton(value: value, label: label)
+        #else
+        iosBody
+        #endif
+    }
+
+    private var iosBody: some View {
         Button {
             UIPasteboard.general.string = value
             copied = true
         } label: {
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(copied ? Theme.success : Theme.fgMuted)
                 .frame(width: 34, height: 34)
                 .contentShape(.rect)
@@ -279,13 +317,13 @@ private struct SvcEndpointRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(Theme.fgMuted)
-            Text(address).font(.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
-            Image(systemName: "arrow.right").font(.caption).foregroundStyle(Theme.fgSubtle).accessibilityLabel("to")
-            Text(":\(port)").font(.subheadline.monospaced()).foregroundStyle(Theme.fgMuted)
+            Text(address).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
+            Image(systemName: "arrow.right").font(.ui.caption).foregroundStyle(Theme.fgSubtle).accessibilityLabel("to")
+            Text(":\(port)").font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fgMuted)
             Spacer(minLength: 4)
             SvcCopyButton(value: address, label: "Copy \(address)")
             Button(action: remove) {
-                Image(systemName: "trash").font(.footnote).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34).contentShape(.rect)
+                Image(systemName: "trash").font(.ui.footnote).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(address)")
@@ -326,11 +364,11 @@ private struct SvcDatabaseProxy: View {
                                 .foregroundStyle(p.requireTls == true ? Theme.fgMuted : Theme.warning)
                             Toggle(isOn: Binding(get: { p.requireTls == true }, set: { on in Task { await requireTLS(p, on) } })) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Require TLS").font(.subheadline).foregroundStyle(Theme.fg)
+                                    Text("Require TLS").font(.ui.subheadline).foregroundStyle(Theme.fg)
                                     Text(p.requireTls == true
                                          ? "Every connection is encrypted, with a certificate for \(p.domain) that clients can verify."
                                          : "Unencrypted connections are let in too: their password and data cross the internet in plain text.")
-                                        .font(.caption)
+                                        .font(.ui.caption)
                                         .foregroundStyle(Theme.fgMuted)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }

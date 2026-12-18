@@ -17,9 +17,10 @@ Nothing on this page is half built in the app: a feature is either complete or l
 - Sign-in with the installation's address, email, password and two-step code, which pairs the Mac
   with a device token in the Keychain (`Mac/Views/MacWelcomeView.swift`). A pasted `servera://pair`
   link and `servera://` links opened from anywhere work as on the iPhone.
-- A sidebar (workspace, projects with their state, Servers, Agents, the account), the project canvas
-  with the dashboard's floating service panel, a project per window (context menu, or ⌘-click a
-  card), and the dashboard's Settings in the Mac's Settings window (⌘,).
+- A Mac structure in the dashboard's visual language ([mac-design.md](mac-design.md)): a sidebar
+  with the workspace, Projects, Servers, Agents, Settings (a page of the main window, ⌘, or the
+  account menu), the favourite projects and the rest; the unified toolbar; the canvas with the
+  dashboard's service panel; a project per window (context menu, or ⌘-click a card).
 - The project command palette (⌘K, ⌘N), the Service and Go menus, keyboard shortcuts (section 18.2a),
   context menus on projects, hover on cards and sidebar rows.
 - The terminal and the function editor inside the service panel.
@@ -89,7 +90,9 @@ Nothing on this page is half built in the app: a feature is either complete or l
   `/settings#pane`. Still missing: a `volume`, a log line (`log=`; the search `q=` works),
   `/invite/:token`, `/cli-login?code=`. A browser keeps opening dashboard links itself
   (macOS gives no app a web site's links without the site's own association file).
-- **Partial: update dot on the Settings place.** The web HomeBar puts a dot on "Settings" when a newer release exists (`app/HomeBar.tsx`). The iPhone tab bar has no badge; it shows the Update notice on Projects instead (`Home/HomeNotices.swift`).
+- **Update dot on the Settings place: at parity on the Mac.** The sidebar's Settings shows the dashboard's dot when a newer release exists (`/system/version`, for administrators); the iPhone shows the Update notice on Projects instead (`Home/HomeNotices.swift`).
+- **Decision: CLI Sign-in and the phone's notifications are not Settings panes on the Mac**, as they
+  are not on the web (the CLI's sign-in is its own page there).
 - **Partial: keyboard shortcuts.** See section 18 for what the Mac has and what is still missing.
 
 ## 2. Home / projects list
@@ -218,6 +221,10 @@ Gaps:
   - In the suggestions, ↑/↓ move, Tab or Enter completes a tag, and Esc closes the list.
   - None of this exists on the iPhone.
 - Histogram reading is at parity on the Mac (a step's counts on hover).
+- **Mac layout:** at parity with `LogsPage.tsx`: search, download, range and live on one row, the
+  Time / Service / Data header above the list whatever it holds, and the rows in those columns.
+  `/` focuses the search (whatever the keyboard layout needs to type it), and the field shows the
+  `/` key, as on the dashboard.
 
 ## 10. Service panel tabs, one by one
 
@@ -272,7 +279,10 @@ The tab set and order are identical:
 - Progress steps under an in-progress row (Queued › Building › Deploying, or Waiting for CI › …): at parity on the Mac.
 - **Partial: row details.**
   - No "started in X" on the live row (the Mac has it).
-  - "Waiting" instead of "Waiting for CI".
+  - "Waiting" instead of "Waiting for CI" (the Mac says "Waiting for CI").
+  - On the Mac the rows are the dashboard's timeline rows: the state's dot, the author's avatar
+    with GitHub's mark, the time, and View Logs or Details with the menu on hover (always on the
+    live row); days are written "16 Dec".
   - The menu says "Deploy Latest" instead of "Deploy Latest Commit" / "Deploy Latest Image", with no hints under Redeploy ("Its code, with today's settings") or Roll Back to This ("Its code and settings, as they were"). *At parity on the Mac*, whose menu items show the hints as a second line.
 - **Partial: commit link and avatar are GitHub-only** (`DeploymentSheet.commitURL`). The web uses `commitUrl` and a provider mark, so GitLab, Gitea and Forgejo work too.
 - **Partial: the deployment sheet's build and deploy logs.** The iPhone uses a plain `LogLines` view. It lacks the following; the Mac has the filter with match highlighting, Download, and the newest line with follow mode:
@@ -298,13 +308,15 @@ The tab set and order are identical:
   - the `#n` replica prefix;
   - the date column across days.
 - **Missing: error state with Retry.** The iPhone reconnects silently.
+- On the Mac the tab is the dashboard's viewer: the filter (with `/`), Output | HTTP, pause, Open in
+  Logs and Download on one line, the log in its box with Time and Message, Live under it.
 
 ### 10.5 Variables (`VariablesTab.tsx`, `variables/VariablesEditor.tsx`, `ReferenceInput.tsx` vs `VariablesTab.swift`, `ServiceConfig/SvcVariable*.swift`, `SvcReferenceField.swift`)
 
 - Near parity.
-- **Partial: reference chip tooltip.** On hover, the web shows the masked resolved value. The iPhone and the Mac show it under the chip instead, cut in the middle when long; no hover tooltip.
-- **Keyboard, reference field:** ↑/↓ move through the `$` completions, Enter or Tab inserts, Esc closes. Esc also cancels an inline edit (`VariablesEditor.tsx`). Missing on the iPhone (touch-only).
-- **Partial: paste of a multi-line `.env`.** On the web, pasting into the add row creates the variables at once (`onPasteEnv`). The iPhone has a separate `.env` paste flow. Verify that the Mac paste behaviour matches.
+- **Reference chip tooltip:** at parity on the Mac (the masked resolved value as a tooltip). The iPhone shows it under the chip, cut in the middle when long.
+- **Keyboard, reference field:** ↑/↓ move through the `$` completions, Enter or Tab inserts, Esc closes: at parity on the Mac, in the add row and the variable sheet, with the `{}` button in the field. Missing on the iPhone (touch-only).
+- **Paste of a multi-line `.env`:** at parity on the Mac, where pasting into the add row's value adds the variables at once (`onPasteEnv`). The iPhone has a separate `.env` paste flow.
 
 ### 10.6 Terminal (`TerminalTab.tsx`, `TerminalView.tsx` vs `TerminalTab.swift`, `Service/Code/Term*.swift`)
 
@@ -350,7 +362,7 @@ The structure, section list, shared draft with its Unsaved changes bar, filter b
     - iPhone: the whole Database section is one filter block. "password" shows every database setting.
     - Web keywords that the iPhone never matches: pgbouncer, pool, rebuild, collation, locale, valkey, modules, upgrade, major, lts, replica, failover, ha, pgvector, postgis, timescaledb, pg_cron, pgcrypto, uuid, trigram, username, login, rotate, reset, and more.
   - `/` to focus the filter and Esc to clear it: at parity on the Mac.
-  - **Missing: wide-layout table of contents.** At 800 px and wider, the web shows a sticky section list beside the content. *Mac note.*
+  - **Wide-layout table of contents.** At 800 px and wider, the web shows a sticky section list beside the content; narrower, it shows the sections as chips. The Mac's panel is under 800 points wide beside the sidebar, so it shows the chips, as the dashboard does at that width. The Mac draws the dashboard's section rail (each section's mark on a vertical line).
   - **Cosmetic:** in Database, Image and Update automatically come after Extensions on the iPhone, but before Pooling on the web.
 - **General:** no gaps.
 - **Source:**
@@ -365,7 +377,7 @@ The structure, section list, shared draft with its Unsaved changes bar, filter b
     - no private-repository lock on the collapsed field.
   - **Image registry line:** "· Registries" opens Settings → Registries on the Mac; on the iPhone it is not a link.
 - **Build:** no gaps.
-- **Deploy:** no gaps.
+- **Deploy:** User, Working directory and Shared memory are at parity on the Mac; missing on the iPhone.
 - **Networking:**
   - "Connect Cloudflare" opens Settings → Cloudflare on the Mac, in the web's sentence; on the iPhone it is not a link.
   - Saving a rate limit says "<host>: N/min per visitor" (or "has no rate limit") on the Mac; the iPhone shows no toast.
@@ -485,7 +497,9 @@ Web: `features/nodes/*`. iPhone: `Servers/*`.
 Web: `features/agents/AgentsPage.tsx`. iPhone: `Agents/AgentsScreen.swift`.
 
 - No functional gaps.
-- **Partial:** the web syntax-highlights the prompt and the snippets (prose, shell, JSON, markdown). The iPhone shows plain monospaced text.
+- **Partial on the iPhone:** the web syntax-highlights the prompt and the snippets (prose, shell,
+  JSON, markdown); the iPhone shows plain monospaced text. The Mac highlights them as the web does
+  (`Mac/Design/DSHighlight.swift`, a port of `lib/highlight.tsx`), with the AI edge on the prompt.
 
 ## 17. Auth, sign-in and welcome
 
@@ -572,15 +586,15 @@ The dialog opens with `?` (outside text fields) or from the account menu's "Keyb
 | ⌘N | The palette's Add group: a new service |
 | ⇧⌘N | New Project |
 | ⌥⌘N | New window |
-| ⌘1–⌘4 | Architecture, Observability, Logs, Settings |
+| ⌘1–⌘4 | Inside a project: Architecture, Observability, Logs, Settings; outside: Projects, Servers, Agents, Settings |
 | ⌥⌘1–⌥⌘9 | The service panel's tabs, in order |
 | ⌘R / ⌃⌘R | Redeploy / restart the service in the panel |
 | Esc | Close the service panel |
 | ⇧⌘R | Reload what the window shows |
-| ⇧⌘P, ⌥⌘S, ⌥⌘A | Go to Projects, Servers, Agents |
+| ⇧⌘P, ⌥⌘S, ⌥⌘A | Go to Projects, Servers, Agents; Go also lists Settings and the favourite projects |
 | ⇧⌘O | Open a dashboard link |
 | ⌘/ | Keyboard Shortcuts |
-| ⌘, | Settings window |
+| ⌘, | Settings (a page of the main window) |
 | ⌘S, ⌘F | Deploy a function's code; find in it |
 | ⌘↵ | Run a database query |
 | ⇧↵ | Deploy the pending changes (on the canvas, not while typing) |

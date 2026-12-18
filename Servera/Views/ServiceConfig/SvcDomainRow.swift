@@ -65,16 +65,79 @@ struct SvcDomainRow: View {
         #endif
     }
 
+    @ViewBuilder
     private var row: some View {
+        #if os(macOS)
+        macRow
+        #else
+        iosRow
+        #endif
+    }
+
+    #if os(macOS)
+    @State private var hovering = false
+
+    /// DomainRow.tsx: its state's mark, the address and what it is, then copy, who may open it,
+    /// rate limit and remove, quiet until the row is hovered.
+    private var macRow: some View {
+        let state = svcDomainState(domain)
+        return HStack(spacing: 12) {
+            macStateIcon
+            VStack(alignment: .leading, spacing: 0) {
+                if domain.hostname.hasPrefix("*.") || domain.url == nil {
+                    Text(domain.hostname).ds(DS.Text.lead).foregroundStyle(DS.fg).lineLimit(1).truncationMode(.middle)
+                } else if let url = domain.url {
+                    Link(destination: url) {
+                        Text(domain.hostname).ds(DS.Text.lead).foregroundStyle(DS.fg).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                meta(state).ds(DS.Text.caption)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if needsWork || (isOwner && domain.cloudflare != nil) {
+                DSButton(needsWork ? "Set Up" : "Cloudflare", variant: .ghost, size: .xs) { open.toggle() }
+                    .accessibilityAddTraits(open ? .isSelected : [])
+            }
+            HStack(spacing: 0) {
+                DSCopyButton(value: domain.hostname, label: "Copy \(domain.hostname)")
+                DSIconButton(domain.isProtected ? .lockKeyholeOpen : .lockKeyhole,
+                             label: domain.isProtected ? "Open to Everyone" : "Only This Project’s Team", size: .sm, iconSize: 14) {
+                    Task { await setProtected(!domain.isProtected) }
+                }
+                DSIconButton(.gauge, label: "Rate Limit…", size: .sm, iconSize: 14) { limiting = true }
+                DSIconButton(.trash, label: "Remove \(domain.hostname)", size: .sm, iconSize: 14, action: remove)
+            }
+            .opacity(hovering ? 1 : 0.6)
+        }
+        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 10)
+        .contentShape(.rect)
+        .onHover { hovering = $0 }
+        .animation(.dsHover, value: hovering)
+        .contextMenu { actions }
+    }
+
+    @ViewBuilder
+    private var macStateIcon: some View {
+        switch domain.dns?.state {
+        case "live": DSIcon(.circleCheck, size: 16).foregroundStyle(DS.success)
+        case "local": DSIcon(.globe, size: 16).foregroundStyle(DS.fgMuted)
+        case "ready": DSIcon(.clock, size: 16).foregroundStyle(DS.warning)
+        case "unchecked", nil: DSIcon(.circleDashed, size: 16).foregroundStyle(DS.fgSubtle)
+        default: DSIcon(.triangleExclamationPoint, size: 16).foregroundStyle(domain.dns?.state == "error" ? DS.danger : DS.warning)
+        }
+    }
+    #endif
+
+    private var iosRow: some View {
         let state = svcDomainState(domain)
         return HStack(spacing: 10) {
             stateIcon
             VStack(alignment: .leading, spacing: 3) {
                 if domain.hostname.hasPrefix("*.") {
-                    Text(domain.hostname).font(.subheadline).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
+                    Text(domain.hostname).font(.ui.subheadline).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
                 } else if let url = domain.url {
                     Link(domain.hostname, destination: url)
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fg)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -88,9 +151,9 @@ struct SvcDomainRow: View {
                 } label: {
                     HStack(spacing: 3) {
                         Text(needsWork ? "Set Up" : "Cloudflare")
-                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).rotationEffect(.degrees(open ? 90 : 0))
+                        Image(systemName: "chevron.right").font(.ui.caption2.weight(.semibold)).rotationEffect(.degrees(open ? 90 : 0))
                     }
-                    .font(.footnote.weight(.medium))
+                    .font(.ui.footnote.weight(.medium))
                     .foregroundStyle(Theme.fgMuted)
                     .padding(.horizontal, 8)
                     .frame(height: 30)
@@ -100,7 +163,7 @@ struct SvcDomainRow: View {
                 .accessibilityAddTraits(open ? .isSelected : [])
             }
             Menu { actions } label: {
-                Image(systemName: "ellipsis").font(.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+                Image(systemName: "ellipsis").font(.ui.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted)
                     .frame(width: 34, height: 34).contentShape(.rect)
             }
             .accessibilityLabel("\(domain.hostname) actions")
@@ -152,19 +215,19 @@ struct SvcDomainRow: View {
         }
         var out = Text("")
         for (i, part) in parts.enumerated() { out = i == 0 ? part : Text("\(out) · \(part)") }
-        return out.font(.caption).foregroundStyle(Theme.fgMuted)
+        return out.font(.ui.caption).foregroundStyle(Theme.fgMuted)
     }
 
     /// What to do until the domain is live: what DNS says now, the record to set, and Check Again.
     private var setUp: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let detail = domain.dns?.detail { Text(detail).font(.subheadline).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true) }
+            if let detail = domain.dns?.detail { Text(detail).font(.ui.subheadline).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true) }
             if showCloudflare { SvcCloudflareDomain(client: client, domain: domain, live: false, replace: replace) }
             if isOwner, !showCloudflare, cloudflareConnected == false {
                 #if os(macOS)
                 // "Connect Cloudflare in Settings…" opens that pane.
                 Text(cloudflareHint)
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
                     .fixedSize(horizontal: false, vertical: true)
                     .environment(\.openURL, OpenURLAction { _ in
@@ -173,18 +236,18 @@ struct SvcDomainRow: View {
                     })
                 #else
                 Text("\(domain.dns?.dnsHost == "Cloudflare" ? "Its DNS is on Cloudflare." : "Is this domain on Cloudflare?") Connect Cloudflare in Settings and Servera sets the record up for you.")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
                 #endif
             }
             if let found = domain.dns?.found, !found.isEmpty {
-                Text("Now: \(Text(found.joined(separator: " · ")).font(.caption.monospaced()).foregroundStyle(Theme.fg))")
-                    .font(.caption)
+                Text("Now: \(Text(found.joined(separator: " · ")).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg))")
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
             }
             if domain.cloudflare != nil, domain.dns?.state != "ready" {
                 Text("The record is in Cloudflare; public DNS shows it within a few minutes, and Servera checks again on its own.")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
             }
             if domain.cloudflare == nil, let records = domain.records, !records.isEmpty { recordTable(records) }
@@ -199,7 +262,7 @@ struct SvcDomainRow: View {
                         Text("Not checked yet")
                     }
                 }
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgSubtle)
                 Spacer(minLength: 6)
                 SmallButton(title: checked ? "Checked" : checking ? "Checking…" : "Check Again",
@@ -215,14 +278,14 @@ struct SvcDomainRow: View {
     private func recordTable(_ records: [SvcDomain.Record]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(domain.dns?.state == "ready" ? "The record is in place:" : showCloudflare ? "Or set it yourself:" : "At your DNS provider, set:")
-                .font(.caption.weight(.medium))
+                .font(.ui.caption.weight(.medium))
                 .foregroundStyle(Theme.fg)
             VStack(spacing: 0) {
                 ForEach(records, id: \.self) { r in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(r.type)  \(r.name)").font(.caption.monospaced()).foregroundStyle(Theme.fgMuted)
-                            Text(r.value).font(.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled)
+                            Text("\(r.type)  \(r.name)").font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted)
+                            Text(r.value).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled)
                         }
                         Spacer(minLength: 4)
                         if !r.value.contains(" ") { SvcCopyButton(value: r.value, label: "Copy \(r.value)") }
@@ -240,7 +303,7 @@ struct SvcDomainRow: View {
                     Text("Lower the record's TTL first if you may want to move back quickly.")
                 }
             }
-            .font(.caption)
+            .font(.ui.caption)
             .foregroundStyle(Theme.fgMuted)
         }
     }

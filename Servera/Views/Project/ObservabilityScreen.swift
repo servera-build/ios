@@ -96,6 +96,57 @@ struct ObservabilityScreen: View {
     // MARK: Bar
 
     private var bar: some View {
+        #if os(macOS)
+        macBar
+        #else
+        iosBar
+        #endif
+    }
+
+    #if os(macOS)
+    /// ObservabilityPage.tsx's bar: Add Block, then the range menu and Live, all 36 high.
+    private var macBar: some View {
+        HStack(spacing: 8) {
+            DSButton("Add Block", icon: .squarePlus) { editing = .new }
+                .disabled(blocks.value == nil)
+                .accessibilityIdentifier("proj-obs-add")
+            Spacer(minLength: 0)
+            Menu {
+                Picker("Range", selection: $range) {
+                    ForEach(ProjObs.ranges, id: \.0) { id, label in Text(label).tag(id) }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    DSIcon(.clock, size: 16).foregroundStyle(DS.fgMuted)
+                    Text(ProjObs.ranges.first { $0.0 == range }?.1 ?? range).ds(DS.Text.body, .medium, leading: .none)
+                }
+                .foregroundStyle(DS.fg)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 1))
+                .contentShape(.rect)
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            Button { live.toggle() } label: {
+                HStack(spacing: 8) {
+                    DSStatusDot(tone: live ? .success : .neutral, busy: live)
+                    Text(live ? "Live" : "Paused").ds(DS.Text.body, .medium, leading: .none)
+                }
+                .foregroundStyle(live ? DS.success : DS.fgMuted)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(live ? DS.successSoft : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(live ? .clear : DS.borderStrong, lineWidth: 1))
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(live ? "Pause live updates" : "Resume live updates")
+            .accessibilityHint(live ? "Live: refreshing every 15 seconds." : "Paused.")
+        }
+    }
+    #endif
+
+    private var iosBar: some View {
         HStack(spacing: 8) {
             SmallButton(title: "Add Block", systemImage: "plus.square") { editing = .new }
                 .disabled(blocks.value == nil)
@@ -110,19 +161,23 @@ struct ObservabilityScreen: View {
                     Image(systemName: "clock").foregroundStyle(Theme.fgMuted)
                     Text(ProjObs.ranges.first { $0.0 == range }?.1 ?? range)
                 }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.fg)
                 .padding(.horizontal, 12)
                 .frame(height: 34)
                 .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.borderStrong, lineWidth: 1))
                 .contentShape(.rect)
             }
+            #if os(macOS)
+            // A menu draws its own label without the outline: keep the button's look.
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            #endif
             Button { live.toggle() } label: {
                 HStack(spacing: 7) {
                     ProjDot(tone: live ? .success : .neutral, busy: live).id(live)
                     Text(live ? "Live" : "Paused")
                 }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(live ? Theme.success : Theme.fgMuted)
                 .padding(.horizontal, 12)
                 .frame(height: 34)
@@ -182,7 +237,7 @@ struct ObservabilityScreen: View {
             Menu {
                 menu(b, index: i, count: list.count)
             } label: {
-                Image(systemName: "ellipsis").font(.body).foregroundStyle(Theme.fgMuted).frame(width: 32, height: 28).contentShape(.rect)
+                Image(systemName: "ellipsis").font(.ui.body).foregroundStyle(Theme.fgMuted).frame(width: 32, height: 28).contentShape(.rect)
             }
             .accessibilityLabel("\(b.title) options")
         } content: {
@@ -210,13 +265,24 @@ struct ObservabilityScreen: View {
                 GridRow { mini(0.35, 2); mini(0.65, 3) }
             }
             .accessibilityHidden(true)
-            Text("Observe this environment").font(.title3.weight(.semibold)).foregroundStyle(Theme.fg).padding(.top, 28)
+            Text("Observe this environment").font(.ui.title3.weight(.semibold)).foregroundStyle(Theme.fg).padding(.top, 28)
             Text("Usage, resource charts, HTTP traffic and logs of every service here, on one page you arrange yourself.")
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
                 .padding(.top, 8)
+            #if os(macOS)
+            VStack(spacing: 10) {
+                DSButton("Start with a Simple Dashboard", variant: .primary, fill: true) {
+                    save(ProjObs.simpleDashboard())
+                    toast = Toast(text: "Dashboard created")
+                }
+                DSButton("Add a Block", icon: .plus, fill: true) { editing = .new }
+            }
+            .frame(maxWidth: 320)
+            .padding(.top, 28)
+            #else
             VStack(spacing: 10) {
                 Button("Start with a Simple Dashboard") {
                     save(ProjObs.simpleDashboard())
@@ -228,6 +294,7 @@ struct ObservabilityScreen: View {
             }
             .frame(maxWidth: 300)
             .padding(.top, 28)
+            #endif
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 56)

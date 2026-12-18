@@ -21,96 +21,121 @@ struct WelcomeView: View {
     enum Field { case address, email, password, code }
 
     var body: some View {
-        ZStack {
-            Theme.bg.ignoresSafeArea()
-            DottedGround()
-                .ignoresSafeArea()
-                .mask(RadialGradient(colors: [.black, .clear], center: .center, startRadius: 60, endRadius: 520))
-            VStack(spacing: 0) {
-                Mark(motion: busy ? .loop : .open)
-                    .frame(width: 56, height: 56)
-                    .foregroundStyle(Theme.fg)
-                    .padding(.bottom, 24)
-                Text(challenge == nil ? "Sign in to Servera" : "Two-step sign-in")
-                    .font(.title.weight(.bold))
-                    .foregroundStyle(Theme.fg)
-                    .padding(.bottom, 24)
-                form
-                    .padding(20)
-                    .frame(width: 380)
-                    .background(Theme.surface, in: .rect(cornerRadius: Theme.panel))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.panel).strokeBorder(Theme.border, lineWidth: 1))
-                    .shadow(color: .black.opacity(0.08), radius: 24, y: 8)
-                HStack(spacing: 18) {
-                    Button("Paste Pairing Link", action: paste)
-                        .help("Account → Phones → Connect on your dashboard copies one.")
-                    Text("·").foregroundStyle(Theme.fgSubtle)
-                    Button("Try the Demo", action: onDemo)
-                        .accessibilityIdentifier("try-demo")
+        GeometryReader { proxy in
+            let wide = proxy.size.width >= 1024
+            HStack(spacing: 0) {
+                if wide {
+                    ZStack(alignment: .topLeading) {
+                        MacMarkBackdrop()
+                        HStack(spacing: 10) {
+                            Mark(motion: .still).foregroundStyle(DS.fg).frame(width: 28, height: 28)
+                            Text("Servera").ds(DS.Text.subtitle, .semibold, tracking: -0.01).foregroundStyle(DS.fg)
+                        }
+                        .padding(.leading, 36).padding(.top, 52)
+                        // Two lines of leading-[1.05], each in its own 42-point line box.
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("Your apps,").foregroundStyle(DS.fg)
+                                .frame(height: DS.Text.hero * 1.05)
+                            Text("on your servers.").foregroundStyle(DS.fgMuted)
+                                .frame(height: DS.Text.hero * 1.05)
+                        }
+                        .font(.system(size: DS.Text.hero, weight: .semibold))
+                        .tracking(DS.Text.hero * -0.03)
+                            .frame(maxWidth: 420, alignment: .leading)
+                            .padding(.leading, 36)
+                            .padding(.top, proxy.size.height * 0.28)
+                    }
+                    .frame(width: proxy.size.width * 1.1 / 2.1)
+                    .frame(maxHeight: .infinity, alignment: .topLeading)
+                    .clipped()
+                    .dsHairline(.trailing)
+                    .accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
-                .font(.callout.weight(.medium))
-                .foregroundStyle(Theme.fgMuted)
-                .padding(.top, 22)
-                LegalLinks()
-                    .padding(.top, 28)
+                ZStack {
+                    if !wide { MacMarkBackdrop() }
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !wide {
+                            Mark(motion: busy ? .loop : .open).foregroundStyle(DS.fg).frame(width: 36, height: 36).padding(.bottom, 24)
+                        }
+                        Text(challenge == nil ? "Sign in to Servera" : "Two-step sign-in")
+                            .ds(DS.Text.heading, .semibold, leading: .tight, tracking: -0.02).foregroundStyle(DS.fg)
+                        if challenge != nil {
+                            Text("Enter the six-digit code from your authenticator app, or a recovery code.")
+                                .ds(DS.Text.lead).foregroundStyle(DS.fgMuted).padding(.top, 6)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        form.padding(.top, 32)
+                        HStack(spacing: 8) {
+                            MacQuietLink(title: "Paste Pairing Link", action: paste)
+                                .dsTooltip("Account → Phones → Connect on your dashboard copies one.")
+                            Text("·").ds(DS.Text.caption).foregroundStyle(DS.fgSubtle)
+                            MacQuietLink(title: "Try the Demo", action: onDemo)
+                                .accessibilityIdentifier("try-demo")
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 32)
+                        if !wide {
+                            Text("Your apps, on your servers.").ds(DS.Text.body).foregroundStyle(DS.fgMuted)
+                                .frame(maxWidth: .infinity).padding(.top, 40)
+                        }
+                    }
+                    .frame(maxWidth: 340)
+                    .padding(.horizontal, 24).padding(.vertical, 64)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
             }
-            .padding(32)
         }
+        .background(DS.bg)
+        // The entrance's fields let the dots show through (field at 55%), as the dashboard's do.
+        .environment(\.dsFieldOpacity, 0.55)
         .frame(minWidth: 560, minHeight: 620)
-        .alert("No link to paste", isPresented: $pasteFailed) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Copy the link under the QR code in your dashboard, then paste it here.")
+        .dsDialog(isPresented: $pasteFailed) {
+            DSDialog(title: "No link to paste", description: "Copy the link under the QR code in your dashboard, then paste it here.") {
+                EmptyView()
+            } footer: {
+                DSButton("OK", variant: .primary) { pasteFailed = false }.keyboardShortcut(.defaultAction)
+            }
         }
         .onAppear { focus = address.isEmpty ? .address : .email }
     }
 
     @ViewBuilder
     private var form: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let challenge {
-                ProjField(label: "Code from your authenticator app", hint: "Or one of your recovery codes.",
-                          text: $code, placeholder: "123456", mono: true)
-                    .focused($focus, equals: .code)
-                    .onSubmit { Task { await signIn() } }
-                    .onAppear { focus = .code }
-                Text(challenge.email)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.fgSubtle)
-            } else {
-                ProjField(label: "Installation", text: $address, placeholder: "servera.example.com")
-                    .focused($focus, equals: .address)
-                    .onSubmit { focus = .email }
-                ProjField(label: "Email", text: $email, placeholder: "you@example.com")
-                    .textContentType(.username)
-                    .focused($focus, equals: .email)
-                    .onSubmit { focus = .password }
-                ProjField(label: "Password", text: $password, secure: true)
-                    .textContentType(.password)
-                    .focused($focus, equals: .password)
-                    .onSubmit { Task { await signIn() } }
-            }
-            if let failure {
-                Text(failure)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.danger)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Button {
-                Task { await signIn() }
-            } label: {
-                Text(busy ? "Signing In…" : challenge == nil ? "Sign In" : "Continue")
-            }
-            .buttonStyle(PrimaryButtonStyle())
-            .keyboardShortcut(.defaultAction)
-            .disabled(busy || !ready)
-            .padding(.top, 4)
+        VStack(alignment: .leading, spacing: 16) {
             if challenge != nil {
-                Button("Back") { challenge = nil; code = ""; failure = nil }
-                    .buttonStyle(.plain)
-                    .font(.callout)
-                    .foregroundStyle(Theme.fgMuted)
+                DSField(label: "Code") {
+                    DSTextField("123456", text: $code, mono: true, onSubmit: { Task { await signIn() } })
+                        .focused($focus, equals: .code)
+                        .onAppear { focus = .code }
+                }
+                if let challenge {
+                    Text(challenge.email).ds(DS.Text.caption).foregroundStyle(DS.fgSubtle)
+                }
+            } else {
+                DSField(label: "Installation") {
+                    DSTextField("servera.example.com", text: $address, onSubmit: { focus = .email })
+                        .focused($focus, equals: .address)
+                }
+                DSField(label: "Email") {
+                    DSTextField("", text: $email, onSubmit: { focus = .password })
+                        .textContentType(.username)
+                        .focused($focus, equals: .email)
+                }
+                DSField(label: "Password") {
+                    DSTextField("", text: $password, secure: true, onSubmit: { Task { await signIn() } })
+                        .textContentType(.password)
+                        .focused($focus, equals: .password)
+                }
+            }
+            if let failure { DSErrorState(message: failure) }
+            Button(challenge == nil ? "Sign In" : "Continue") { Task { await signIn() } }
+                .buttonStyle(MacTallPrimary(loading: busy))
+                .keyboardShortcut(.defaultAction)
+                .disabled(busy)
+                .padding(.top, 8)
+            if challenge != nil {
+                MacQuietLink(title: "Back") { challenge = nil; code = ""; failure = nil }
                     .frame(maxWidth: .infinity)
             }
         }
@@ -153,6 +178,53 @@ struct WelcomeView: View {
         } else {
             pasteFailed = true
         }
+    }
+}
+
+/// The entrance's main button: primary, 40 points, the full width, lead type (h-10 w-full text-lead).
+struct MacTallPrimary: ButtonStyle {
+    var loading = false
+    func makeBody(configuration: Configuration) -> some View {
+        MacTallPrimaryBody(configuration: configuration, loading: loading)
+    }
+}
+
+private struct MacTallPrimaryBody: View {
+    let configuration: ButtonStyleConfiguration
+    let loading: Bool
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if loading { DSSpinner(size: 14) }
+            configuration.label.ds(DS.Text.lead, .medium, leading: .none)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 40)
+        .foregroundStyle(DS.accentFg)
+        .background(hovering || configuration.isPressed ? DS.accentHover : DS.accent,
+                    in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+        .scaleEffect(configuration.isPressed ? 0.98 : 1)
+        .opacity(enabled ? 1 : 0.5)
+        .contentShape(.rect)
+        .onHover { hovering = $0 && enabled }
+        .animation(.dsHover, value: hovering)
+    }
+}
+
+/// A quiet text link (text-caption text-fg-muted, underlined on hover).
+struct MacQuietLink: View {
+    let title: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).ds(DS.Text.caption).underline(hovering).foregroundStyle(hovering ? DS.fg : DS.fgMuted)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 

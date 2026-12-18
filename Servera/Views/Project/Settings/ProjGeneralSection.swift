@@ -20,6 +20,15 @@ struct ProjGeneralSection: View {
     private var dirty: Bool { name.trimmingCharacters(in: .whitespaces) != project.name || description != project.description }
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 28) {
             ProjSectionHeader(title: "General",
                               info: "The logo is shown next to the project's name everywhere: the bar, the project switcher, Projects and search. Any image is cropped to a square from its centre.")
@@ -30,15 +39,15 @@ struct ProjGeneralSection: View {
                     }
                     FieldRow(label: "Name", text: $name)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Description").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                        Text("Description").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                         ProjInput(text: $description, axis: .vertical)
                             .lineLimit(2...5)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 12)
                     ValueRow(label: "Project ID", value: project.id.uuidString.lowercased(), mono: true, copyable: true)
                 }
-                if let failure { Text(failure).font(.footnote).foregroundStyle(Theme.danger) }
+                if let failure { Text(failure).font(.ui.footnote).foregroundStyle(Theme.danger) }
                 Button(action: save) {
                     HStack(spacing: 8) {
                         if saving { ProgressView().tint(Theme.accentFg) }
@@ -120,6 +129,13 @@ struct ProjLogoPicker: View {
     @State private var busy = false
     @State private var failure: String?
 
+    /// size-16 on the dashboard; 56 on the iPhone.
+    #if os(macOS)
+    private static let side: CGFloat = 64
+    #else
+    private static let side: CGFloat = 56
+    #endif
+
     var body: some View {
         Menu {
             Button(logo == nil ? "Choose Image…" : "Change…", systemImage: "photo") { choosing = true }
@@ -129,21 +145,35 @@ struct ProjLogoPicker: View {
         } label: {
             ZStack {
                 if logo != nil {
-                    ProjectLogo(address: logo, installation: context.installation, size: 56)
+                    ProjectLogo(address: logo, installation: context.installation, size: Self.side)
                 } else {
                     RoundedRectangle(cornerRadius: Theme.card)
                         .strokeBorder(Theme.borderStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                        .frame(width: 56, height: 56)
-                        .overlay { Image(systemName: "photo.badge.plus").font(.title3).foregroundStyle(Theme.fgSubtle) }
+                        .frame(width: Self.side, height: Self.side)
+                        .overlay {
+                            #if os(macOS)
+                            DSIcon(.imagePlus, size: 20).foregroundStyle(DS.fgSubtle)
+                            #else
+                            Image(systemName: "photo.badge.plus").font(.ui.title3).foregroundStyle(Theme.fgSubtle)
+                            #endif
+                        }
                 }
                 if busy {
-                    RoundedRectangle(cornerRadius: Theme.control).fill(Theme.surface.opacity(0.8)).frame(width: 56, height: 56)
+                    RoundedRectangle(cornerRadius: Theme.control).fill(Theme.surface.opacity(0.8)).frame(width: Self.side, height: Self.side)
                     ProgressView()
                 }
             }
+            .contentShape(.rect)
         } primaryAction: {
             choosing = true
         }
+        #if os(macOS)
+        // The label drawn as it is (a dashed square, or the logo), not as a menu button.
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        #endif
         .accessibilityLabel(logo == nil ? "Upload a logo for \(label)" : "Change the logo of \(label)")
         .photosPicker(isPresented: $choosing, selection: $item, matching: .images)
         .onChange(of: item) {
@@ -219,12 +249,21 @@ struct ProjMoveProject: View {
     }
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         if !targets.isEmpty {
             let here = session.workspaces.first { $0.id == project.workspaceId }
             let target = targets.first { $0.id == to }
             PaneSection("Workspace") {
                 Text("In \(Text(here?.name ?? "another workspace").fontWeight(.medium).foregroundStyle(Theme.fg)). Moving it changes who can see it; its services, domains and data stay as they are.")
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fgMuted)
                 CardList {
                     PickerRow(label: "Move to workspace", selection: $to,
@@ -260,3 +299,86 @@ struct ProjMoveProject: View {
         }
     }
 }
+
+#if os(macOS)
+// MARK: - The Mac's look: GeneralSection.tsx.
+
+extension ProjGeneralSection {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ProjSectionHeader(title: "General",
+                              info: "The logo is shown next to the project's name everywhere: the bar, the project switcher, Projects and search. Any image is cropped to a square from its centre.")
+                .padding(.bottom, 24)
+            HStack(alignment: .top, spacing: 24) {
+                ProjLogoPicker(context: context, logo: project.logo, label: project.name, changed: reload)
+                VStack(alignment: .leading, spacing: 20) {
+                    DSField(label: "Name") { DSTextField("", text: $name) }
+                    DSField(label: "Description") { DSTextArea(placeholder: "", text: $description, minHeight: 60) }
+                    DSField(label: "Project ID") { DSCopyField(project.id.uuidString.lowercased(), label: "Copy project ID") }
+                    if let failure { DSErrorState(message: failure) }
+                    HStack {
+                        Spacer()
+                        DSButton(saved ? "Saved" : "Save Changes", variant: .primary, icon: saved ? .check : nil, loading: saving, action: save)
+                            .disabled(!saved && (!dirty || name.trimmingCharacters(in: .whitespaces).isEmpty))
+                            .keyboardShortcut("s")
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                Text("GitHub").ds(DS.Text.subtitle, .semibold).foregroundStyle(DS.fg)
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Build logs on GitHub").ds(DS.Text.body, .medium).foregroundStyle(DS.fg)
+                        Text("A failed build's last 50 lines in its check, for everyone who can read the repository. Private repositories only.")
+                            .ds(DS.Text.body).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Toggle("Build logs on GitHub", isOn: Binding(get: { project.githubBuildLogs }, set: { setBuildLogs($0) }))
+                        .toggleStyle(.ds).labelsHidden().disabled(buildLogsBusy)
+                }
+            }
+            .padding(.top, 48)
+            ProjMoveProject(context: context, project: project, reload: reload)
+                .padding(.top, 48)
+        }
+        .toast($toast)
+        .onAppear {
+            name = project.name
+            description = project.description
+        }
+        .task(id: saved) {
+            guard saved else { return }
+            try? await Task.sleep(for: .seconds(1.6))
+            saved = false
+        }
+    }
+}
+
+extension ProjMoveProject {
+    @ViewBuilder
+    var macBody: some View {
+        if !targets.isEmpty {
+            let here = session.workspaces.first { $0.id == project.workspaceId }
+            let target = targets.first { $0.id == to }
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Workspace").ds(DS.Text.subtitle, .semibold).foregroundStyle(DS.fg)
+                Text("In \(Text(here?.name ?? "another workspace").fontWeight(.medium).foregroundStyle(DS.fg)). Moving it changes who can see it; its services, domains and data stay as they are.")
+                    .ds(DS.Text.body).foregroundStyle(DS.fgMuted)
+                HStack(spacing: 12) {
+                    DSSelect(selection: $to, options: [(value: nil, title: "Choose a workspace…")] + targets.map { (value: Optional($0.id), title: $0.name) })
+                        .frame(maxWidth: 320)
+                    DSButton("Move") { confirming = true }.disabled(to == nil)
+                }
+            }
+            .dsConfirm(isPresented: $confirming, title: "Move \(project.name) to \(target?.name ?? "")?",
+                       description: "Its services, domains, volumes and deployments stay as they are; people in that workspace will see it.",
+                       confirmLabel: "Move") { Task { await move() } }
+            .alert("Not moved", isPresented: Binding(present: $failure)) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(failure ?? "")
+            }
+        }
+    }
+}
+#endif

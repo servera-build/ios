@@ -61,13 +61,17 @@ struct SvcDangerSettings: View {
                    detail: isDatabase ? "Stops it in every environment after a final backup, and removes it."
                        : "Stops it in every environment and removes it with its deployments and variables.",
                    keywords: "remove destroy") {
+            #if os(macOS)
+            DSButton("Delete Service", variant: .destructive, size: .sm) { confirming = true }.fixedSize()
+            #else
             Button("Delete Service", role: .destructive) { confirming = true }
-                .font(.subheadline.weight(.semibold))
+                .font(.ui.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
                 .frame(height: 34)
                 .background(Theme.danger, in: .rect(cornerRadius: Theme.control))
                 .fixedSize()
+            #endif
         } content: {
             if let failure { SvcFailure(text: failure) }
         }

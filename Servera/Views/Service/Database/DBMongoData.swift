@@ -108,7 +108,7 @@ struct DBDocumentsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let back {
-                    Button(action: back) { Label("Collections", systemImage: "chevron.left").font(.subheadline.weight(.medium)) }
+                    Button(action: back) { Label("Collections", systemImage: "chevron.left").font(.ui.subheadline.weight(.medium)) }
                         .buttonStyle(.plain)
                         .foregroundStyle(Theme.fgMuted)
                 }
@@ -142,15 +142,15 @@ struct DBDocumentsView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("\(Text("\(table.schema).").foregroundStyle(Theme.fgSubtle).fontWeight(.regular))\(table.name)")
-                .font(.title3.weight(.semibold))
+                .font(.ui.title3.weight(.semibold))
                 .foregroundStyle(Theme.fg)
                 .lineLimit(1)
             if documents != nil, total >= 0 {
                 Text("\(exact ? "" : "~")\(DBFormat.count(total)) \(total == 1 ? "document" : "documents")")
-                    .font(.footnote.monospacedDigit())
+                    .font(.ui.footnote.monospacedDigit())
                     .foregroundStyle(Theme.fgMuted)
             }
-            if table.kind == "view" { Text("read-only view").font(.footnote).foregroundStyle(Theme.fgSubtle) }
+            if table.kind == "view" { Text("read-only view").font(.ui.footnote).foregroundStyle(Theme.fgSubtle) }
             Spacer(minLength: 4)
             if editable {
                 SmallButton(title: "Document", systemImage: "plus") { editing = .new }
@@ -219,7 +219,7 @@ struct DBDocumentsView: View {
             HStack(spacing: 4) {
                 Spacer()
                 Text("\(DBFormat.count(skip + 1))–\(DBFormat.count(skip + documents.count))\(total >= 0 ? " of \(DBFormat.count(total))" : "")")
-                    .font(.footnote.monospacedDigit())
+                    .font(.ui.footnote.monospacedDigit())
                     .foregroundStyle(Theme.fgMuted)
                 DBIconButton(systemImage: "chevron.left", label: "Previous page") { skip = max(0, skip - Self.pageSize) }
                     .disabled(skip == 0).opacity(skip == 0 ? 0.35 : 1)
@@ -278,7 +278,7 @@ struct DBDocumentCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 Text("_id: \(id.shell())")
-                    .font(.caption.monospaced())
+                    .font(.ui.caption.monospaced())
                     .foregroundStyle(Theme.fgMuted)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -298,12 +298,12 @@ struct DBDocumentCard: View {
             } else {
                 HStack(spacing: 12) {
                     Text("Too large to list (\(String(Int(((tooLarge ?? 0) / 1024).rounded()))) KB).")
-                        .font(.footnote)
+                        .font(.ui.footnote)
                         .foregroundStyle(Theme.fgMuted)
                     SmallButton(title: "Open", busy: opening) { Task { await open() } }
                 }
                 .padding(14)
-                if let failure { Text(failure).font(.caption).foregroundStyle(Theme.danger).padding([.horizontal, .bottom], 14) }
+                if let failure { Text(failure).font(.ui.caption).foregroundStyle(Theme.danger).padding([.horizontal, .bottom], 14) }
             }
         }
         .background(Theme.surface2.opacity(0.6), in: .rect(cornerRadius: Theme.card))
@@ -331,7 +331,7 @@ struct DBDocumentCard: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.subheadline.weight(.semibold))
+                .font(.ui.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.fgMuted)
                 .frame(width: 36, height: 32)
                 .contentShape(.rect)
@@ -378,9 +378,9 @@ struct DBDocumentEditor: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
-                Text(#"Extended JSON: {"$oid": …}, {"$date": …}"#).font(.caption).foregroundStyle(Theme.fgSubtle)
+                Text(#"Extended JSON: {"$oid": …}, {"$date": …}"#).font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                 TextEditor(text: $text)
-                    .font(.footnote.monospaced())
+                    .font(.ui.footnote.monospaced())
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .scrollContentBackground(.hidden)
@@ -390,7 +390,7 @@ struct DBDocumentEditor: View {
                     .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.change, lineWidth: 1.5))
                     .onChange(of: text) { failure = nil }
                     .accessibilityLabel("Document")
-                if let failure { Text(failure).font(.footnote).foregroundStyle(Theme.danger) }
+                if let failure { Text(failure).font(.ui.footnote).foregroundStyle(Theme.danger) }
             }
             .padding(16)
             .background(Theme.bg)

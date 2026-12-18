@@ -49,7 +49,7 @@ struct FnTestPanel: View {
                 .background(Theme.field, in: .rect(cornerRadius: Theme.control))
                 .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
                 TextField("/", text: $path)
-                    .font(.body.monospaced())
+                    .font(.ui.body.monospaced())
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
@@ -68,7 +68,7 @@ struct FnTestPanel: View {
             if method != "GET" {
                 TextField("{\"hello\": \"world\"}", text: $requestBody, axis: .vertical)
                     .lineLimit(3...6)
-                    .font(.footnote.monospaced())
+                    .font(.ui.footnote.monospaced())
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .padding(12)
@@ -83,9 +83,9 @@ struct FnTestPanel: View {
     @ViewBuilder
     private var result: some View {
         if !running {
-            Text("Deploy the function to send it a request.").font(.subheadline).foregroundStyle(Theme.fgMuted)
+            Text("Deploy the function to send it a request.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
         } else if let failure {
-            Text(failure).font(.subheadline).foregroundStyle(Theme.danger)
+            Text(failure).font(.ui.subheadline).foregroundStyle(Theme.danger)
         } else if let answer {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -97,20 +97,20 @@ struct FnTestPanel: View {
                         Text(type).lineLimit(1)
                     }
                 }
-                .font(.caption.monospacedDigit())
+                .font(.ui.caption.monospacedDigit())
                 .foregroundStyle(Theme.fgMuted)
                 .accessibilityIdentifier("test-answer")
                 Text(FnPretty.body(answer.body))
-                    .font(.caption.monospaced())
+                    .font(.ui.caption.monospaced())
                     .foregroundStyle(Theme.fg)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if answer.truncated == true {
-                    Text("Cut at 256 KiB.").font(.caption).foregroundStyle(Theme.fgSubtle)
+                    Text("Cut at 256 KiB.").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                 }
             }
         } else {
-            Text("The answer shows here.").font(.subheadline).foregroundStyle(Theme.fgSubtle)
+            Text("The answer shows here.").font(.ui.subheadline).foregroundStyle(Theme.fgSubtle)
         }
     }
 

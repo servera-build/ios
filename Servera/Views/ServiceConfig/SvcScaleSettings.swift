@@ -31,17 +31,24 @@ struct SvcScaleSettings: View {
                        detail: hasVolume ? "One replica: a volume is mounted by one container at a time." : "Copies running side by side, sharing the traffic.",
                        keywords: "instances horizontal scale") {
                 let replicas = hasVolume ? 1 : (draft["deploy.replicas"].int ?? 1)
+                #if os(macOS)
+                DSStepper(label: "Replicas", value: Binding(get: { replicas }, set: { draft["deploy.replicas"] = .number(Double($0)) }),
+                          range: 1...50) { "\($0) \($0 == 1 ? "replica" : "replicas")" }
+                    .disabled(hasVolume)
+                    .opacity(hasVolume ? 0.5 : 1)
+                #else
                 Stepper(value: Binding(get: { replicas }, set: { draft["deploy.replicas"] = .number(Double($0)) }), in: 1...50) {
                     Text("\(replicas) \(replicas == 1 ? "replica" : "replicas")")
-                        .font(.body.weight(.medium).monospacedDigit())
+                        .font(.ui.body.weight(.medium).monospacedDigit())
                         .foregroundStyle(Theme.fg)
                 }
                 .disabled(hasVolume)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, KitInset.row)
                 .padding(.vertical, 8)
                 .svcCard(padding: 0)
                 .opacity(hasVolume ? 0.5 : 1)
                 .sensoryFeedback(.selection, trigger: replicas)
+                #endif
             }
         }
         SvcToggleSetting(title: "Resource limits", detail: "Cap CPU and memory per replica. Off: it may use what the server has.",
@@ -74,6 +81,10 @@ struct SvcScaleSettings: View {
             : "It is redeployed on \(targetNode?.name ?? "")."
     }
 
+    #if os(macOS)
+    @State private var choice: UUID?
+    #endif
+
     @ViewBuilder
     private func server(_ current: SvcNode?) -> some View {
         let candidates = (nodes ?? []).filter { $0.id != current?.id && $0.online == true && $0.schedulable == true }
@@ -84,11 +95,26 @@ struct SvcScaleSettings: View {
             } else {
                 HStack(spacing: 10) {
                     Circle().fill(current?.online == true ? Theme.success : Theme.fgSubtle).frame(width: 8, height: 8)
-                    Text(current?.name ?? "Not running").font(.body).foregroundStyle(Theme.fg).lineLimit(1)
+                    Text(current?.name ?? "Not running").font(.ui.body).foregroundStyle(Theme.fg).lineLimit(1)
                     if let mesh = current?.meshIndex {
-                        Text("10.127.0.\(mesh)").font(.caption.monospaced()).foregroundStyle(Theme.fgMuted)
+                        Text("10.127.0.\(mesh)").font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted)
                     }
                     Spacer(minLength: 6)
+                    #if os(macOS)
+                    // The dashboard's select and Move button: choose the server, then move.
+                    if !candidates.isEmpty {
+                        DSSelect(selection: $choice, options: [(UUID?.none, "Move to…")] + candidates.map { (Optional($0.id), $0.name) },
+                                 height: 32)
+                            .frame(width: 176)
+                            .disabled(moving)
+                            .accessibilityLabel("Move to")
+                        DSButton("Move", variant: .outline, size: .sm, icon: .truck, loading: moving) {
+                            target = choice
+                            confirming = true
+                        }
+                        .disabled(choice == nil)
+                    }
+                    #else
                     if !candidates.isEmpty {
                         Menu {
                             ForEach(candidates) { node in
@@ -99,10 +125,10 @@ struct SvcScaleSettings: View {
                             }
                         } label: {
                             HStack(spacing: 5) {
-                                if moving { ProgressView().controlSize(.mini) } else { Image(systemName: "truck.box").font(.caption.weight(.semibold)) }
+                                if moving { ProgressView().controlSize(.mini) } else { Image(systemName: "truck.box").font(.ui.caption.weight(.semibold)) }
                                 Text("Move to…")
                             }
-                            .font(.subheadline.weight(.medium))
+                            .font(.ui.subheadline.weight(.medium))
                             .foregroundStyle(Theme.fg)
                             .padding(.horizontal, 12)
                             .frame(height: 34)
@@ -111,6 +137,7 @@ struct SvcScaleSettings: View {
                         }
                         .disabled(moving)
                     }
+                    #endif
                 }
                 .padding(.leading, 16)
                 .padding(.trailing, 8)
@@ -138,9 +165,9 @@ struct SvcScaleSettings: View {
                 Text(label).foregroundStyle(Theme.fgMuted)
                 Text(Self.format(shown, memory: memory)).fontWeight(.semibold).monospacedDigit().foregroundStyle(Theme.fg)
                 Spacer()
-                Text("up to \(Self.format(range.upperBound, memory: memory))").font(.caption).monospacedDigit().foregroundStyle(Theme.fgSubtle)
+                Text("up to \(Self.format(range.upperBound, memory: memory))").font(.ui.caption).monospacedDigit().foregroundStyle(Theme.fgSubtle)
             }
-            .font(.subheadline)
+            .font(.ui.subheadline)
             Slider(value: value, in: range, step: step)
                 .tint(Theme.accent)
                 .accessibilityLabel(label)

@@ -14,6 +14,10 @@ struct MacMainFocus {
     var openLink: () -> Void = {}
     /// Help → Keyboard Shortcuts.
     var shortcuts: () -> Void = {}
+    var showSettings: () -> Void = {}
+    /// The favourite projects, for the Go menu.
+    var favorites: [(id: UUID, name: String)] = []
+    var openProject: (UUID) -> Void = { _ in }
 }
 
 /// The service open in the panel, for the Service menu.
@@ -36,7 +40,13 @@ final class MacProjectCommands {
         let nonce = UUID()
     }
 
-    enum Kind: Equatable { case repo, image, function, cron, database, template, bucket, compose }
+    enum Kind: Equatable {
+        case repo, image, function, cron, database, template, bucket, compose
+        /// A database from the palette's list, at a major version (nil: the newest).
+        case databaseTemplate(String, String?)
+        /// A template of several services from the palette's list.
+        case stack(String)
+    }
 
     var addRequest: AddRequest?
     /// A Compose file to import into the project, open in its sheet ("" opens it empty).
@@ -97,6 +107,9 @@ enum MacProjectSection: String, CaseIterable, Identifiable, Hashable {
 struct MacCommands: Commands {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
+    /// Only for the View menu's titles: the menus render again when it changes, which MacActive
+    /// does not make them do.
+    @FocusedValue(\.macInProject) private var showsProject
 
     // Read when a command runs, from the window in front: SwiftUI keeps a menu item's action from
     // the render it was made in, so a focused value captured there can be stale.
@@ -112,7 +125,7 @@ struct MacCommands: Commands {
             Button("Check for Updates…") { MacUpdater.shared.checkForUpdates() }
         }
         CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { openWindow.settings() }
+            Button("Settings…") { MacSettingsState.shared.open() }
                 .keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
@@ -132,9 +145,11 @@ struct MacCommands: Commands {
             }
             .keyboardShortcut("k")
             Divider()
-            ForEach(Array(MacProjectSection.allCases.enumerated()), id: \.element) { index, section in
-                Button(section.rawValue) { project?.section = section }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+            // ⌘1–⌘4: the places of what is in view, the project's rail inside a project, the bar's
+            // tabs outside one.
+            ForEach(1...4, id: \.self) { n in
+                Button(placeTitle(n)) { goToPlace(n) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(n)")))
             }
             Divider()
             Button("Zoom In") { project?.zoom(.zoomIn) }
@@ -171,6 +186,18 @@ struct MacCommands: Commands {
                 .keyboardShortcut("s", modifiers: [.command, .option])
             Button("Agents") { main?.showAgents() }
                 .keyboardShortcut("a", modifiers: [.command, .option])
+            Button("Settings") { main?.showSettings() }
+            Divider()
+            Button("Search…") { main?.search() }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
+            if let favorites = main?.favorites, !favorites.isEmpty {
+                Divider()
+                Section("Favorites") {
+                    ForEach(favorites, id: \.id) { f in
+                        Button(f.name) { main?.openProject(f.id) }
+                    }
+                }
+            }
         }
         CommandGroup(replacing: .help) {
             Button("Keyboard Shortcuts") { main?.shortcuts() }
@@ -179,6 +206,28 @@ struct MacCommands: Commands {
             Link("Servera Documentation", destination: URL(string: "https://servera.build/docs")!)
             Link("Help & Support", destination: AppLinks.support)
             Link("Privacy Policy", destination: AppLinks.privacy)
+        }
+    }
+}
+
+extension MacCommands {
+    private var inProject: Bool { showsProject == true }
+
+    func placeTitle(_ n: Int) -> String {
+        if inProject { return MacProjectSection.allCases[n - 1].rawValue }
+        return ["Projects", "Servers", "Agents", "Settings"][n - 1]
+    }
+
+    func goToPlace(_ n: Int) {
+        if let project {
+            project.section = MacProjectSection.allCases[n - 1]
+            return
+        }
+        switch n {
+        case 1: main?.showProjects()
+        case 2: main?.showServers?()
+        case 3: main?.showAgents()
+        default: main?.showSettings()
         }
     }
 }

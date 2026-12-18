@@ -28,7 +28,30 @@ struct SetAuditPane: View {
         installation ? SetAudit.categories + SetAudit.installationCategories : SetAudit.categories
     }
 
+    @ViewBuilder
     private var filters: some View {
+        #if os(macOS)
+        // One row, as the dashboard's: what, who, and whose entries.
+        HStack(spacing: 8) {
+            DSSelect(selection: $category, options: categories.map { (value: $0.0, title: $0.1) }).frame(width: 180)
+            DSSelect(selection: $actor, options: [(value: "", title: "Everyone")] + actors.compactMap { a in
+                a.id.map { (value: $0.uuidString, title: a.name.flatMap { $0.isEmpty ? nil : $0 } ?? a.email ?? "") }
+            })
+            .frame(width: 180)
+            if session.isAdmin {
+                DSSegmented(selection: $installation, options: [(value: false, title: "This workspace"), (value: true, title: "With the installation")])
+                    .onChange(of: installation) {
+                        if !installation, SetAudit.installationCategories.contains(where: { $0.0 == category }) { category = "" }
+                    }
+            }
+            Spacer(minLength: 0)
+        }
+        #else
+        iosFilters
+        #endif
+    }
+
+    private var iosFilters: some View {
         VStack(alignment: .leading, spacing: 10) {
             if session.isAdmin {
                 Picker("Whose entries", selection: $installation) {
@@ -81,23 +104,24 @@ struct SetAuditPane: View {
                 guard details != nil else { return }
                 withAnimation(.snappy) { if expanded { open.remove(e.id) } else { open.insert(e.id) } }
             } label: {
-                HStack(alignment: .top, spacing: 12) {
-                    SetInitials(name: e.actor.kind == "system" ? "Servera" : (e.actor.name.flatMap { $0.isEmpty ? nil : $0 } ?? e.actor.email ?? "?"), size: 28)
+                HStack(alignment: KitInset.centered ? .center : .top, spacing: 12) {
+                    SetInitials(name: e.actor.kind == "system" ? "Servera" : (e.actor.name.flatMap { $0.isEmpty ? nil : $0 } ?? e.actor.email ?? "?"), size: KitInset.avatar)
                     Text("\(Text(SetAudit.actor(e)).fontWeight(.medium)) \(SetAudit.sentence(e))\(Text(e.project.map { " in \($0)" } ?? "").foregroundStyle(Theme.fgMuted))")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fg)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(setClock(e.at)).font(.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
+                    Text(setClock(e.at)).font(.ui.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
                     Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
+                        .font(.ui.caption2.weight(.semibold))
                         .foregroundStyle(Theme.fgSubtle)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                         .opacity(details == nil ? 0 : 1)
-                        .padding(.top, 3)
+                        // Lined up with the first line on the iPhone; centred with the row on the Mac.
+                        .padding(.top, KitInset.centered ? 0 : 3)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
+                .padding(.horizontal, KitInset.row)
+                .padding(.vertical, KitInset.centered ? 10 : 11)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -105,7 +129,7 @@ struct SetAuditPane: View {
             if expanded, let details {
                 ScrollView(.horizontal) {
                     Text(details)
-                        .font(.caption2.monospaced())
+                        .font(.ui.caption2.monospaced())
                         .foregroundStyle(Theme.fgMuted)
                         .textSelection(.enabled)
                         .padding(12)

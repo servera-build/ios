@@ -68,14 +68,14 @@ struct DBQueryView: View {
             ZStack(alignment: .topLeading) {
                 if text.isEmpty {
                     Text(editor.placeholder)
-                        .font(.callout.monospaced())
+                        .font(.ui.callout.monospaced())
                         .foregroundStyle(Theme.fgSubtle)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
                         .allowsHitTesting(false)
                 }
                 TextEditor(text: $text)
-                    .font(.callout.monospaced())
+                    .font(.ui.callout.monospaced())
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .scrollContentBackground(.hidden)
@@ -99,7 +99,7 @@ struct DBQueryView: View {
                     HStack(spacing: 10) {
                         Toggle(isOn: $write) {
                             Text(write ? "Writes allowed" : "Read-only")
-                                .font(.footnote.weight(write ? .medium : .regular))
+                                .font(.ui.footnote.weight(write ? .medium : .regular))
                                 .foregroundStyle(write ? Theme.change : Theme.fgMuted)
                         }
                         .toggleStyle(.switch)
@@ -113,7 +113,7 @@ struct DBQueryView: View {
                                     if backingUp { ProgressView().controlSize(.mini) } else { Image(systemName: "archivebox") }
                                     Text("Back Up First")
                                 }
-                                .font(.footnote.weight(.medium))
+                                .font(.ui.footnote.weight(.medium))
                                 .foregroundStyle(Theme.fg)
                             }
                             .buttonStyle(.plain)
@@ -139,10 +139,10 @@ struct DBQueryView: View {
         } label: {
             HStack(spacing: 5) {
                 Text("db").foregroundStyle(Theme.fgMuted)
-                Text(db).font(.footnote.monospaced()).foregroundStyle(Theme.fg)
-                Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(Theme.fgSubtle)
+                Text(db).font(.ui.footnote.monospaced()).foregroundStyle(Theme.fg)
+                Image(systemName: "chevron.up.chevron.down").font(.ui.caption2).foregroundStyle(Theme.fgSubtle)
             }
-            .font(.footnote)
+            .font(.ui.footnote)
             .padding(.horizontal, 10)
             .frame(height: 30)
             .background(Theme.surface3, in: .rect(cornerRadius: Theme.control))
@@ -153,14 +153,14 @@ struct DBQueryView: View {
     private var historyMenu: some View {
         Menu {
             ForEach(history, id: \.self) { q in
-                Button { text = q } label: { Text(q).font(.footnote.monospaced()) }
+                Button { text = q } label: { Text(q).font(.ui.footnote.monospaced()) }
             }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "clock.arrow.circlepath")
                 Text("History")
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .foregroundStyle(Theme.fg)
             .padding(.horizontal, 10)
             .frame(height: 34)
@@ -170,7 +170,7 @@ struct DBQueryView: View {
     @ViewBuilder
     private func answer(_ r: DBQueryResult) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(summary(r)).font(.caption.monospacedDigit()).foregroundStyle(Theme.fgMuted).padding(.horizontal, 4)
+            Text(summary(r)).font(.ui.caption.monospacedDigit()).foregroundStyle(Theme.fgMuted).padding(.horizontal, 4)
             switch r {
             case .sql(let set):
                 if !set.columns.isEmpty {
@@ -195,7 +195,7 @@ struct DBQueryView: View {
                 }
             case .redis(let reply):
                 ScrollView(.horizontal) {
-                    Text(reply).font(.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled).padding(14)
+                    Text(reply).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled).padding(14)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.surface2.opacity(0.6), in: .rect(cornerRadius: Theme.card))

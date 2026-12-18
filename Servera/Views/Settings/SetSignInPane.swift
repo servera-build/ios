@@ -21,9 +21,9 @@ struct SetSignInPane: View {
                             ForEach(s.providers) { row($0) }
                         }
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Redirect URI").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                            Text("Redirect URI").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                             SetCopyField(value: s.redirectUri, label: "Copy the redirect URI")
-                            Text("Give this to the provider when you register Servera there.").font(.caption).foregroundStyle(Theme.fgSubtle)
+                            Text("Give this to the provider when you register Servera there.").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                         }
                     }
                 }
@@ -36,14 +36,14 @@ struct SetSignInPane: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 8) {
                                     SetDot(tone: s.policy.providersOnly ? Theme.success : Theme.fgSubtle)
-                                    Text("Only through identity providers").font(.subheadline).foregroundStyle(Theme.fg)
+                                    Text("Only through identity providers").font(.ui.subheadline).foregroundStyle(Theme.fg)
                                 }
                                 Text("The installation's administrators keep their password, in case a provider is down.")
-                                    .font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                                    .font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .tint(Theme.success)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, KitInset.row)
                         .padding(.vertical, 12)
                     }
                 }

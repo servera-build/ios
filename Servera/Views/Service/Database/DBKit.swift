@@ -195,7 +195,7 @@ struct DBCopyButton: View {
             copied = true
         } label: {
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .font(.footnote)
+                .font(.ui.footnote)
                 .frame(width: 30, height: 30)
                 .contentShape(.rect)
         }
@@ -224,7 +224,7 @@ struct DBIconButton: View {
                 if spinning {
                     ProgressView().controlSize(.small)
                 } else {
-                    Image(systemName: systemImage).font(.subheadline.weight(.medium))
+                    Image(systemName: systemImage).font(.ui.subheadline.weight(.medium))
                 }
             }
             .foregroundStyle(Theme.fgMuted)
@@ -243,13 +243,13 @@ struct DBInfoButton: View {
 
     var body: some View {
         Button { shown = true } label: {
-            Image(systemName: "info.circle").font(.footnote).foregroundStyle(Theme.fgSubtle)
+            Image(systemName: "info.circle").font(.ui.footnote).foregroundStyle(Theme.fgSubtle)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("About")
         .popover(isPresented: $shown) {
             Text(text)
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(Theme.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(16)
@@ -268,7 +268,7 @@ struct DBErrorBox: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.danger)
-                Text(message).font(.subheadline).foregroundStyle(Theme.fg).textSelection(.enabled)
+                Text(message).font(.ui.subheadline).foregroundStyle(Theme.fg).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let retry {
@@ -289,7 +289,7 @@ struct DBNote: View {
 
     var body: some View {
         Text(text)
-            .font(.subheadline)
+            .font(.ui.subheadline)
             .foregroundStyle(tone)
             .multilineTextAlignment(center ? .center : .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -333,7 +333,7 @@ struct DBSearchField: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.footnote).foregroundStyle(Theme.fgSubtle)
+            Image(systemName: "magnifyingglass").font(.ui.footnote).foregroundStyle(Theme.fgSubtle)
             TextField(placeholder, text: $text)
                 .font(mono ? .callout.monospaced() : .callout)
                 .textInputAutocapitalization(.never)
@@ -364,9 +364,9 @@ struct DBTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.caption).foregroundStyle(Theme.fgMuted)
-            Text(value).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(tone).lineLimit(1).minimumScaleFactor(0.7)
-            if let sub { Text(sub).font(.caption2).foregroundStyle(Theme.fgSubtle).lineLimit(2) }
+            Text(label).font(.ui.caption).foregroundStyle(Theme.fgMuted)
+            Text(value).font(.ui.title3.weight(.semibold)).monospacedDigit().foregroundStyle(tone).lineLimit(1).minimumScaleFactor(0.7)
+            if let sub { Text(sub).font(.ui.caption2).foregroundStyle(Theme.fgSubtle).lineLimit(2) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
@@ -382,7 +382,7 @@ struct DBBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.weight(.medium))
+            .font(.ui.caption2.weight(.medium))
             .foregroundStyle(tone)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -397,7 +397,7 @@ struct DBSectionTitle<Aside: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+            Text(title).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fgMuted)
             Spacer(minLength: 8)
             aside
         }
@@ -408,7 +408,7 @@ struct DBSectionTitle<Aside: View>: View {
 extension DBSectionTitle where Aside == Text {
     init(_ title: String, aside: String? = nil) {
         self.title = title
-        self.aside = Text(aside ?? "").font(.caption).foregroundStyle(Theme.fgSubtle)
+        self.aside = Text(aside ?? "").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
     }
 }
 
@@ -426,11 +426,11 @@ struct DBChoice: View {
                 HStack(spacing: 6) {
                     Image(systemName: on ? "largecircle.fill.circle" : "circle")
                         .foregroundStyle(on ? Theme.fg : Theme.fgSubtle)
-                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
+                    Text(title).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
                     if let badge { DBBadge(text: badge) }
                     Spacer(minLength: 0)
                 }
-                Text(text).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                Text(text).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
@@ -478,11 +478,11 @@ struct DBSmallButton: View {
                 if busy {
                     ProgressView().controlSize(.mini).tint(tone)
                 } else if let systemImage {
-                    Image(systemName: systemImage).font(.caption.weight(.semibold))
+                    Image(systemName: systemImage).font(.ui.caption.weight(.semibold))
                 }
                 Text(title)
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .foregroundStyle(tone)
             .padding(.horizontal, 12)
             .frame(height: 34)

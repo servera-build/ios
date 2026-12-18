@@ -301,6 +301,26 @@ struct ProjectCanvas: View {
             .onEnded { _ in pinchStart = nil }
     }
 
+    #if os(macOS)
+    /// React Flow's Controls, as the dashboard shows them: a column of 26-point buttons in one
+    /// hairline group, 15 points from the canvas's corner.
+    private var controls: some View {
+        VStack(spacing: 0) {
+            MacCanvasControl(icon: .plus, label: "Zoom In (⌘+)") { zoom(.zoomIn) }
+            MacCanvasControl(icon: .minus, label: "Zoom Out (⌘−)") { zoom(.zoomOut) }
+            MacCanvasControl(icon: .scan, label: "Fit View (⌘9)") { fit(animated: true) }
+            if let arrange, services.count >= 2 {
+                MacCanvasControl(icon: .layoutDashboard, label: "Arrange by connections", filled: true, action: arrange)
+            }
+        }
+        .background(DS.surface)
+        .clipShape(.rect(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(DS.border, lineWidth: 1))
+        .dsShadow(DS.shadowSm, radius: 8)
+        .padding(15)
+        .padding(.bottom, bottomInset)
+    }
+    #else
     private var controls: some View {
         HStack(spacing: 10) {
             #if os(macOS)
@@ -316,11 +336,12 @@ struct ProjectCanvas: View {
         .padding(16)
         .padding(.bottom, bottomInset)
     }
+    #endif
 
     private func controlButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.body.weight(.medium))
+                .font(.ui.body.weight(.medium))
                 .foregroundStyle(Theme.fg)
                 .frame(width: 44, height: 44)
         }
@@ -438,7 +459,13 @@ private struct DotsShape: Shape {
         while y < rect.height + gap {
             var x = x0
             while x < rect.width + gap {
+                #if os(macOS)
+                // On a pixel's centre, as the dashboard's dots land: one crisp dot, not four faint ones.
+                let cx = x.rounded(.down) + 0.5, cy = y.rounded(.down) + 0.5
+                path.addEllipse(in: CGRect(x: cx - radius, y: cy - radius, width: radius * 2, height: radius * 2))
+                #else
                 path.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+                #endif
                 x += gap
             }
             y += gap
@@ -568,3 +595,33 @@ private struct GlassCircle: ViewModifier {
         }
     }
 }
+
+#if os(macOS)
+/// One of the canvas's controls: a 12-point glyph in a 26-point square over a hairline.
+private struct MacCanvasControl: View {
+    let icon: DSIcons
+    let label: String
+    /// React Flow fills its controls' glyphs (fill: currentColor): a lucide icon among them shows solid.
+    var filled = false
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                if filled { DSIconShape(icon: icon).fill() }
+                DSIcon(icon, size: 12, stroke: 3.5)
+            }
+            .frame(width: 12, height: 12)
+                .foregroundStyle(DS.fg)
+                .frame(width: 26, height: 26)
+                .background(hovering ? DS.surface2 : DS.surface)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .dsTooltip(label, side: .trailing)
+        .accessibilityLabel(label)
+    }
+}
+#endif

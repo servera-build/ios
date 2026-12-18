@@ -59,6 +59,15 @@ private struct DBCredentialsSetting: View {
     var body: some View {
         if let spec {
             PaneSection("Credentials", detail: "What apps connect with. Services in this project use them through references.") {
+                #if os(macOS)
+                HStack(alignment: .top, spacing: 12) {
+                    macField("Username", spec.user.flatMap { variables[$0] } ?? spec.userDefault)
+                    macField("Password", variables[spec.password], secret: true)
+                    if let key = spec.database, variables[key] != nil {
+                        macField("Database", variables[key])
+                    }
+                }
+                #else
                 CardList {
                     row("Username", spec.user.flatMap { variables[$0] } ?? spec.userDefault)
                     row("Password", variables[spec.password], secret: true)
@@ -66,6 +75,7 @@ private struct DBCredentialsSetting: View {
                         row("Database", variables[key])
                     }
                 }
+                #endif
             }
             .task(id: context.service.id) {
                 if let v: DBVariables = try? await context.client.get("\(context.dbPath)/variables", query: context.query) {
@@ -75,11 +85,38 @@ private struct DBCredentialsSetting: View {
         }
     }
 
+    #if os(macOS)
+    /// One credential as the dashboard shows it: its label, then a read-only field with copy.
+    private func macField(_ label: String, _ value: String?, secret: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).ds(DS.Text.caption).foregroundStyle(DS.fgMuted)
+            HStack(spacing: 4) {
+                Text(value.map { secret && !shown ? String(repeating: "•", count: 14) : $0 } ?? "—")
+                    .ds(DS.Text.body, design: .mono, leading: .none)
+                    .foregroundStyle(DS.fg)
+                    .lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                if secret, value != nil {
+                    DSIconButton(shown ? .eyeOff : .eye, label: shown ? "Hide the password" : "Show the password", size: .sm, iconSize: 14) {
+                        shown.toggle()
+                    }
+                }
+                if let value { DSCopyButton(value: value, label: "Copy the \(label.lowercased())") }
+            }
+            .padding(.leading, 12).padding(.trailing, 4)
+            .frame(height: DS.Control.field)
+            .background(DS.surface2, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+        }
+        .frame(maxWidth: .infinity)
+    }
+    #endif
+
     private func row(_ label: String, _ value: String?, secret: Bool = false) -> some View {
         HStack(spacing: 8) {
-            Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 90, alignment: .leading)
+            Text(label).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 90, alignment: .leading)
             Text(value.map { secret && !shown ? String(repeating: "•", count: 14) : $0 } ?? "—")
-                .font(.footnote.monospaced())
+                .font(.ui.footnote.monospaced())
                 .foregroundStyle(Theme.fg)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -87,7 +124,7 @@ private struct DBCredentialsSetting: View {
                 .contentTransition(.opacity)
             if secret, value != nil {
                 Button { withAnimation(.snappy(duration: 0.2)) { shown.toggle() } } label: {
-                    Image(systemName: shown ? "eye.slash" : "eye").font(.footnote).frame(width: 30, height: 30).contentShape(.rect)
+                    Image(systemName: shown ? "eye.slash" : "eye").font(.ui.footnote).frame(width: 30, height: 30).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.fgSubtle)
@@ -121,13 +158,13 @@ private struct DBPasswordSetting: View {
                     HStack(spacing: 8) {
                         StatusDot(tone: r.status == "failed" ? Theme.danger : r.status == "running" ? Theme.warning : Theme.success,
                                   pulsing: r.status == "running")
-                        Text("Last rotation \(r.status) · \(relativeTime(r.startedAt))").font(.subheadline).foregroundStyle(Theme.fg)
+                        Text("Last rotation \(r.status) · \(relativeTime(r.startedAt))").font(.ui.subheadline).foregroundStyle(Theme.fg)
                     }
                     if let steps = r.steps, !steps.isEmpty {
-                        Text(steps.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.fgMuted).padding(.leading, 26)
+                        Text(steps.joined(separator: " · ")).font(.ui.caption).foregroundStyle(Theme.fgMuted).padding(.leading, 26)
                     }
                     if let error = r.error, !error.isEmpty {
-                        Text(error).font(.caption).foregroundStyle(Theme.danger).padding(.leading, 26)
+                        Text(error).font(.ui.caption).foregroundStyle(Theme.danger).padding(.leading, 26)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -193,9 +230,9 @@ private struct DBPoolingSetting: View {
                         CardList {
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {
-                                    Text("Pool size").font(.subheadline).foregroundStyle(Theme.fg)
+                                    Text("Pool size").font(.ui.subheadline).foregroundStyle(Theme.fg)
                                     Spacer()
-                                    Text("\(Int(size)) connections").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.fgMuted)
+                                    Text("\(Int(size)) connections").font(.ui.subheadline.monospacedDigit()).foregroundStyle(Theme.fgMuted)
                                 }
                                 Slider(value: $size, in: 5...200, step: 5).tint(Theme.fg).accessibilityLabel("Pool size")
                             }

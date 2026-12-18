@@ -38,18 +38,22 @@ struct ProjLogsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            #if os(macOS)
+            macHeader.zIndex(1)
+            #else
             header.zIndex(1)
+            #endif
             Rectangle().fill(Theme.border).frame(height: 1)
             if let around = stream?.around {
                 VStack(alignment: .leading, spacing: 4) {
                     Button {
                         withAnimation { stream?.around = nil }
                     } label: {
-                        Label("Back to the search", systemImage: "arrow.left").font(.subheadline.weight(.medium))
+                        Label("Back to the search", systemImage: "arrow.left").font(.ui.subheadline.weight(.medium))
                     }
                     .foregroundStyle(Theme.fg)
                     Text("The lines just before and after the selected one, from the same service.")
-                        .font(.caption).foregroundStyle(Theme.fgMuted)
+                        .font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
@@ -61,7 +65,11 @@ struct ProjLogsView: View {
             // The line opens beside the list, as on the dashboard (list 42%, detail 58%).
             GeometryReader { geo in
                 HStack(spacing: 0) {
-                    list.frame(width: selected == nil ? geo.size.width : geo.size.width * 0.42)
+                    VStack(spacing: 0) {
+                        macColumns
+                        list
+                    }
+                    .frame(width: selected == nil ? geo.size.width : geo.size.width * 0.42)
                     if let line = selected {
                         Rectangle().fill(Theme.border).frame(width: 1)
                         ProjLogDetail(context: context, lines: stream?.shown ?? [line], current: line, openContext: openContext,
@@ -127,6 +135,58 @@ struct ProjLogsView: View {
 
     // MARK: Header
 
+    #if os(macOS)
+    /// LogsPage.tsx's header: search, download, range and live on one row, the histogram under it.
+    private var macHeader: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                ProjLogSearch(text: $text, services: services, attributes: attributes) { submitted in
+                    q = submitted
+                }
+                .zIndex(1)
+                exportMenu
+                rangeMenu
+                Button { live.toggle() } label: {
+                    DSIcon(relative && live ? .pause : .play, size: 16)
+                        .foregroundStyle(relative && live ? DS.success : DS.fgMuted)
+                        .frame(width: 40, height: 40)
+                        .background(relative && live ? DS.successSoft : .clear, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+                            .strokeBorder(relative && live ? .clear : DS.borderStrong, lineWidth: 1))
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(!relative)
+                .opacity(relative ? 1 : 0.4)
+                .dsTooltip(!relative ? "Live tail follows a quick range" : live ? "Pause live tail" : "Follow new lines", side: .bottom)
+                .accessibilityLabel(live ? "Pause live tail" : "Resume live tail")
+            }
+            ProjLogHistogram(data: histogram) { a, b in
+                from = ProjLogFormat.iso(a)
+                until = ProjLogFormat.iso(b)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 20)
+        .padding(.bottom, 16)
+    }
+
+    /// The list's columns, named above it whatever it holds.
+    private var macColumns: some View {
+        HStack(spacing: 16) {
+            Text("Time (\(ProjLogFormat.zone()))").frame(width: 176, alignment: .leading)
+            Text("Service").frame(width: 140, alignment: .leading)
+            Text("Data").frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .ds(DS.Text.caption, .medium)
+        .foregroundStyle(DS.fgMuted)
+        .lineLimit(1)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .dsHairline(.bottom)
+    }
+    #endif
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             ProjLogSearch(text: $text, services: services, attributes: attributes) { submitted in
@@ -139,7 +199,7 @@ struct ProjLogsView: View {
                 exportMenu
                 Button { live.toggle() } label: {
                     Image(systemName: relative && live ? "pause.fill" : "play.fill")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(relative && live ? Theme.success : Theme.fgMuted)
                         .frame(width: 40, height: 36)
                         .background(relative && live ? Theme.success.opacity(0.14) : .clear, in: .rect(cornerRadius: Theme.control))
@@ -182,17 +242,33 @@ struct ProjLogsView: View {
             }
             Button("Custom Range…", systemImage: "calendar") { customRange = true }
         } label: {
+            #if os(macOS)
+            HStack(spacing: 8) {
+                DSIcon(.clock, size: 16).foregroundStyle(DS.fgMuted)
+                Text(rangeLabel).lineLimit(1).monospacedDigit()
+            }
+            .ds(DS.Text.body, .medium, leading: .none)
+            .foregroundStyle(DS.fg)
+            .padding(.horizontal, 14)
+            .frame(height: 40)
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 1))
+            .contentShape(.rect)
+            #else
             HStack(spacing: 6) {
                 Image(systemName: "clock").foregroundStyle(Theme.fgMuted)
                 Text(rangeLabel).lineLimit(1).monospacedDigit()
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .foregroundStyle(Theme.fg)
             .padding(.horizontal, 12)
             .frame(height: 36)
             .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.borderStrong, lineWidth: 1))
             .contentShape(.rect)
+            #endif
         }
+        #if os(macOS)
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        #endif
         .accessibilityIdentifier("proj-logs-range")
     }
 
@@ -219,13 +295,25 @@ struct ProjLogsView: View {
                 }
             }
         } label: {
+            #if os(macOS)
+            DSIcon(.download, size: 16)
+                .foregroundStyle(DS.fgMuted)
+                .frame(width: 40, height: 40)
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 1))
+                .contentShape(.rect)
+            #else
             Image(systemName: "square.and.arrow.up")
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
                 .frame(width: 40, height: 36)
                 .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.borderStrong, lineWidth: 1))
                 .contentShape(.rect)
+            #endif
         }
+        #if os(macOS)
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .dsTooltip("Download or copy", side: .bottom)
+        #endif
         .accessibilityLabel("Download or copy logs")
     }
 
@@ -256,15 +344,17 @@ struct ProjLogsView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    #if os(iOS)
                     HStack {
                         Text("Time (\(ProjLogFormat.zone()))")
                         Spacer()
                         Text("Service")
                     }
-                    .font(.caption.weight(.medium))
+                    .font(.ui.caption.weight(.medium))
                     .foregroundStyle(Theme.fgMuted)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
+                    #endif
                     if stream.around == nil {
                         if stream.hasMore {
                             SmallButton(title: "Load older lines", systemImage: "arrow.up") { Task { await stream.loadOlder() } }
@@ -311,7 +401,7 @@ struct ProjLogsView: View {
     private func floating(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.fgMuted)
                 .frame(width: 38, height: 38)
                 .background(.regularMaterial, in: .rect(cornerRadius: Theme.control))
@@ -324,7 +414,7 @@ struct ProjLogsView: View {
     private func edge(_ text: String) -> some View {
         HStack(spacing: 12) {
             Rectangle().fill(Theme.border).frame(height: 1)
-            Text(text).font(.caption).foregroundStyle(Theme.fgSubtle).fixedSize()
+            Text(text).font(.ui.caption).foregroundStyle(Theme.fgSubtle).fixedSize()
             Rectangle().fill(Theme.border).frame(height: 1)
         }
         .padding(.horizontal, 16)
@@ -332,14 +422,25 @@ struct ProjLogsView: View {
     }
 
     private func placeholder(_ title: String, _ text: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: "text.alignleft").font(.title).foregroundStyle(Theme.fgSubtle).padding(.bottom, 6)
-            Text(title).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
-            Text(text).font(.subheadline).foregroundStyle(Theme.fgMuted).multilineTextAlignment(.center)
+        #if os(macOS)
+        VStack(spacing: 6) {
+            DSIcon(.scrollText, size: 20).foregroundStyle(DS.fgSubtle).padding(.bottom, 8)
+            Text(title).ds(DS.Text.lead, .semibold).foregroundStyle(DS.fg)
+            Text(text).ds(DS.Text.body).foregroundStyle(DS.fgMuted).multilineTextAlignment(.center)
         }
         .padding(32)
         .frame(maxWidth: 420)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #else
+        VStack(spacing: 8) {
+            Image(systemName: "text.alignleft").font(.ui.title).foregroundStyle(Theme.fgSubtle).padding(.bottom, 6)
+            Text(title).font(.ui.title3.weight(.semibold)).foregroundStyle(Theme.fg)
+            Text(text).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).multilineTextAlignment(.center)
+        }
+        .padding(32)
+        .frame(maxWidth: 420)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #endif
     }
 
     // MARK: Loading
@@ -369,6 +470,33 @@ struct ProjLogRow: View {
     var selected = false
     var focus = false
 
+    #if os(macOS)
+    @State private var hovering = false
+
+    /// LogsPage.tsx's LogRow: time, service and message in the header's columns, the level's bar
+    /// at the left edge.
+    var body: some View {
+        let error = line.level == "error"
+        HStack(alignment: .top, spacing: 16) {
+            Text(ProjLogFormat.absolute(line.ts)).monospacedDigit().foregroundStyle(DS.fgMuted).frame(width: 176, alignment: .leading)
+            Text(line.service).lineLimit(1).foregroundStyle(DS.fgMuted).frame(width: 140, alignment: .leading)
+            Text(message).foregroundStyle(DS.fg).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        }
+        .ds(DS.Text.caption, design: .mono)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .leading) {
+            Capsule().fill(ProjLogFormat.color(line.level)).frame(width: 3).padding(.vertical, 4).padding(.leading, 8)
+        }
+        .background(selected ? DS.surface3.opacity(0.7) : error ? DS.dangerSoft.opacity(hovering ? 0.7 : 0.5) : hovering ? DS.surface2.opacity(0.6) : .clear)
+        .overlay { if focus { Rectangle().strokeBorder(DS.accent, lineWidth: 1) } }
+        .contentShape(.rect)
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+    #else
     var body: some View {
         let error = line.level == "error"
         HStack(alignment: .top, spacing: 10) {
@@ -393,6 +521,7 @@ struct ProjLogRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
+    #endif
 
     private var message: AttributedString {
         var out = AttributedString(LogLines.plain(line.message))

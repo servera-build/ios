@@ -77,14 +77,14 @@ struct HomeWorkspaceMenu: View {
                     HomeRemoteImage(address: logo, installation: installation, size: 22)
                 }
                 Text(session.workspace?.name ?? installation.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.ui.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 if !session.invitations.isEmpty {
                     Circle().fill(Theme.accent).frame(width: 6, height: 6)
                 }
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.semibold))
+                    .font(.ui.caption2.weight(.semibold))
                     .foregroundStyle(Theme.fgSubtle)
             }
             .fixedSize()
@@ -185,7 +185,7 @@ struct HomeStatusButton: View {
                 }
                 if let word { Text(word).monospacedDigit() }
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .foregroundStyle(Theme.fgMuted)
             .padding(.horizontal, word == nil ? 2 : 4)
             .fixedSize()
@@ -220,12 +220,12 @@ struct HomeStatusButton: View {
                     .font(.system(size: 28))
                     .foregroundStyle(Theme.success)
                 Text("All systems operational")
-                    .font(.headline)
+                    .font(.ui.headline)
                     .foregroundStyle(Theme.fg)
                     .padding(.top, 4)
                 let n = nodes?.count ?? 0
                 Text("\(projects?.count ?? 0) projects · \(n) \(n == 1 ? "server" : "servers") online")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
             }
             .padding(.horizontal, 24)
@@ -247,12 +247,12 @@ struct HomeStatusButton: View {
                                     openNode(node.id)
                                 } label: {
                                     HStack(spacing: 12) {
-                                        Image(systemName: "server.rack").font(.subheadline).foregroundStyle(Theme.fgMuted)
-                                        Text(node.name).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                                        Image(systemName: "server.rack").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
+                                        Text(node.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
                                         Spacer()
-                                        Text("Offline").font(.caption).foregroundStyle(Theme.danger)
+                                        Text("Offline").font(.ui.caption).foregroundStyle(Theme.danger)
                                         if session.isAdmin {
-                                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                                            Image(systemName: "chevron.right").font(.ui.caption2.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
                                         }
                                     }
                                     .padding(.vertical, 8)
@@ -273,7 +273,7 @@ struct HomeStatusButton: View {
 
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+            Text(title).font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
             content()
         }
     }
@@ -285,7 +285,7 @@ struct HomeStatusButton: View {
                 shown = false
                 openProject(project, nil)
             } label: {
-                Text(project.name).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                Text(project.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
             }
             .buttonStyle(.plain)
             ForEach(broken) { service in
@@ -298,9 +298,9 @@ struct HomeStatusButton: View {
                         Text(service.name).foregroundStyle(Theme.fgMuted).lineLimit(1)
                         Spacer(minLength: 8)
                         Text(service.status ?? "").foregroundStyle(Theme.danger)
-                        Image(systemName: "arrow.right").font(.caption2).foregroundStyle(Theme.fgMuted)
+                        Image(systemName: "arrow.right").font(.ui.caption2).foregroundStyle(Theme.fgMuted)
                     }
-                    .font(.caption)
+                    .font(.ui.caption)
                     .padding(.vertical, 3)
                     .contentShape(.rect)
                 }
@@ -333,7 +333,7 @@ struct HomeNewWorkspaceSheet: View {
         NavigationStack {
             PaneScroll {
                 Text("Keep projects apart: work, side projects, a client. Servers and settings stay shared.")
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fgMuted)
                 CardList {
                     FieldRow(label: "Name", text: $name, placeholder: "Side projects")
@@ -348,11 +348,11 @@ struct HomeNewWorkspaceSheet: View {
                                 } label: {
                                     HStack(spacing: 12) {
                                         Image(systemName: off.contains(account.id) ? "circle" : "checkmark.circle.fill")
-                                            .font(.title3)
+                                            .font(.ui.title3)
                                             .foregroundStyle(off.contains(account.id) ? Theme.fgSubtle : Theme.fg)
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(account.label).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
-                                            Text(account.detail).font(.caption).foregroundStyle(Theme.fgMuted)
+                                            Text(account.label).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                                            Text(account.detail).font(.ui.caption).foregroundStyle(Theme.fgMuted)
                                         }
                                         Spacer()
                                     }

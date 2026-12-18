@@ -108,10 +108,10 @@ struct HomeWelcomeSheet: View {
                 PaneScroll {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Step \(index + 1) of \(HomeWelcomeStep.allCases.count)\(step != .project ? " · Optional" : "")")
-                            .font(.caption.weight(.medium))
+                            .font(.ui.caption.weight(.medium))
                             .foregroundStyle(Theme.fgSubtle)
-                        Text(step.title).font(.largeTitle.weight(.bold)).foregroundStyle(Theme.fg)
-                        Text(step.why).font(.body).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                        Text(step.title).font(.ui.largeTitle.weight(.bold)).foregroundStyle(Theme.fg)
+                        Text(step.why).font(.ui.body).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                     }
                     .id(step)
                     .transition(.opacity)
@@ -152,15 +152,15 @@ struct HomeWelcomeSheet: View {
                                 ZStack {
                                     Circle().fill(done(s) ? Theme.success : current ? Theme.fg : Theme.surface3)
                                     if done(s) {
-                                        Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Theme.bg)
+                                        Image(systemName: "checkmark").font(.ui.caption2.weight(.heavy)).foregroundStyle(Theme.bg)
                                     } else {
-                                        Text("\(i + 1)").font(.caption.weight(.semibold)).monospacedDigit()
+                                        Text("\(i + 1)").font(.ui.caption.weight(.semibold)).monospacedDigit()
                                             .foregroundStyle(current ? Theme.bg : Theme.fgMuted)
                                     }
                                 }
                                 .frame(width: 22, height: 22)
                                 Text(s.label)
-                                    .font(.subheadline.weight(current ? .medium : .regular))
+                                    .font(.ui.subheadline.weight(current ? .medium : .regular))
                                     .foregroundStyle(current ? Theme.fg : Theme.fgMuted)
                             }
                             .padding(.horizontal, 10)
@@ -192,7 +192,7 @@ struct HomeWelcomeSheet: View {
             VStack(alignment: .leading, spacing: 12) {
                 if done(step) {
                     Label("Done", systemImage: "checkmark.circle.fill")
-                        .font(.subheadline.weight(.medium))
+                        .font(.ui.subheadline.weight(.medium))
                         .foregroundStyle(Theme.success)
                 }
                 NavigationLink {
@@ -202,7 +202,7 @@ struct HomeWelcomeSheet: View {
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 Text("Every step is optional and saved as you go. All of it stays in Settings.")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgSubtle)
             }
         }

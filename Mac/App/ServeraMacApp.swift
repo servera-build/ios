@@ -9,13 +9,20 @@ import UserNotifications
 struct ServeraMacApp: App {
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var delegate
 
+    init() {
+        // The dashboard draws its text antialiased without smoothing (-webkit-font-smoothing:
+        // antialiased); the app does the same, so light text on dark is as thin as there. Set
+        // before AppKit draws anything: it reads it once.
+        UserDefaults.standard.set(0, forKey: "AppleFontSmoothing")
+    }
+
     var body: some Scene {
         WindowGroup("Servera", id: "main") {
             MacRootView()
                 .macStyle()
                 .environment(delegate.model)
         }
-        .defaultSize(width: 1320, height: 860)
+        .defaultSize(width: 1440, height: 900)
         .windowToolbarStyle(.unified)
         // Links go to the app delegate, and on to the window in front: none opens a window of its own.
         .handlesExternalEvents(matching: [])
@@ -28,20 +35,8 @@ struct ServeraMacApp: App {
                     .environment(delegate.model)
             }
         }
-        .defaultSize(width: 1240, height: 820)
+        .defaultSize(width: 1320, height: 860)
         .windowToolbarStyle(.unified)
-        .handlesExternalEvents(matching: [])
-
-        // Settings is a window like the others, not SwiftUI's Settings scene: that one's title bar
-        // left the split view's sidebar button below the window's buttons instead of beside them.
-        // ⌘, and Servera → Settings… open it (MacCommands).
-        Window("Settings", id: MacSettingsWindow.id) {
-            MacSettingsWindow()
-                .macStyle()
-                .environment(delegate.model)
-        }
-        .defaultSize(width: 920, height: 680)
-        .windowToolbarStyle(.unified(showsTitle: false))
         .handlesExternalEvents(matching: [])
 
         MenuBarExtra {
@@ -181,7 +176,7 @@ extension View {
             .buttonStyle(.borderless)
             // The shared menus draw their own chevrons, as iOS shows none.
             .menuIndicator(.hidden)
-            .toggleStyle(.switch)
+            .toggleStyle(.ds)
             .tint(Theme.fg)
             .environment(\.horizontalSizeClass, .regular)
     }
@@ -190,4 +185,9 @@ extension View {
 extension EnvironmentValues {
     /// The service a Settings page is for, so it can take a section asked for it.
     @Entry var macServiceID: UUID?
+}
+
+extension FocusedValues {
+    /// A project is what the window in front shows.
+    @Entry var macInProject: Bool?
 }

@@ -5,13 +5,21 @@ import SwiftUI
 struct MacDateTimeField: NSViewRepresentable {
     @Binding var selection: Date
     let range: ClosedRange<Date>
+    /// Without its own bezel and stepper, inside a field drawn around it.
+    var plain = false
 
     func makeNSView(context: Context) -> NSDatePicker {
         let picker = NSDatePicker()
         picker.datePickerStyle = .textFieldAndStepper
         picker.datePickerElements = [.yearMonthDay, .hourMinuteSecond]
         picker.datePickerMode = .single
-        picker.isBezeled = true
+        picker.isBezeled = !plain
+        if plain {
+            picker.datePickerStyle = .textField
+            picker.isBordered = false
+            picker.drawsBackground = false
+            picker.font = .systemFont(ofSize: 13)
+        }
         picker.target = context.coordinator
         picker.action = #selector(Coordinator.changed(_:))
         picker.setAccessibilityLabel("Point in time")

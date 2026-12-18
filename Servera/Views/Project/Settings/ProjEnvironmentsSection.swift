@@ -60,25 +60,33 @@ struct ProjEnvironmentsSection: View {
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(e.name).font(.body.weight(.medium)).foregroundStyle(Theme.fg)
+                    Text(e.name).font(.ui.body.weight(.medium)).foregroundStyle(Theme.fg)
                     if e.id == context.environmentID { ProjTag(text: "In view") }
                 }
                 Text("\(e.preview.map { "Preview of pull request #\($0.number), \($0.title) · " } ?? "")Created \(projRelative(e.createdAt))")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgSubtle)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
+            #if os(macOS)
+            DSIconButton(.pencil, label: "Rename \(e.name)", size: .sm, iconSize: 16) { startRename(e) }
+            DSIconButton(.trash, label: last ? "A project keeps at least one environment" : "Delete \(e.name)", size: .sm, iconSize: 16) {
+                deleting = e
+            }
+            .disabled(last)
+            #else
             Menu {
                 Button("Rename…", systemImage: "pencil") { startRename(e) }
                 Button("Delete…", systemImage: "trash", role: .destructive) { deleting = e }
                     .disabled(last)
             } label: {
-                Image(systemName: "ellipsis").font(.body).foregroundStyle(Theme.fgMuted).frame(width: 32, height: 32).contentShape(.rect)
+                Image(systemName: "ellipsis").font(.ui.body).foregroundStyle(Theme.fgMuted).frame(width: 32, height: 32).contentShape(.rect)
             }
             .accessibilityLabel("\(e.name) actions")
+            #endif
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .frame(minHeight: 60)
         .background(fresh == e.id ? Theme.success.opacity(0.08) : .clear)
         .animation(.easeOut(duration: 1.2), value: fresh)

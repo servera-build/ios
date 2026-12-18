@@ -1,17 +1,38 @@
 import SwiftUI
 
 /// A fact of a version list: its label on the left, its value beside it.
+/// The version's facts: one card on the iPhone; on the Mac the dashboard's plain two-column list
+/// (a grid, 24 between the columns, 6 between the rows).
+private struct DBFactList<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        #if os(macOS)
+        VStack(alignment: .leading, spacing: 6) { content }
+        #else
+        CardList { content }
+        #endif
+    }
+}
+
 private struct DBFactRow<Value: View>: View {
     let label: String
     @ViewBuilder var value: Value
 
     var body: some View {
+        #if os(macOS)
+        HStack(alignment: .firstTextBaseline, spacing: 24) {
+            Text(label).ds(DS.Text.body).foregroundStyle(DS.fgMuted).frame(width: 60, alignment: .leading)
+            value.ds(DS.Text.body).foregroundStyle(DS.fg).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        #else
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 84, alignment: .leading)
-            value.font(.subheadline).foregroundStyle(Theme.fg).frame(maxWidth: .infinity, alignment: .leading)
+            Text(label).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 84, alignment: .leading)
+            value.font(.ui.subheadline).foregroundStyle(Theme.fg).frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
+        #endif
     }
 }
 
@@ -50,9 +71,9 @@ private struct DBUpdateStrip: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "arrow.up.circle").font(.body).foregroundStyle(Theme.change)
+            Image(systemName: "arrow.up.circle").font(.ui.body).foregroundStyle(Theme.change)
             Text("\(Text(title).foregroundStyle(Theme.change).fontWeight(.medium))\(detail.map { Text(" · \($0)").foregroundStyle(Theme.fgMuted) } ?? Text(""))")
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if canUpdate { SmallButton(title: "Update", busy: busy, action: update) }
         }
@@ -90,12 +111,12 @@ struct DBPGVersionSetting: View {
             }
         } content: {
             if !context.dbRunning {
-                Text("Start the database to see its version.").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                Text("Start the database to see its version.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
             } else if let failure, info == nil {
                 DBErrorBox(message: failure) { nonce += 1 }
             } else if let d = info {
                 VStack(alignment: .leading, spacing: 12) {
-                    CardList {
+                    DBFactList {
                         DBFactRow(label: "Version") { Text("PostgreSQL \(d.version)").fontWeight(.medium) }
                         if DBSupportRow.shows(d.support), let support = d.support { DBSupportRow(name: "PostgreSQL", support: support) }
                         DBFactRow(label: "Sorting") {
@@ -107,16 +128,16 @@ struct DBPGVersionSetting: View {
                     }
                     CardList {
                         HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: "shippingbox").font(.body).foregroundStyle(Theme.fgMuted).padding(.top, 2)
+                            Image(systemName: "shippingbox").font(.ui.body).foregroundStyle(Theme.fgMuted).padding(.top, 2)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(d.image.split(separator: "@").first.map(String.init) ?? d.image)
-                                    .font(.subheadline.monospaced())
+                                    .font(.ui.subheadline.monospaced())
                                     .foregroundStyle(Theme.fg)
                                     .lineLimit(1)
                                 Text(d.serveraImage
                                      ? "Servera's image: PostgreSQL with 95 extensions, a new build with each Servera release."
                                      : "PostgreSQL's own extensions only. Rebuild onto Servera's image for pgvector, PostGIS, TimescaleDB, pg_cron and 90 more, and a sorting no system update can change.")
-                                    .font(.caption)
+                                    .font(.ui.caption)
                                     .foregroundStyle(Theme.fgMuted)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -133,13 +154,13 @@ struct DBPGVersionSetting: View {
                     if let rb, switched { switchedCard(rb) }
                     if let rb, rb.status == "failed", recent(rb.finishedAt) {
                         Text("The rebuild \(relativeTime(rb.finishedAt!)) did not complete: \(rb.detail) The database runs as before.")
-                            .font(.caption).foregroundStyle(Theme.danger)
+                            .font(.ui.caption).foregroundStyle(Theme.danger)
                     }
                     if let rb, rb.status == "switched", !rb.detail.isEmpty {
-                        Text(rb.detail).font(.caption).foregroundStyle(Theme.danger)
+                        Text(rb.detail).font(.ui.caption).foregroundStyle(Theme.danger)
                     }
                     if let rb, rb.status == "rolled-back", recent(rb.finishedAt) {
-                        Text("Rolled back \(relativeTime(rb.finishedAt!)): the database runs on its previous data.").font(.caption).foregroundStyle(Theme.fgMuted)
+                        Text("Rolled back \(relativeTime(rb.finishedAt!)): the database runs on its previous data.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                     }
                 }
             } else {
@@ -185,10 +206,10 @@ struct DBPGVersionSetting: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Rebuilt onto PostgreSQL \(rb.doc.toMajor): \(DBFormat.plural(Int64(rb.doc.tables), "table", "tables")), \(DBFormat.count(rb.doc.rows)) rows verified on both sides.")
-                    .font(.subheadline.weight(.medium))
+                    .font(.ui.subheadline.weight(.medium))
                     .foregroundStyle(Theme.fg)
                 Text("The previous data (\(DBFormat.bytes(rb.doc.sizeBytes))) is kept until you finish. Roll Back restarts the database on it; what was written since the switch \(rb.switchedAt.map { relativeTime($0) } ?? "") would be lost.")
-                    .font(.footnote)
+                    .font(.ui.footnote)
                     .foregroundStyle(Theme.fgMuted)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -252,21 +273,21 @@ private struct DBRebuildProgress: View {
             if rb.step == "rolling-back" {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text("Rolling back to the previous data…").font(.subheadline).foregroundStyle(Theme.fg)
+                    Text("Rolling back to the previous data…").font(.ui.subheadline).foregroundStyle(Theme.fg)
                     Spacer()
                 }
             } else {
                 let at = max(0, Self.steps.firstIndex { $0.step == rb.step } ?? 0)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Rebuilding onto PostgreSQL \(rb.doc.toMajor). Reads keep working; writes are refused until the copy is done.")
-                        .font(.caption)
+                        .font(.ui.caption)
                         .foregroundStyle(Theme.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                     ForEach(Array(Self.steps.enumerated()), id: \.offset) { i, s in
                         HStack(spacing: 10) {
                             Group {
                                 if i < at {
-                                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Theme.success)
+                                    Image(systemName: "checkmark").font(.ui.caption.weight(.bold)).foregroundStyle(Theme.success)
                                 } else if i == at {
                                     ProgressView().controlSize(.mini)
                                 } else {
@@ -274,7 +295,7 @@ private struct DBRebuildProgress: View {
                                 }
                             }
                             .frame(width: 16)
-                            Text(s.title).font(.subheadline).foregroundStyle(i > at ? Theme.fgSubtle : Theme.fg)
+                            Text(s.title).font(.ui.subheadline).foregroundStyle(i > at ? Theme.fgSubtle : Theme.fg)
                         }
                     }
                 }
@@ -310,7 +331,7 @@ private struct DBRebuildSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         Text("It runs PostgreSQL \(info.version). The rebuild copies it onto a new image, verified, and keeps the previous data for Roll Back.")
-                            .font(.subheadline)
+                            .font(.ui.subheadline)
                             .foregroundStyle(Theme.fgMuted)
                             .fixedSize(horizontal: false, vertical: true)
                         section("Version") {
@@ -335,7 +356,7 @@ private struct DBRebuildSheet: View {
                                         .dbField(mono: true)
                                         .accessibilityLabel("Image")
                                     Text("An image built on the official PostgreSQL image, with its entrypoint, variables and data directory. Servera reads its version and checks it has every extension the database uses before anything is copied.")
-                                        .font(.caption)
+                                        .font(.ui.caption)
                                         .foregroundStyle(Theme.fgMuted)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
@@ -358,10 +379,10 @@ private struct DBRebuildSheet: View {
                             CardList {
                                 ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
                                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                        Text("\(i + 1)").font(.subheadline.weight(.medium).monospacedDigit()).foregroundStyle(Theme.fgSubtle)
+                                        Text("\(i + 1)").font(.ui.subheadline.weight(.medium).monospacedDigit()).foregroundStyle(Theme.fgSubtle)
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(s.0).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
-                                            Text(s.1).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                                            Text(s.0).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                                            Text(s.1).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                                         }
                                         Spacer(minLength: 0)
                                     }
@@ -374,7 +395,7 @@ private struct DBRebuildSheet: View {
                             DBErrorBox(message: "The volume has \(DBFormat.bytes(info.freeBytes)) free; the rebuild needs about \(DBFormat.bytes(info.needBytes)). Grow the volume in Settings → Storage first.")
                         } else if info.freeBytes > 0 {
                             Text("Needs about \(DBFormat.bytes(info.needBytes)) on the volume; \(DBFormat.bytes(info.freeBytes)) is free.")
-                                .font(.caption).foregroundStyle(Theme.fgMuted)
+                                .font(.ui.caption).foregroundStyle(Theme.fgMuted)
                         }
                         if let failure { DBErrorBox(message: failure).id("failure") }
                     }
@@ -410,7 +431,7 @@ private struct DBRebuildSheet: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).padding(.horizontal, 4)
+            Text(title).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).padding(.horizontal, 4)
             content()
         }
     }
@@ -448,13 +469,13 @@ struct DBRedisVersionSetting: View {
     var body: some View {
         PaneSection("Version", detail: "The server this database runs and the modules it loads.") {
             if !context.dbRunning {
-                Text("Start the database to see its version.").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                Text("Start the database to see its version.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
             } else if let failure, info == nil {
                 DBErrorBox(message: failure) { nonce += 1 }
             } else if let d = info {
                 let name = d.server == "valkey" ? "Valkey" : "Redis"
                 let bundled = d.modules.contains { $0 != "ldap" }
-                CardList {
+                DBFactList {
                     DBFactRow(label: "Version") { Text("\(name) \(d.version)").fontWeight(.medium) }
                     if DBSupportRow.shows(d.support), let support = d.support { DBSupportRow(name: name, support: support) }
                     DBFactRow(label: "Modules") {
@@ -469,7 +490,7 @@ struct DBRedisVersionSetting: View {
                     if !d.updateImage.isEmpty {
                         HStack(spacing: 12) {
                             Text("\(Text(bundled ? "A newer Valkey bundle is available." : "Valkey's bundle adds JSON documents, search and Bloom filters.").fontWeight(.medium)) \(Text("Same data, applied with a deploy. If the image cannot load the data, the database keeps running as it is.").foregroundStyle(Theme.fgMuted))")
-                                .font(.caption)
+                                .font(.ui.caption)
                                 .foregroundStyle(Theme.fg)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             if session.isAdmin { SmallButton(title: "Update", busy: updating) { Task { await update() } } }
@@ -527,17 +548,17 @@ struct DBMySQLVersionSetting: View {
     var body: some View {
         PaneSection("Version", detail: "The \(name) release this database runs. A newer LTS release is an upgrade in place.") {
             if !context.dbRunning {
-                Text("Start the database to see its version.").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                Text("Start the database to see its version.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
             } else if let failure, info == nil {
                 DBErrorBox(message: failure) { nonce += 1 }
             } else if let d = info {
-                CardList {
+                DBFactList {
                     DBFactRow(label: "Version") { Text("\(name) \(d.version)").fontWeight(.medium) }
                     if DBSupportRow.shows(d.support), let support = d.support { DBSupportRow(name: name, support: support) }
                     if let next = d.upgrades.first {
                         HStack(spacing: 12) {
                             Text("\(Text("\(name) \(next) LTS is available.").fontWeight(.medium)) \(Text("An upgrade in place, with a backup first.").foregroundStyle(Theme.fgMuted))")
-                                .font(.caption)
+                                .font(.ui.caption)
                                 .foregroundStyle(Theme.fg)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             if session.isAdmin { SmallButton(title: "Upgrade…") { target = next } }

@@ -115,8 +115,8 @@ struct CodeTab: View {
                 }
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 1) {
-                        Text(context.service.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
-                        Text(FnRules.runtimeLabel(value)).font(.caption2).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                        Text(context.service.name).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                        Text(FnRules.runtimeLabel(value)).font(.ui.caption2).foregroundStyle(Theme.fgMuted).lineLimit(1)
                     }
                 }
                 if answers {
@@ -156,7 +156,7 @@ struct CodeTab: View {
                          bridge: bridge)
             } else {
                 Text(fromRepo ? "Its files show here once it deploys." : "No files yet.")
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fgMuted)
                     .padding(20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -215,7 +215,7 @@ struct CodeTab: View {
             .background(Theme.bgSubtle)
             .overlay(alignment: .topTrailing) {
                 Label(fromRepo ? "Read" : "Edit", systemImage: "arrow.up.left.and.arrow.down.right")
-                    .font(.caption.weight(.semibold))
+                    .font(.ui.caption.weight(.semibold))
                     .foregroundStyle(Theme.fg)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
@@ -231,13 +231,14 @@ struct CodeTab: View {
 
     private func editor(_ value: FnCode) -> some View {
         VStack(spacing: 0) {
+            #if os(macOS)
+            // The Mac edits in the panel itself: ⌘S deploys, ⌘F finds.
+            macBar(value)
+            editorArea
+            #else
             header(value)
             fileTabs
             Rectangle().fill(Theme.border).frame(height: 1)
-            #if os(macOS)
-            // The Mac edits in the panel itself: ⌘S deploys, ⌘F finds.
-            editorArea
-            #else
             glance
             Spacer(minLength: 0)
             #endif
@@ -250,11 +251,11 @@ struct CodeTab: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(FnRules.runtimeLabel(value))
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgSubtle)
                 if fromRepo {
                     Text(repoLabel(value))
-                        .font(.caption)
+                        .font(.ui.caption)
                         .foregroundStyle(Theme.fgMuted)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -278,6 +279,83 @@ struct CodeTab: View {
         .padding(.bottom, 8)
     }
 
+    #if os(macOS)
+    @State private var hoveredFile: String?
+
+    /// CodeTab.tsx's bar: the files as underlined tabs (a dot on what is not deployed, × on hover),
+    /// add a file, then Test, the runtime and Deploy (or the repository), over a hairline.
+    private func macBar(_ value: FnCode) -> some View {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(files, id: \.path) { file in macFileTab(file) }
+                    if !fromRepo {
+                        DSIconButton(.filePlusCorner, label: "Add a file", size: .sm, iconSize: 14) { present { adding = true } }
+                            .padding(.leading, 4)
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if answers {
+                DSButton("Test", variant: .ghost, size: .sm, icon: .flaskConical) { present { testing = true } }
+                    .accessibilityIdentifier("code-test")
+            }
+            Text(FnRules.runtimeLabel(value)).ds(DS.Text.caption).foregroundStyle(DS.fgSubtle).fixedSize()
+            if fromRepo {
+                Text(repoLabel(value)).ds(DS.Text.caption).foregroundStyle(DS.fgMuted).lineLimit(1).truncationMode(.middle)
+                    .help("Change the files in the repository: a push deploys them.")
+            } else {
+                DSButton("Deploy", variant: .primary, size: .sm, loading: deploying) { Task { await deploy() } }
+                    .disabled(!dirty && context.item.deployment != nil)
+                    .keyboardShortcut("s", modifiers: .command)
+                    .dsTooltip("Save and deploy · ⌘S")
+                    .accessibilityIdentifier("code-deploy")
+            }
+        }
+        .padding(.leading, 8).padding(.trailing, 20)
+        .overlay(alignment: .bottom) { DS.border.frame(height: 1) }
+    }
+
+    private func macFileTab(_ file: FnFile) -> some View {
+        let selected = file.path == shown
+        let hot = hoveredFile == file.path
+        let removable = file.path != entry && !fromRepo
+        return HStack(spacing: 0) {
+            Button { open = file.path } label: {
+                HStack(spacing: 6) {
+                    Text(file.path).ds(DS.Text.caption, design: .mono, leading: .none)
+                    if changed(file.path) {
+                        Circle().fill(DS.change).frame(width: 6, height: 6).accessibilityLabel("Not deployed")
+                    }
+                }
+                .foregroundStyle(selected || hot ? DS.fg : DS.fgMuted)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .overlay(alignment: .bottom) { if selected { DS.fg.frame(height: 2) } }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("code-file-\(file.path)")
+            if removable, hot {
+                Button { remove(file.path) } label: {
+                    DSIcon(.x, size: 12).foregroundStyle(DS.fgSubtle).frame(width: 20, height: 20).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, -8).padding(.trailing, 4)
+                .accessibilityLabel("Remove \(file.path)")
+            }
+        }
+        .onHover { hoveredFile = $0 ? file.path : (hoveredFile == file.path ? nil : hoveredFile) }
+        .contextMenu {
+            if removable {
+                Button("Remove \(file.path)", systemImage: "trash", role: .destructive) { remove(file.path) }
+            }
+        }
+    }
+    #endif
+
     private func repoLabel(_ value: FnCode) -> String {
         var label = value.repo ?? ""
         if let root = value.rootDir, !root.isEmpty { label += "/\(root)" }
@@ -294,7 +372,7 @@ struct CodeTab: View {
                     let selected = file.path == shown
                     Button { open = file.path } label: {
                         HStack(spacing: 6) {
-                            Text(file.path).font(.caption.monospaced())
+                            Text(file.path).font(.ui.caption.monospaced())
                             if changed(file.path) {
                                 Circle().fill(Theme.change).frame(width: 6, height: 6).accessibilityLabel("Not deployed")
                             }
@@ -316,7 +394,7 @@ struct CodeTab: View {
                 if !fromRepo {
                     Button { present { adding = true } } label: {
                         Image(systemName: "doc.badge.plus")
-                            .font(.subheadline)
+                            .font(.ui.subheadline)
                             .foregroundStyle(Theme.fgMuted)
                             .frame(width: 34, height: 30)
                     }
@@ -406,9 +484,9 @@ struct FnAddFileSheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Path").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                Text("Path").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                 TextField("lib/db.ts", text: $path)
-                    .font(.body.monospaced())
+                    .font(.ui.body.monospaced())
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.asciiCapable)
@@ -422,7 +500,7 @@ struct FnAddFileSheet: View {
                         .strokeBorder(problem == nil ? Theme.border : Theme.danger, lineWidth: 1))
                     .accessibilityIdentifier("add-file-path")
                 if let problem {
-                    Text(problem).font(.footnote).foregroundStyle(Theme.danger)
+                    Text(problem).font(.ui.footnote).foregroundStyle(Theme.danger)
                 }
                 Spacer()
             }
@@ -467,7 +545,7 @@ struct FnKeyBar: View {
                         ForEach(bridge.suggestions, id: \.self) { name in
                             Button { bridge.accept(name) } label: {
                                 Text(name)
-                                    .font(.footnote.monospaced())
+                                    .font(.ui.footnote.monospaced())
                                     .foregroundStyle(Theme.fg)
                                     .padding(.horizontal, 12)
                                     .frame(height: 32)
@@ -483,7 +561,7 @@ struct FnKeyBar: View {
             }
             Button { bridge.endEditing() } label: {
                 Image(systemName: "keyboard.chevron.compact.down")
-                    .font(.body)
+                    .font(.ui.body)
                     .foregroundStyle(Theme.fgMuted)
                     .frame(width: 44, height: 40)
             }
@@ -498,7 +576,7 @@ struct FnKeyBar: View {
             Group {
                 if let systemImage { Image(systemName: systemImage) } else { Text(title) }
             }
-            .font(.body.monospaced())
+            .font(.ui.body.monospaced())
             .foregroundStyle(Theme.fg)
             .frame(minWidth: 34, minHeight: 34)
             .background(Theme.surface2, in: .rect(cornerRadius: 8))

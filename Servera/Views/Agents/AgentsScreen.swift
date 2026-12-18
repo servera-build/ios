@@ -35,17 +35,18 @@ struct AgentsScreen: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    VStack(alignment: .leading, spacing: 14) {
+                    KitHeaderStack {
                         Text("Your AI agent creates services and databases, deploys, reads the logs and fixes what failed, with your rights.")
-                            .font(.subheadline)
+                            .font(KitInset.centered ? .system(size: 14) : .ui.subheadline)
                             .foregroundStyle(Theme.fgMuted)
-                        HStack(spacing: 10) {
+                            .frame(maxWidth: KitInset.centered ? .infinity : nil, alignment: .leading)
+                        HStack(spacing: KitInset.centered ? 8 : 10) {
                             ForEach(AgentInfo.all) { a in
                                 Button {
                                     agent = a.id
                                     withAnimation(.snappy) { proxy.scrollTo("set-up", anchor: .top) }
                                 } label: {
-                                    AgentMark(id: a.id, size: 30)
+                                    AgentMark(id: a.id, size: KitInset.centered ? 28 : 30)
                                 }
                                 .buttonStyle(PressableStyle())
                                 .accessibilityLabel("Set up \(a.name)")
@@ -68,10 +69,17 @@ struct AgentsScreen: View {
                         }
                     }
                 }
+                #if os(macOS)
+                .macPageColumn()
+                .padding(.top, 24)
+                .padding(.bottom, 96)
+                .dsPageLeading()
+                #else
                 .padding(.horizontal, sizeClass == .regular ? 32 : 16)
                 .padding(.vertical, 20)
                 .frame(maxWidth: 1240, alignment: .leading)
                 .frame(maxWidth: .infinity)
+                #endif
             }
             .background(Theme.bg)
         }
@@ -88,8 +96,22 @@ struct AgentsScreen: View {
                     info: "Your agent installs the CLI, asks you to approve its sign-in on this dashboard, connects itself to Servera and deploys this project. You approve each step it asks about.") {
             AgentCopyPromptButton(text: prompt)
         } content: {
+            #if os(macOS)
+            // The prompt as the dashboard sets it: prose with its commands highlighted, the AI edge on top.
+            Text(DSHighlight.code(prompt, .prose))
+                .ds(DS.Text.caption, design: .mono, leading: .loose)
+                .foregroundStyle(DS.fg)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .background(DS.logBg, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
+                .overlay(alignment: .top) { DSAIEdge() }
+            #else
             Text(prompt)
-                .font(.caption.monospaced())
+                .font(.ui.caption.monospaced())
                 .lineSpacing(5)
                 .foregroundStyle(Theme.fg)
                 .textSelection(.enabled)
@@ -99,6 +121,7 @@ struct AgentsScreen: View {
                 .padding(.vertical, 14)
                 .background(Theme.bgSubtle, in: .rect(cornerRadius: Theme.card))
                 .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
+            #endif
         }
 
         HomeSection("Set up by hand", info: "Once per computer. The prompt above does the same steps for you.") {
@@ -110,7 +133,7 @@ struct AgentsScreen: View {
                                 AgentMark(id: a.id, size: 20)
                                 if !a.name.isEmpty { Text(a.name) }
                             }
-                            .font(.caption.weight(.medium))
+                            .font(.ui.caption.weight(.medium))
                             .foregroundStyle(agent == a.id ? Theme.fg : Theme.fgMuted)
                             .padding(.leading, 6)
                             .padding(.trailing, a.name.isEmpty ? 6 : 10)
@@ -141,10 +164,10 @@ struct AgentsScreen: View {
                     info: "For CI jobs, servers and cloud agents. Limit the token to the projects it needs, with the least role that does the job, and an expiry. The MCP server and every CLI command read these variables.") {
             Button { router.openSettings(.tokens) } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "key").font(.caption.weight(.semibold))
+                    Image(systemName: "key").font(.ui.caption.weight(.semibold))
                     Text("Create Token")
                 }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.fg)
                 .padding(.horizontal, 12)
                 .frame(height: 34)
@@ -187,7 +210,7 @@ struct AgentsScreen: View {
     private func step<Content: View>(_ n: Int, _ title: String, tip: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Text("\(n)")
-                .font(.caption.weight(.semibold))
+                .font(.ui.caption.weight(.semibold))
                 .foregroundStyle(Theme.fgMuted)
                 .monospacedDigit()
                 .frame(width: 24, height: 24)
@@ -195,7 +218,7 @@ struct AgentsScreen: View {
                 .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 2) {
-                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
+                    Text(title).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
                     HomeInfoButton(text: tip)
                 }
                 .frame(minHeight: 24)
@@ -215,23 +238,23 @@ struct AgentsScreen: View {
             Button { router.openSettings(.tokens) } label: {
                 HStack(spacing: 4) {
                     Text("Manage")
-                    Image(systemName: "arrow.right").font(.caption2.weight(.semibold))
+                    Image(systemName: "arrow.right").font(.ui.caption2.weight(.semibold))
                 }
-                .font(.caption.weight(.medium))
+                .font(.ui.caption.weight(.medium))
                 .foregroundStyle(Theme.fgMuted)
             }
         } content: {
             if tokens == nil {
-                Text("Loading…").font(.caption).foregroundStyle(Theme.fgMuted)
+                Text("Loading…").font(.ui.caption).foregroundStyle(Theme.fgMuted)
             } else if list.isEmpty {
-                Text("No agent or CLI yet.").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                Text("No agent or CLI yet.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
             } else {
                 CardList {
                     ForEach(list.prefix(4)) { t in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(t.name).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                            Text(t.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
                             Spacer(minLength: 8)
-                            Text(t.lastUsedAt.map { relativeTime($0) } ?? "unused").font(.caption).foregroundStyle(Theme.fgMuted)
+                            Text(t.lastUsedAt.map { relativeTime($0) } ?? "unused").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
@@ -244,10 +267,10 @@ struct AgentsScreen: View {
             CardList {
                 ForEach(AgentInfo.guardrails, id: \.0) { title, detail in
                     HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: "checkmark.shield").font(.subheadline).foregroundStyle(Theme.success).padding(.top, 1)
+                        Image(systemName: "checkmark.shield").font(.ui.subheadline).foregroundStyle(Theme.success).padding(.top, 1)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
-                            Text(detail).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                            Text(title).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                            Text(detail).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
                     }
@@ -318,12 +341,23 @@ struct AgentInfo: Identifiable {
 private struct AgentCapabilityRow: View {
     let capability: AgentInfo.Capability
     @State private var shown = false
+    #if os(macOS)
+    private static let lucide: [String: DSIcons] = [
+        "Deploy": .rocket, "Databases": .database, "Logs": .scrollText,
+        "Domains & variables": .globe, "Operate": .activity, "Config as code": .fileCodeCorner,
+    ]
+    #endif
 
     var body: some View {
         Button { shown = true } label: {
             HStack(spacing: 12) {
-                Image(systemName: capability.icon).font(.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 20)
-                Text(capability.title).font(.subheadline).foregroundStyle(Theme.fg)
+                #if os(macOS)
+                // AgentsPage.tsx's CAPABILITIES icons.
+                DSIcon(Self.lucide[capability.title] ?? .circle, size: 16).foregroundStyle(DS.fgMuted).frame(width: 20)
+                #else
+                Image(systemName: capability.icon).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 20)
+                #endif
+                Text(capability.title).font(.ui.subheadline).foregroundStyle(Theme.fg)
                 Spacer()
             }
             .padding(.horizontal, 16)
@@ -334,7 +368,7 @@ private struct AgentCapabilityRow: View {
         .accessibilityHint(capability.detail)
         .popover(isPresented: $shown) {
             Text(capability.detail)
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 260, alignment: .leading)
@@ -382,10 +416,10 @@ private struct AgentCopyPromptButton: View {
             copied = true
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.caption.weight(.semibold))
+                Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.ui.caption.weight(.semibold))
                 Text(copied ? "Copied" : "Copy prompt")
             }
-            .font(.subheadline.weight(.semibold))
+            .font(.ui.subheadline.weight(.semibold))
             .foregroundStyle(Theme.accentFg)
             .padding(.horizontal, 12)
             .frame(height: 34)

@@ -64,7 +64,7 @@ struct ProjChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(on ? Theme.accentFg : Theme.fgMuted)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
@@ -120,7 +120,7 @@ struct ProjCheck: View {
 
     var body: some View {
         Image(systemName: on ? "checkmark.square.fill" : mixed ? "minus.square.fill" : "square")
-            .font(.title3)
+            .font(.ui.title3)
             .foregroundStyle(on || mixed ? Theme.fg : Theme.fgSubtle)
             .contentTransition(.symbolEffect(.replace))
             .accessibilityHidden(true)
@@ -134,7 +134,7 @@ struct ProjTag: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.weight(.semibold))
+            .font(.ui.caption2.weight(.semibold))
             .foregroundStyle(tone?.color ?? Theme.fgMuted)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -176,11 +176,20 @@ struct ProjFormSheet<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if let detail {
-                        Text(detail).font(.subheadline).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                        Text(detail).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                     }
                     content
                 }
@@ -193,7 +202,7 @@ struct ProjFormSheet<Content: View>: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     if let failure {
-                        Text(failure).font(.footnote).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(failure).font(.ui.footnote).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     Button(action: run) {
                         HStack(spacing: 8) {
@@ -233,12 +242,21 @@ struct ProjField: View {
     var axis: Axis = .horizontal
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !label.isEmpty {
-                Text(label).font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                Text(label).font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             }
             ProjInput(text: $text, placeholder: placeholder, mono: mono, secure: secure, keyboard: keyboard, axis: axis)
-            if let hint { Text(hint).font(.caption).foregroundStyle(Theme.fgSubtle).fixedSize(horizontal: false, vertical: true) }
+            if let hint { Text(hint).font(.ui.caption).foregroundStyle(Theme.fgSubtle).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
@@ -281,9 +299,18 @@ struct ProjMenuField<Value: Hashable>: View {
     let options: [(Value, String)]
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !label.isEmpty {
-                Text(label).font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                Text(label).font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             }
             Menu {
                 Picker(label, selection: $selection) {
@@ -293,7 +320,7 @@ struct ProjMenuField<Value: Hashable>: View {
                 HStack {
                     Text(options.first { $0.0 == selection }?.1 ?? "").foregroundStyle(Theme.fg).lineLimit(1)
                     Spacer(minLength: 8)
-                    Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Theme.fgSubtle)
+                    Image(systemName: "chevron.up.chevron.down").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
@@ -302,7 +329,7 @@ struct ProjMenuField<Value: Hashable>: View {
                 .contentShape(.rect)
             }
             .accessibilityLabel(label)
-            if let hint { Text(hint).font(.caption).foregroundStyle(Theme.fgSubtle).fixedSize(horizontal: false, vertical: true) }
+            if let hint { Text(hint).font(.ui.caption).foregroundStyle(Theme.fgSubtle).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
@@ -314,8 +341,17 @@ struct ProjSegments<Value: Hashable>: View {
     let options: [(Value, String)]
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Text(label).font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             Picker(label, selection: $selection) {
                 ForEach(options, id: \.0) { value, title in Text(title).tag(value) }
             }
@@ -331,11 +367,20 @@ struct ProjEmpty: View {
     var systemImage: String?
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(spacing: 8) {
             if let systemImage {
-                Image(systemName: systemImage).font(.title2).foregroundStyle(Theme.fgSubtle)
+                Image(systemName: systemImage).font(.ui.title2).foregroundStyle(Theme.fgSubtle)
             }
-            Text(text).font(.subheadline).foregroundStyle(Theme.fgMuted).multilineTextAlignment(.center)
+            Text(text).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
@@ -350,3 +395,65 @@ extension Binding where Value == Bool {
         self.init(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
     }
 }
+
+#if os(macOS)
+// MARK: - The Mac's look (docs/mac-design.md): forms are the dashboard's dialogs as window sheets.
+
+extension ProjFormSheet {
+    var macBody: some View {
+        DSDialog(title: title, description: detail, size: .lg) {
+            VStack(alignment: .leading, spacing: 20) {
+                content
+                if let failure { DSErrorState(message: failure) }
+            }
+        } footer: {
+            DSButton("Cancel", variant: .ghost) { dismiss() }.keyboardShortcut(.cancelAction)
+            DSButton(action, variant: .primary, loading: busy, action: run)
+                .disabled(!enabled || busy)
+                .keyboardShortcut(.defaultAction)
+        }
+    }
+}
+
+extension ProjField {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !label.isEmpty { Text(label).ds(DS.Text.body, .medium).foregroundStyle(DS.fg) }
+            if axis == .vertical {
+                DSTextArea(placeholder: placeholder, text: $text, minHeight: 80, mono: mono)
+            } else {
+                DSTextField(placeholder, text: $text, secure: secure, mono: mono)
+            }
+            if let hint { Text(hint).ds(DS.Text.xs).foregroundStyle(DS.fgSubtle).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+}
+
+extension ProjMenuField {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !label.isEmpty { Text(label).ds(DS.Text.body, .medium).foregroundStyle(DS.fg) }
+            DSSelect(selection: $selection, options: options.map { (value: $0.0, title: $0.1) })
+            if let hint { Text(hint).ds(DS.Text.xs).foregroundStyle(DS.fgSubtle).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+}
+
+extension ProjSegments {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label).ds(DS.Text.body, .medium).foregroundStyle(DS.fg)
+            DSSegmented(selection: $selection, options: options.map { (value: $0.0, title: $0.1) })
+        }
+    }
+}
+
+extension ProjEmpty {
+    var macBody: some View {
+        Text(text).ds(DS.Text.body, leading: .relaxed).foregroundStyle(DS.fgMuted).multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 32).padding(.horizontal, 16)
+    }
+}
+#endif

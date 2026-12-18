@@ -57,60 +57,58 @@ struct SetBackupsPane: View {
 
     @ViewBuilder
     private func destination(_ current: SetBackupTarget?) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
+        KitActionRow {
+            HStack(alignment: KitInset.centered ? .center : .top, spacing: KitInset.centered ? 24 : 12) {
                 SetMark(name: current?.type == "sftp" ? "externaldrive" : "cloud", tone: Theme.fgMuted)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(current.map(SetBackupProvider.name) ?? "Destination").font(.subheadline).foregroundStyle(Theme.fg)
+                    Text(current.map(SetBackupProvider.name) ?? "Destination").kitRowTitle().foregroundStyle(Theme.fg)
                     if let current {
-                        Text(SetBackupProvider.describe(current)).font(.caption.monospaced()).foregroundStyle(Theme.fgMuted)
+                        Text(SetBackupProvider.describe(current)).kitRowDetail(mono: true).foregroundStyle(Theme.fgMuted)
                     } else {
                         Text("None yet: backups stay on this server only. S3-compatible storage or an SFTP server takes encrypted copies.")
-                            .font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                            .kitRowDetail().foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            HStack(spacing: 8) {
+        } actions: {
                 if current != nil {
                     SmallButton(title: "Test") { dashboard = SetDashboardOnly(title: "Test", pane: "backups") }
                     SmallButton(title: "Change") { dashboard = SetDashboardOnly(title: "Change", pane: "backups") }
                     Button("Remove") { dashboard = SetDashboardOnly(title: "Remove Destination", pane: "backups") }
-                        .font(.subheadline.weight(.medium))
+                        .font(.ui.subheadline.weight(.medium))
                         .foregroundStyle(Theme.fgMuted)
                         .padding(.horizontal, 6)
                 } else {
                     SmallButton(title: "Add Destination", primary: true) { dashboard = SetDashboardOnly(title: "Add Destination", pane: "backups") }
                 }
-            }
-            .padding(.leading, 32)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.horizontal, KitInset.row)
+        .padding(.vertical, KitInset.settingRow)
     }
 
     private var recoveryKit: some View {
         let savedAt = overview.value?.kitSavedAt
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
+        return KitActionRow {
+            HStack(alignment: KitInset.centered ? .center : .top, spacing: KitInset.centered ? 24 : 12) {
                 SetMark(name: "key", tone: Theme.fgMuted)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Recovery kit").font(.subheadline).foregroundStyle(Theme.fg)
+                    Text("Recovery kit").kitRowTitle().foregroundStyle(Theme.fg)
                     if let savedAt {
                         Label("Saved \(setDate(savedAt)). It decrypts the off-site copies.", systemImage: "checkmark")
-                            .font(.caption).foregroundStyle(Theme.success)
+                            .kitRowDetail().foregroundStyle(Theme.success)
                     } else {
                         Text("Not saved yet: without it, the off-site copies cannot be read.")
-                            .font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                            .kitRowDetail().foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
+        } actions: {
             SmallButton(title: savedAt == nil ? "Download Kit" : "Download Again", systemImage: "arrow.down.to.line") {
                 dashboard = SetDashboardOnly(title: savedAt == nil ? "Download Kit" : "Download Again", pane: "backups")
             }
-            .padding(.leading, 32)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.horizontal, KitInset.row)
+        .padding(.vertical, KitInset.settingRow)
     }
 
     // MARK: Servera's database
@@ -131,9 +129,9 @@ struct SetBackupsPane: View {
                         ForEach(all ? list : Array(list.prefix(5))) { b in backupRow(b) }
                         if list.count > 5 {
                             Button(all ? "Show fewer" : "Show all \(list.count)") { withAnimation { all.toggle() } }
-                                .font(.caption.weight(.medium))
+                                .font(.ui.caption.weight(.medium))
                                 .foregroundStyle(Theme.fgMuted)
-                                .padding(.horizontal, 16)
+                                .padding(.horizontal, KitInset.row)
                                 .padding(.vertical, 10)
                         }
                     }
@@ -150,16 +148,23 @@ struct SetBackupsPane: View {
         }
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(setRelative(b.createdAt)).font(.subheadline).foregroundStyle(Theme.fg)
+                Text(setRelative(b.createdAt)).font(.ui.subheadline).foregroundStyle(Theme.fg)
                 if let error = b.error, !error.isEmpty {
-                    Text(error).font(.caption).foregroundStyle(Theme.danger).lineLimit(2)
+                    Text(error).font(.ui.caption).foregroundStyle(Theme.danger).lineLimit(2)
                 }
             }
             Spacer(minLength: 8)
-            Text(setBytes(b.sizeBytes)).font(.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
-            Image(systemName: symbol).font(.footnote).foregroundStyle(tone).frame(width: 22).accessibilityLabel(label)
+            Text(setBytes(b.sizeBytes)).font(.ui.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
+            Group {
+                #if os(macOS)
+                DSIcon(DSIcons(symbol: symbol) ?? .cloud, size: 14)
+                #else
+                Image(systemName: symbol).font(.ui.footnote)
+                #endif
+            }
+            .foregroundStyle(tone).frame(width: 22).accessibilityLabel(label)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .padding(.vertical, 12)
         .background(fresh == b.location ? Theme.success.opacity(0.08) : .clear)
         .contextMenu { Text(label) }

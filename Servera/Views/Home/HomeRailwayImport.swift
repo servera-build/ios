@@ -109,7 +109,7 @@ struct HomeRailwayImport: View {
     var body: some View {
         PaneScroll {
             Text("Recreate a Railway project's services, variables, domains and volumes in Servera.")
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
             steps
             switch step {
@@ -137,11 +137,11 @@ struct HomeRailwayImport: View {
                         if i < step {
                             Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.success)
                         } else {
-                            Text("\(i + 1)").font(.caption2.weight(.medium)).foregroundStyle(i == step ? Theme.accentFg : Theme.fgSubtle)
+                            Text("\(i + 1)").font(.ui.caption2.weight(.medium)).foregroundStyle(i == step ? Theme.accentFg : Theme.fgSubtle)
                         }
                     }
                     .frame(width: 20, height: 20)
-                    Text(label).font(.caption.weight(i == step ? .medium : .regular)).foregroundStyle(i == step ? Theme.fg : Theme.fgMuted)
+                    Text(label).font(.ui.caption.weight(i == step ? .medium : .regular)).foregroundStyle(i == step ? Theme.fg : Theme.fgMuted)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(i == step ? .isSelected : [])
@@ -153,7 +153,7 @@ struct HomeRailwayImport: View {
 
     private var tokenStep: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Railway API token").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Text("Railway API token").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             SecureField("", text: $token)
                 .textContentType(.password)
                 .textInputAutocapitalization(.never)
@@ -167,7 +167,7 @@ struct HomeRailwayImport: View {
                 .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
                 .accessibilityLabel("Railway API token")
             Text("Create an account or team token at \(Text("[railway.com/account/tokens](https://railway.com/account/tokens)").foregroundStyle(Theme.fg)). Servera keeps it, encrypted, for the cutover (pausing the apps and copying the data a last time) and drops it when you finish the move.")
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgSubtle)
                 .tint(Theme.fg)
         }
@@ -177,7 +177,7 @@ struct HomeRailwayImport: View {
     private var projectStep: some View {
         if projects.isEmpty {
             Text("This token has no access to any Railway project.")
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
@@ -190,10 +190,10 @@ struct HomeRailwayImport: View {
                             HStack(spacing: 12) {
                                 Image(systemName: p.id == projectID ? "largecircle.fill.circle" : "circle")
                                     .foregroundStyle(p.id == projectID ? Theme.fg : Theme.fgSubtle)
-                                Text(p.name).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                                Text(p.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
                                 Spacer(minLength: 8)
                                 Text("\(homePlural(p.services, "service")) · \(homePlural(p.environments.count, "environment"))")
-                                    .font(.caption)
+                                    .font(.ui.caption)
                                     .foregroundStyle(Theme.fgMuted)
                             }
                             .padding(.horizontal, 16)
@@ -216,7 +216,7 @@ struct HomeRailwayImport: View {
                     }
                 }
                 Text("Each environment comes over with its own services, branches, variables and domains, as on Railway.")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
             }
         }
@@ -358,24 +358,24 @@ struct HomeImportPlanView: View {
         let checklist = plan.checklist + plan.environments.flatMap { e in e.checklist.map { plan.environments.count > 1 ? "\(e.name): \($0)" : $0 } }
         VStack(alignment: .leading, spacing: 22) {
             HStack(spacing: 8) {
-                Text(plan.projectName).font(.headline).foregroundStyle(Theme.fg)
+                Text(plan.projectName).font(.ui.headline).foregroundStyle(Theme.fg)
                 Text("\(homePlural(plan.environments.count, "environment")) · \(homePlural(plan.serviceCount, "service"))")
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fgMuted)
                 if warnings > 0 {
                     Label(homePlural(warnings, "warning"), systemImage: "exclamationmark.triangle")
-                        .font(.caption.weight(.medium))
+                        .font(.ui.caption.weight(.medium))
                         .foregroundStyle(Theme.warning)
                 }
             }
             ForEach(Array(plan.environments.enumerated()), id: \.element.id) { i, e in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(e.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
+                        Text(e.name).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
                         Text([homePlural(e.services.count, "service"),
                               e.sharedVariables.isEmpty ? nil : homePlural(e.sharedVariables.count, "shared variable"),
                               i == 0 && plan.environments.count > 1 ? "main environment" : nil].compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption)
+                            .font(.ui.caption)
                             .foregroundStyle(Theme.fgMuted)
                     }
                     CardList {
@@ -389,12 +389,12 @@ struct HomeImportPlanView: View {
                         ForEach(Array(domains.enumerated()), id: \.offset) { _, d in
                             let state = Self.dnsState(d.state, d.provider)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(d.hostname).font(.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
+                                Text(d.hostname).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
                                 Text("\(d.service)\(plan.environments.count > 1 ? " · \(d.environment)" : "") · \(Text(state.0).foregroundStyle(state.1))")
-                                    .font(.caption)
+                                    .font(.ui.caption)
                                     .foregroundStyle(Theme.fgMuted)
                                 Text(d.cloudflare ? "Switched through Cloudflare" : d.dnsHost == "Cloudflare" ? "On Cloudflare: connect it to switch for you" : "You change its record")
-                                    .font(.caption)
+                                    .font(.ui.caption)
                                     .foregroundStyle(Theme.fgSubtle)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -406,13 +406,13 @@ struct HomeImportPlanView: View {
             }
             if !checklist.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("After the import", systemImage: "checklist").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+                    Label("After the import", systemImage: "checklist").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgMuted)
                     ForEach(checklist, id: \.self) { item in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text("•")
                             Text(item).fixedSize(horizontal: false, vertical: true)
                         }
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fgMuted)
                     }
                 }
@@ -432,11 +432,11 @@ struct HomeImportPlanView: View {
             ServiceIcon(kind: s.kind, template: s.template, icon: s.template, sourceType: src?.type, repo: src?.repo, image: src?.image, size: 22)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(s.name).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                    Text(s.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
                     badge(s.kind == "database" ? (s.template ?? "database") : "app")
                     if let builder { badge(builder) }
                 }
-                Text(source).font(.caption.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1).truncationMode(.middle)
+                Text(source).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 12) {
                     Text(homePlural(s.variables.count, "variable"))
                     if s.generateDomain {
@@ -445,11 +445,11 @@ struct HomeImportPlanView: View {
                     ForEach(s.customDomains, id: \.self) { Label($0, systemImage: "globe") }
                     if let mount = s.volumeMount { Label(mount, systemImage: "externaldrive") }
                 }
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgMuted)
                 .labelStyle(HomeTightLabel())
                 ForEach(s.warnings, id: \.self) { w in
-                    Label(w, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.warning).labelStyle(HomeTightLabel())
+                    Label(w, systemImage: "exclamationmark.triangle").font(.ui.caption).foregroundStyle(Theme.warning).labelStyle(HomeTightLabel())
                 }
             }
             Spacer(minLength: 0)
@@ -460,7 +460,7 @@ struct HomeImportPlanView: View {
 
     private func badge(_ text: String) -> some View {
         Text(text)
-            .font(.caption2.weight(.medium))
+            .font(.ui.caption2.weight(.medium))
             .foregroundStyle(Theme.fgMuted)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)

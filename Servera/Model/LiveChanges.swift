@@ -44,7 +44,7 @@ final class LiveChanges {
     func run() async {
         while !Task.isCancelled {
             do {
-                let opened: @Sendable () -> Void = { Task { @MainActor [weak self] in self?.opened() } }
+                let opened: @Sendable () -> Void = { [weak self] in Task { @MainActor in self?.opened() } }
                 for try await event in installation.client().events("/changes", onOpen: opened) {
                     guard event.name == "change", let change = try? APIClient.decode(LiveChange.self, from: event.data) else { continue }
                     receive(change)

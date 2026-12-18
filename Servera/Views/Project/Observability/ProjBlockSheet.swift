@@ -39,7 +39,7 @@ struct ProjBlockSheet: View {
             kindMenu
             if perService {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Services").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                    Text("Services").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                     ProjChips {
                         ProjChip(title: "All services", on: chosen.isEmpty) { chosen = [] }
                         ForEach(services) { s in
@@ -56,7 +56,7 @@ struct ProjBlockSheet: View {
                     errorsOnly = on
                     if !titleTouched { title = on ? "Error Logs" : "Logs" }
                 }))
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .tint(Theme.success)
             }
             if kind == "http_logs" {
@@ -71,7 +71,7 @@ struct ProjBlockSheet: View {
                     ProjField(label: "Description", text: $description, placeholder: "What this block is for")
                 } else {
                     Button { showDescription = true } label: { Label("Add Description", systemImage: "plus") }
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fgMuted)
                 }
             }
@@ -94,7 +94,7 @@ struct ProjBlockSheet: View {
         let info = ProjObs.kind(kind)
         let groups = ProjObs.kinds.map(\.group).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return VStack(alignment: .leading, spacing: 6) {
-            Text("Shows").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Text("Shows").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             Menu {
                 ForEach(groups, id: \.self) { g in
                     Section(g) {
@@ -114,7 +114,7 @@ struct ProjBlockSheet: View {
                     Image(systemName: info.icon).foregroundStyle(Theme.fgMuted).frame(width: 20)
                     Text(info.label).foregroundStyle(Theme.fg)
                     Spacer()
-                    Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Theme.fgSubtle)
+                    Image(systemName: "chevron.up.chevron.down").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)

@@ -105,7 +105,7 @@ struct ProjPreviewsSection: View {
             if ready, !uninstalled.isEmpty, let install = github?.installUrl, let url = URL(string: install) {
                 VStack(alignment: .leading, spacing: 6) {
                     warning("The GitHub App is not installed on \(uninstalled.joined(separator: ", ")): Servera cannot build its private repositories, and looks at pull requests only every five minutes.")
-                    Link("Install It", destination: url).font(.subheadline.weight(.medium)).foregroundStyle(Theme.warning).padding(.leading, 26)
+                    Link("Install It", destination: url).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.warning).padding(.leading, 26)
                 }
             }
             if settings.enabled, ready {
@@ -116,7 +116,7 @@ struct ProjPreviewsSection: View {
     }
 
     private func warning(_ text: String) -> some View {
-        Label(text, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.warning)
+        Label(text, systemImage: "exclamationmark.triangle").font(.ui.subheadline).foregroundStyle(Theme.warning)
     }
 
     /// What previews need before they can be turned on, as steps to take in order.
@@ -132,7 +132,7 @@ struct ProjPreviewsSection: View {
                          : "GitHub, GitLab, Gitea or Forgejo, so Servera sees pull and merge requests, clones their branches and shows the preview on each one.") {
                     if !githubReady {
                         Text(session.isAdmin ? "Connect one in the installation's Settings → Git." : "Ask the installation's owner (Settings → Git).")
-                            .font(.caption).foregroundStyle(Theme.fgSubtle)
+                            .font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                     }
                 }
                 step(done: hasRepo, title: "A service in \(base) built from a repository",
@@ -143,8 +143,8 @@ struct ProjPreviewsSection: View {
                         ForEach(connectable) { a in
                             VStack(alignment: .leading, spacing: 6) {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(a.name).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
-                                    Text(a.source == "image" ? "runs an image" : "no source yet").font(.caption).foregroundStyle(Theme.fgSubtle)
+                                    Text(a.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                                    Text(a.source == "image" ? "runs an image" : "no source yet").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                                 }
                                 SmallButton(title: "Connect Repository") { open(serviceID: a.id, environmentID: d.base?.id, tab: .settings) }
                             }
@@ -165,8 +165,8 @@ struct ProjPreviewsSection: View {
                 .symbolEffect(.pulse, isActive: pending)
                 .accessibilityLabel(done ? "Done" : "To do")
             VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(done ? Theme.fgMuted : Theme.fg)
-                Text(text).font(.caption).foregroundStyle(Theme.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.ui.subheadline.weight(.medium)).foregroundStyle(done ? Theme.fgMuted : Theme.fg)
+                Text(text).font(.ui.caption).foregroundStyle(Theme.fgSubtle).fixedSize(horizontal: false, vertical: true)
                 extra()
             }
             Spacer(minLength: 0)
@@ -183,7 +183,7 @@ struct ProjPreviewsSection: View {
             : d.github.app ? "Servera looks every five minutes (see above)."
             : "Servera looks every five minutes: without the GitHub App (Settings → Git), GitHub allows 60 requests an hour."
         return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "arrow.triangle.branch").font(.footnote).foregroundStyle(Theme.fgMuted).padding(.top, 2)
+            Image(systemName: "arrow.triangle.branch").font(.ui.footnote).foregroundStyle(Theme.fgMuted).padding(.top, 2)
             Group {
                 if d.repos.isEmpty {
                     Text("No service in \(d.base?.name ?? "the base environment") builds from a repository, so there are no pull requests to preview.")
@@ -193,7 +193,7 @@ struct ProjPreviewsSection: View {
                         .foregroundStyle(Theme.fgMuted)
                 }
             }
-            .font(.subheadline)
+            .font(.ui.subheadline)
             Spacer(minLength: 8)
             SmallButton(title: "Check Now", systemImage: "arrow.clockwise", busy: syncing) { Task { await sync() } }
         }
@@ -215,11 +215,11 @@ struct ProjPreviewsSection: View {
                 let st = Self.state[p.state] ?? (p.state, .neutral)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "arrow.triangle.pull").font(.footnote).foregroundStyle(Theme.fgMuted).padding(.top, 3)
+                        Image(systemName: "arrow.triangle.pull").font(.ui.footnote).foregroundStyle(Theme.fgMuted).padding(.top, 3)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("\(Text("#\(p.number)").foregroundStyle(Theme.fgMuted)) \(p.title)").font(.body.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                            Text("\(Text("#\(p.number)").foregroundStyle(Theme.fgMuted)) \(p.title)").font(.ui.body.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
                             Text("\(Text(p.headRef).monospaced()) → \(Text(p.baseRef).monospaced()) · \(p.author) · \(projRelative(p.updatedAt))")
-                                .font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
+                                .font(.ui.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
                         }
                         Spacer(minLength: 8)
                         ProjTag(text: st.0, tone: st.1 == .neutral ? nil : st.1)

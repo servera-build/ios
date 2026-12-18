@@ -56,13 +56,13 @@ struct ProjSourceForm: View {
                         }
                     }
                     Text("Cron syntax, in UTC. Each run starts the service, which stops when its command ends.")
-                        .font(.caption).foregroundStyle(Theme.fgSubtle)
+                        .font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                 }
             }
             ProjField(label: "Service name", hint: "Optional. Derived from the repository or image if empty.", text: $name)
             Label(cron ? "Runs on its schedule; Run Now in its panel starts one at once." : "Deploys to the current environment right away.",
                   systemImage: cron ? "clock" : "paperplane")
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgSubtle)
         }
     }
@@ -128,7 +128,7 @@ struct ProjFunctionForm: View {
                     if from == "repo" {
                         VStack(alignment: .leading, spacing: 6) {
                             ProjRepoField(client: context.client, workspace: session.workspace?.id, repo: $repo, picked: { branch = $0 ?? "" })
-                            Text("Each push to its branch deploys the folder again.").font(.caption).foregroundStyle(Theme.fgSubtle)
+                            Text("Each push to its branch deploys the folder again.").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                         }
                         ProjField(label: "Folder", text: $folder, placeholder: "functions/hello", mono: true)
                     } else {
@@ -139,7 +139,7 @@ struct ProjFunctionForm: View {
             ProjField(label: "Service name", hint: "Optional.", text: $name, placeholder: "function")
             Label(from == "here" && starter == "cron" ? "Runs every hour; change it in Settings." : "Deploys to the current environment right away.",
                   systemImage: from == "here" && starter == "cron" ? "clock" : "paperplane")
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgSubtle)
         }
         .task { await load() }
@@ -151,11 +151,11 @@ struct ProjFunctionForm: View {
         return Button { runtime = r.key } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("\(r.name) \(version)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
+                    Text("\(r.name) \(version)").font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
                     Spacer(minLength: 4)
                     Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Theme.fg : Theme.fgSubtle)
                 }
-                Text(Self.text[r.key] ?? "").font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(2, reservesSpace: true)
+                Text(Self.text[r.key] ?? "").font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(2, reservesSpace: true)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)

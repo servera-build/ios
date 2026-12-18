@@ -11,6 +11,22 @@ struct SvcBackupScheduleSettings: View {
         SvcSetting("Schedule",
                    detail: "How often backups are taken (UTC). More often means less to lose; frequent backups are thinned after two days to one a day.",
                    keywords: "backup cron schedule hourly daily") {
+            #if os(macOS)
+            // The frequency and how long to keep, side by side (a 9rem column for the days).
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    DSSelect(selection: frequency(schedule), options: svcBackupPresets.map { ($0.id, $0.label) } + [("custom", "Custom (cron)")])
+                        .accessibilityLabel("Backup frequency")
+                    if custom {
+                        SvcTextField(placeholder: "17 3 * * *", text: $draft.text("backup.schedule"), mono: true)
+                            .accessibilityLabel("Backup schedule")
+                    }
+                }
+                SvcTextField(placeholder: "14", text: $draft.integer("backup.retentionDays"), trailing: "days")
+                    .frame(width: 144)
+                    .accessibilityLabel("Retention in days")
+            }
+            #else
             CardList {
                 PickerRow(label: "Frequency", selection: Binding(get: { custom ? "custom" : svcBackupPreset(schedule) }, set: { id in
                     if id == "custom" {
@@ -31,12 +47,24 @@ struct SvcBackupScheduleSettings: View {
                         .accessibilityLabel("Retention in days")
                 }
             }
+            #endif
         }
         .onAppear {
             guard !started else { return }
             started = true
             custom = svcBackupPreset(schedule) == "custom"
         }
+    }
+
+    private func frequency(_ schedule: String) -> Binding<String> {
+        Binding(get: { custom ? "custom" : svcBackupPreset(schedule) }, set: { id in
+            if id == "custom" {
+                custom = true
+            } else {
+                custom = false
+                draft["backup.schedule"] = .text(svcBackupPresets.first { $0.id == id }?.cron ?? "")
+            }
+        })
     }
 }
 
@@ -87,18 +115,18 @@ struct SvcMonitorsSection: View {
 
     private func row(_ m: SvcMonitor) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "bell").font(.footnote).foregroundStyle(Theme.fgMuted)
+            Image(systemName: "bell").font(.ui.footnote).foregroundStyle(Theme.fgMuted)
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(Self.units[m.metric] ?? m.metric) \(m.comparison == "below" ? "<" : ">") \(formatted(m.threshold))\(Text(" for \(m.durationMinutes)m").foregroundStyle(Theme.fgSubtle))")
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     Text(m.state)
-                        .font(.caption.weight(.medium))
+                        .font(.ui.caption.weight(.medium))
                         .foregroundStyle(m.state == "alerting" ? Theme.danger : Theme.success)
                     if let last = m.lastValue {
-                        Text("now \(String(format: "%.1f", last))").font(.caption.monospacedDigit()).foregroundStyle(Theme.fgSubtle)
+                        Text("now \(String(format: "%.1f", last))").font(.ui.caption.monospacedDigit()).foregroundStyle(Theme.fgSubtle)
                     }
                 }
             }
@@ -107,7 +135,7 @@ struct SvcMonitorsSection: View {
                 .labelsHidden()
                 .tint(Theme.success)
             Button { Task { await delete(m) } } label: {
-                Image(systemName: "trash").font(.footnote).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34).contentShape(.rect)
+                Image(systemName: "trash").font(.ui.footnote).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Delete monitor")
@@ -130,12 +158,12 @@ struct SvcMonitorsSection: View {
                 SvcLabeledField(label: Self.units[metric] ?? "Threshold", text: $threshold, placeholder: "", keyboard: .decimalPad)
                 SvcLabeledField(label: "For (min)", text: $minutes, placeholder: "5")
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, KitInset.row)
             .padding(.top, 6)
             if let description = metrics[metric] {
-                Text(description).font(.caption).foregroundStyle(Theme.fgSubtle).padding(.horizontal, 16).padding(.top, 6)
+                Text(description).font(.ui.caption).foregroundStyle(Theme.fgSubtle).padding(.horizontal, KitInset.row).padding(.top, 6)
             }
-            if let failure { SvcFailure(text: failure).padding(.horizontal, 16).padding(.top, 6) }
+            if let failure { SvcFailure(text: failure).padding(.horizontal, KitInset.row).padding(.top, 6) }
             HStack(spacing: 8) {
                 Spacer()
                 SmallButton(title: "Cancel") { adding = false }

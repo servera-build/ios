@@ -132,10 +132,10 @@ struct SetUpdatesPane: View {
         let width = min(98, Double(at) * share + share * (phase == "servers" ? 0.15 + servers * 0.8 : 0.55))
         return VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Upgrading to \(target)").font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
+                Text("Upgrading to \(target)").font(.ui.title3.weight(.semibold)).foregroundStyle(Theme.fg)
                 Text(phase == "restart" ? "Servera is restarting on the new version: a few seconds. This page waits for it; apps keep running."
                      : "You can leave this page: the upgrade carries on, and Projects shows how it ended.")
-                    .font(.subheadline).foregroundStyle(Theme.fgMuted)
+                    .font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
             }
             ProgressView(value: width, total: 100).tint(Theme.accent).animation(.easeOut(duration: 0.7), value: width)
             VStack(alignment: .leading, spacing: 12) {
@@ -150,7 +150,7 @@ struct SetUpdatesPane: View {
                         }
                         Text(state == "failed" ? "\(failedServer?.node ?? "") did not upgrade: \(failedServer?.detail ?? "")"
                              : state == "done" ? labels[p]?.1 ?? "" : labels[p]?.0 ?? "")
-                            .font(.subheadline.weight(state == "active" ? .medium : .regular))
+                            .font(.ui.subheadline.weight(state == "active" ? .medium : .regular))
                             .foregroundStyle(state == "todo" ? Theme.fgSubtle : Theme.fg)
                     }
                     .frame(minHeight: 22)
@@ -168,8 +168,8 @@ struct SetUpdatesPane: View {
                 .font(.system(size: 52, weight: .light))
                 .foregroundStyle(Theme.success)
                 .symbolEffect(.bounce, options: .nonRepeating)
-            Text("Servera is on \(done.to)").font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
-            Text(facts.joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.fgMuted)
+            Text("Servera is on \(done.to)").font(.ui.title3.weight(.semibold)).foregroundStyle(Theme.fg)
+            Text(facts.joined(separator: " · ")).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
@@ -194,7 +194,7 @@ struct SetUpdatesPane: View {
     private func releaseNotes(_ r: SetRelease, info: String) -> some View {
         SetSection(title: "What’s new in \(r.version)", info: info) {
             if let url = URL(string: r.url) {
-                Link(destination: url) { Label("Release page", systemImage: "arrow.up.right").font(.caption.weight(.medium)) }
+                Link(destination: url) { Label("Release page", systemImage: "arrow.up.right").font(.ui.caption.weight(.medium)) }
                     .foregroundStyle(Theme.fgMuted)
             }
         } content: {
@@ -208,7 +208,7 @@ struct SetUpdatesPane: View {
         return SetSection(title: "Servers",
                           info: "Each server runs an agent; it should run the same version as Servera. Servers are upgraded one at a time, each going back on its own if its new agent does not connect.") {
             if u.nodesRunning {
-                Text("Upgrading \(u.nodesCurrent ?? "")…").font(.caption).foregroundStyle(Theme.fgMuted)
+                Text("Upgrading \(u.nodesCurrent ?? "")…").font(.ui.caption).foregroundStyle(Theme.fgMuted)
             } else if !behind.isEmpty, !v.updateAvailable, Self.isRelease(v.current) {
                 SmallButton(title: behind.count == 1 ? "Upgrade Server" : "Upgrade \(behind.count) Servers") {
                     dashboard = SetDashboardOnly(title: "Upgrade the servers to \(v.current)?", pane: "updates",
@@ -225,17 +225,35 @@ struct SetUpdatesPane: View {
                         : !n.online ? ("Offline", Theme.fgSubtle)
                         : n.controlPlane || Self.same(n.version, v.current) ? ("Up to date", Theme.success)
                         : ("Older agent", Theme.warning)
+                    Group {
+                    #if os(macOS)
+                    // The dashboard's columns: the server, its version, its state.
+                    HStack(spacing: 12) {
+                        Text("\(Text(n.name).fontWeight(.medium))\(Text(n.controlPlane ? "  runs Servera" : "").font(.ui.caption).foregroundStyle(Theme.fgSubtle))")
+                            .font(.ui.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(n.version.isEmpty ? "unknown" : n.version).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted)
+                            .lineLimit(1).frame(width: 160, alignment: .leading)
+                        HStack(spacing: 8) {
+                            Text(label).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                            SetDot(tone: tone)
+                        }
+                        .frame(width: 176, alignment: .trailing)
+                    }
+                    #else
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(n.name).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                            Text(n.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
                             Text("\(n.version.isEmpty ? "unknown" : n.version)\(n.controlPlane ? " · runs Servera" : "")")
-                                .font(.caption.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                                .font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1)
                         }
                         Spacer(minLength: 8)
                         SetStateLabel(text: label, tone: tone)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 11)
+                    #endif
+                    }
+                    .padding(.horizontal, KitInset.row)
+                    .padding(.vertical, KitInset.centered ? 12 : 11)
                 }
             }
         }
@@ -354,18 +372,18 @@ private struct SetLastUpgrade: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(st.from.isEmpty ? "…" : st.from) → \(st.version)\(st.state == "rolled-back" ? ", back on \(st.from.isEmpty ? current : st.from)" : "")")
-                                .font(.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
-                            Text(setRelative(updated)).font(.caption).foregroundStyle(Theme.fgMuted)
+                                .font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
+                            Text(setRelative(updated)).font(.ui.caption).foregroundStyle(Theme.fgMuted)
                         }
                         Spacer(minLength: 8)
                         SetStateLabel(text: label, tone: tone)
                         if !st.log.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Button(shown ? "Hide Log" : "Log") { withAnimation(.snappy) { open = !shown } }
-                                .font(.subheadline.weight(.medium))
+                                .font(.ui.subheadline.weight(.medium))
                                 .foregroundStyle(Theme.fg)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 12)
                 }
                 if shown, !st.log.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { SetLogText(text: st.log) }
@@ -381,7 +399,7 @@ private struct SetLogText: View {
     var body: some View {
         ScrollView {
             Text(text)
-                .font(.caption2.monospaced())
+                .font(.ui.caption2.monospaced())
                 .foregroundStyle(Theme.fgMuted)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -399,7 +417,7 @@ struct SetCodeBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.caption).foregroundStyle(Theme.fgSubtle)
+            Text(title).font(.ui.caption).foregroundStyle(Theme.fgSubtle)
             SetCopyField(value: code, label: "Copy the command")
         }
     }
@@ -414,7 +432,7 @@ private struct SetReleaseNotes: View {
 
     var body: some View {
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text("No notes for this release.").font(.subheadline).foregroundStyle(Theme.fgMuted)
+            Text("No notes for this release.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
         } else {
             let long = height > fold + 40
             VStack(alignment: .leading, spacing: 8) {
@@ -430,7 +448,7 @@ private struct SetReleaseNotes: View {
                     }
                 if long {
                     Button(all ? "Show less" : "Show all notes") { withAnimation(.snappy) { all.toggle() } }
-                        .font(.caption.weight(.medium))
+                        .font(.ui.caption.weight(.medium))
                         .foregroundStyle(Theme.fgMuted)
                 }
             }
@@ -492,13 +510,13 @@ struct SetMarkdown: View {
                         Text("•").foregroundStyle(Theme.fgSubtle)
                         inline(text).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                 case .code(let text):
-                    Text(text).font(.caption.monospaced()).foregroundStyle(Theme.fgMuted)
+                    Text(text).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted)
                         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.surface2, in: .rect(cornerRadius: Theme.control))
                 case .paragraph(let text):
-                    inline(text).font(.subheadline).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
+                    inline(text).font(.ui.subheadline).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

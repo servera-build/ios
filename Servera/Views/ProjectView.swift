@@ -113,7 +113,7 @@ struct ProjectView: View {
                 #endif
             } else {
                 ProjectCanvas(services: services, connections: connections, selectedID: $selectedID,
-                              visibleWidth: wide && selectedID != nil ? canvasSize.width - panelWidth - 32 : nil,
+                              visibleWidth: wide && selectedID != nil ? canvasSize.width - visiblePanelWidth - 32 : nil,
                               visibleHeight: wide || selectedID == nil ? nil : detent == .large ? canvasSize.height * 0.12 : canvasSize.height * 0.46,
                               bottomInset: bottomInset, move: move,
                               openVolume: { id, volume in openVolume = VolumeRequest(serviceID: id, volume: volume) },
@@ -143,10 +143,30 @@ struct ProjectView: View {
     /// dashboard's; a narrower window opens it in a sheet from the bottom.
     /// Room for the floating panel beside the canvas: an iPad, an unfolded Duo (still a compact size
     /// class), a phone on its side.
+    #if os(macOS)
+    private var wide: Bool { true }
+    /// The Mac panel's width (MacPanelShadow), for the canvas to keep its cards beside it.
+    private var macPanelWidth: CGFloat {
+        min(canvasSize.width - 24, MacPanelShadow.width(window: canvasSize.width + 68, wide: panelTab == .database || panelTab == .code))
+    }
+    #else
     private var wide: Bool { canvasSize.width >= 700 }
+    #endif
 
     @ViewBuilder
     private var floatingPanel: some View {
+        #if os(macOS)
+        // The dashboard's sheet beside the canvas: 12 points in from its edges, clamp(560, 58vw,
+        // 1040) wide (wider for data and code), flat on the surface.
+        if let id = selectedID, let context = context(for: id) {
+            MacServicePanel(context: context, request: panelRequest, tab: $panelTab, onClose: { selectedID = nil })
+                .frame(width: macPanelWidth)
+                .frame(maxHeight: .infinity)
+                .macPanelFrame()
+                .padding(12)
+                .transition(.offset(x: 32).combined(with: .opacity).animation(.dsSoft(DS.Motion.slideIn)))
+        }
+        #else
         if wide, let id = selectedID, let context = context(for: id) {
             ServicePanel(context: context, request: panelRequest, tab: $panelTab, onClose: { selectedID = nil })
                 .frame(width: panelWidth)
@@ -157,7 +177,17 @@ struct ProjectView: View {
                 .padding(.trailing, 16)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
         }
+        #endif
     }
+
+    private var visiblePanelWidth: CGFloat {
+        #if os(macOS)
+        macPanelWidth
+        #else
+        panelWidth
+        #endif
+    }
+
 
     /// The panel's left edge: drag it to make the panel wider or narrower.
     private var resizeHandle: some View {
@@ -262,7 +292,7 @@ struct ProjectView: View {
                     .foregroundStyle(Theme.fg)
                     .underline()
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .background(Theme.surface2, in: .capsule)
@@ -330,11 +360,15 @@ struct ServiceNode: View {
         let changed = pendingChanges > 0 && !NodeStatus(item).busy
         return Button { openVolume?(volume) } label: {
             HStack(spacing: 10) {
-                Image(systemName: "externaldrive").font(.subheadline)
-                Text(volume.name).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "externaldrive").font(.ui.subheadline)
+                Text(volume.name).nodeFont(mac: (13, .regular, false), ios: .subheadline).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 if let used = volume.usedBytes, used > 0 {
-                    Text(formatBytes(Double(used))).font(.caption.monospaced()).monospacedDigit()
+                    #if os(macOS)
+                    Text(DSFormat.bytes(Double(used), digits: 0)).ds(DS.Text.micro, design: .mono).monospacedDigit()
+                    #else
+                    Text(formatBytes(Double(used))).font(.ui.caption.monospaced()).monospacedDigit()
+                    #endif
                 }
             }
             .foregroundStyle(Theme.fgMuted)
@@ -365,17 +399,20 @@ struct ServiceNode: View {
         let changes = pendingChanges
         let changed = changes > 0 && !status.busy
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: NodeCardMetrics.iconGap) {
                 ServiceIcon(item, size: 28)
+                    #if os(macOS)
+                    .frame(height: 32)
+                    #endif
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.service.name)
-                        .font(.body.weight(.semibold))
+                        .nodeFont(mac: (15, .semibold, true), ios: .body.weight(.semibold))
                         .foregroundStyle(Theme.fg)
                         .lineLimit(1)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.subheadline)
+                            .nodeFont(mac: (13, .regular, false), ios: .subheadline)
                             .foregroundStyle(Theme.fgMuted)
                             .lineLimit(1)
                     }
@@ -387,33 +424,44 @@ struct ServiceNode: View {
             HStack(spacing: 10) {
                 if changed {
                     Image(systemName: "exclamationmark.circle")
-                        .font(.subheadline.weight(.medium))
+                        .font(.ui.subheadline.weight(.medium))
                         .foregroundStyle(Theme.change)
                     Text(changes == 1 ? "1 Change" : "\(changes) Changes")
-                        .font(.subheadline.weight(.medium))
+                        .nodeFont(mac: (13, .medium, false), ios: .subheadline.weight(.medium))
                         .foregroundStyle(Theme.change)
                 } else {
                     StatusDot(tone: status.tone, pulsing: status.busy)
                     Text(status.label)
-                        .font(.subheadline.weight(.medium))
+                        .nodeFont(mac: (13, .medium, false), ios: .subheadline.weight(.medium))
                         .foregroundStyle(status.tone == Theme.fgSubtle ? Theme.fgMuted : status.tone)
                 }
                 // Works, but something needs a person: amber and still, unlike work in progress.
                 if let count = item.attention?.count, count > 0 {
                     Spacer(minLength: 8)
                     HStack(spacing: 4) {
+                        #if os(macOS)
+                        // AttentionMark: a 15-point triangle and the count in caption semibold.
+                        DSIcon(.triangleExclamationPoint, size: 15)
+                        Text("\(count)").ds(DS.Text.caption, .semibold, leading: .none).monospacedDigit()
+                        #else
                         Image(systemName: "exclamationmark.triangle")
                         Text("\(count)").monospacedDigit()
+                        #endif
                     }
-                    .font(.footnote.weight(.semibold))
+                    #if os(iOS)
+                    .font(.ui.footnote.weight(.semibold))
+                    #endif
                     .foregroundStyle(Theme.warning)
                     .accessibilityLabel(count == 1 ? "1 item needs attention" : "\(count) items need attention")
                 }
             }
-            .padding(.top, 24)
+            #if os(macOS)
+            .frame(minHeight: (item.attention?.count ?? 0) > 0 ? 21 : 19)
+            #endif
+            .padding(.top, NodeCardMetrics.statusGap)
             if status.failing, let detail = (item.next ?? item.deployment)?.statusDetail, !detail.isEmpty {
                 Text(detail)
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.danger.opacity(0.9))
                     .lineLimit(2)
                     .padding(.top, 8)
@@ -430,7 +478,7 @@ struct ServiceNode: View {
         .overlay(alignment: .topTrailing) {
             if changed {
                 Text("Edited")
-                    .font(.caption2.weight(.semibold))
+                    .font(.ui.caption2.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -438,10 +486,22 @@ struct ServiceNode: View {
                     .padding(14)
             }
         }
+        #if os(macOS)
+        // The dashboard keeps the card's own border (red while it fails, violet when changed) and
+        // rings a selected card outside it in the accent.
+        .overlay(RoundedRectangle(cornerRadius: Theme.card)
+            .strokeBorder(changed ? Theme.change.opacity(0.55) : status.failing ? Theme.danger.opacity(0.55) : Theme.borderStrong, lineWidth: 1))
+        .overlay {
+            if selected {
+                RoundedRectangle(cornerRadius: Theme.card + 1.5).strokeBorder(Theme.accent, lineWidth: 1.5).padding(-1.5)
+            }
+        }
+        #else
         .overlay(RoundedRectangle(cornerRadius: Theme.card)
             .strokeBorder(selected ? Theme.accent : changed ? Theme.change.opacity(0.55) : status.failing ? Theme.danger.opacity(0.55) : Theme.borderStrong,
                           lineWidth: selected ? 1.5 : 1))
-        .shadow(color: .black.opacity(0.18), radius: 15, y: 10)
+        #endif
+        .nodeShadow(selected: selected)
         .animation(.smooth(duration: 0.3), value: changed)
         .accessibilityElement(children: .combine)
         .accessibilityHint(changed ? "Changes wait for a deploy" : "")
@@ -460,6 +520,41 @@ struct ServiceNode: View {
         if let host = (item.domains ?? []).primary?.hostname ?? item.domains?.first?.hostname { return host }
         if item.service.kind == "app", item.config?.source?.type == nil { return "No source yet" }
         return nil
+    }
+}
+
+/// The card's type and spacing: the dashboard's on the Mac (ProjectCanvas.tsx), the phone's own.
+private enum NodeCardMetrics {
+    #if os(macOS)
+    static let statusGap: CGFloat = 28
+    static let iconGap: CGFloat = 18
+    #else
+    static let statusGap: CGFloat = 24
+    static let iconGap: CGFloat = 14
+    #endif
+}
+
+private extension View {
+    /// The Mac's size and weight (tight lines for the title), or the phone's font.
+    @ViewBuilder
+    func nodeFont(mac: (size: CGFloat, weight: Font.Weight, tight: Bool), ios: Font) -> some View {
+        #if os(macOS)
+        self.ds(mac.size, mac.weight, leading: mac.tight ? .tight : .normal)
+        #else
+        self.font(ios)
+        #endif
+    }
+
+    /// The card's shadow: 0 10px 30px -16px rgb(0 0 0 / .35), deeper when selected, on the Mac.
+    @ViewBuilder
+    func nodeShadow(selected: Bool) -> some View {
+        #if os(macOS)
+        let rest = [ShadowLayer(x: 0, y: 10, blur: 30, spread: -16, color: RGBA(0, 0, 0, 0.35))]
+        let lifted = [ShadowLayer(x: 0, y: 24, blur: 60, spread: -18, color: RGBA(0, 0, 0, 0.5))]
+        self.dsShadow(DynamicShadow(light: selected ? lifted : rest, dark: selected ? lifted : rest), radius: Theme.card)
+        #else
+        self.shadow(color: .black.opacity(0.18), radius: 15, y: 10)
+        #endif
     }
 }
 

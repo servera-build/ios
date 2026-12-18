@@ -192,11 +192,11 @@ struct InstallationView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Projects")
-                    .font(.largeTitle.weight(.bold))
+                    .font(.ui.largeTitle.weight(.bold))
                     .foregroundStyle(Theme.fg)
                 if let count {
                     Text("\(count)")
-                        .font(.title.weight(.medium))
+                        .font(.ui.title.weight(.medium))
                         .foregroundStyle(Theme.fgSubtle)
                 }
                 Spacer()
@@ -205,7 +205,7 @@ struct InstallationView: View {
                         Circle().fill(Theme.danger).frame(width: 7, height: 7)
                         Text("\(failing) failing")
                     }
-                    .font(.subheadline.weight(.medium))
+                    .font(.ui.subheadline.weight(.medium))
                     .foregroundStyle(Theme.fgMuted)
                 }
             }
@@ -228,7 +228,7 @@ struct InstallationView: View {
                     .foregroundStyle(Theme.fgSubtle)
             }
         }
-        .font(.body)
+        .font(.ui.body)
         .padding(.horizontal, 12)
         .frame(height: 44)
         .background(Theme.surface2, in: .rect(cornerRadius: Theme.control))
@@ -239,7 +239,7 @@ struct InstallationView: View {
     private func group(_ title: String, _ projects: [ProjectSummary]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.ui.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.fgMuted)
                 .padding(.horizontal, 4)
             grid(projects)
@@ -301,7 +301,7 @@ struct InstallationView: View {
             }
         } label: {
             Text(String(installation.userName.prefix(1)).uppercased())
-                .font(.footnote.weight(.semibold))
+                .font(.ui.footnote.weight(.semibold))
                 .foregroundStyle(Theme.accentFg)
                 .frame(width: 30, height: 30)
                 .background(Theme.accent, in: .circle)

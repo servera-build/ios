@@ -45,7 +45,7 @@ struct SetPhonePane: View {
                 note("This build of the app has no notification relay.")
             } else if let problem {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(problem).font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                    Text(problem).font(.ui.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
                     if denied {
                         SmallButton(title: "Open iOS Settings") {
                             if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
@@ -53,7 +53,7 @@ struct SetPhonePane: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, KitInset.row)
                 .padding(.vertical, 12)
             }
             if on {
@@ -67,9 +67,9 @@ struct SetPhonePane: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.subheadline).foregroundStyle(Theme.fgMuted)
+            .font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, KitInset.row)
             .padding(.vertical, 12)
     }
 

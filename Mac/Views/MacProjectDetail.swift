@@ -1,19 +1,21 @@
 import SwiftUI
 
-/// A project in a Mac window, as the dashboard's project layout: the toolbar names it and its
-/// environment, the sections (Architecture, Observability, Logs, Settings) are a segmented control
-/// in its middle, and the project's buttons sit at its end. The canvas fills the window, the
-/// service open in the dashboard's floating panel on its right.
+/// A project in a Mac window, as the dashboard's project layout (ProjectLayout.tsx): a bar names
+/// the project and its environment, a rail leads to its places (Architecture, Observability, Logs,
+/// Settings), and the place sits in a framed panel.
 struct MacProjectDetail: View {
     let installation: Installation
+    /// The workspace's projects, for the bar's picker.
+    var projects: [ProjectSummary] = []
+    var actions = MacShellActions()
+    var openProject: (UUID) -> Void = { _ in }
     @State private var project: ProjectSummary
+    @State private var environmentList: [ProjEnvironment] = []
     @Environment(AppModel.self) private var model
     @Environment(TermSessions.self) private var terminals
     @Environment(LiveChanges.self) private var live
     @State private var environmentID: UUID?
     @State private var commands = MacProjectCommands()
-    /// A narrow window: the sections show as icons, so the toolbar keeps them.
-    @State private var narrow = false
     /// The settings section a dashboard address asked for.
     @State private var settingsStart: ProjSettingsSection?
     /// The search the project's Logs opens with (a service's "Open in the project's Logs").
@@ -21,8 +23,12 @@ struct MacProjectDetail: View {
     @State private var composeNote: Toast?
     @State private var links = MacLinks.shared
 
-    init(installation: Installation, project: ProjectSummary) {
+    init(installation: Installation, project: ProjectSummary, projects: [ProjectSummary] = [],
+         actions: MacShellActions = MacShellActions(), openProject: @escaping (UUID) -> Void = { _ in }) {
         self.installation = installation
+        self.projects = projects
+        self.actions = actions
+        self.openProject = openProject
         _project = State(initialValue: project)
     }
 
@@ -34,37 +40,15 @@ struct MacProjectDetail: View {
 
     var body: some View {
         sectionContent
-        .frame(minWidth: 640, minHeight: 480)
-        .background(Theme.bg)
-        .onGeometryChange(for: Bool.self) { $0.size.width < 1000 } action: { narrow = $0 }
-        // The breadcrumb names the project: the window keeps its title for the Window menu only.
-        .navigationTitle(project.name)
-        .toolbar(removing: .title)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 640, minHeight: 480)
+            .navigationTitle(project.name)
+            .toolbar(removing: .title)
+            .toolbar { projectToolbar }
+            .macToolbarGround()
         .macMenus(project: commands)
-        .toolbar {
-            ToolbarItem(placement: .navigation) { breadcrumb }
-            ToolbarItem(placement: .principal) {
-                Picker("Section", selection: $commands.section) {
-                    ForEach(MacProjectSection.allCases) { section in
-                        Label(section.rawValue, systemImage: section.icon).tag(section)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .modifier(MacSectionLabels(iconOnly: narrow))
-                .fixedSize()
-                .help("⌘1 to ⌘4")
-            }
-            if let context {
-                ToolbarItem(placement: .primaryAction) {
-                    ProjectActions(context: context, presents: false)
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Command Palette", systemImage: "command") { commands.showPalette(addOnly: false) }
-                        .help("Add an app, database or bucket, or go to a service (⌘K)")
-                }
-            }
-        }
+        // Names ⌘1–⌘4 in the View menu after the project's sections.
+        .focusedSceneValue(\.macInProject, true)
         // The add menu's forms (repository, image, function, cron, database, template), shown from
         // the content: a sheet on a toolbar item does not show on the Mac.
         .background {
@@ -92,7 +76,7 @@ struct MacProjectDetail: View {
             }
         }
         .toast($composeNote)
-        .sheet(isPresented: $commands.palette) {
+        .macPalette(isPresented: $commands.palette) {
             if let context {
                 MacCommandPalette(context: context, commands: commands, addOnly: commands.paletteAddOnly,
                                   switchEnvironment: { environmentID = $0 })
@@ -111,6 +95,7 @@ struct MacProjectDetail: View {
         .onDisappear { terminals.closeAll() }
         .task(id: project.id) {
             while !Task.isCancelled {
+                if let detail = try? await installation.client().projDetail(project.id) { environmentList = detail.environments }
                 await LiveChanges.wait(live, seconds: 15, project: project.id)
                 await reloadProject()
             }
@@ -172,25 +157,55 @@ struct MacProjectDetail: View {
         }
     }
 
+    /// The project's toolbar, a Mac toolbar in the dashboard's look: the project and environment
+    /// pickers on the leading side, the sections as the dashboard's segmented control, and the
+    /// project's buttons, Find (⌘K) and Add on the trailing side. No glass behind the items.
+    @ToolbarContentBuilder
+    private var projectToolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            MacProjectPickers(installation: installation, project: project, projects: projects.isEmpty ? [project] : projects,
+                              environmentID: $environmentID, environments: environmentList,
+                              newProject: actions.newProject, openProject: openProject)
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .principal) {
+            DSSegmented(selection: $commands.section, options: MacProjectSection.allCases.map { ($0, $0.rawValue) },
+                        icon: { $0.dsIcon })
+                .help("⌘1 to ⌘4")
+                // A group of its own, so each section keeps its name rather than the item's.
+                .accessibilityElement(children: .contain)
+        }
+        .sharedBackgroundVisibility(.hidden)
+        if let context {
+            ToolbarItem(placement: .primaryAction) {
+                MacProjectBarButtons(context: context)
+                    .accessibilityElement(children: .contain)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .primaryAction) {
+                HStack(spacing: 6) {
+                    Button { commands.showPalette(addOnly: false) } label: {
+                        HStack(spacing: 4) {
+                            Text("Find")
+                            DSKbd("⌘K").padding(.leading, 4)
+                        }
+                    }
+                    .buttonStyle(.ds(.ghost, size: .sm, icon: .search))
+                    .help("Go to a service, or add one (⌘K)")
+                    Button("Add") { commands.showPalette(addOnly: true) }
+                        .buttonStyle(.ds(.primary, size: .sm, icon: .plus))
+                        .help("Add an app, database or bucket (⌘N)")
+                }
+                .padding(.trailing, 6)
+                .accessibilityElement(children: .contain)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+    }
+
     private func reloadProject() async {
         let list: [ProjectSummary]? = try? await installation.client().get("/projects")
         if let fresh = list?.first(where: { $0.id == project.id }) { project = fresh }
-    }
-
-    private var breadcrumb: some View {
-        HStack(spacing: 8) {
-            ProjectLogo(address: project.logo, installation: installation, size: 22)
-            Text(project.name)
-                .font(.headline)
-                .foregroundStyle(Theme.fg)
-                .lineLimit(1)
-            if let context {
-                Text("/").foregroundStyle(Theme.fgSubtle)
-                ProjEnvironmentMenu(context: context, environmentID: $environmentID, reload: { await reloadProject() }, presents: false)
-                    .fixedSize()
-            }
-        }
-        .padding(.horizontal, 6)
     }
 }
 
@@ -204,6 +219,7 @@ struct MacProjectWindow: View {
             MacInstallationScope(installation: installation) {
                 MacProjectLoader(installation: installation, projectID: ref.projectID)
             }
+            .macWindowRoot()
         } else {
             ScreenMessage(title: "Not connected", detail: "This Mac is no longer paired with the project's installation.")
                 .frame(minWidth: 480, minHeight: 320)
@@ -215,12 +231,19 @@ private struct MacProjectLoader: View {
     let installation: Installation
     let projectID: UUID
     @State private var project: ProjectSummary?
+    @State private var all: [ProjectSummary] = []
     @State private var failure: String?
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         Group {
             if let project {
-                MacProjectDetail(installation: installation, project: project)
+                MacProjectDetail(installation: installation, project: project,
+                                 projects: all.filter { $0.workspaceId == project.workspaceId },
+                                 actions: MacShellActions(settings: { pane in MacSettingsState.shared.open(pane.map(MacSettingsItem.pane)) },
+                                                          home: { MacActive.shared.ensureMain(); NSApp.activate() }),
+                                 openProject: { id in if let p = all.first(where: { $0.id == id }) { self.project = p } })
+                    .id(project.id)
                     .navigationTitle(project.name)
             } else if let failure {
                 ScreenMessage(title: "Not loaded", detail: failure, action: ("Try Again", { Task { await load() } }))
@@ -236,17 +259,10 @@ private struct MacProjectLoader: View {
     private func load() async {
         do {
             let list: [ProjectSummary] = try await installation.client().get("/projects")
+            all = list
             if let found = list.first(where: { $0.id == projectID }) { project = found } else { failure = "The project is gone." }
         } catch {
             failure = error.localizedDescription
         }
-    }
-}
-
-private struct MacSectionLabels: ViewModifier {
-    let iconOnly: Bool
-
-    func body(content: Content) -> some View {
-        if iconOnly { content.labelStyle(.iconOnly) } else { content.labelStyle(.titleOnly) }
     }
 }

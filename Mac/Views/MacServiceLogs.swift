@@ -9,24 +9,14 @@ struct MacServiceLogs: View {
     private var hasHTTP: Bool { context.service.kind != "database" && !(context.item.domains ?? []).isEmpty }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if hasHTTP {
-                Picker("Log kind", selection: $view) {
-                    Text("Output").tag("output")
-                    Text("HTTP").tag("http")
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-            }
-            if view == "http", hasHTTP {
-                MacHTTPLog(context: context)
-            } else {
-                LogsTab(context: context)
-            }
+        // The switch leads the toolbar of either log.
+        let lead: AnyView? = hasHTTP
+            ? AnyView(DSSegmented(selection: $view, options: [("output", "Output"), ("http", "HTTP")]).fixedSize())
+            : nil
+        if view == "http", hasHTTP {
+            MacHTTPLog(context: context, lead: lead)
+        } else {
+            LogsTab(context: context, macLead: lead)
         }
     }
 }
@@ -35,7 +25,9 @@ struct MacServiceLogs: View {
 /// the user agent on hover, filtered by path, method or status, refreshed every five seconds.
 struct MacHTTPLog: View {
     let context: ServiceContext
+    var lead: AnyView?
     @State private var entries: [Entry]?
+    @FocusState private var filterFocused: Bool
     @State private var failure: String?
     @State private var filter = ""
 
@@ -58,17 +50,11 @@ struct MacHTTPLog: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.fgSubtle)
-                TextField("Filter by path, method or status", text: $filter)
-                    .foregroundStyle(Theme.fg)
+                MacLogFilter(query: $filter, focused: $filterFocused, placeholder: "Filter by path, method or status")
+                if let lead { lead }
             }
-            .font(.subheadline)
-            .padding(.horizontal, 10)
-            .frame(height: 36)
-            .background(Theme.surface2, in: .rect(cornerRadius: Theme.control))
-            .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
 
             Group {
                 if let entries {
@@ -96,16 +82,18 @@ struct MacHTTPLog: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Theme.bgSubtle, in: .rect(cornerRadius: Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
+            .background(DS.logBg, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+            .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
 
             Text(rows.isEmpty ? "Refreshes every 5 s" : "Latest \(rows.count) \(rows.count == 1 ? "request" : "requests") · refreshes every 5 s")
-                .font(.caption)
-                .foregroundStyle(Theme.fgMuted)
+                .ds(DS.Text.caption)
+                .foregroundStyle(DS.fgMuted)
+                .padding(.horizontal, 4)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 20)
+        .macKey(44, modifiers: []) { filterFocused = true }
         .task(id: context.service.id) {
             while !Task.isCancelled {
                 await load()
@@ -122,12 +110,12 @@ struct MacHTTPLog: View {
             Text("Status").frame(width: 44, alignment: .trailing)
             Text("Duration").frame(width: 70, alignment: .trailing)
         }
-        .font(.caption2.weight(.medium))
-        .foregroundStyle(Theme.fgSubtle)
-        .padding(.horizontal, 12)
-        .frame(height: 30)
-        .background(Theme.bgSubtle.opacity(0.95))
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
+        .ds(DS.Text.micro, .medium)
+        .foregroundStyle(DS.fgSubtle)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(DS.logBg.opacity(0.95))
+        .dsHairline(.bottom)
     }
 
     private func row(_ e: Entry) -> some View {
@@ -142,10 +130,10 @@ struct MacHTTPLog: View {
                 .foregroundStyle(Theme.fgMuted)
                 .frame(width: 70, alignment: .trailing)
         }
-        .font(.caption.monospaced())
+        .font(.system(size: DS.Text.caption, design: .monospaced))
         .monospacedDigit()
-        .padding(.horizontal, 12)
-        .frame(height: 24)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
         .help(e.userAgent ?? "")
     }
 

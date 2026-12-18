@@ -29,6 +29,111 @@ struct DBGrid: View {
     private let headerHeight: CGFloat = 46
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    #if os(macOS)
+    @State private var hoveredRow: Int?
+
+    /// DataGrid.tsx: a table as wide as its values (each column up to 320), the header held at the
+    /// top while the rows scroll under it, both ways, inside a hairline on surface-2.
+    private var macBody: some View {
+        let widths = columns.indices.map { macWidth($0) }
+        return ScrollView([.horizontal, .vertical]) {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                Section {
+                    ForEach(rows.indices, id: \.self) { r in
+                        HStack(spacing: 0) {
+                            ForEach(columns.indices, id: \.self) { c in macCell(r, c, width: widths[c]) }
+                        }
+                        .background(macTint(r))
+                        .contentShape(.rect)
+                        .onHover { inside in hoveredRow = inside ? r : (hoveredRow == r ? nil : hoveredRow) }
+                        .onTapGesture { onRow?(r) }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(onRow == nil ? [] : .isButton)
+                    }
+                } header: {
+                    HStack(spacing: 0) {
+                        ForEach(columns.indices, id: \.self) { c in macHeader(columns[c], width: widths[c]) }
+                    }
+                    .background(DS.surface.opacity(0.95))
+                    .background(.ultraThinMaterial)
+                    .overlay(alignment: .bottom) { DS.border.frame(height: 1) }
+                }
+            }
+        }
+        .scrollIndicators(.automatic)
+        .background(DS.surface2.opacity(0.4))
+        .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
+    }
+
+    private func macTint(_ r: Int) -> Color {
+        if selected == r { return DS.accentSoft }
+        switch marks[r] {
+        case .update: return DS.change.opacity(0.1)
+        case .delete: return DS.dangerSoft
+        case nil: return hoveredRow == r && onRow != nil ? DS.surface2 : .clear
+        }
+    }
+
+    /// As wide as its longest value or its header, in the mono caption's advance, 320 at most.
+    private func macWidth(_ c: Int) -> CGFloat {
+        let column = columns[c]
+        let advance = DS.Text.caption * 0.62
+        let longest = rows.prefix(50).map { row -> Int in
+            guard c < row.count, let v = row[c] else { return 4 }
+            return v.isEmpty ? 5 : min(v.prefix(80).count, 60)
+        }.max() ?? 4
+        let header = max(CGFloat(column.name.count) * DS.Text.caption * 0.56 + (column.pk ? 16 : 0) + (sort?.column == column.name ? 16 : 0),
+                         CGFloat((column.type ?? "").count) * DS.Text.micro * 0.55)
+        return min(320, max(CGFloat(longest) * advance, header) + 26).rounded(.up)
+    }
+
+    private func macHeader(_ column: DBGridColumn, width: CGFloat) -> some View {
+        let sorted = sort?.column == column.name
+        return Button { onSort?(column.name) } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    if column.pk { DSIcon(.keyRound, size: 12).foregroundStyle(DS.fgSubtle).accessibilityLabel("Primary key") }
+                    Text(column.name).ds(DS.Text.caption, .semibold).foregroundStyle(DS.fg).lineLimit(1)
+                    if sorted { DSIcon(sort?.desc == true ? .arrowDown : .arrowUp, size: 12).foregroundStyle(DS.fg) }
+                }
+                if let type = column.type {
+                    Text(type).ds(DS.Text.micro).foregroundStyle(DS.fgSubtle).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(width: width, alignment: .bottomLeading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(onSort == nil)
+        .accessibilityLabel(column.name)
+        .accessibilityValue(sorted ? (sort?.desc == true ? "descending" : "ascending") : "")
+    }
+
+    private func macCell(_ r: Int, _ c: Int, width: CGFloat) -> some View {
+        let value = c < rows[r].count ? rows[r][c] : nil
+        let numeric = DBFormat.isNumeric(columns[c].type)
+        let changedCell = changed.contains("\(r):\(c)")
+        return DBCellText(value: value, cut: cut.contains("\(r):\(c)"))
+            .strikethrough(marks[r] == .delete, color: DS.danger.opacity(0.5))
+            .foregroundStyle(changedCell ? DS.change : DS.fg)
+            .fontWeight(changedCell ? .medium : .regular)
+            .padding(.horizontal, 12)
+            .frame(width: width, height: 30, alignment: numeric ? .trailing : .leading)
+            .overlay(alignment: .bottom) { DS.border.opacity(0.6).frame(height: 1) }
+            .help(value ?? "")
+    }
+    #endif
+
+    private var iosBody: some View {
         HStack(alignment: .top, spacing: 0) {
             if let first = columns.first {
                 VStack(alignment: .leading, spacing: 0) {
@@ -89,15 +194,15 @@ struct DBGrid: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     if column.pk {
-                        Image(systemName: "key.horizontal").font(.caption2).foregroundStyle(Theme.fgSubtle).accessibilityLabel("Primary key")
+                        Image(systemName: "key.horizontal").font(.ui.caption2).foregroundStyle(Theme.fgSubtle).accessibilityLabel("Primary key")
                     }
-                    Text(column.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                    Text(column.name).font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
                     if sorted {
-                        Image(systemName: sort?.desc == true ? "arrow.down" : "arrow.up").font(.caption2.weight(.bold)).foregroundStyle(Theme.fg)
+                        Image(systemName: sort?.desc == true ? "arrow.down" : "arrow.up").font(.ui.caption2.weight(.bold)).foregroundStyle(Theme.fg)
                     }
                 }
                 if let type = column.type {
-                    Text(type).font(.caption2).foregroundStyle(Theme.fgSubtle).lineLimit(1)
+                    Text(type).font(.ui.caption2).foregroundStyle(Theme.fgSubtle).lineLimit(1)
                 }
             }
             .padding(.horizontal, 10)
@@ -140,18 +245,33 @@ struct DBCellText: View {
     var cut = false
 
     var body: some View {
+        #if os(macOS)
         if let value {
             if value.isEmpty {
-                Text("empty").font(.caption2).italic().foregroundStyle(Theme.fgSubtle)
+                Text("empty").ds(DS.Text.micro, leading: .none).italic().foregroundStyle(DS.fgSubtle)
             } else {
-                Text("\(firstLine(value))\(cut ? Text("…").foregroundStyle(Theme.fgSubtle) : Text(""))")
-                    .font(.caption.monospaced())
+                Text("\(firstLine(value))\(cut ? Text("…").foregroundStyle(DS.fgSubtle) : Text(""))")
+                    .ds(DS.Text.caption, design: .mono, leading: .none)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
         } else {
-            Text("NULL").font(.caption2.weight(.medium)).italic().foregroundStyle(Theme.fgSubtle)
+            Text("NULL").ds(DS.Text.micro, .medium, leading: .none).italic().foregroundStyle(DS.fgSubtle)
         }
+        #else
+        if let value {
+            if value.isEmpty {
+                Text("empty").font(.ui.caption2).italic().foregroundStyle(Theme.fgSubtle)
+            } else {
+                Text("\(firstLine(value))\(cut ? Text("…").foregroundStyle(Theme.fgSubtle) : Text(""))")
+                    .font(.ui.caption.monospaced())
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        } else {
+            Text("NULL").font(.ui.caption2.weight(.medium)).italic().foregroundStyle(Theme.fgSubtle)
+        }
+        #endif
     }
 
     private func firstLine(_ s: String) -> String {

@@ -23,15 +23,15 @@ struct SvcVolumeSettings: View {
                         HStack(spacing: 12) {
                             Image(systemName: "externaldrive").foregroundStyle(Theme.fgMuted)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(volume.mountPath).font(.subheadline.monospaced()).foregroundStyle(Theme.fg)
+                                Text(volume.mountPath).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg)
                                 Text("\(volume.name) · \(used(volume)) · created \(relativeTime(volume.createdAt))")
-                                    .font(.caption)
+                                    .font(.ui.caption)
                                     .foregroundStyle(Theme.fgMuted)
                                     .lineLimit(2)
                             }
                             Spacer(minLength: 6)
-                            Text("Open").font(.caption).foregroundStyle(Theme.fgMuted)
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                            Text("Open").font(.ui.caption).foregroundStyle(Theme.fgMuted)
+                            Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
                         }
                         .padding(14)
                         .svcCard(padding: 0)
@@ -113,7 +113,7 @@ struct SvcVolumeSheet: View {
                     #if os(macOS)
                     // A Mac sheet shows no principal toolbar item: the title sits on the page.
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(volume.name).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
+                        Text(volume.name).font(.ui.title3.weight(.semibold)).foregroundStyle(Theme.fg)
                         heading
                     }
                     #endif
@@ -139,7 +139,7 @@ struct SvcVolumeSheet: View {
                 #if !os(macOS)
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 1) {
-                        Text(volume.name).font(.headline).foregroundStyle(Theme.fg)
+                        Text(volume.name).font(.ui.headline).foregroundStyle(Theme.fg)
                         heading
                     }
                 }
@@ -167,7 +167,7 @@ struct SvcVolumeSheet: View {
 
     private var subtitle: some View {
         Text("Volume of \(context.service.name)\(nodes.count > 1 && server != nil ? " · on \(server!.name)" : "")")
-            .font(.caption)
+            .font(.ui.caption)
             .foregroundStyle(Theme.fgMuted)
     }
 
@@ -195,7 +195,7 @@ private struct SvcVolumeMetrics: View {
         let point = selected.flatMap { s in values.min { abs($0.0.timeIntervalSince(s)) < abs($1.0.timeIntervalSince(s)) } }
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Usage").font(.headline).foregroundStyle(Theme.fgMuted)
+                Text("Usage").font(.ui.headline).foregroundStyle(Theme.fgMuted)
                 Spacer()
                 Picker("Time range", selection: $range) {
                     ForEach(Self.ranges, id: \.0) { Text($0.1).tag($0.0) }
@@ -207,18 +207,18 @@ private struct SvcVolumeMetrics: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(formatBytes(point?.1 ?? latest))
-                        .font(.largeTitle.weight(.semibold))
+                        .font(.ui.largeTitle.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(Theme.fg)
                         .contentTransition(.numericText())
                     Spacer()
                     if let point {
                         Text(Clock.time(point.0, seconds: false) + (Calendar.current.isDateInToday(point.0) ? "" : " · " + point.0.formatted(.dateTime.day().month(.abbreviated))))
-                            .font(.caption.monospacedDigit())
+                            .font(.ui.caption.monospacedDigit())
                             .foregroundStyle(Theme.fgMuted)
                     } else if let growth, abs(growth) >= 1_048_576 {
                         Text("\(growth > 0 ? "+" : "−")\(formatBytes(abs(growth))) in \(Self.ranges.first { $0.0 == range }?.1 ?? "")")
-                            .font(.caption.monospacedDigit())
+                            .font(.ui.caption.monospacedDigit())
                             .foregroundStyle(growth > 0 ? Theme.fgMuted : Theme.success)
                     }
                 }
@@ -246,20 +246,20 @@ private struct SvcVolumeMetrics: View {
                     .chartXAxis {
                         AxisMarks { value in
                             AxisGridLine().foregroundStyle(Theme.border)
-                            AxisValueLabel { if let d = value.as(Date.self) { Text(Clock.time(d, seconds: false)).font(.caption2) } }
+                            AxisValueLabel { if let d = value.as(Date.self) { Text(Clock.time(d, seconds: false)).font(.ui.caption2) } }
                         }
                     }
                     .chartYAxis {
                         AxisMarks(position: .trailing) { value in
                             AxisGridLine().foregroundStyle(Theme.border)
-                            AxisValueLabel { if let v = value.as(Double.self) { Text(formatBytes(v)).font(.caption2) } }
+                            AxisValueLabel { if let v = value.as(Double.self) { Text(formatBytes(v)).font(.ui.caption2) } }
                         }
                     }
                     .chartXSelection(value: $selected)
                     .frame(height: 200)
                     .overlay {
                         if values.isEmpty {
-                            Text("No usage measured yet").font(.footnote).foregroundStyle(Theme.fgSubtle)
+                            Text("No usage measured yet").font(.ui.footnote).foregroundStyle(Theme.fgSubtle)
                         }
                     }
                     .sensoryFeedback(.selection, trigger: point?.0)
@@ -278,9 +278,9 @@ private struct SvcVolumeMetrics: View {
             let others = max(0, total - free - used)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(server.map { "\($0.name)'s disk" } ?? "The server's disk").font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                    Text(server.map { "\($0.name)'s disk" } ?? "The server's disk").font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
                     Spacer()
-                    Text("\(formatBytes(free)) free of \(formatBytes(total))").font(.caption.monospacedDigit()).foregroundStyle(Theme.fgMuted)
+                    Text("\(formatBytes(free)) free of \(formatBytes(total))").font(.ui.caption.monospacedDigit()).foregroundStyle(Theme.fgMuted)
                 }
                 GeometryReader { geo in
                     HStack(spacing: 0) {
@@ -298,10 +298,10 @@ private struct SvcVolumeMetrics: View {
                     Label { Text("This volume") } icon: { Circle().fill(Theme.series7).frame(width: 8, height: 8) }
                     Label { Text("Everything else on the server") } icon: { Circle().fill(Theme.fgSubtle.opacity(0.6)).frame(width: 8, height: 8) }
                 }
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgMuted)
                 Text("A volume has no size of its own: it grows into the free space of its server's disk, and Servera warns when that runs low.")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
             }
             .svcCard()
@@ -344,8 +344,8 @@ private struct SvcVolumeSettingsPane: View {
                 HStack(spacing: 12) {
                     Image(systemName: "externaldrive").foregroundStyle(Theme.fgMuted)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(volume.mountPath).font(.subheadline.monospaced()).foregroundStyle(Theme.fg)
-                        Text("in \(context.service.name) · created \(relativeTime(volume.createdAt))").font(.caption).foregroundStyle(Theme.fgMuted)
+                        Text(volume.mountPath).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg)
+                        Text("in \(context.service.name) · created \(relativeTime(volume.createdAt))").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                     }
                 }
                 .svcCard(padding: 14)
@@ -356,10 +356,10 @@ private struct SvcVolumeSettingsPane: View {
                 HStack(spacing: 12) {
                     Image(systemName: "server.rack").foregroundStyle(Theme.fgMuted)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(server?.name ?? "This server").font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                        Text(server?.name ?? "This server").font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
                         if let total = server?.capacity?.diskBytes, let free = server?.capacity?.diskFree {
                             Text("\(formatBytes(Double(volume.usedBytes ?? 0))) used by this volume · \(formatBytes(free)) free of \(formatBytes(total))")
-                                .font(.caption.monospacedDigit())
+                                .font(.ui.caption.monospacedDigit())
                                 .foregroundStyle(Theme.fgMuted)
                         }
                     }
@@ -373,14 +373,14 @@ private struct SvcVolumeSettingsPane: View {
                     } icon: {
                         Image(systemName: "info.circle").foregroundStyle(Theme.change)
                     }
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fg)
                     .svcCard(padding: 14)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         Button(role: .destructive) { confirming = true } label: {
                             Label("Delete Volume", systemImage: "trash")
-                                .font(.subheadline.weight(.semibold))
+                                .font(.ui.subheadline.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 12)
                                 .frame(height: 34)
@@ -388,7 +388,7 @@ private struct SvcVolumeSettingsPane: View {
                         }
                         .disabled(!isOwner || running || busy)
                         if running {
-                            Text("Stop \(context.service.name) first: a running service keeps writing to it.").font(.caption).foregroundStyle(Theme.fgMuted)
+                            Text("Stop \(context.service.name) first: a running service keeps writing to it.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                         }
                     }
                 }
@@ -442,16 +442,16 @@ private struct SvcVolumeBackups: View {
             CardList {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: on ? "checkmark.shield" : "exclamationmark.shield")
-                        .font(.title3)
+                        .font(.ui.title3)
                         .foregroundStyle(on ? Theme.success : Theme.warning)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(on ? "Backed up \(svcDescribeBackup(schedule)), kept \(keep) days" : "Not backed up")
-                            .font(.headline)
+                            .font(.ui.headline)
                             .foregroundStyle(Theme.fg)
                         Text(!on ? "If this server is lost or a file is deleted by mistake, what is on this volume is gone. Backups copy it every day."
                              : offsite ? "Each copy is encrypted and leaves this server, so it survives losing the machine."
                              : "Copies stay on this server: they help with a mistake, not with losing the machine. An owner can send them off-site in Settings → Backups.")
-                            .font(.footnote)
+                            .font(.ui.footnote)
                             .foregroundStyle(Theme.fgMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -472,7 +472,7 @@ private struct SvcVolumeBackups: View {
                                   options: Array(Set(Self.keepDays + [keep])).sorted().map { ($0, "\($0) days") })
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("While the volume is copied").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                        Text("While the volume is copied").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                         SvcChoiceList(selection: Binding(get: { pause }, set: { p in Task { await save(["pause": .bool(p)]) } }), options: [
                             (false, "Keep the app running", "No interruption. A file written during the copy may be copied half-written; the backup names any that changed."),
                             (true, "Pause the app", "Every file copied whole, as at one moment. Requests wait while it is copied. For SQLite and other database files."),
@@ -483,7 +483,7 @@ private struct SvcVolumeBackups: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Backups").font(.headline).foregroundStyle(Theme.fgMuted)
+                    Text("Backups").font(.ui.headline).foregroundStyle(Theme.fgMuted)
                     Spacer()
                     // One backup now, scheduled or not (before a risky change, say): an extra, not a duty.
                     SmallButton(title: "Back Up Now", systemImage: "archivebox", busy: running) { Task { await backUp() } }
@@ -495,7 +495,7 @@ private struct SvcVolumeBackups: View {
                     SvcFailure(text: reason)
                 case .loaded(let list) where list.isEmpty:
                     Text(on ? "The first backup runs on the schedule, or now with Back Up Now." : "No backups yet.")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fgMuted)
                         .frame(maxWidth: .infinity)
                         .svcCard(padding: 20)
@@ -530,17 +530,17 @@ private struct SvcVolumeBackups: View {
             Circle().fill(tone).frame(width: 8, height: 8).accessibilityLabel(b.status)
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(relativeTime(b.createdAt))\((b.sizeBytes ?? 0) > 0 ? " · \(formatBytes(Double(b.sizeBytes ?? 0)))" : "") · \(Self.triggers[b.trigger] ?? b.trigger)")
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fg)
                 if let note = b.statusDetail, !note.isEmpty {
-                    Text(note).font(.caption).foregroundStyle(failed ? Theme.danger : Theme.warning).lineLimit(2)
+                    Text(note).font(.ui.caption).foregroundStyle(failed ? Theme.danger : Theme.warning).lineLimit(2)
                 }
             }
             Spacer(minLength: 6)
             if b.offsiteStatus == "uploaded" {
-                Image(systemName: "icloud.and.arrow.up").font(.footnote).foregroundStyle(Theme.success).accessibilityLabel("Off-site")
+                Image(systemName: "icloud.and.arrow.up").font(.ui.footnote).foregroundStyle(Theme.success).accessibilityLabel("Off-site")
             } else if b.status == "succeeded" {
-                Image(systemName: "icloud.slash").font(.footnote)
+                Image(systemName: "icloud.slash").font(.ui.footnote)
                     .foregroundStyle(b.offsiteStatus == "failed" ? Theme.danger : Theme.fgSubtle)
                     .accessibilityLabel(b.offsiteStatus == "failed" ? "Off-site copy failed (retried): \(b.offsiteDetail ?? "")" : "On this server only")
             }

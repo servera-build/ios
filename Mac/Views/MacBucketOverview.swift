@@ -36,7 +36,7 @@ struct MacBucketOverview: View {
     @State private var confirmRestore = false
     @State private var toast: Toast?
 
-    private var environmentName: String { "this environment" }
+    @State private var environmentName = "this environment"
 
     var body: some View {
         ScrollView {
@@ -45,10 +45,10 @@ struct MacBucketOverview: View {
                     content(info)
                 } else if missing {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("This bucket is not created in this environment yet.")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.fgMuted)
-                        SmallButton(title: "Create Bucket", primary: true, busy: busy == "create") { Task { await create() } }
+                        Text("This bucket is not created in \(environmentName) yet.")
+                            .ds(DS.Text.body)
+                            .foregroundStyle(DS.fgMuted)
+                        DSButton("Create Bucket", variant: .primary, size: .sm, loading: busy == "create") { Task { await create() } }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else if let failure {
@@ -57,11 +57,19 @@ struct MacBucketOverview: View {
                     SkeletonRows(rows: 5)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
+            .padding(.horizontal, 28)
+            .padding(.top, 24)
+            .padding(.bottom, 96)
         }
         .toast($toast)
+        .task(id: context.environmentID) {
+            struct Project: Decodable, Sendable {
+                struct Env: Decodable, Sendable { let id: UUID; let name: String }
+                let environments: [Env]
+            }
+            let project: Project? = try? await context.client.get("/projects/\(context.projectID.uuidString)")
+            if let name = project?.environments.first(where: { $0.id == context.environmentID })?.name { environmentName = name }
+        }
         .task(id: context.service.id) {
             while !Task.isCancelled {
                 await load()
@@ -83,120 +91,156 @@ struct MacBucketOverview: View {
 
     @ViewBuilder
     private func content(_ b: MacBucketInfo) -> some View {
-        VStack(alignment: .leading, spacing: 26) {
+        VStack(alignment: .leading, spacing: 32) {
             HStack(spacing: 12) {
                 stat("Objects", b.objects.map { $0.formatted() } ?? "–")
                 stat("Size", b.sizeBytes.map { DBFormat.bytes($0) } ?? "–")
             }
 
-            HomeSection("Connection", info: b.createdAt.map { "Created \(relativeTime($0)), in this environment." }) {
-                CardList {
-                    ValueRow(label: "Bucket", value: b.bucket, mono: true, copyable: true)
-                    ValueRow(label: "Endpoint", value: b.endpoint, mono: true, copyable: true)
-                    ValueRow(label: "Region", value: b.region, mono: true, copyable: true)
-                    ValueRow(label: "URL style", value: "path (endpoint/bucket/key)")
-                    if let key = b.accessKeyId { ValueRow(label: "Access key ID", value: key, mono: true, copyable: true) }
+            section("Connection") {
+                VStack(spacing: 0) {
+                    fact("Bucket", b.bucket, copy: true)
+                    fact("Endpoint", b.endpoint, copy: true)
+                    fact("Region", b.region, copy: true)
+                    fact("URL style", "path (endpoint/bucket/key)", copy: false)
+                    if let key = b.accessKeyId { fact("Access key ID", key, copy: true) }
                     if let secret = b.secretAccessKey { secretRow(secret) }
+                }
+                .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+                if let created = b.createdAt {
+                    Text("Created \(relativeTime(created)) in \(environmentName).").ds(DS.Text.xs).foregroundStyle(DS.fgSubtle)
                 }
             }
 
-            HomeSection("Use it from a service",
-                        info: "Reference the bucket in another service's variables. Each environment resolves them to its own bucket and key.") {
-                VStack(alignment: .leading, spacing: 8) {
-                    if b.accessKeyId != nil {
-                        Picker("Snippet", selection: $snippet) {
-                            Text("References").tag("refs")
-                            Text(".env values").tag("env")
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
-                    }
-                    HomeSnippet(code: snippet == "env" ? envBlock(b, masked: !reveal) : refsBlock,
-                                title: snippet == "env" ? ".env values" : "references")
-                        .contextMenu {
-                            Button("Copy") { UIPasteboard.general.string = snippet == "env" ? envBlock(b, masked: false) : refsBlock }
-                        }
-                }
+            section("Use it from a service",
+                    detail: "Reference the bucket in another service's variables. Each environment resolves them to its own bucket and key.") {
+                codeBlock(b)
             }
 
             if let backup = b.backup {
-                HomeSection("Off-site copy",
-                            info: "Every hour, new and changed objects are copied to the backup target, encrypted with the recovery key. Deleted objects stay in the copy for 30 days.") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            if let at = backup.mirroredAt {
-                                Text("Last copied \(relativeTime(at)) · \((backup.mirroredObjects ?? 0).formatted()) objects")
-                                    .foregroundStyle(Theme.fg)
-                            } else {
-                                Text("Not copied yet: set a backup destination in Settings → Backups.")
-                                    .foregroundStyle(Theme.fgMuted)
-                            }
-                            if let error = backup.mirrorError, !error.isEmpty {
-                                Text(error).font(.caption).foregroundStyle(Theme.danger)
-                            }
-                            if let state = backup.restoreState, !state.isEmpty {
-                                Text("Restore \(state)\(backup.restoreDetail.map { $0.isEmpty ? "" : ": \($0)" } ?? "")")
-                                    .font(.caption)
-                                    .foregroundStyle(state == "failed" ? Theme.danger : Theme.fgMuted)
-                            }
+                section("Off-site copy",
+                        detail: "Every hour, new and changed objects are copied to the backup target, encrypted with the recovery key. Deleted objects stay in the copy for 30 days.") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let at = backup.mirroredAt {
+                            Text("Last copied \(relativeTime(at)) · \((backup.mirroredObjects ?? 0).formatted()) objects").foregroundStyle(DS.fg)
+                        } else {
+                            Text("Not copied yet (configure a backup target in Settings → Backups).").foregroundStyle(DS.fgMuted)
                         }
-                        .font(.subheadline)
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.surface2.opacity(0.6), in: .rect(cornerRadius: Theme.card))
-                        HStack(spacing: 10) {
-                            SmallButton(title: "Copy Now", busy: busy == "mirror") { Task { await mirror() } }
-                            SmallButton(title: "Restore from Copy") { confirmRestore = true }
-                                .disabled(backup.mirroredAt == nil || backup.restoreState == "running")
-                                .opacity(backup.mirroredAt == nil || backup.restoreState == "running" ? 0.4 : 1)
+                        if let error = backup.mirrorError, !error.isEmpty {
+                            Text(error).ds(DS.Text.xs).foregroundStyle(DS.danger)
                         }
+                        if let state = backup.restoreState, !state.isEmpty {
+                            Text("Restore \(state)\(backup.restoreDetail.map { $0.isEmpty ? "" : ": \($0)" } ?? "")")
+                                .ds(DS.Text.xs)
+                                .foregroundStyle(state == "failed" ? DS.danger : DS.fgMuted)
+                        }
+                    }
+                    .ds(DS.Text.body)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+                    HStack(spacing: 8) {
+                        DSButton("Copy Now", variant: .outline, size: .sm, loading: busy == "mirror") { Task { await mirror() } }
+                        DSButton("Restore from Copy", variant: .outline, size: .sm) { confirmRestore = true }
+                            .disabled(backup.mirroredAt == nil || backup.restoreState == "running")
                     }
                 }
             }
 
             if b.accessKeyId != nil {
-                HomeSection("Credentials",
-                            info: "Issue a new key and revoke the current one, for example after it leaked. Services that reference the bucket are redeployed with the new key.") {
-                    SmallButton(title: "Reset Credentials", busy: busy == "reset") { confirmReset = true }
+                section("Credentials",
+                        detail: "Issue a new key and revoke the current one, for example after it leaked. Services that reference the bucket are redeployed with the new key.") {
+                    DSButton("Reset Credentials", variant: .outline, size: .sm, loading: busy == "reset") { confirmReset = true }
+                        .fixedSize()
                 }
             }
         }
     }
 
+    /// A section (BucketTab.tsx): its title in lead semibold, a line under it, its content 8 below.
+    private func section<Content: View>(_ title: String, detail: String? = nil, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).ds(DS.Text.lead, .semibold, tracking: -0.01).foregroundStyle(DS.fg).accessibilityAddTraits(.isHeader)
+            if let detail { Text(detail).ds(DS.Text.body).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true) }
+            content()
+        }
+    }
+
     private func stat(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.caption).foregroundStyle(Theme.fgMuted)
-            Text(value).font(.title2.weight(.semibold)).foregroundStyle(Theme.fg).monospacedDigit()
+            Text(label).ds(DS.Text.xs).foregroundStyle(DS.fgMuted)
+            Text(value).ds(DS.Text.title, .semibold, tracking: -0.01).foregroundStyle(DS.fg).monospacedDigit()
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface2.opacity(0.6), in: .rect(cornerRadius: Theme.card))
+        .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+    }
+
+    /// One fact of the connection: its name in a 128-point column, its value in mono, Copy.
+    private func fact(_ label: String, _ value: String, copy: Bool) -> some View {
+        HStack(spacing: 12) {
+            Text(label).ds(DS.Text.body).foregroundStyle(DS.fgMuted).frame(width: 128, alignment: .leading)
+            Text(value).ds(DS.Text.xs, design: .mono).foregroundStyle(DS.fg).lineLimit(1).truncationMode(.middle)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if copy { DSCopyInline(value: value, label: "Copy \(label.lowercased())") }
+        }
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 4)
+        .frame(minHeight: 44)
+        .overlay(alignment: .top) { if label != "Bucket" { DS.border.frame(height: 1) } }
     }
 
     private func secretRow(_ secret: String) -> some View {
-        HStack(spacing: 12) {
-            Text("Secret access key").font(.subheadline).foregroundStyle(Theme.fgMuted).frame(minWidth: 90, alignment: .leading)
+        HStack(spacing: 4) {
+            Text("Secret access key").ds(DS.Text.body).foregroundStyle(DS.fgMuted).frame(width: 128, alignment: .leading)
+                .padding(.trailing, 8)
             Text(reveal ? secret : String(repeating: "•", count: 24))
-                .font(.footnote.monospaced())
-                .foregroundStyle(Theme.fg)
-                .lineLimit(1)
-                .truncationMode(.middle)
+                .ds(DS.Text.xs, design: .mono).foregroundStyle(DS.fg)
+                .lineLimit(1).truncationMode(.middle)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button { reveal.toggle() } label: { Image(systemName: reveal ? "eye.slash" : "eye").font(.footnote) }
-                .buttonStyle(.plain)
-                .foregroundStyle(Theme.fgSubtle)
-                .help(reveal ? "Hide" : "Show")
-            Button { UIPasteboard.general.string = secret; toast = Toast(text: "Secret access key copied") } label: {
-                Image(systemName: "doc.on.doc").font(.footnote)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Theme.fgSubtle)
-            .help("Copy secret access key")
+            DSIconButton(reveal ? .eyeOff : .eye, label: reveal ? "Hide" : "Show", size: .sm, iconSize: 14) { reveal.toggle() }
+            DSCopyInline(value: secret, label: "Copy secret access key")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 4)
+        .frame(minHeight: 44)
+        .overlay(alignment: .top) { DS.border.frame(height: 1) }
+    }
+
+    /// CodeBlock with CodeTabs: References or .env values in its title bar, Copy at the right.
+    private func codeBlock(_ b: MacBucketInfo) -> some View {
+        let env = snippet == "env" && b.accessKeyId != nil
+        let tabs: [(String, String)] = b.accessKeyId != nil ? [("refs", "References"), ("env", ".env values")] : [("refs", "References")]
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                ForEach(tabs, id: \.0) { id, label in
+                    Button { snippet = id } label: {
+                        Text(label).ds(DS.Text.caption, .medium, leading: .none)
+                            .foregroundStyle(snippet == id ? DS.fg : DS.fgMuted)
+                            .padding(.horizontal, 10).frame(height: 28)
+                            .background(snippet == id ? DS.surface3 : .clear, in: .rect(cornerRadius: DS.Radius.xs, style: .continuous))
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(snippet == id ? .isSelected : [])
+                }
+                Spacer(minLength: 8)
+                DSCopyInline(value: env ? envBlock(b, masked: false) : refsBlock, label: env ? "Copy .env values" : "Copy references")
+            }
+            .padding(.leading, 8).padding(.trailing, 6)
+            .frame(height: 40)
+            .overlay(alignment: .bottom) { DS.border.frame(height: 1) }
+            ScrollView(.horizontal) {
+                Text(env ? envBlock(b, masked: true) : refsBlock)
+                    .ds(DS.Text.caption, design: .mono, leading: .relaxed)
+                    .foregroundStyle(DS.fg)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+            }
+            .scrollIndicators(.never)
+        }
+        .background(DS.logBg, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
     }
 
     private var refsBlock: String {

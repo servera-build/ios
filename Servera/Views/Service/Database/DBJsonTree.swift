@@ -18,7 +18,7 @@ struct DBJsonTree: View {
                 DBJsonLeaf(value: value)
             }
         }
-        .font(.caption.monospaced())
+        .font(.ui.caption.monospaced())
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -91,7 +91,7 @@ private struct DBJsonNode: View {
                 } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
                         Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
+                            .font(.ui.caption2.weight(.semibold))
                             .foregroundStyle(Theme.fgSubtle)
                             .rotationEffect(.degrees(isOpen ? 90 : 0))
                             .frame(width: 16)
@@ -100,7 +100,7 @@ private struct DBJsonNode: View {
                         if !isOpen {
                             let summary = isArray ? "\(size) \(size == 1 ? "item" : "items")" : "\(size) \(size == 1 ? "field" : "fields")"
                             Text(" … \(isArray ? "]" : "}") ").foregroundStyle(Theme.fgSubtle)
-                            Text(summary).font(.caption2).foregroundStyle(Theme.fgSubtle)
+                            Text(summary).font(.ui.caption2).foregroundStyle(Theme.fgSubtle)
                         }
                     }
                     .contentShape(.rect)
@@ -199,7 +199,7 @@ private struct DBJsonLongText: View {
                 .foregroundStyle(DBSyntax.string)
                 .textSelection(.enabled)
             Button(all ? "Show less" : "Show all \(DBFormat.count(value.count)) characters") { all.toggle() }
-                .font(.caption2)
+                .font(.ui.caption2)
                 .foregroundStyle(Theme.fgMuted)
                 .buttonStyle(.plain)
         }

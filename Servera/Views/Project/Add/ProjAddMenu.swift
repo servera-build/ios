@@ -141,6 +141,16 @@ struct ProjAddMenu: View {
             case .template: form = .template
             case .bucket: Task { await createBucket() }
             case .compose: commands?.composeContent = ""
+            case let .databaseTemplate(key, version):
+                Task {
+                    if templates.isEmpty { await loadCatalog() }
+                    if let t = templates.first(where: { $0.key == key }) { await createTemplate(t, version: version) }
+                }
+            case let .stack(key):
+                Task {
+                    if stacks.isEmpty { await loadCatalog() }
+                    if let s = stacks.first(where: { $0.key == key }) { await createStack(s) }
+                }
             }
             if canvasGiven == nil { Task { loadedCanvas = try? await context.client.projCanvas(context) } }
         }
@@ -266,7 +276,7 @@ struct ProjCatalogSheet: View {
                             CardList {
                                 ForEach(shown) { s in
                                     Button { createStack(s) } label: {
-                                        row(icon: Image(systemName: "square.stack.3d.up").font(.title3).foregroundStyle(Theme.fgMuted).frame(width: 24),
+                                        row(icon: Image(systemName: "square.stack.3d.up").font(.ui.title3).foregroundStyle(Theme.fgMuted).frame(width: 24),
                                             title: s.name, detail: "\(s.services.map(\.name).joined(separator: " + ")) · \(s.description)")
                                     }
                                     .buttonStyle(.plain)
@@ -296,9 +306,9 @@ struct ProjCatalogSheet: View {
                 ServiceIcon(kind: "database", template: t.key, icon: t.icon, sourceType: nil, repo: nil, image: nil, size: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(t.name) \(Text(version ?? t.versions?.first ?? "").foregroundStyle(Theme.fgSubtle))")
-                        .font(.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
+                        .font(.ui.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
                     Text(version == nil ? t.description : "An earlier major, for apps that need it")
-                        .font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
+                        .font(.ui.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 if version == nil {
@@ -317,8 +327,8 @@ struct ProjCatalogSheet: View {
         HStack(spacing: 12) {
             icon
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
-                Text(detail).font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
+                Text(title).font(.ui.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
+                Text(detail).font(.ui.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
             }
             Spacer(minLength: 0)
         }

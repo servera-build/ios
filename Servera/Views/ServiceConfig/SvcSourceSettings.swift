@@ -35,9 +35,9 @@ private struct SvcFunctionSource: View {
                        : "Its files are \(repo)\(rootDir.isEmpty ? "" : "/\(rootDir)") on \(branch.isEmpty ? "the default branch" : branch): a push deploys them.",
                    keywords: "function runtime bun node python version") {
             HStack(spacing: 12) {
-                Image(systemName: "curlybraces").font(.title3).foregroundStyle(Theme.fg)
+                Image(systemName: "curlybraces").font(.ui.title3).foregroundStyle(Theme.fg)
                 Text("\(runtime?.name ?? draft["source.runtime"].string ?? "") \(version(draft["source.runtimeVersion"].string))")
-                    .font(.body.weight(.medium))
+                    .font(.ui.body.weight(.medium))
                     .foregroundStyle(Theme.fg)
                 Spacer(minLength: 8)
                 if let runtime, let current = draft["source.runtimeVersion"].string, !current.isEmpty, runtime.version != current {
@@ -196,17 +196,55 @@ private struct SvcRepoOrImageSource: View {
     }
 
     private var card: some View {
+        #if os(macOS)
+        macCard
+        #else
+        iosCard
+        #endif
+    }
+
+    #if os(macOS)
+    /// The source as the dashboard shows it: the provider's mark, the repository as a link, then
+    /// a pencil to change it and an outlined Disconnect.
+    private var macCard: some View {
+        HStack(spacing: 14) {
+            ServiceIcon(kind: "app", template: nil, icon: nil, sourceType: type, repo: repo, image: image, size: 28)
+            if isRepo, !repo.isEmpty, let url = SvcRepo.url(repo) {
+                Link(destination: url) {
+                    Text(SvcRepo.label(repo)).ds(DS.Text.subtitle, .medium).foregroundStyle(DS.fg)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(isRepo ? "No repository" : image.isEmpty ? "No image" : image)
+                    .ds(DS.Text.lead, design: .mono).foregroundStyle(DS.fg)
+                    .lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            DSIconButton(.pencil, label: isRepo ? "Change repository" : "Change image") {
+                before = draft["source"]
+                editing = true
+            }
+            DSButton("Disconnect", variant: .outline, size: .sm) { disconnecting = true }
+        }
+        .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+    }
+    #endif
+
+    private var iosCard: some View {
         HStack(spacing: 12) {
             ServiceIcon(kind: "app", template: nil, icon: nil, sourceType: type, repo: repo, image: image, size: 26)
             if isRepo, !repo.isEmpty, let url = SvcRepo.url(repo) {
                 Link(SvcRepo.label(repo), destination: url)
-                    .font(.body.weight(.medium))
+                    .font(.ui.body.weight(.medium))
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
             } else {
                 Text(isRepo ? "No repository" : image.isEmpty ? "No image" : image)
-                    .font(.subheadline.monospaced())
+                    .font(.ui.subheadline.monospaced())
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -219,7 +257,7 @@ private struct SvcRepoOrImageSource: View {
                 }
                 Button("Disconnect…", systemImage: "xmark.circle", role: .destructive) { disconnecting = true }
             } label: {
-                Image(systemName: "ellipsis").font(.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+                Image(systemName: "ellipsis").font(.ui.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted)
                     .frame(width: 34, height: 34).contentShape(.rect)
             }
             .accessibilityLabel(isRepo ? "Repository actions" : "Image actions")
@@ -250,7 +288,7 @@ private struct SvcRepoOrImageSource: View {
                             .foregroundStyle(repo.isEmpty ? Theme.fgSubtle : Theme.fg)
                             .lineLimit(1)
                         Spacer()
-                        Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Theme.fgSubtle)
+                        Image(systemName: "chevron.up.chevron.down").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                     }
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
@@ -290,12 +328,15 @@ private struct SvcBranchSetting: View {
         let ci = draft["source.waitForCI"] == .bool(true)
         let branch = draft["source.branch"].string ?? ""
         SvcSetting("Branch", detail: "Deployments build this branch.", keywords: "git branch auto deploy automatic github push wait for ci checks actions") {
+            #if os(macOS)
+            macBlock(branch: branch, auto: auto, ci: ci)
+            #else
             CardList {
                 picker(branch)
                 HStack(spacing: 12) {
                     Image(systemName: "bolt").foregroundStyle(auto ? Theme.fg : Theme.fgSubtle).frame(width: 22)
                     Text(auto ? "Deploys when \(branch.isEmpty ? "the branch" : branch) is pushed" : "Deploys only when you deploy it")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(auto ? Theme.fg : Theme.fgMuted)
                     Spacer(minLength: 6)
                     SmallButton(title: auto ? "Disable" : "Enable") { draft["source.autoDeploy"] = .bool(!auto) }
@@ -308,9 +349,9 @@ private struct SvcBranchSetting: View {
                         Image(systemName: "checkmark.shield").foregroundStyle(ci ? Theme.fg : Theme.fgSubtle).frame(width: 22)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(ci ? "Waits for CI to pass" : "Deploys without waiting for CI")
-                                .font(.subheadline)
+                                .font(.ui.subheadline)
                                 .foregroundStyle(ci ? Theme.fg : Theme.fgMuted)
-                            if ci { Text("A push whose checks fail is skipped.").font(.caption).foregroundStyle(Theme.fgMuted) }
+                            if ci { Text("A push whose checks fail is skipped.").font(.ui.caption).foregroundStyle(Theme.fgMuted) }
                         }
                         Spacer(minLength: 6)
                         SmallButton(title: ci ? "Stop Waiting" : "Wait for CI") { draft["source.waitForCI"] = .bool(!ci) }
@@ -319,9 +360,51 @@ private struct SvcBranchSetting: View {
                     .padding(.vertical, 10)
                 }
             }
+            #endif
         }
         .task(id: repo) { await load() }
     }
+
+    #if os(macOS)
+    /// The branch, then what a push does, on one card (SettingsTab.tsx): the picker on the card,
+    /// the rows under it a shade darker, each with an outlined button.
+    private func macBlock(branch: String, auto: Bool, ci: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                DSIcon(.gitBranch, size: 18).foregroundStyle(DS.fgMuted)
+                picker(branch)
+            }
+            .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 4)
+            macRow(icon: .zap, on: auto,
+                   title: auto ? "Deploys when \(branch.isEmpty ? "the branch" : branch) is pushed" : "Deploys only when you deploy it",
+                   button: auto ? "Disable" : "Enable") { draft["source.autoDeploy"] = .bool(!auto) }
+            // GitHub's checks, GitLab's pipeline jobs, Gitea's and Forgejo's statuses (ADR 0045).
+            if auto {
+                macRow(icon: .shieldCheck, on: ci, title: ci ? "Waits for CI to pass" : "Deploys without waiting for CI",
+                       detail: ci ? "A push whose checks fail is skipped." : nil,
+                       button: ci ? "Stop Waiting" : "Wait for CI") { draft["source.waitForCI"] = .bool(!ci) }
+            }
+        }
+        .background(DS.surface2.opacity(0.6))
+        .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+    }
+
+    private func macRow(icon: DSIcons, on: Bool, title: String, detail: String? = nil, button: String,
+                        action: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            DSIcon(icon, size: 18).foregroundStyle(on ? DS.fg : DS.fgSubtle)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).ds(DS.Text.lead).foregroundStyle(on ? DS.fg : DS.fgMuted)
+                if let detail { Text(detail).ds(DS.Text.caption).foregroundStyle(DS.fgMuted) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            DSButton(button, variant: .outline, size: .sm, action: action)
+        }
+        .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 10)
+        .background(DS.fg.opacity(0.02))
+        .overlay(alignment: .top) { Rectangle().fill(DS.border).frame(height: 1) }
+    }
+    #endif
 
     @ViewBuilder
     private func picker(_ branch: String) -> some View {
@@ -330,17 +413,19 @@ private struct SvcBranchSetting: View {
         let list = branches?.branches ?? []
         let sorted = def.map { d in [d] + list.filter { $0 != d } } ?? list
         HStack(spacing: 12) {
+            #if !os(macOS)
             Image(systemName: "arrow.triangle.branch").foregroundStyle(Theme.fgMuted).frame(width: 22)
+            #endif
             if !SvcRepo.isRef(repo) || failure != nil || branches == nil {
                 VStack(alignment: .leading, spacing: 3) {
                     if branches == nil, failure == nil, SvcRepo.isRef(repo) {
                         SkeletonBlock().frame(width: 100, height: 12)
                     } else {
                         Text(branch.isEmpty ? (SvcRepo.isRef(repo) ? "Default branch" : "Choose a repository first") : branch)
-                            .font(.body.monospaced())
+                            .font(.ui.body.monospaced())
                             .foregroundStyle(branch.isEmpty ? Theme.fgSubtle : Theme.fg)
                     }
-                    if let failure { Text("Its branches could not be read: \(failure)").font(.caption).foregroundStyle(Theme.fgMuted) }
+                    if let failure { Text("Its branches could not be read: \(failure)").font(.ui.caption).foregroundStyle(Theme.fgMuted) }
                 }
                 Spacer()
             } else {
@@ -357,11 +442,11 @@ private struct SvcBranchSetting: View {
                 } label: {
                     HStack {
                         Text(shown.isEmpty ? "Choose a branch" : shown)
-                            .font(.body.monospaced())
+                            .font(.ui.body.monospaced())
                             .foregroundStyle(shown.isEmpty ? Theme.fgSubtle : Theme.fg)
                             .lineLimit(1)
                         Spacer()
-                        Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Theme.fgSubtle)
+                        Image(systemName: "chevron.up.chevron.down").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                     }
                     .contentShape(.rect)
                 }
@@ -369,8 +454,12 @@ private struct SvcBranchSetting: View {
                 #endif
             }
         }
+        #if os(macOS)
+        .frame(minHeight: 40)
+        #else
         .padding(.horizontal, 14)
         .frame(minHeight: 48)
+        #endif
     }
 
     private func load() async {
@@ -413,13 +502,13 @@ struct SvcRepoPicker: View {
                     ForEach(0..<5, id: \.self) { _ in SkeletonBlock().frame(width: 180, height: 12).listRowBackground(Theme.surface2.opacity(0.5)) }
                 case .failed:
                     Text("Connect GitHub, GitLab, Gitea or Forgejo to list your repositories, or paste a public one's address.")
-                        .font(.footnote)
+                        .font(.ui.footnote)
                         .foregroundStyle(Theme.fgMuted)
                         .listRowBackground(Theme.surface2.opacity(0.5))
                 case .loaded:
                     if shown.isEmpty {
                         Text(list.isEmpty ? "Your Git accounts have no repositories yet." : "No repository matches. Paste its address.")
-                            .font(.footnote)
+                            .font(.ui.footnote)
                             .foregroundStyle(Theme.fgMuted)
                             .listRowBackground(Theme.surface2.opacity(0.5))
                     }
@@ -429,10 +518,10 @@ struct SvcRepoPicker: View {
                                 ServiceIcon(kind: "app", template: nil, icon: nil, sourceType: "repo", repo: repo.source, image: nil, size: 18)
                                 Text(repo.fullName).foregroundStyle(Theme.fg).lineLimit(1)
                                 Spacer(minLength: 6)
-                                if repo.private == true { Image(systemName: "lock").font(.caption).foregroundStyle(Theme.fgSubtle) }
-                                if let pushed = repo.pushedAt { Text(relativeTime(pushed)).font(.caption).foregroundStyle(Theme.fgSubtle) }
+                                if repo.private == true { Image(systemName: "lock").font(.ui.caption).foregroundStyle(Theme.fgSubtle) }
+                                if let pushed = repo.pushedAt { Text(relativeTime(pushed)).font(.ui.caption).foregroundStyle(Theme.fgSubtle) }
                                 if SvcRepo.name(repo.source).lowercased() == SvcRepo.name(value).lowercased() {
-                                    Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.fg)
+                                    Image(systemName: "checkmark").font(.ui.footnote.weight(.semibold)).foregroundStyle(Theme.fg)
                                 }
                             }
                         }
@@ -487,7 +576,7 @@ struct SvcImageRegistry: View {
                 // "· Registries" opens the workspace's registries (ImageRegistry.tsx).
                 HStack(spacing: 5) {
                     Label {
-                        Text("Pulled as \(credential.username) with the credentials for \(Text(credential.registry).font(.caption.monospaced()).foregroundStyle(Theme.fg))")
+                        Text("Pulled as \(credential.username) with the credentials for \(Text(credential.registry).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg))")
                             .lineLimit(1)
                     } icon: {
                         Image(systemName: "lock")
@@ -499,15 +588,15 @@ struct SvcImageRegistry: View {
                         .foregroundStyle(Theme.fg)
                         .fixedSize()
                 }
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgMuted)
                 #else
                 Label {
-                    Text("Pulled as \(credential.username) with the credentials for \(Text(credential.registry).font(.caption.monospaced()).foregroundStyle(Theme.fg))")
+                    Text("Pulled as \(credential.username) with the credentials for \(Text(credential.registry).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg))")
                 } icon: {
                     Image(systemName: "lock")
                 }
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgMuted)
                 #endif
             }
@@ -545,8 +634,8 @@ struct SvcImageUpdate: View {
                             HStack(spacing: 12) {
                                 Image(systemName: "shippingbox").foregroundStyle(Theme.fgMuted)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(imageName).font(.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
-                                    if let about { Text(about).font(.caption).foregroundStyle(Theme.fgMuted) }
+                                    Text(imageName).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
+                                    if let about { Text(about).font(.ui.caption).foregroundStyle(Theme.fgMuted) }
                                 }
                                 Spacer(minLength: 0)
                             }
@@ -556,7 +645,7 @@ struct SvcImageUpdate: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        if let about { Text(about).font(.caption).foregroundStyle(Theme.fgMuted) }
+                        if let about { Text(about).font(.ui.caption).foregroundStyle(Theme.fgMuted) }
                         if update != nil { strip.clipShape(.rect(cornerRadius: Theme.card)) }
                     }
                 }
@@ -594,9 +683,9 @@ struct SvcImageUpdate: View {
         HStack(spacing: 12) {
             Image(systemName: "arrow.up.circle").foregroundStyle(Theme.change)
             VStack(alignment: .leading, spacing: 2) {
-                Text("A newer image: \(change)").font(.subheadline.weight(.medium)).foregroundStyle(Theme.change)
+                Text("A newer image: \(change)").font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.change)
                 if let update {
-                    Text(detail(update)).font(.caption).foregroundStyle(Theme.fgMuted)
+                    Text(detail(update)).font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
             }
             Spacer(minLength: 6)
@@ -672,7 +761,7 @@ struct SvcAutoUpdateSetting: View {
                     let picked = days.isEmpty || days.contains(day)
                     Button { toggle(day, days) } label: {
                         Text(letter)
-                            .font(.footnote.weight(.medium))
+                            .font(.ui.footnote.weight(.medium))
                             .foregroundStyle(picked ? Theme.accentFg : Theme.fgMuted)
                             .frame(width: 34, height: 34)
                             .background(picked ? Theme.accent : Theme.fg.opacity(0.06), in: .circle)
@@ -689,8 +778,8 @@ struct SvcAutoUpdateSetting: View {
                 hourPicker("Window ends", Binding(get: { end }, set: { draft["source.autoUpdate.endHour"] = .number(Double($0)) }))
                 Text("UTC").foregroundStyle(Theme.fgMuted)
             }
-            .font(.subheadline)
-            Text(note(start: start, end: end)).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+            .font(.ui.subheadline)
+            Text(note(start: start, end: end)).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
         }
     }
 

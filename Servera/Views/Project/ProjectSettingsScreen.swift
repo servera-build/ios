@@ -15,6 +15,15 @@ struct ProjectSettingsScreen: View {
     @Namespace private var pillSpace
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Group {
             if sizeClass == .regular {
                 HStack(spacing: 0) {
@@ -57,7 +66,7 @@ struct ProjectSettingsScreen: View {
                         } label: {
                             Label(s.title, systemImage: s.icon)
                                 .labelStyle(.titleAndIcon)
-                                .font(.subheadline.weight(.medium))
+                                .font(.ui.subheadline.weight(.medium))
                                 .foregroundStyle(on ? (s == .danger ? Theme.danger : Theme.accentFg) : s == .danger ? Theme.danger.opacity(0.8) : Theme.fgMuted)
                                 .padding(.horizontal, 14)
                                 .frame(height: 34)
@@ -86,7 +95,7 @@ struct ProjectSettingsScreen: View {
         let on = section == s
         return Button { section = s } label: {
             Label(s.title, systemImage: s.icon)
-                .font(.subheadline.weight(on ? .medium : .regular))
+                .font(.ui.subheadline.weight(on ? .medium : .regular))
                 .foregroundStyle(s == .danger ? Theme.danger : on ? Theme.fg : Theme.fgMuted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
@@ -155,6 +164,15 @@ struct ProjSettingsSectionView: View {
     @State private var model = ProjSettingsModel()
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         PaneScroll {
             LoadableView(state: model.detail, retry: { await model.load(context) }) { detail in
                 switch section {
@@ -184,21 +202,30 @@ struct ProjSectionHeader<Action: View>: View {
     @State private var showInfo = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         HStack(spacing: 8) {
             // One line, never broken inside a word: the title has the room first, a long one gets smaller.
-            Text(title).font(.title2.weight(.bold)).foregroundStyle(Theme.fg)
+            Text(title).font(.ui.title2.weight(.bold)).foregroundStyle(Theme.fg)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .layoutPriority(1)
             if let info {
                 Button { showInfo = true } label: {
-                    Image(systemName: "info.circle").font(.body).foregroundStyle(Theme.fgSubtle)
+                    Image(systemName: "info.circle").font(.ui.body).foregroundStyle(Theme.fgSubtle)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("About \(title)")
                 .popover(isPresented: $showInfo) {
                     Text(info)
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fg)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(width: 280)
@@ -226,10 +253,96 @@ struct ProjNewButton: View {
     let action: () -> Void
 
     var body: some View {
+        #if os(macOS)
+        DSButton(title, variant: .primary, icon: .plus, action: action).fixedSize()
+        #else
         ViewThatFits(in: .horizontal) {
             SmallButton(title: title, systemImage: "plus", primary: true, action: action)
             SmallButton(title: "New", systemImage: "plus", primary: true, action: action)
                 .accessibilityLabel(title)
         }
+        #endif
     }
 }
+
+#if os(macOS)
+// MARK: - The Mac's look: the dashboard's project settings (project/settings/SettingsPage.tsx).
+
+extension ProjSettingsSection {
+    var dsIcon: DSIcons {
+        switch self {
+        case .general: .settings2
+        case .variables: .slidersHorizontal
+        case .environments: .layers
+        case .previews: .gitPullRequest
+        case .tokens: .keyRound
+        case .webhooks: .webhook
+        case .danger: .triangleExclamationPoint
+        }
+    }
+}
+
+extension ProjectSettingsScreen {
+    /// The sections' list on the left (224 points, a hairline beside it, Danger Zone at its foot),
+    /// the section's page beside it.
+    var macBody: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(ProjSettingsSection.allCases.filter { $0 != .danger }) { s in
+                    DSSideNavItem(title: s.title, icon: s.dsIcon, selected: section == s) { section = s }
+                        .accessibilityIdentifier("proj-settings-\(s.rawValue)")
+                }
+                Spacer(minLength: 16)
+                DSSideNavItem(title: ProjSettingsSection.danger.title, icon: .triangleExclamationPoint, selected: section == .danger,
+                              tone: DS.danger) { section = .danger }
+                    .accessibilityIdentifier("proj-settings-danger")
+            }
+            .padding(12).padding(.top, 12)
+            .frame(width: 224)
+            .dsHairline(.trailing)
+            page
+        }
+        .background(DS.bg)
+    }
+}
+
+extension ProjSettingsSectionView {
+    /// A section's page: 820 points at most, 48 in from the edges, as the dashboard's.
+    var macBody: some View {
+        ScrollView {
+            LoadableView(state: model.detail, retry: { await model.load(context) }) { detail in
+                switch section {
+                case .general: ProjGeneralSection(context: context, detail: detail, reload: reload)
+                case .variables: ProjSharedVariablesSection(context: context, environments: detail.environments)
+                case .environments: ProjEnvironmentsSection(context: context, environments: detail.environments, reload: reload)
+                case .previews: ProjPreviewsSection(context: context, environments: detail.environments, reload: reload)
+                case .tokens: ProjTokensSection(context: context)
+                case .webhooks: ProjWebhooksSection(context: context, environments: detail.environments)
+                case .danger: ProjDangerSection(context: context, project: detail.project)
+                }
+            }
+            .frame(maxWidth: 724, alignment: .leading)
+            .dsPageLeading()
+            .environment(\.kitGroupedLists, true)
+            .padding(.horizontal, 48).padding(.top, 48).padding(.bottom, 80)
+            .frame(maxWidth: .infinity)
+        }
+        .background(DS.bg)
+        .task { await model.load(context) }
+    }
+}
+
+extension ProjSectionHeader {
+    /// SectionHeader: the title (22 bold), an (i), the action on the right; 32 points above the page.
+    var macBody: some View {
+        HStack(spacing: 8) {
+            Text(title).ds(DS.Text.heading, .bold, design: .display, leading: .tight, tracking: -0.025).foregroundStyle(DS.fg)
+                .lineLimit(1)
+            if let info { DSInfoTip(info) }
+            Spacer(minLength: 8)
+            action
+        }
+        .padding(.bottom, 8)
+    }
+}
+#endif

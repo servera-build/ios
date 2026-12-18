@@ -37,7 +37,7 @@ struct ProjTokensSection: View {
                               options: Self.access.map { ($0.0, $0.1) })
                     PickerRow(label: "Expires", selection: $days, options: [(30, "In 30 days"), (90, "In 90 days"), (365, "In a year"), (0, "Never")])
                 }
-                if let failure { Text(failure).font(.footnote).foregroundStyle(Theme.danger) }
+                if let failure { Text(failure).font(.ui.footnote).foregroundStyle(Theme.danger) }
                 Button(action: create) {
                     HStack(spacing: 8) {
                         if creating { ProgressView().tint(Theme.accentFg) }
@@ -71,12 +71,12 @@ struct ProjTokensSection: View {
     private func row(_ t: ProjToken) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(t.name).font(.body.weight(.medium)).foregroundStyle(Theme.fg)
-                Text("\(t.prefix)…").font(.caption.monospaced()).foregroundStyle(Theme.fgSubtle)
+                Text(t.name).font(.ui.body.weight(.medium)).foregroundStyle(Theme.fg)
+                Text("\(t.prefix)…").font(.ui.caption.monospaced()).foregroundStyle(Theme.fgSubtle)
                 Text([Self.access.first { $0.0 == t.role }?.1 ?? "Full",
                       t.lastUsedAt.map { "Used \(projRelative($0))" } ?? "Never used",
                       t.expiresAt.map { "Expires \(projRelative($0))" } ?? "No expiry"].joined(separator: " · "))
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
             }
             Spacer(minLength: 8)
@@ -84,7 +84,7 @@ struct ProjTokensSection: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Revoke \(t.name)")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .padding(.vertical, 12)
         .contextMenu {
             Button("Revoke…", systemImage: "trash", role: .destructive) { revoking = t }
@@ -171,11 +171,11 @@ struct ProjTokenCreated: View {
         let access = ProjTokensSection.access.first { $0.0 == created.role }?.1 ?? "Full"
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "checkmark.circle.fill").font(.title).foregroundStyle(Theme.success).symbolEffect(.bounce, value: created.token)
+                Image(systemName: "checkmark.circle.fill").font(.ui.title).foregroundStyle(Theme.success).symbolEffect(.bounce, value: created.token)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Token created").font(.headline).foregroundStyle(Theme.fg)
+                    Text("Token created").font(.ui.headline).foregroundStyle(Theme.fg)
                     Text("\(created.name) · \(access) access · \(created.days > 0 ? "expires in \(created.days) days" : "never expires")")
-                        .font(.subheadline).foregroundStyle(Theme.fgMuted)
+                        .font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                 }
                 Spacer()
                 Button(action: close) { Image(systemName: "xmark").foregroundStyle(Theme.fgMuted) }
@@ -191,16 +191,16 @@ struct ProjTokenCreated: View {
             .labelsHidden()
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(tab == "shell" ? "Shell" : "MCP config").font(.caption.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                    Text(tab == "shell" ? "Shell" : "MCP config").font(.ui.caption.weight(.medium)).foregroundStyle(Theme.fgMuted)
                     Spacer()
                     Button(copied ? "Copied" : "Copy") {
                         UIPasteboard.general.string = snippet
                         copied = true
                     }
-                    .font(.caption.weight(.medium))
+                    .font(.ui.caption.weight(.medium))
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    Text(snippet).font(.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled)
+                    Text(snippet).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled)
                 }
             }
             .padding(12)

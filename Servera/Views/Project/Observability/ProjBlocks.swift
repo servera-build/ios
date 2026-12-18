@@ -67,14 +67,14 @@ struct ProjChartBlock: View {
             case .loading:
                 SkeletonBlock(radius: Theme.control).frame(height: height)
             case .failed:
-                Text("Could not load this chart.").font(.subheadline).foregroundStyle(Theme.danger)
+                Text("Could not load this chart.").font(.ui.subheadline).foregroundStyle(Theme.danger)
                     .frame(maxWidth: .infinity, minHeight: 120)
             case .loaded(let r):
                 VStack(alignment: .leading, spacing: 8) {
                     ProjTimeChart(times: r.times ?? [],
                                   series: r.series.map { .init(id: $0.id, name: $0.name, slot: ctx.slot($0.id), values: $0.values) },
                                   format: ProjObs.format(metric), height: height, integer: metric == "requests")
-                    if let warning = r.warnings.first { Text(warning).font(.caption2).foregroundStyle(Theme.warning) }
+                    if let warning = r.warnings.first { Text(warning).font(.ui.caption2).foregroundStyle(Theme.warning) }
                 }
             }
         }
@@ -125,7 +125,7 @@ struct ProjUsageBlock: View {
                 }
             }
             if let u = usage {
-                Text("\(u.running) of \(u.services) services running").font(.caption).foregroundStyle(Theme.fgMuted).padding(.leading, 2)
+                Text("\(u.running) of \(u.services) services running").font(.ui.caption).foregroundStyle(Theme.fgMuted).padding(.leading, 2)
             }
         }
         .task(id: "\(ctx.range)|\(ctx.live)") { await ctx.poll(load) }
@@ -134,9 +134,9 @@ struct ProjUsageBlock: View {
     private func tile(_ t: (String, String, String?)?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if let t {
-                Text(t.0).font(.caption).foregroundStyle(Theme.fgMuted)
-                Text(t.1).font(.title2.weight(.semibold)).foregroundStyle(Theme.fg).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                if let note = t.2 { Text(note).font(.caption2).foregroundStyle(Theme.fgSubtle) }
+                Text(t.0).font(.ui.caption).foregroundStyle(Theme.fgMuted)
+                Text(t.1).font(.ui.title2.weight(.semibold)).foregroundStyle(Theme.fg).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                if let note = t.2 { Text(note).font(.ui.caption2).foregroundStyle(Theme.fgSubtle) }
             } else {
                 SkeletonBlock().frame(width: 70, height: 10)
                 SkeletonBlock().frame(width: 90, height: 22)
@@ -171,10 +171,10 @@ struct ProjLogsBlock: View {
                 case .loading:
                     SkeletonBlock(radius: Theme.card).frame(height: 200)
                 case .failed:
-                    Text("Could not read the logs.").font(.subheadline).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, minHeight: 120)
+                    Text("Could not read the logs.").font(.ui.subheadline).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, minHeight: 120)
                 case .loaded(let list):
                     if list.isEmpty {
-                        Text("Nothing here in this range").font(.subheadline).foregroundStyle(Theme.fgSubtle).frame(maxWidth: .infinity, minHeight: 120)
+                        Text("Nothing here in this range").font(.ui.subheadline).foregroundStyle(Theme.fgSubtle).frame(maxWidth: .infinity, minHeight: 120)
                     } else {
                         ScrollView {
                             LazyVStack(spacing: 0) {
@@ -189,7 +189,7 @@ struct ProjLogsBlock: View {
                 }
             }
             Button { ctx.openLogs(query) } label: {
-                Label("Open in Logs", systemImage: "arrow.up.right").font(.subheadline.weight(.medium))
+                Label("Open in Logs", systemImage: "arrow.up.right").font(.ui.subheadline.weight(.medium))
             }
             .buttonStyle(SecondaryButtonStyle())
         }
@@ -202,7 +202,7 @@ struct ProjLogsBlock: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(Clock.time(e.ts)).foregroundStyle(Theme.fgSubtle).monospacedDigit()
-                    Text(e.service).font(.caption2).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                    Text(e.service).font(.ui.caption2).foregroundStyle(Theme.fgMuted).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 Text("\(LogLines.plain(e.message))\(e.fields.map { "  \($0.0)=\($0.1)" }.joined())")
@@ -210,7 +210,7 @@ struct ProjLogsBlock: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .font(.caption2.monospaced())
+        .font(.ui.caption2.monospaced())
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .background(e.level == "error" ? Theme.danger.opacity(0.08) : .clear)
@@ -243,10 +243,10 @@ struct ProjHTTPLogsBlock: View {
             case .loading:
                 SkeletonBlock(radius: Theme.card).frame(height: 200)
             case .failed:
-                Text("Could not read the HTTP logs.").font(.subheadline).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, minHeight: 120)
+                Text("Could not read the HTTP logs.").font(.ui.subheadline).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, minHeight: 120)
             case .loaded(let list):
                 if list.isEmpty {
-                    Text("Nothing here in this range").font(.subheadline).foregroundStyle(Theme.fgSubtle).frame(maxWidth: .infinity, minHeight: 120)
+                    Text("Nothing here in this range").font(.ui.subheadline).foregroundStyle(Theme.fgSubtle).frame(maxWidth: .infinity, minHeight: 120)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {
@@ -272,9 +272,9 @@ struct ProjHTTPLogsBlock: View {
             Text(e.path).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 4)
             Text(ProjObs.format("latency")(e.durationMs)).foregroundStyle(Theme.fgSubtle).monospacedDigit()
-            Text(e.service).font(.caption2).foregroundStyle(Theme.fgMuted).lineLimit(1).frame(maxWidth: 70, alignment: .trailing)
+            Text(e.service).font(.ui.caption2).foregroundStyle(Theme.fgMuted).lineLimit(1).frame(maxWidth: 70, alignment: .trailing)
         }
-        .font(.caption2.monospaced())
+        .font(.ui.caption2.monospaced())
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .accessibilityElement(children: .combine)

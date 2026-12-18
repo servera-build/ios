@@ -14,10 +14,19 @@ struct SetSection<Content: View, Action: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 6) {
-                Text(title).font(.headline).foregroundStyle(Theme.fg)
-                if let count { Text("\(count)").font(.subheadline).foregroundStyle(Theme.fgSubtle).monospacedDigit() }
+                Text(title).font(.ui.headline).foregroundStyle(Theme.fg)
+                if let count { Text("\(count)").font(.ui.subheadline).foregroundStyle(Theme.fgSubtle).monospacedDigit() }
                 if let info { SetInfoButton(text: info) }
                 Spacer(minLength: 8)
                 action
@@ -44,14 +53,23 @@ struct SetInfoButton: View {
     @State private var shown = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Button { shown = true } label: {
-            Image(systemName: "info.circle").font(.subheadline).foregroundStyle(Theme.fgSubtle)
+            Image(systemName: "info.circle").font(.ui.subheadline).foregroundStyle(Theme.fgSubtle)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("About this")
         .popover(isPresented: $shown) {
             Text(text)
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(Theme.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 300, alignment: .leading)
@@ -132,9 +150,18 @@ struct SetCopyField: View {
     @State private var copied = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         HStack(spacing: 10) {
             Text(value)
-                .font(.footnote.monospaced())
+                .font(.ui.footnote.monospaced())
                 .foregroundStyle(Theme.fg)
                 .textSelection(.enabled)
                 .lineLimit(3)
@@ -143,7 +170,7 @@ struct SetCopyField: View {
                 UIPasteboard.general.string = value
                 copied = true
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .foregroundStyle(copied ? Theme.success : Theme.fg)
             .accessibilityLabel(label)
             .sensoryFeedback(.success, trigger: copied) { _, new in new }
@@ -172,21 +199,30 @@ struct SetProblemNote: View {
     @State private var open = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(summary.prefix(1).uppercased() + summary.dropFirst())
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.danger)
-            if let fix, !fix.isEmpty { Text(fix).font(.subheadline).foregroundStyle(Theme.fg) }
+            if let fix, !fix.isEmpty { Text(fix).font(.ui.subheadline).foregroundStyle(Theme.fg) }
             if let raw, !raw.isEmpty, raw != summary {
                 DisclosureGroup("What it answered", isExpanded: $open) {
                     Text(raw)
-                        .font(.caption.monospaced())
+                        .font(.ui.caption.monospaced())
                         .foregroundStyle(Theme.fgMuted)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 4)
                 }
-                .font(.caption.weight(.medium))
+                .font(.ui.caption.weight(.medium))
                 .tint(Theme.fgMuted)
             }
         }
@@ -212,8 +248,17 @@ struct SetField: View {
     var error: String?
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Text(label).font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             Group {
                 if secure { SecureField(placeholder, text: $text) } else { TextField(placeholder, text: $text) }
             }
@@ -227,9 +272,9 @@ struct SetField: View {
             .background(Theme.field, in: .rect(cornerRadius: Theme.control))
             .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(error == nil ? Theme.border : Theme.danger, lineWidth: 1))
             if let error {
-                Text(error).font(.caption).foregroundStyle(Theme.danger)
+                Text(error).font(.ui.caption).foregroundStyle(Theme.danger)
             } else if let hint {
-                Text(hint).font(.caption).foregroundStyle(Theme.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                Text(hint).font(.ui.caption).foregroundStyle(Theme.fgSubtle).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -243,21 +288,30 @@ struct SetChoiceList<Value: Hashable>: View {
     var disabled: (Value) -> Bool = { _ in false }
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         CardList {
             ForEach(options, id: \.value) { option in
                 Button { selection = option.value } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(option.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
-                            Text(option.detail).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                            Text(option.title).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                            Text(option.detail).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 8)
                         Image(systemName: "checkmark")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.ui.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.fg)
                             .opacity(selection == option.value ? 1 : 0)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 11)
                     .contentShape(.rect)
                 }
@@ -285,6 +339,15 @@ struct SetSheet<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -341,6 +404,15 @@ struct SetItemRow<Lead: View, Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         HStack(spacing: 12) {
             lead
             VStack(alignment: .leading, spacing: 2) {
@@ -349,14 +421,14 @@ struct SetItemRow<Lead: View, Trailing: View>: View {
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 if let detail, !detail.isEmpty {
-                    Text(detail).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(3)
+                    Text(detail).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(3)
                 }
             }
             .opacity(dimmed ? 0.6 : 1)
             Spacer(minLength: 8)
             trailing
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .padding(.vertical, 11)
         .frame(minHeight: 52)
         .contentShape(.rect)
@@ -369,8 +441,17 @@ struct SetStateLabel: View {
     let tone: Color
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         HStack(spacing: 6) {
-            Text(text).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+            Text(text).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
             SetDot(tone: tone)
         }
     }
@@ -382,9 +463,18 @@ struct SetMoreMenu<Items: View>: View {
     @ViewBuilder var items: Items
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Menu { items } label: {
             Image(systemName: "ellipsis")
-                .font(.subheadline.weight(.semibold))
+                .font(.ui.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.fgMuted)
                 .frame(width: 32, height: 32)
                 .contentShape(.rect)
@@ -400,6 +490,15 @@ struct SetMark: View {
     var tone: Color = Theme.fg
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Group {
             if name.hasPrefix("set-") || name.hasPrefix("logo-") {
                 Image(name).renderingMode(.template).resizable().scaledToFit()
@@ -485,6 +584,10 @@ func setDashboardURL(_ installation: Installation, pane: String) -> URL {
 
 /// "3 min ago", "in 6 days", "yesterday"; a date past a month (lib/format.ts, relativeTime).
 func setRelative(_ date: Date?, now: Date = .now) -> String {
+    #if os(macOS)
+    // The dashboard's own words (relativeTime): "10 hr ago", "yesterday".
+    return DSFormat.relative(date, now: now)
+    #else
     guard let date else { return "—" }
     let seconds = date.timeIntervalSince(now)
     if abs(seconds) < 10 { return "just now" }
@@ -504,6 +607,7 @@ func setRelative(_ date: Date?, now: Date = .now) -> String {
     var parts = DateComponents()
     parts.setValue(value, for: unit)
     return f.localizedString(from: parts)
+    #endif
 }
 
 /// "4 Mar 2026".
@@ -585,3 +689,153 @@ extension View {
         }
     }
 }
+
+#if os(macOS)
+// MARK: - The Mac's look (docs/mac-design.md)
+
+extension SetSection {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text("\(title)\(Text(count.map { "  \($0)" } ?? "").fontWeight(.regular).foregroundStyle(DS.fgSubtle))")
+                    .ds(DS.Text.title, .semibold, design: .display, tracking: -0.01)
+                    .foregroundStyle(DS.fg)
+                    .monospacedDigit()
+                    .accessibilityAddTraits(.isHeader)
+                if let info { DSInfoTip(info) }
+                Spacer(minLength: 8)
+                action
+            }
+            .frame(minHeight: 36)
+            .padding(.bottom, 12)
+            .dsHairline(.bottom)
+            VStack(alignment: .leading, spacing: 12) { content }
+                .padding(.top, 12)
+        }
+    }
+}
+
+extension SetInfoButton {
+    var macBody: some View { DSInfoTip(text) }
+}
+
+extension SetCopyField {
+    var macBody: some View { DSCopyField(value, label: label) }
+}
+
+extension SetProblemNote {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(summary.prefix(1).uppercased() + summary.dropFirst()).ds(DS.Text.body, .medium).foregroundStyle(DS.danger)
+            if let fix, !fix.isEmpty { Text(fix).ds(DS.Text.body).foregroundStyle(DS.fg) }
+            if let raw, !raw.isEmpty, raw != summary {
+                DisclosureGroup(isExpanded: $open) {
+                    Text(raw).ds(DS.Text.caption, design: .mono).foregroundStyle(DS.fgMuted).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+                } label: {
+                    Text("What it answered").ds(DS.Text.caption, .medium).foregroundStyle(DS.fgMuted)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(DS.dangerSoft, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+        .id(Self.anchor)
+    }
+}
+
+extension SetField {
+    var macBody: some View {
+        DSField(label: label, hint: hint, error: error) {
+            DSTextField(placeholder, text: $text, secure: secure, mono: mono, invalid: error != nil)
+        }
+    }
+}
+
+extension SetChoiceList {
+    var macBody: some View {
+        VStack(spacing: 8) {
+            ForEach(options, id: \.value) { option in
+                DSChoice(on: selection == option.value, title: option.title, text: option.detail) { selection = option.value }
+                    .disabled(disabled(option.value))
+            }
+        }
+    }
+}
+
+extension SetSheet {
+    var macBody: some View {
+        DSDialog(title: title, size: .lg) {
+            VStack(alignment: .leading, spacing: 20) { content }
+        } footer: {
+            DSButton(cancel, variant: .ghost) { if let onCancel { onCancel() } else { dismiss() } }
+                .keyboardShortcut(.cancelAction)
+            if let action, let run {
+                DSButton(action, variant: .primary, loading: busy) {
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                    run()
+                }
+                .disabled(!actionEnabled)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+}
+
+extension SetItemRow {
+    var macBody: some View {
+        HStack(spacing: 12) {
+            lead
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).ds(DS.Text.body, .medium, design: mono ? .mono : .sans).foregroundStyle(DS.fg).lineLimit(1)
+                if let detail, !detail.isEmpty {
+                    Text(detail).ds(DS.Text.caption).foregroundStyle(DS.fgMuted).lineLimit(3)
+                }
+            }
+            .opacity(dimmed ? 0.6 : 1)
+            Spacer(minLength: 8)
+            trailing
+        }
+        .padding(.horizontal, KitInset.row)
+        .padding(.vertical, 12)
+        .frame(minHeight: 56)
+        .contentShape(.rect)
+    }
+}
+
+extension SetStateLabel {
+    var macBody: some View {
+        HStack(spacing: 6) {
+            Text(text).ds(DS.Text.caption).foregroundStyle(DS.fgMuted).lineLimit(1)
+            Circle().fill(tone).frame(width: 8, height: 8)
+        }
+    }
+}
+
+extension SetMoreMenu {
+    var macBody: some View {
+        Menu { items } label: {
+            DSIcon(.ellipsis, size: 16).foregroundStyle(DS.fgMuted).frame(width: 32, height: 32).contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+#endif
+
+#if os(macOS)
+extension SetMark {
+    /// The dashboard's icon where it has one for the symbol; a brand's own mark otherwise.
+    @ViewBuilder
+    var macBody: some View {
+        if !(name.hasPrefix("set-") || name.hasPrefix("logo-")), let icon = DSIcons(symbol: name) {
+            DSIcon(icon, size: min(size, 20)).foregroundStyle(tone).frame(width: size, height: size)
+        } else {
+            iosBody
+        }
+    }
+}
+#endif

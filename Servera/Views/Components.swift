@@ -5,25 +5,36 @@ import SwiftUI
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
+        #if os(macOS)
+        // The dashboard's primary button at its own size, where the change is made: never a bar.
+        DSButtonStyle(variant: .primary, size: .md).makeBody(configuration: configuration)
+        #else
         configuration.label
-            .font(.body.weight(.semibold))
+            .font(.ui.body.weight(.semibold))
             .foregroundStyle(Theme.accentFg)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(Theme.accent.opacity(configuration.isPressed ? 0.85 : 1), in: .rect(cornerRadius: Theme.card))
             .opacity(enabled ? 1 : 0.4)
+        #endif
     }
 }
 
 /// Every other action: a quiet surface with a hairline, as the dashboard's secondary button.
 struct SecondaryButtonStyle: ButtonStyle {
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
+        #if os(macOS)
+        DSButtonStyle(variant: .secondary, size: .md).makeBody(configuration: configuration)
+        #else
         configuration.label
-            .font(.body.weight(.medium))
+            .font(.ui.body.weight(.medium))
             .foregroundStyle(Theme.fg)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(configuration.isPressed ? Theme.surface3 : Theme.surface2, in: .rect(cornerRadius: Theme.card))
             .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
+        #endif
     }
 }
 
@@ -94,10 +105,10 @@ struct ScreenMessage: View {
     var body: some View {
         VStack(spacing: 8) {
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(.ui.title3.weight(.semibold))
                 .foregroundStyle(Theme.fg)
             Text(detail)
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
                 .multilineTextAlignment(.center)
             if let action {

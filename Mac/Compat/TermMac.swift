@@ -10,6 +10,8 @@ final class TermEmulatorView: TerminalView {
 
     override func layout() {
         super.layout()
+        // The dashboard's terminal shows no scroller: the wheel and the trackpad scroll the history.
+        for case let scroller as NSScroller in subviews where !scroller.isHidden { scroller.isHidden = true }
         session?.laidOut()
     }
 

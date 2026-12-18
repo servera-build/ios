@@ -16,7 +16,7 @@ struct HomeInfoButton: View {
     var body: some View {
         Button { shown = true } label: {
             Image(systemName: "info.circle")
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(Theme.fgSubtle)
                 .padding(4)
                 .contentShape(.rect)
@@ -25,7 +25,7 @@ struct HomeInfoButton: View {
         .accessibilityLabel("More about this")
         .popover(isPresented: $shown) {
             Text(text)
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 280, alignment: .leading)
@@ -45,11 +45,15 @@ struct HomeSection<Content: View, Action: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        #if os(macOS)
+        // Section on the dashboard: the title (18 semibold), its count, (i) and action over a hairline.
+        DSSection(title: title, count: count, info: info) { action } content: { content }
+        #else
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 6) {
-                Text(title).font(.headline).foregroundStyle(Theme.fg)
+                Text(title).font(.ui.headline).foregroundStyle(Theme.fg)
                 if let count {
-                    Text("\(count)").font(.headline).foregroundStyle(Theme.fgSubtle).monospacedDigit()
+                    Text("\(count)").font(.ui.headline).foregroundStyle(Theme.fgSubtle).monospacedDigit()
                 }
                 if let info { HomeInfoButton(text: info) }
                 Spacer(minLength: 8)
@@ -57,6 +61,7 @@ struct HomeSection<Content: View, Action: View>: View {
             }
             content
         }
+        #endif
     }
 }
 
@@ -77,10 +82,74 @@ struct HomeSnippet: View {
     @State private var copied = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// AgentsPage.tsx's Snippet: highlighted, on --log-bg with an inset hairline, a labelled Copy.
+    private var macBody: some View {
+        let oneLine = !code.contains("\n") && title == nil
+        return VStack(alignment: .leading, spacing: 0) {
+            if let title {
+                HStack {
+                    Text(title).ds(DS.Text.caption, design: .mono).foregroundStyle(DS.fgMuted)
+                    Spacer()
+                    macCopy
+                }
+                .padding(.leading, 14).padding(.trailing, 6)
+                .frame(height: 36)
+                .dsHairline(.bottom)
+            }
+            HStack(alignment: oneLine ? .center : .top, spacing: 0) {
+                Text(DSHighlight.code(code, DSHighlight.guess(code, title: title)))
+                    .ds(DS.Text.caption, design: .mono, leading: .relaxed)
+                    .foregroundStyle(DS.fg)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                if title == nil { macCopy.padding(.trailing, 6).padding(.top, oneLine ? 0 : 6) }
+            }
+        }
+        .background(DS.logBg, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
+    }
+
+    /// CopyInline: the icon and the word, green once copied.
+    private var macCopy: some View {
+        Button {
+            UIPasteboard.general.string = code
+            copied = true
+        } label: {
+            HStack(spacing: 6) {
+                DSIcon(copied ? .check : .copy, size: 14)
+                Text(copied ? "Copied" : "Copy")
+            }
+            .ds(DS.Text.caption, .medium, leading: .none)
+            .foregroundStyle(copied ? DS.success : DS.fgMuted)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(copied ? "Copied" : title.map { "Copy \($0)" } ?? "Copy")
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(1.6))
+            copied = false
+        }
+    }
+    #endif
+
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 HStack {
-                    Text(title).font(.caption.monospaced()).foregroundStyle(Theme.fgMuted)
+                    Text(title).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted)
                     Spacer()
                     copy
                 }
@@ -91,7 +160,7 @@ struct HomeSnippet: View {
             }
             HStack(alignment: code.contains("\n") ? .top : .center, spacing: 8) {
                 Text(code)
-                    .font(.footnote.monospaced())
+                    .font(.ui.footnote.monospaced())
                     .foregroundStyle(Theme.fg)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -112,7 +181,7 @@ struct HomeSnippet: View {
             copied = true
         } label: {
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(copied ? Theme.success : Theme.fgMuted)
                 .frame(width: 36, height: 36)
                 .contentShape(.rect)
@@ -157,8 +226,8 @@ struct HomeErrorLine: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "exclamationmark.circle").font(.footnote)
-            Text(text).font(.footnote).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "exclamationmark.circle").font(.ui.footnote)
+            Text(text).font(.ui.footnote).fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Theme.danger)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -30,21 +30,40 @@ struct SetAccountPane: View {
     private var profile: some View {
         let user = session.user
         return CardList {
+            #if os(macOS)
+            // SettingRow: the avatar, what the name is for, the name and how to change it.
+            HStack(spacing: 24) {
+                HStack(spacing: 14) {
+                    SetInitials(name: (user?.name).flatMap { $0.isEmpty ? nil : $0 } ?? user?.email ?? "?", size: 48)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Name").ds(DS.Text.lead, .semibold).foregroundStyle(DS.fg)
+                        Text("What the people in your workspaces see, on members and invitations.")
+                            .ds(DS.Text.body).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(user?.name ?? "").ds(DS.Text.body).foregroundStyle(DS.fg).lineLimit(1)
+                SmallButton(title: "Change") { dashboard = SetDashboardOnly(title: "Change Your Name", pane: "account") }
+            }
+            .padding(.horizontal, KitInset.row)
+            .padding(.vertical, KitInset.settingRow)
+            #else
             HStack(spacing: 14) {
                 SetInitials(name: (user?.name).flatMap { $0.isEmpty ? nil : $0 } ?? user?.email ?? "?", size: 48)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Name").font(.caption).foregroundStyle(Theme.fgMuted)
-                    Text(user?.name ?? " ").font(.body.weight(.medium)).foregroundStyle(Theme.fg)
+                    Text("Name").font(.ui.caption).foregroundStyle(Theme.fgMuted)
+                    Text(user?.name ?? " ").font(.ui.body.weight(.medium)).foregroundStyle(Theme.fg)
                     Text("What the people in your workspaces see, on members and invitations.")
-                        .font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                        .font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 SmallButton(title: "Change") { dashboard = SetDashboardOnly(title: "Change Your Name", pane: "account") }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
+            .padding(.horizontal, KitInset.row)
+            .padding(.vertical, KitInset.settingRow)
+            #endif
             FormRow(label: "Email", detail: "You sign in with it. Ask the installation's administrator to change it.") {
-                Text(user?.email ?? "").font(.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1).minimumScaleFactor(0.8)
+                Text(user?.email ?? "").font(.ui.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1).minimumScaleFactor(0.8)
             }
         }
     }
@@ -55,25 +74,26 @@ struct SetAccountPane: View {
         let on = session.user?.twoStep == true
         return SetSection("Security") {
             CardList {
-                VStack(alignment: .leading, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
+                KitStack {
+                    VStack(alignment: .leading, spacing: KitInset.centered ? 4 : 3) {
                         HStack(spacing: 10) {
-                            Text("Two-step sign-in").font(.subheadline).foregroundStyle(Theme.fg)
+                            Text("Two-step sign-in").font(KitInset.centered ? .system(size: 14, weight: .semibold) : .ui.subheadline).foregroundStyle(Theme.fg)
                             HStack(spacing: 5) {
                                 SetDot(tone: on ? Theme.success : Theme.warning)
-                                Text(on ? "On" : "Off").font(.caption).foregroundStyle(on ? Theme.success : Theme.warning)
+                                Text(on ? "On" : "Off").font(.ui.caption).foregroundStyle(on ? Theme.success : Theme.warning)
                             }
                         }
                         if !on {
                             Text("A password alone signs in. Add a code from an authenticator app on your phone (1Password, Google Authenticator, Authy…).")
-                                .font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                                .font(KitInset.centered ? .ui.subheadline : .ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    .frame(maxWidth: KitInset.centered ? .infinity : nil, alignment: .leading)
                     HStack(spacing: 8) {
                         if on {
                             SmallButton(title: "New Recovery Codes") { dashboard = SetDashboardOnly(title: "New Recovery Codes", pane: "account") }
                             Button("Turn Off") { dashboard = SetDashboardOnly(title: "Turn Off Two-Step Sign-In", pane: "account") }
-                                .font(.subheadline.weight(.medium))
+                                .font(.ui.subheadline.weight(.medium))
                                 .foregroundStyle(Theme.fgMuted)
                                 .padding(.horizontal, 6)
                         } else {
@@ -81,8 +101,8 @@ struct SetAccountPane: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
+                .padding(.horizontal, KitInset.row)
+                .padding(.vertical, KitInset.settingRow)
                 FormRow(label: "Password", detail: "At least 12 characters. Changing it signs you out everywhere but here.") {
                     SmallButton(title: "Change Password") { dashboard = SetDashboardOnly(title: "Change Password", pane: "account") }
                 }

@@ -46,12 +46,21 @@ struct SvcSetting<Content: View, Action: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline).foregroundStyle(Theme.fg)
+                    Text(title).font(.ui.headline).foregroundStyle(Theme.fg)
                     if let detail, !detail.isEmpty {
-                        Text(detail).font(.footnote).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                        Text(detail).font(.ui.footnote).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -83,18 +92,27 @@ struct SvcToggleSetting<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         CardList {
             Toggle(isOn: $isOn) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline).foregroundStyle(Theme.fg)
+                    Text(title).font(.ui.headline).foregroundStyle(Theme.fg)
                     if let detail {
-                        Text(detail).font(.footnote).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                        Text(detail).font(.ui.footnote).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
             .tint(Theme.success)
             .disabled(disabled)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, KitInset.row)
             .padding(.vertical, 12)
             if isOn, Content.self != EmptyView.self {
                 VStack(alignment: .leading, spacing: 14) { content }
@@ -126,6 +144,15 @@ struct SvcOptionalSetting<Content: View>: View {
     @State private var open = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         let shown = open || hasValue
         SvcSetting(title: title, detail: detail, keywords: keywords) {
             if shown {
@@ -133,7 +160,7 @@ struct SvcOptionalSetting<Content: View>: View {
                     onClear()
                     open = false
                 }
-                .font(.footnote.weight(.medium))
+                .font(.ui.footnote.weight(.medium))
                 .foregroundStyle(Theme.fgMuted)
             }
         } content: {
@@ -152,6 +179,15 @@ struct SvcChoiceList<Value: Hashable>: View {
     let options: [(value: Value, label: String, detail: String)]
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         CardList {
             ForEach(options, id: \.value) { option in
                 let on = option.value == selection
@@ -160,15 +196,15 @@ struct SvcChoiceList<Value: Hashable>: View {
                 } label: {
                     HStack(spacing: 14) {
                         Image(systemName: on ? "largecircle.fill.circle" : "circle")
-                            .font(.title3)
+                            .font(.ui.title3)
                             .foregroundStyle(on ? Theme.accent : Theme.fgSubtle)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(option.label).font(.subheadline.weight(.medium)).foregroundStyle(on ? Theme.fg : Theme.fgMuted)
-                            Text(option.detail).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                            Text(option.label).font(.ui.subheadline.weight(.medium)).foregroundStyle(on ? Theme.fg : Theme.fgMuted)
+                            Text(option.detail).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 12)
                     .contentShape(.rect)
                 }
@@ -187,25 +223,34 @@ struct SvcTagList: View {
     @State private var draft = ""
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         CardList {
             ForEach(values, id: \.self) { value in
                 HStack {
-                    Text(value).font(.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
+                    Text(value).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
                     Spacer()
                     Button {
                         values.removeAll { $0 == value }
                     } label: {
-                        Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                        Image(systemName: "xmark").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove \(value)")
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, KitInset.row)
                 .frame(minHeight: 44)
             }
             HStack {
                 TextField(placeholder, text: $draft)
-                    .font(.subheadline.monospaced())
+                    .font(.ui.subheadline.monospaced())
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .onSubmit(add)
@@ -215,7 +260,7 @@ struct SvcTagList: View {
                         .foregroundStyle(Theme.fg)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, KitInset.row)
             .frame(minHeight: 44)
         }
     }
@@ -236,6 +281,15 @@ struct SvcTextField: View {
     var trailing: String?
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         HStack(spacing: 6) {
             TextField(placeholder, text: $text)
                 .font(mono ? .body.monospaced() : .body)
@@ -243,7 +297,7 @@ struct SvcTextField: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .foregroundStyle(Theme.fg)
-            if let trailing { Text(trailing).font(.footnote).foregroundStyle(Theme.fgSubtle) }
+            if let trailing { Text(trailing).font(.ui.footnote).foregroundStyle(Theme.fgSubtle) }
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
@@ -260,8 +314,17 @@ struct SvcLabeledField: View {
     var keyboard: UIKeyboardType = .numberPad
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+            Text(label).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
             SvcTextField(placeholder: placeholder, text: $text, keyboard: keyboard)
         }
     }
@@ -269,11 +332,18 @@ struct SvcLabeledField: View {
 
 /// A card's ground: one grouped surface with a hairline, as CardList draws it, for a single block.
 extension View {
+    @ViewBuilder
     func svcCard(padding: CGFloat = 16) -> some View {
+        #if os(macOS)
+        self.padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+        #else
         self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface2.opacity(0.5), in: .rect(cornerRadius: Theme.card))
             .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
+        #endif
     }
 }
 
@@ -283,16 +353,25 @@ struct SvcInfoButton: View {
     @State private var shown = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Button {
             shown = true
         } label: {
-            Image(systemName: "info.circle").font(.footnote).foregroundStyle(Theme.fgSubtle)
+            Image(systemName: "info.circle").font(.ui.footnote).foregroundStyle(Theme.fgSubtle)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("About")
         .popover(isPresented: $shown) {
             Text(text)
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(Theme.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 300)
@@ -309,9 +388,18 @@ struct SvcPill: View {
     let action: () -> Void
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Button(action: action) {
             Text(title)
-                .font(.footnote.weight(.medium))
+                .font(.ui.footnote.weight(.medium))
                 .foregroundStyle(on ? Theme.accentFg : Theme.fgMuted)
                 .padding(.horizontal, 12)
                 .frame(height: 30)
@@ -327,8 +415,17 @@ struct SvcFailure: View {
     let text: String
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Label(text, systemImage: "exclamationmark.circle")
-            .font(.footnote)
+            .font(.ui.footnote)
             .foregroundStyle(Theme.danger)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -396,3 +493,179 @@ struct SvcColumn: Layout {
         }
     }
 }
+
+#if os(macOS)
+// MARK: - The Mac's look: the dashboard's service settings (settings/primitives.tsx).
+
+extension SvcSetting {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).ds(DS.Text.subtitle, .semibold).foregroundStyle(DS.fg)
+                    if let detail, !detail.isEmpty {
+                        Text(detail).ds(DS.Text.body, leading: .relaxed).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                action
+            }
+            content
+        }
+        .svcFiltered(title, detail, keywords)
+    }
+}
+
+extension SvcToggleSetting {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).ds(DS.Text.subtitle, .semibold).foregroundStyle(DS.fg)
+                    if let detail {
+                        Text(detail).ds(DS.Text.body, leading: .relaxed).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Toggle(title, isOn: $isOn).toggleStyle(.ds).labelsHidden().disabled(disabled)
+            }
+            .padding(.horizontal, KitInset.row).padding(.vertical, 14)
+            if isOn, Content.self != EmptyView.self {
+                VStack(alignment: .leading, spacing: 14) { content }
+                    .padding(.horizontal, KitInset.row).padding(.top, 14).padding(.bottom, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .dsHairline(.top)
+            }
+        }
+        .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+        .animation(.dsSoft(DS.Motion.expand), value: isOn)
+        .svcFiltered(title, detail, keywords)
+    }
+}
+
+extension SvcOptionalSetting {
+    var macBody: some View {
+        let shown = open || hasValue
+        return SvcSetting(title: title, detail: detail, keywords: keywords) {
+            if shown {
+                MacQuietLink(title: "Remove") {
+                    onClear()
+                    open = false
+                }
+            }
+        } content: {
+            if shown {
+                content
+            } else {
+                Button(addLabel) { open = true }.buttonStyle(.ds(.outline, size: .sm, icon: .plus))
+            }
+        }
+    }
+}
+
+extension SvcChoiceList {
+    var macBody: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.element.value) { index, option in
+                let on = option.value == selection
+                Button { selection = option.value } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        Circle()
+                            .fill(on ? DS.accent : .clear)
+                            .overlay { if !on { Circle().strokeBorder(DS.fgSubtle, lineWidth: 1.5) } }
+                            .overlay { if on { Circle().fill(DS.accentFg).frame(width: 7, height: 7) } }
+                            .frame(width: 18, height: 18)
+                            .padding(.top, 1)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(option.label).ds(DS.Text.body, .semibold).foregroundStyle(DS.fg)
+                            Text(option.detail).ds(DS.Text.caption, leading: .snug).foregroundStyle(DS.fgMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, KitInset.row).padding(.vertical, 12)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .overlay(alignment: .top) { if index > 0 { DS.border.frame(height: 1) } }
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+    }
+}
+
+extension SvcTagList {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !values.isEmpty {
+                ProjFlow(spacing: 6) {
+                    ForEach(values, id: \.self) { value in
+                        HStack(spacing: 4) {
+                            Text(value).ds(DS.Text.caption, design: .mono).foregroundStyle(DS.fg).lineLimit(1)
+                            Button { values.removeAll { $0 == value } } label: {
+                                DSIcon(.x, size: 12).foregroundStyle(DS.fgSubtle)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Remove \(value)")
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 24)
+                        .background(DS.surface2, in: .rect(cornerRadius: DS.Radius.xs, style: .continuous))
+                    }
+                }
+            }
+            DSTextField(placeholder, text: $draft, mono: true, onSubmit: add)
+        }
+    }
+}
+
+extension SvcTextField {
+    var macBody: some View {
+        // The unit sits inside the field at its right, in caption, as the dashboard draws it.
+        DSTextField(placeholder, text: $text, mono: mono)
+            .overlay(alignment: .trailing) {
+                if let trailing {
+                    Text(trailing).ds(DS.Text.caption).foregroundStyle(DS.fgSubtle).padding(.trailing, 12).allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+extension SvcLabeledField {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).ds(DS.Text.caption, .medium).foregroundStyle(DS.fgMuted).lineLimit(1)
+            DSTextField(placeholder, text: $text)
+        }
+    }
+}
+
+extension SvcInfoButton {
+    var macBody: some View { DSInfoTip(text) }
+}
+
+extension SvcPill {
+    var macBody: some View {
+        Button(action: action) {
+            Text(title).ds(DS.Text.caption, .medium, leading: .none)
+                .foregroundStyle(on ? DS.accentFg : DS.fgMuted)
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .background(on ? DS.accent : DS.surface2, in: .rect(cornerRadius: DS.Radius.lg, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+extension SvcFailure {
+    var macBody: some View {
+        HStack(alignment: .top, spacing: 6) {
+            DSIcon(.circleExclamationPoint, size: 14).padding(.top, 2)
+            Text(text).ds(DS.Text.body).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(DS.danger)
+    }
+}
+#endif

@@ -62,10 +62,10 @@ struct SetMembersPane: View {
             SetInitials(name: who)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(who).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
-                    if me { Text("you").font(.caption).foregroundStyle(Theme.fgSubtle) }
+                    Text(who).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                    if me { Text("you").font(.ui.caption).foregroundStyle(Theme.fgSubtle) }
                 }
-                Text(line).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(2)
+                Text(line).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(2)
             }
             Spacer(minLength: 8)
             if busy == m.userId { ProgressView().controlSize(.small) }
@@ -77,15 +77,15 @@ struct SetMembersPane: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(SetRole.label(m.role))
-                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                        Image(systemName: "chevron.up.chevron.down").font(.ui.caption2)
                     }
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fgMuted)
                 }
                 .disabled(busy != nil)
                 .accessibilityLabel("Role of \(who)")
             } else {
-                Text(SetRole.label(m.role)).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                Text(SetRole.label(m.role)).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
             }
             if me ? canLeave : canChange {
                 SetMoreMenu(label: "More for \(who)") {
@@ -118,21 +118,21 @@ struct SetMembersPane: View {
                     HStack(spacing: 12) {
                         SetInitials(name: i.email, outlined: true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(i.email).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                            Text(i.email).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
                             Text("Invited \(setRelative(i.createdAt))\(i.invitedBy.map { " by \($0)" } ?? "") · \(SetRole.label(i.role))")
-                                .font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                                .font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
                             HStack(spacing: 6) {
-                                Text("Expires \(setRelative(i.expiresAt))").font(.caption).foregroundStyle(Theme.fgMuted)
+                                Text("Expires \(setRelative(i.expiresAt))").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                                 SetDot(tone: Theme.change)
                             }
                         }
                         Spacer(minLength: 8)
                         Button("Revoke") { Task { await revoke(i) } }
-                            .font(.subheadline.weight(.medium))
+                            .font(.ui.subheadline.weight(.medium))
                             .foregroundStyle(Theme.fg)
                             .disabled(busy == i.id)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 10)
                     .opacity(busy == i.id ? 0.6 : 1)
                 }
@@ -210,9 +210,9 @@ private struct SetInviteSheet: View {
                     Text(sent.emailed
                          ? "Emailed to \(sent.invite.email). The link below is the same, if they need it again."
                          : "Send this link to \(sent.invite.email) however you like. It works for 7 days, and only for that address.")
-                        .font(.subheadline).foregroundStyle(Theme.fgMuted)
+                        .font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                     if let error = sent.emailError {
-                        Text("The email could not be sent: \(error)").font(.caption).foregroundStyle(Theme.warning)
+                        Text("The email could not be sent: \(error)").font(.ui.caption).foregroundStyle(Theme.warning)
                     }
                     SetCopyField(value: link(sent), label: "Copy invitation link")
                     if let url = URL(string: link(sent)) {
@@ -223,7 +223,7 @@ private struct SetInviteSheet: View {
                         email = ""
                         self.sent = nil
                     }
-                    .font(.subheadline.weight(.medium))
+                    .font(.ui.subheadline.weight(.medium))
                     .foregroundStyle(Theme.fgMuted)
                     .frame(maxWidth: .infinity)
                 }
@@ -232,7 +232,7 @@ private struct SetInviteSheet: View {
                          actionEnabled: !email.trimmingCharacters(in: .whitespaces).isEmpty, busy: busy, run: { Task { await invite() } }) {
                     SetField(label: "Email address", text: $email, placeholder: "name@example.com", keyboard: .emailAddress)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Role").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                        Text("Role").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                         SetChoiceList(selection: $role, options: SetRole.all.filter { isOwner || $0.role != "owner" }
                             .map { (value: $0.role, title: $0.label, detail: $0.hint) })
                     }

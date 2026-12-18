@@ -13,7 +13,7 @@ struct ProjAttentionList: View {
             VStack(alignment: .leading, spacing: 18) {
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(item.service.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                        Text(item.service.name).font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
                         CardList {
                             ForEach(item.attention ?? [], id: \.self) { a in
                                 Button { open(item, a) } label: { row(a) }
@@ -31,19 +31,19 @@ struct ProjAttentionList: View {
 
     private func row(_ a: ProjAttention) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.warning).padding(.top, 2)
+            Image(systemName: "exclamationmark.triangle").font(.ui.footnote).foregroundStyle(Theme.warning).padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
-                Text(a.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
+                Text(a.title).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
                 if let detail = a.detail, !detail.isEmpty {
-                    Text(detail).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
             HStack(spacing: 3) {
                 Text(a.place)
-                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                Image(systemName: "chevron.right").font(.ui.caption2.weight(.semibold))
             }
-            .font(.caption)
+            .font(.ui.caption)
             .foregroundStyle(Theme.fgSubtle)
             .padding(.top, 2)
         }
@@ -138,11 +138,11 @@ struct ProjActivityFeed: View {
             ProjDot(tone: status.tone, busy: status.busy)
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(Text(name).fontWeight(.medium)) \(Text(status.label.lowercased()).foregroundStyle(Theme.fgMuted))")
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 Text([trigger, projRelative(d.createdAt)].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgSubtle)
             }
             Spacer(minLength: 0)
@@ -173,15 +173,15 @@ struct ProjActivityFeed: View {
                     ProjDot(tone: info.tone, busy: info.busy)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title)
-                            .font(.subheadline.weight(set.message.isEmpty ? .regular : .medium))
+                            .font(.ui.subheadline.weight(set.message.isEmpty ? .regular : .medium))
                             .foregroundStyle(Theme.fg)
                             .lineLimit(expanded ? nil : 1)
-                        Text(line).font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
+                        Text(line).font(.ui.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     if count > 0 {
                         Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
+                            .font(.ui.caption2.weight(.semibold))
                             .foregroundStyle(Theme.fgSubtle)
                             .rotationEffect(.degrees(expanded ? 90 : 0))
                     }
@@ -194,20 +194,20 @@ struct ProjActivityFeed: View {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(set.summary, id: \.serviceId) { s in
                         VStack(alignment: .leading, spacing: 4) {
-                            if set.summary.count > 1 { Text(s.name).font(.caption.weight(.medium)).foregroundStyle(Theme.fgMuted) }
+                            if set.summary.count > 1 { Text(s.name).font(.ui.caption.weight(.medium)).foregroundStyle(Theme.fgMuted) }
                             ForEach(s.settings, id: \.path) { f in
                                 HStack(alignment: .firstTextBaseline) {
                                     Text(ProjSetting.label(f.path)).foregroundStyle(Theme.fg)
                                     Spacer(minLength: 8)
                                     Text("\(ProjSetting.value(f.path, f.from) ?? "not set") → \(ProjSetting.value(f.path, f.to) ?? "not set")")
-                                        .font(.caption.monospaced())
+                                        .font(.ui.caption.monospaced())
                                         .foregroundStyle(Theme.fgMuted)
                                         .lineLimit(1)
                                 }
                             }
                             ForEach(Array((s.variables + s.shared).enumerated()), id: \.offset) { i, v in
                                 HStack(alignment: .firstTextBaseline) {
-                                    Text(v.key).font(.caption.monospaced()).foregroundStyle(Theme.fg)
+                                    Text(v.key).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg)
                                     Spacer(minLength: 8)
                                     Text((i >= s.variables.count ? "shared, " : "") + v.change).foregroundStyle(Theme.fgMuted)
                                 }
@@ -215,7 +215,7 @@ struct ProjActivityFeed: View {
                         }
                     }
                 }
-                .font(.caption)
+                .font(.ui.caption)
                 .padding(.leading, 20)
             }
         }
@@ -231,13 +231,13 @@ struct ProjNotificationsNote: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text("Notifications").font(.headline).foregroundStyle(Theme.fg)
+            Text("Notifications").font(.ui.headline).foregroundStyle(Theme.fg)
             Text("Deploys, crashes and recoveries are sent through this project’s webhooks.")
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
                 .multilineTextAlignment(.center)
             Button("Set up webhooks", action: openWebhooks)
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.fg)
         }
         .padding(24)

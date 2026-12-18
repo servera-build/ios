@@ -19,18 +19,18 @@ struct SvcRateLimitSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Requests one visitor may make to \(domain.hostname). Beyond it, the edge answers 429.")
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fgMuted)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Requests").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                        Text("Requests").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                         SvcTextField(placeholder: "100", text: Binding(get: { requests }, set: { requests = $0.filter(\.isNumber) }), keyboard: .numberPad)
                             .frame(width: 140)
-                        if !requests.isEmpty, !valid { Text("From 1 to 1,000,000").font(.caption).foregroundStyle(Theme.danger) }
+                        if !requests.isEmpty, !valid { Text("From 1 to 1,000,000").font(.ui.caption).foregroundStyle(Theme.danger) }
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Per").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                        Text("Per").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                         Picker("Per", selection: $per) {
                             ForEach(windows, id: \.seconds) { Text($0.label).tag($0.seconds) }
                         }
@@ -43,7 +43,7 @@ struct SvcRateLimitSheet: View {
                 if let failure { SvcFailure(text: failure) }
                 if domain.rateLimit != nil {
                     Button("Remove Limit", role: .destructive) { Task { await save(requests: 0, window: 0) } }
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .macForeground(Theme.danger)
                         .disabled(busy)
                 }
@@ -124,7 +124,7 @@ struct SvcCloudflareDomain: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "cloud").foregroundStyle(Self.orange)
                 Text("\(Text(domain.cloudflareZone ?? "").fontWeight(.medium)) is on Cloudflare. Servera can set the record up for you.")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fg)
             }
             if let failure { SvcFailure(text: failure) }
@@ -135,20 +135,20 @@ struct SvcCloudflareDomain: View {
     private func review(_ plan: SvcCloudflarePlan) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(plan.done ? "The records in Cloudflare already point here." : "In \(plan.zone), Servera will:")
-                .font(.caption.weight(.medium))
+                .font(.ui.caption.weight(.medium))
                 .foregroundStyle(Theme.fg)
             VStack(spacing: 0) {
                 ForEach(Array((plan.changes ?? []).enumerated()), id: \.offset) { i, change in
                     HStack(alignment: .top, spacing: 10) {
                         Text(Self.words[change.action] ?? change.action)
-                            .font(.caption.weight(.medium))
+                            .font(.ui.caption.weight(.medium))
                             .foregroundStyle(change.action == "delete" ? Theme.warning : change.action == "keep" ? Theme.fgSubtle : Theme.fg)
                             .frame(width: 56, alignment: .leading)
                         VStack(alignment: .leading, spacing: 4) {
                             if let before = change.before { recordLine(before, muted: change.action != "keep") }
                             if let after = change.after {
                                 HStack(spacing: 4) {
-                                    if change.before != nil { Image(systemName: "arrow.right").font(.caption2).foregroundStyle(Theme.fgSubtle) }
+                                    if change.before != nil { Image(systemName: "arrow.right").font(.ui.caption2).foregroundStyle(Theme.fgSubtle) }
                                     recordLine(after, muted: false)
                                 }
                             }
@@ -161,7 +161,7 @@ struct SvcCloudflareDomain: View {
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border, lineWidth: 1))
             if !plan.done {
                 Text("New records are DNS only until the certificate is issued. Other records of this name (TXT, MX…) stay as they are, and Move Back puts the old ones back.")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
             }
             if let failure { SvcFailure(text: failure) }
@@ -183,11 +183,11 @@ struct SvcCloudflareDomain: View {
                 Image(systemName: "cloud").foregroundStyle(Self.orange)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Set up through Cloudflare \(cf.appliedAt.map { relativeTime($0) } ?? "")\(proxied ? ", proxied." : ", DNS only.")")
-                        .font(.caption)
+                        .font(.ui.caption)
                         .foregroundStyle(Theme.fg)
                     if !proxied, live {
                         Text("The proxy needs the zone's SSL/TLS mode set to \(Text("Full (strict)").fontWeight(.medium).foregroundStyle(Theme.fg)) in Cloudflare; Servera checks the domain through it afterwards.")
-                            .font(.caption)
+                            .font(.ui.caption)
                             .foregroundStyle(Theme.fgMuted)
                     }
                 }
@@ -217,11 +217,11 @@ struct SvcCloudflareDomain: View {
 
     private func recordLine(_ r: SvcCfRecord, muted: Bool) -> some View {
         HStack(spacing: 6) {
-            Text(r.type).font(.caption2.monospaced()).foregroundStyle(Theme.fgSubtle).frame(width: 40, alignment: .leading)
-            Text(r.content).font(.caption.monospaced()).foregroundStyle(muted ? Theme.fgMuted : Theme.fg).strikethrough(muted)
+            Text(r.type).font(.ui.caption2.monospaced()).foregroundStyle(Theme.fgSubtle).frame(width: 40, alignment: .leading)
+            Text(r.content).font(.ui.caption.monospaced()).foregroundStyle(muted ? Theme.fgMuted : Theme.fg).strikethrough(muted)
                 .lineLimit(1).truncationMode(.middle)
             Text(r.proxied ? "Proxied" : "DNS only")
-                .font(.caption2.weight(.medium))
+                .font(.ui.caption2.weight(.medium))
                 .foregroundStyle(r.proxied ? Self.orange : Theme.fgMuted)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 1)

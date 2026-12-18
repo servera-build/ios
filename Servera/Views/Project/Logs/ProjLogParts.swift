@@ -56,7 +56,11 @@ struct ProjLogSearch: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(Theme.fgMuted)
             TextField("Filter and search logs", text: $text)
+                #if os(macOS)
+                .ds(DS.Text.body, design: text.isEmpty ? .sans : .mono, leading: .none)
+                #else
                 .font(text.isEmpty ? .subheadline : .subheadline.monospaced())
+                #endif
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
@@ -66,6 +70,12 @@ struct ProjLogSearch: View {
                     submit(text.trimmingCharacters(in: .whitespaces))
                 }
                 .accessibilityIdentifier("proj-logs-search")
+                #if os(macOS)
+                .macKey(character: "/") { focused = true }
+                #endif
+            #if os(macOS)
+            if text.isEmpty { DSKbd("/") }
+            #endif
             if !text.isEmpty {
                 Button {
                     text = ""
@@ -96,9 +106,9 @@ struct ProjLogSearch: View {
                             if i > 0 { Rectangle().fill(Theme.border).frame(height: 1).padding(.leading, 14) }
                             Button { choose(s) } label: {
                                 HStack {
-                                    Text(s.label).font(.subheadline.monospaced()).foregroundStyle(Theme.fg)
+                                    Text(s.label).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg)
                                     Spacer(minLength: 8)
-                                    Text(s.hint ?? s.group).font(.caption).foregroundStyle(Theme.fgMuted)
+                                    Text(s.hint ?? s.group).font(.ui.caption).foregroundStyle(Theme.fgMuted)
                                 }
                                 .padding(.horizontal, 14)
                                 .frame(height: 40)
@@ -118,7 +128,7 @@ struct ProjLogSearch: View {
                 Text("Operators:")
                 ForEach(["-", "AND", "OR", "\"…\"", "*"], id: \.self) { code($0) }
             }
-            .font(.caption)
+            .font(.ui.caption)
             .foregroundStyle(Theme.fgMuted)
             .padding(12)
         }
@@ -128,7 +138,7 @@ struct ProjLogSearch: View {
     }
 
     private func code(_ s: String) -> some View {
-        Text(s).font(.caption.monospaced()).foregroundStyle(Theme.fg)
+        Text(s).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(Theme.fg.opacity(0.07), in: .rect(cornerRadius: 4))
     }
@@ -164,7 +174,7 @@ struct ProjLogHistogram: View {
                 Spacer()
                 Text(buckets.last.map { edge($0.ts) } ?? "–")
             }
-            .font(.caption2.monospacedDigit())
+            .font(.ui.caption2.monospacedDigit())
             .foregroundStyle(Theme.fgSubtle)
         }
         .sensoryFeedback(.selection, trigger: selected)
@@ -193,7 +203,7 @@ struct ProjLogHistogram: View {
                     }
                 }
             }
-            .font(.caption2.monospacedDigit())
+            .font(.ui.caption2.monospacedDigit())
             .lineLimit(1)
         }
     }
@@ -300,7 +310,7 @@ struct ProjLogDetail: View {
                     Button(action: onClose) { Image(systemName: "xmark") }
                         .help("Close")
                 }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.fg)
                 .padding(.horizontal, 16)
                 .frame(height: 44)
@@ -318,11 +328,11 @@ struct ProjLogDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(current.service).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                    Text(current.service).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                     HStack(spacing: 10) {
-                        Text(ProjLogFormat.absolute(current.ts)).font(.title3.monospaced().weight(.semibold)).foregroundStyle(Theme.fg)
+                        Text(ProjLogFormat.absolute(current.ts)).font(.ui.title3.monospaced().weight(.semibold)).foregroundStyle(Theme.fg)
                         Text(ProjLogFormat.label(current.level))
-                            .font(.caption.weight(.semibold))
+                            .font(.ui.caption.weight(.semibold))
                             .foregroundStyle(ProjLogFormat.color(current.level))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 2)
@@ -386,9 +396,9 @@ struct ProjLogDetail: View {
     private var attributesView: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
-                Text(LogLines.plain(current.message)).font(.subheadline.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled)
+                Text(LogLines.plain(current.message)).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled)
                 Spacer(minLength: 8)
-                Button { copy(current.message, "Message") } label: { Image(systemName: "doc.on.doc").font(.footnote) }
+                Button { copy(current.message, "Message") } label: { Image(systemName: "doc.on.doc").font(.ui.footnote) }
                     .foregroundStyle(Theme.fgMuted)
                     .accessibilityLabel("Copy message")
             }
@@ -401,7 +411,7 @@ struct ProjLogDetail: View {
                         Text("Value")
                         Spacer()
                     }
-                    .font(.caption.weight(.medium))
+                    .font(.ui.caption.weight(.medium))
                     .foregroundStyle(Theme.fgMuted)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -411,7 +421,7 @@ struct ProjLogDetail: View {
                             Text(v).foregroundStyle(Theme.fg).textSelection(.enabled)
                             Spacer(minLength: 0)
                         }
-                        .font(.footnote.monospaced())
+                        .font(.ui.footnote.monospaced())
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                     }
@@ -425,14 +435,14 @@ struct ProjLogDetail: View {
                             Text(v).foregroundStyle(Theme.fg).textSelection(.enabled)
                             Spacer(minLength: 0)
                         }
-                        .font(.caption.monospaced())
+                        .font(.ui.caption.monospaced())
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
                     }
                 }
                 .padding(.top, 8)
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .tint(Theme.fgMuted)
         }
     }
@@ -446,14 +456,14 @@ struct ProjLogDetail: View {
 
     private func raw(_ json: String) -> some View {
         Text(json)
-            .font(.caption.monospaced())
+            .font(.ui.caption.monospaced())
             .foregroundStyle(Theme.fg)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
             .background(Theme.surface2.opacity(0.5), in: .rect(cornerRadius: Theme.card))
             .overlay(alignment: .topTrailing) {
-                Button { copy(json, "Log") } label: { Image(systemName: "doc.on.doc").font(.footnote) }
+                Button { copy(json, "Log") } label: { Image(systemName: "doc.on.doc").font(.ui.footnote) }
                     .foregroundStyle(Theme.fgMuted)
                     .padding(12)
                     .accessibilityLabel("Copy JSON")

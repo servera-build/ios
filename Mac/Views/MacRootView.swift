@@ -14,10 +14,15 @@ struct MacRootView: View {
                 }
                 .id(installation.id)
             } else {
+                // The entrance runs under a clear title bar: no title strip over its two halves.
                 WelcomeView(onLink: { links.offered = $0 }, onDemo: { model.startDemo() })
                     .navigationTitle("Servera")
+                    .toolbar(removing: .title)
+                    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                    .ignoresSafeArea(.container, edges: .top)
             }
         }
+        .macWindowRoot()
         #if DEBUG
         .background(MacDebugSettingsOpener())
         #endif
@@ -66,12 +71,12 @@ struct MacInstallationScope<Content: View>: View {
             .task { await live.run() }
             // A deploy that ends, a service that fails: the menu bar and notifications hear at once.
             .onChange(of: live.revision) { LiveNotifier.shared.poke() }
-            // Settings is a window of its own on the Mac: a screen that asks for a pane opens it there.
+            // Settings is a page of the main window: a screen that asks for a pane opens it there.
             .onChange(of: router.tab) {
                 guard router.tab == .settings else { return }
-                MacSettingsState.shared.pane = router.settingsPane.map { .pane($0) }
+                let pane = router.settingsPane.map { MacSettingsItem.pane($0) }
                 router.tab = .projects
-                openWindow.settings()
+                MacSettingsState.shared.open(pane)
             }
     }
 }

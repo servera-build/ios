@@ -132,7 +132,7 @@ struct SettingsScreen: View {
                 if !items.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(group == .workspace ? (session.workspace.map { "Workspace · \($0.name)" } ?? group.rawValue) : group.rawValue)
-                            .font(.footnote.weight(.semibold))
+                            .font(.ui.footnote.weight(.semibold))
                             .foregroundStyle(Theme.fgSubtle)
                             .padding(.horizontal, 4)
                         CardList {
@@ -149,14 +149,14 @@ struct SettingsScreen: View {
     @ViewBuilder
     private func row(_ pane: SetPane) -> some View {
         let label = HStack(spacing: 12) {
-            Image(systemName: pane.icon).font(.body).foregroundStyle(Theme.fgMuted).frame(width: 26)
-            Text(pane.title).font(.subheadline).foregroundStyle(Theme.fg)
+            Image(systemName: pane.icon).font(.ui.body).foregroundStyle(Theme.fgMuted).frame(width: 26)
+            Text(pane.title).font(.ui.subheadline).foregroundStyle(Theme.fg)
             Spacer(minLength: 8)
             if sizeClass != .regular {
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .frame(minHeight: 48)
         .background(sizeClass == .regular && current == pane ? Theme.surface3 : .clear)
         .contentShape(.rect)
@@ -179,7 +179,7 @@ struct SettingsScreen: View {
 
     private var split: some View {
         HStack(spacing: 0) {
-            ScrollView { list.padding(.horizontal, 16).padding(.vertical, 20) }
+            ScrollView { list.padding(.horizontal, KitInset.row).padding(.vertical, 20) }
                 .frame(width: 300)
                 .background(Theme.bg)
             Rectangle().fill(Theme.border).frame(width: 1).ignoresSafeArea()
@@ -215,8 +215,10 @@ struct SetPaneView: View {
             case .tokens: SetTokensPane()
             }
         }
+        #if os(iOS)
         .navigationTitle(pane.heading)
         .navigationBarTitleDisplayMode(.large)
+        #endif
     }
 
     @ViewBuilder
@@ -236,9 +238,18 @@ struct SetPaneBody<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         PaneScroll {
             Text(pane.summary)
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, -12)
@@ -246,3 +257,13 @@ struct SetPaneBody<Content: View>: View {
         }
     }
 }
+
+#if os(macOS)
+extension SetPaneBody {
+    /// The Settings page gives the pane its header and its scrolling: the body is its sections only.
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 40) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+#endif

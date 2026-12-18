@@ -106,7 +106,7 @@ private struct NodeDrainSheet: View {
     var body: some View {
         NavigationStack {
             PaneScroll {
-                Text("It takes no new services until you allow it again.").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                Text("It takes no new services until you allow it again.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                 VStack(alignment: .leading, spacing: 4) {
                     Label { Text("Redeployed on other servers").fontWeight(.medium) } icon: { Circle().fill(Theme.success).frame(width: 8, height: 8) }
                     Text(result.moved.isEmpty ? "No service without a volume was running here." : result.moved.joined(separator: ", "))
@@ -117,11 +117,11 @@ private struct NodeDrainSheet: View {
                         Label { Text("Still here, with their volumes").fontWeight(.medium) } icon: { Circle().fill(Theme.warning).frame(width: 8, height: 8) }
                         Text(result.needsVolumeMove.joined(separator: ", ")).foregroundStyle(Theme.fgMuted).padding(.leading, 28)
                         Text("Move each from its Settings → Scale → Server, which copies its volume to the other server.")
-                            .font(.caption).foregroundStyle(Theme.fgSubtle).padding(.leading, 28)
+                            .font(.ui.caption).foregroundStyle(Theme.fgSubtle).padding(.leading, 28)
                     }
                 }
             }
-            .font(.subheadline)
+            .font(.ui.subheadline)
             .foregroundStyle(Theme.fg)
             .navigationTitle("Services moved away from \(name)")
             .navigationBarTitleDisplayMode(.inline)
@@ -192,7 +192,7 @@ struct NodeAddSheet: View {
 struct NodeRequirements: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("The machine needs").font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+            Text("The machine needs").font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
             ForEach(["Ubuntu 24.04 or 26.04, freshly installed, with root or sudo",
                      "UDP 51820 open to the other servers, for the private network",
                      "TCP 80 and 443 open to the internet, so it can serve domains"], id: \.self) { line in
@@ -200,7 +200,7 @@ struct NodeRequirements: View {
                     Text("•").foregroundStyle(Theme.fgSubtle)
                     Text(line).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
-                .font(.subheadline)
+                .font(.ui.subheadline)
             }
         }
     }
@@ -223,13 +223,13 @@ struct NodeJoinCommand: View {
                     Text("Waiting for \(Text(join.node.name).fontWeight(.medium)) to connect")
                 }
             }
-            .font(.body)
+            .font(.ui.body)
             .foregroundStyle(Theme.fg)
             .accessibilityElement(children: .combine)
             VStack(alignment: .leading, spacing: 8) {
                 HomeSnippet(code: join.joinCommand, title: "Run as root on the machine")
                 Text("The command holds a token that is shown only now; it lets that machine join as \(join.node.name).")
-                    .font(.caption).foregroundStyle(Theme.fgMuted)
+                    .font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
             if !joined { NodeRequirements() }
         }

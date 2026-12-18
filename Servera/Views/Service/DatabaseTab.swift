@@ -15,7 +15,17 @@ struct DatabaseTab: View {
                 if !context.dbRunning {
                     ScreenMessage(title: "The database is not running", detail: "Deploy it, and its data shows here.")
                 } else {
-                    VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        #if os(macOS)
+                        // Tabs.tsx: Data, Query and Health as segments at the left, 12 over the view.
+                        DSSegmented(selection: $view, options: DBTabView.allCases.map { ($0, $0.rawValue) })
+                            .fixedSize()
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("db-views")
+                            .padding(.horizontal, 28)
+                            .padding(.top, 16)
+                            .padding(.bottom, 12)
+                        #else
                         Picker("Database views", selection: $view) {
                             ForEach(DBTabView.allCases) { Text($0.rawValue).tag($0) }
                         }
@@ -24,6 +34,7 @@ struct DatabaseTab: View {
                         .padding(.horizontal, 20)
                         .padding(.bottom, 4)
                         .accessibilityIdentifier("db-views")
+                        #endif
                         Group {
                             switch view {
                             case .data:

@@ -9,7 +9,7 @@ struct SvcChangeTag: View {
             Circle().fill(Theme.change).frame(width: 6, height: 6)
             Text(change)
         }
-        .font(.caption)
+        .font(.ui.caption)
         .foregroundStyle(Theme.change)
         .accessibilityLabel("\(change), not deployed yet")
     }
@@ -25,7 +25,10 @@ struct SvcVariableRow: View {
     let references: SvcReferenceSet
     let saving: Bool
     let patch: (SvcVariablesPatch) async -> Bool
+    /// The Mac's name column (36 % of the list, as on the dashboard).
+    var keyWidth: CGFloat?
     @State private var revealed = false
+    @State private var hovering = false
     @State private var editing = false
     @State private var confirmSeal = false
     @State private var confirmDelete = false
@@ -37,7 +40,13 @@ struct SvcVariableRow: View {
     private var canSeal: Bool { !sealed && !whole && !variable.value.isEmpty }
 
     var body: some View {
-        row
+        Group {
+            #if os(macOS)
+            macRow
+            #else
+            row
+            #endif
+        }
         .sheet(isPresented: $editing) {
             SvcVariableSheet(purpose: .edit(key: variable.key, value: variable.value, sealed: sealed), references: references) { set in
                 await patch(SvcVariablesPatch(set: set))
@@ -61,13 +70,13 @@ struct SvcVariableRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(variable.key)
-                        .font(.subheadline.monospaced())
+                        .font(.ui.subheadline.monospaced())
                         .foregroundStyle(Theme.fg)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if fromSealed {
                         Image(systemName: "lock")
-                            .font(.caption2)
+                            .font(.ui.caption2)
                             .foregroundStyle(Theme.fgSubtle)
                             .accessibilityLabel("References a sealed variable")
                     }
@@ -83,7 +92,7 @@ struct SvcVariableRow: View {
                     revealed.toggle()
                 } label: {
                     Image(systemName: revealed ? "eye.slash" : "eye")
-                        .font(.footnote)
+                        .font(.ui.footnote)
                         .foregroundStyle(Theme.fgMuted)
                         .frame(width: 34, height: 34)
                         .contentShape(.rect)
@@ -93,7 +102,7 @@ struct SvcVariableRow: View {
             }
             Menu { actions } label: {
                 Image(systemName: "ellipsis")
-                    .font(.footnote.weight(.semibold))
+                    .font(.ui.footnote.weight(.semibold))
                     .foregroundStyle(Theme.fgMuted)
                     .frame(width: 34, height: 34)
                     .contentShape(.rect)
@@ -107,22 +116,85 @@ struct SvcVariableRow: View {
         .contextMenu { actions }
     }
 
+    #if os(macOS)
+    /// The dashboard's row: the name in its column, the value (shown on request), and on hover
+    /// show-or-hide and the menu.
+    private var macRow: some View {
+        HStack(spacing: 16) {
+            HStack(spacing: 6) {
+                Text(variable.key)
+                    .font(.system(size: DS.Text.body, design: .monospaced))
+                    .foregroundStyle(DS.fg)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(variable.key)
+                if fromSealed {
+                    DSIcon(.lock, size: 12).foregroundStyle(DS.fgSubtle).help("References a sealed variable")
+                }
+            }
+            .frame(width: keyWidth ?? 220, alignment: .leading)
+            value
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+                .onTapGesture { startEditing() }
+            if let change { SvcChangeTag(change: change) }
+            HStack(spacing: 2) {
+                if !sealed, !whole, !variable.value.isEmpty {
+                    DSIconButton(revealed ? .eyeOff : .eye, label: revealed ? "Hide \(variable.key)" : "Show \(variable.key)",
+                                 size: .sm, iconSize: 14) { revealed.toggle() }
+                }
+                Menu { actions } label: {
+                    DSIcon(.ellipsis, size: 16).foregroundStyle(DS.fgMuted).frame(width: 28, height: 28).contentShape(.rect)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("\(variable.key) actions")
+            }
+            .opacity(hovering ? 1 : 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(minHeight: 40)
+        .background(hovering ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+        .contentShape(.rect)
+        .onHover { hovering = $0 }
+        .contextMenu { actions }
+    }
+    #endif
+
     @ViewBuilder
     private var value: some View {
         if sealed {
             Label("Sealed", systemImage: "lock")
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(Theme.fgMuted)
         } else if whole {
             SvcReferenceChip(value: variable.value, resolved: resolved, references: references)
+                #if os(macOS)
+                // The value it resolves to, secret hidden, as a help tag: the dashboard keeps rows one line high.
+                .help(resolved.map(SvcRefs.masked) ?? "")
+                #endif
         } else if variable.value.isEmpty {
-            Text("empty").font(.footnote.monospaced()).italic().foregroundStyle(Theme.fgSubtle)
+            Text("empty").font(KitInset.centered ? .system(size: 13, design: .monospaced) : .ui.footnote.monospaced()).italic().foregroundStyle(Theme.fgSubtle)
         } else if revealed {
             SvcReferencedValue(value: variable.value, references: references)
-                .font(.footnote.monospaced())
+                .font(KitInset.centered ? .system(size: 13, design: .monospaced) : .ui.footnote.monospaced())
                 .textSelection(.enabled)
         } else {
-            Text("••••••••").font(.footnote.monospaced()).foregroundStyle(Theme.fgSubtle)
+            #if os(macOS)
+            // The dashboard's eight bullets in its mono face: small dots, a character's width apart.
+            HStack(spacing: 4.3) {
+                ForEach(0..<8, id: \.self) { _ in Circle().frame(width: 3.5, height: 3.5) }
+            }
+            .foregroundStyle(DS.fgSubtle)
+            .frame(height: 19)
+            .accessibilityElement()
+            .accessibilityLabel("Hidden value")
+            #else
+            Text("••••••••").font(KitInset.centered ? .system(size: 13, design: .monospaced) : .ui.footnote.monospaced()).foregroundStyle(Theme.fgSubtle)
+            #endif
         }
     }
 
@@ -166,26 +238,29 @@ struct SvcReferenceChip: View {
                             ServiceIcon(kind: svc.kind, template: svc.template, icon: svc.icon, sourceType: svc.sourceType,
                                         repo: svc.repo, image: nil, size: 14)
                         } else {
-                            Image(systemName: ref.scope == "shared" ? "globe" : "curlybraces").font(.caption2).foregroundStyle(Theme.fgMuted)
+                            Image(systemName: ref.scope == "shared" ? "globe" : "curlybraces").font(.ui.caption2).foregroundStyle(Theme.fgMuted)
                         }
                     }
                     .frame(width: 16, height: 16)
                     if let scope = ref.scope {
                         Text("\(svc?.name ?? (scope == "shared" ? "Shared" : scope)) ›").foregroundStyle(Theme.fgMuted).lineLimit(1)
                     }
-                    Text(ref.key).font(.caption.monospaced()).lineLimit(1)
+                    Text(ref.key).font(.ui.caption.monospaced()).lineLimit(1)
                 }
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(broken ? Theme.warning : Theme.fg)
                 .padding(.vertical, 3)
                 .padding(.leading, 4)
                 .padding(.trailing, 8)
                 .background(broken ? Theme.warning.opacity(0.14) : Theme.fg.opacity(0.07), in: .rect(cornerRadius: 6))
                 if broken {
-                    Text("Points at no variable in this environment").font(.caption2).foregroundStyle(Theme.warning)
-                } else if let resolved {
-                    Text(SvcRefs.masked(resolved)).font(.caption2.monospaced()).foregroundStyle(Theme.fgSubtle).lineLimit(1).truncationMode(.middle)
+                    Text("Points at no variable in this environment").font(.ui.caption2).foregroundStyle(Theme.warning)
                 }
+                #if os(iOS)
+                if !broken, let resolved {
+                    Text(SvcRefs.masked(resolved)).font(.ui.caption2.monospaced()).foregroundStyle(Theme.fgSubtle).lineLimit(1).truncationMode(.middle)
+                }
+                #endif
             }
         }
     }
@@ -233,10 +308,10 @@ struct SvcProvidedVariables: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
+                            .font(.ui.caption.weight(.semibold))
                             .rotationEffect(.degrees(expanded ? 90 : 0))
-                        Text("Provided by Servera").font(.subheadline.weight(.medium))
-                        Text("\(names.count)").font(.subheadline).foregroundStyle(Theme.fgSubtle)
+                        Text("Provided by Servera").font(.ui.subheadline.weight(.medium))
+                        Text("\(names.count)").font(.ui.subheadline).foregroundStyle(Theme.fgSubtle)
                     }
                     .foregroundStyle(Theme.fgMuted)
                     .frame(minHeight: 34)
@@ -274,7 +349,7 @@ private struct SvcProvidedRow: View {
     var body: some View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(name).font(.subheadline.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1).truncationMode(.middle)
+                Text(name).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1).truncationMode(.middle)
                 Group {
                     if revealed {
                         Text(value.isEmpty ? "empty" : value).foregroundStyle(Theme.fg).italic(value.isEmpty).textSelection(.enabled)
@@ -282,13 +357,13 @@ private struct SvcProvidedRow: View {
                         Text("••••••••").foregroundStyle(Theme.fgSubtle)
                     }
                 }
-                .font(.footnote.monospaced())
+                .font(.ui.footnote.monospaced())
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button {
                 revealed.toggle()
             } label: {
-                Image(systemName: revealed ? "eye.slash" : "eye").font(.footnote).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34)
+                Image(systemName: revealed ? "eye.slash" : "eye").font(.ui.footnote).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(revealed ? "Hide \(name)" : "Show \(name)")
@@ -296,7 +371,7 @@ private struct SvcProvidedRow: View {
                 UIPasteboard.general.string = value
                 copied = true
             } label: {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.footnote)
+                Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.ui.footnote)
                     .foregroundStyle(copied ? Theme.success : Theme.fgMuted).frame(width: 34, height: 34)
             }
             .buttonStyle(.plain)
@@ -341,10 +416,10 @@ struct SvcRawVariablesSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Edit all variables as a .env file. Paste one in to bulk import. Lines removed here are deleted.")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fgMuted)
                     TextEditor(text: $text, selection: $selection)
-                        .font(.footnote.monospaced())
+                        .font(.ui.footnote.monospaced())
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .scrollContentBackground(.hidden)
@@ -359,14 +434,14 @@ struct SvcRawVariablesSheet: View {
                         } icon: {
                             Image(systemName: "lock")
                         }
-                        .font(.caption)
+                        .font(.ui.caption)
                         .foregroundStyle(Theme.fgMuted)
                     }
                     ForEach(parsed.errors, id: \.self) { error in
-                        Text(error).font(.caption).foregroundStyle(Theme.danger)
+                        Text(error).font(.ui.caption).foregroundStyle(Theme.danger)
                     }
                     Text(changes == 0 ? "No changes" : "\(set.count) to add or update, \(remove.count) to delete")
-                        .font(.caption)
+                        .font(.ui.caption)
                         .foregroundStyle(Theme.fgMuted)
                 }
                 .padding(20)

@@ -164,11 +164,11 @@ struct DeploymentSheet: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(context.service.name)
-                    .font(.title2.weight(.bold))
+                    .font(.ui.title2.weight(.bold))
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 if let sha = d.shortSHA {
-                    Text(sha).font(.subheadline.monospaced().weight(.medium)).foregroundStyle(Theme.fgMuted)
+                    Text(sha).font(.ui.subheadline.monospaced().weight(.medium)).foregroundStyle(Theme.fgMuted)
                 }
                 StatusPill(status: d.status)
                 #if os(macOS)
@@ -184,17 +184,17 @@ struct DeploymentSheet: View {
                 .fixedSize()
                 .help("Deployment actions")
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 28, height: 28).contentShape(.rect)
+                    Image(systemName: "xmark").font(.ui.body.weight(.semibold)).frame(width: 28, height: 28).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .help("Close (Esc)")
                 #endif
             }
             Text("\(absolute(d.createdAt)) · \(triggerName(d.trigger))")
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(Theme.fgMuted)
             if let note = d.changeMessage, !note.isEmpty {
-                Text("“\(note)”").font(.subheadline).foregroundStyle(Theme.fg).padding(.top, 2)
+                Text("“\(note)”").font(.ui.subheadline).foregroundStyle(Theme.fg).padding(.top, 2)
             }
         }
         .padding(.horizontal, 20)
@@ -222,7 +222,7 @@ struct DeploymentSheet: View {
     private func tabButton(_ title: String, _ value: Tab) -> some View {
         Button { tab = value } label: {
             Text(title)
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(current == value ? Theme.fg : Theme.fgMuted)
                 .padding(.vertical, 11)
                 .overlay(alignment: .bottom) {
@@ -246,7 +246,7 @@ struct DeploymentSheet: View {
                 if let config = d.config {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("Configuration").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+                            Text("Configuration").font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fgMuted)
                             Spacer()
                             Picker("Configuration view", selection: $json) {
                                 Text("Summary").tag(false)
@@ -260,7 +260,7 @@ struct DeploymentSheet: View {
                         if json {
                             ScrollView(.horizontal) {
                                 Text(config.prettyPrinted)
-                                    .font(.caption.monospaced())
+                                    .font(.ui.caption.monospaced())
                                     .foregroundStyle(Theme.fg)
                                     .textSelection(.enabled)
                                     .padding(16)
@@ -291,12 +291,12 @@ struct DeploymentSheet: View {
         let showLogs = [.failed, .crashed].contains(d.status) || d.inProgress
         return HStack(spacing: 12) {
             Text(text)
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(tone)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if showLogs {
                 Button("View Logs") { tab = defaultTab == .details ? .deploy : defaultTab }
-                    .font(.footnote.weight(.medium))
+                    .font(.ui.footnote.weight(.medium))
                     .foregroundStyle(Theme.fg)
             }
         }
@@ -311,19 +311,19 @@ struct DeploymentSheet: View {
         return HStack(alignment: .top, spacing: 14) {
             ServiceIcon(context.item, size: 28).padding(.top, 2)
             VStack(alignment: .leading, spacing: 4) {
-                Text(d.title).font(.body.weight(.medium)).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
+                Text(d.title).font(.ui.body.weight(.medium)).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
                 let place = [d.source?.repo, d.source?.branch].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                 if !place.isEmpty {
-                    Text(place).font(.caption).foregroundStyle(Theme.fgMuted)
+                    Text(place).font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
                 if let image, d.source?.commit == nil {
-                    Text(image).font(.caption.monospaced()).foregroundStyle(Theme.fgMuted).textSelection(.enabled)
+                    Text(image).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted).textSelection(.enabled)
                 }
                 if let sha = d.shortSHA, let url = commitURL {
                     Link(destination: url) {
                         HStack(spacing: 4) {
-                            Text(sha).font(.caption.monospaced())
-                            Image(systemName: "arrow.up.right.square").font(.caption2)
+                            Text(sha).font(.ui.caption.monospaced())
+                            Image(systemName: "arrow.up.right.square").font(.ui.caption2)
                         }
                         .foregroundStyle(Theme.fg)
                     }
@@ -384,16 +384,16 @@ struct DeploymentSheet: View {
                 HStack(spacing: 14) {
                     dot(step.state)
                     Text(step.label)
-                        .font(.subheadline.weight(.medium))
+                        .font(.ui.subheadline.weight(.medium))
                         .foregroundStyle(step.state == .skipped ? Theme.fgSubtle : step.state == .failed ? Theme.danger : Theme.fg)
                         .frame(width: 70, alignment: .leading)
                     Text(step.at.map(absolute) ?? (step.state == .skipped ? "Did not run" : step.note ?? ""))
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fgMuted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                     Spacer(minLength: 8)
-                    if let took = step.took { Text(took).font(.subheadline).monospacedDigit().foregroundStyle(Theme.fgMuted) }
+                    if let took = step.took { Text(took).font(.ui.subheadline).monospacedDigit().foregroundStyle(Theme.fgMuted) }
                 }
                 .padding(.vertical, 10)
                 .background(alignment: .leading) {
@@ -422,7 +422,7 @@ struct DeploymentSheet: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fgMuted).padding(.horizontal, 4)
+            Text(title).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fgMuted).padding(.horizontal, 4)
             content()
         }
     }
@@ -472,18 +472,18 @@ struct DeploymentSheet: View {
     /// A card of facts, one under another: on a phone a value has the width it needs.
     private func configCard(_ title: String, rows: [Row]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).padding(.bottom, 6)
+            Text(title).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).padding(.bottom, 6)
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if index > 0 { Rectangle().fill(Theme.border).frame(height: 1) }
                 if row.mono && row.value.count > 28 {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(row.label).font(.subheadline).foregroundStyle(Theme.fgMuted)
-                        Text(row.value).font(.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled)
+                        Text(row.label).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
+                        Text(row.value).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled)
                     }
                     .padding(.vertical, 9)
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(row.label).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                        Text(row.label).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                         Spacer(minLength: 8)
                         Text(row.value)
                             .font(row.mono ? .caption.monospaced() : .subheadline)
@@ -515,7 +515,7 @@ struct DeploymentSheet: View {
                 Spacer()
                 Text("\(list.count) \(list.count == 1 ? "line" : "lines")\(took.map { " · took \($0)" } ?? "")").monospacedDigit()
             }
-            .font(.caption)
+            .font(.ui.caption)
             .foregroundStyle(Theme.fgMuted)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
@@ -546,7 +546,7 @@ struct DeploymentSheet: View {
                     .onExitCommand { if query.isEmpty { dismiss() } else { query = "" }; filterFocused = false }
                     .help("Filter logs (/)")
             }
-            .font(.subheadline)
+            .font(.ui.subheadline)
             .padding(.horizontal, 10)
             .frame(height: 32)
             .background(Theme.surface2, in: .rect(cornerRadius: Theme.control))
@@ -633,7 +633,7 @@ struct StatusPill: View {
     var body: some View {
         let tone = DeploymentTone.of(status)
         Text(status == .active ? "LIVE" : DeploymentTone.label(status).uppercased())
-            .font(.caption2.weight(.semibold))
+            .font(.ui.caption2.weight(.semibold))
             .tracking(0.6)
             .foregroundStyle(tone == Theme.fgSubtle ? Theme.fgMuted : tone)
             .padding(.horizontal, 7)

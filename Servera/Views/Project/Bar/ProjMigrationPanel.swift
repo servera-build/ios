@@ -36,7 +36,7 @@ struct ProjMigrationPanel: View {
                 let steps = Self.steps(env, services: canvas?.services ?? [])
                 VStack(alignment: .leading, spacing: 16) {
                     Text("\(migration.railwayProjectName) · \(env.name) · \(steps.filter { $0.state == .done }.count) of \(steps.count) done")
-                        .font(.footnote)
+                        .font(.ui.footnote)
                         .foregroundStyle(Theme.fgMuted)
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
@@ -152,8 +152,8 @@ struct ProjMigrationPanel: View {
                 if !last { Rectangle().fill(Theme.border).frame(width: 1).frame(maxHeight: .infinity) }
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(step.title).font(.subheadline.weight(.medium)).foregroundStyle(step.state == .pending ? Theme.fgSubtle : Theme.fg)
-                if let detail = step.detail { Text(detail).font(.caption).foregroundStyle(Theme.fgMuted) }
+                Text(step.title).font(.ui.subheadline.weight(.medium)).foregroundStyle(step.state == .pending ? Theme.fgSubtle : Theme.fg)
+                if let detail = step.detail { Text(detail).font(.ui.caption).foregroundStyle(Theme.fgMuted) }
                 if step.state != .pending {
                     Group {
                         switch step.id {
@@ -177,10 +177,10 @@ struct ProjMigrationPanel: View {
             switch state {
             case .done:
                 Circle().fill(Theme.success)
-                Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Theme.bg)
+                Image(systemName: "checkmark").font(.ui.caption2.weight(.heavy)).foregroundStyle(Theme.bg)
             case .failed:
                 Circle().fill(Theme.danger)
-                Image(systemName: "xmark").font(.caption2.weight(.heavy)).foregroundStyle(.white)
+                Image(systemName: "xmark").font(.ui.caption2.weight(.heavy)).foregroundStyle(.white)
             case .running:
                 Circle().strokeBorder(Theme.warning, lineWidth: 1.5)
                 ProjDot(tone: .warning, busy: true)
@@ -199,8 +199,8 @@ struct ProjMigrationPanel: View {
         let body = HStack(alignment: .firstTextBaseline, spacing: 8) {
             ProjDot(tone: tone, busy: busy)
             VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(.caption.weight(.medium)).foregroundStyle(Theme.fg)
-                Text(text).font(.caption).foregroundStyle(tone.text).lineLimit(3)
+                Text(name).font(.ui.caption.weight(.medium)).foregroundStyle(Theme.fg)
+                Text(text).font(.ui.caption).foregroundStyle(tone.text).lineLimit(3)
             }
             Spacer(minLength: 0)
         }
@@ -240,13 +240,13 @@ struct ProjMigrationPanel: View {
                         Task { await run(.copy, token: nil) }
                     }
                     .disabled(running)
-                    Text("Replaces the data here; a backup is taken first.").font(.caption).foregroundStyle(Theme.fgMuted)
+                    Text("Replaces the data here; a backup is taken first.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
             }
             if switched {
-                Text("Traffic moved here: copying again would overwrite what was written since.").font(.caption).foregroundStyle(Theme.fgMuted)
+                Text("Traffic moved here: copying again would overwrite what was written since.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
             } else if !m.hasToken {
-                Text("The Railway token was dropped; copying asks for it.").font(.caption).foregroundStyle(Theme.fgMuted)
+                Text("The Railway token was dropped; copying asks for it.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
         }
     }
@@ -257,7 +257,7 @@ struct ProjMigrationPanel: View {
         let status = ours.map { ($0, Self.serviceStatus($0)) }
         VStack(alignment: .leading, spacing: 4) {
             Text("\(status.filter { $0.1.tone == .success }.count) of \(ours.count) running. Open each on its generated address before switching.")
-                .font(.caption).foregroundStyle(Theme.fgMuted)
+                .font(.ui.caption).foregroundStyle(Theme.fgMuted)
             ForEach(status.filter { $0.1.tone != .success }, id: \.0.id) { s, info in
                 line(s.service.name, info.label, tone: info.tone, busy: info.busy, serviceID: s.id)
             }
@@ -275,18 +275,18 @@ struct ProjMigrationPanel: View {
         VStack(alignment: .leading, spacing: 6) {
             if busyNow, let co { cutoverSteps(co) }
             if co?.state == "failed" {
-                Text(co?.error ?? "").font(.caption).foregroundStyle(Theme.danger).lineLimit(4)
+                Text(co?.error ?? "").font(.ui.caption).foregroundStyle(Theme.danger).lineLimit(4)
                 if let co, !co.steps.isEmpty { cutoverSteps(co) }
             }
             if co?.state == "switched", let at = co?.finishedAt {
-                Text("Switched \(projRelative(at))\(co?.pause == true ? ". The apps on Railway are paused." : ".")").font(.caption).foregroundStyle(Theme.fgMuted)
+                Text("Switched \(projRelative(at))\(co?.pause == true ? ". The apps on Railway are paused." : ".")").font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
             if co?.state == "moved-back", let at = co?.finishedAt {
-                Text("Moved back to Railway \(projRelative(at)).").font(.caption).foregroundStyle(Theme.fgMuted)
+                Text("Moved back to Railway \(projRelative(at)).").font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
             if !busyNow {
                 if domains.isEmpty, co?.state != "switched" {
-                    Text("No custom domains: switching pauses Railway and copies the data a last time.").font(.caption).foregroundStyle(Theme.fgMuted)
+                    Text("No custom domains: switching pauses Railway and copies the data a last time.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
                 ForEach(domains, id: \.id) { d in
                     let st = ProjDNS.state(d.dns?.state, provider: d.dns?.provider)
@@ -322,11 +322,11 @@ struct ProjMigrationPanel: View {
     private func finishStep(_ m: ProjMigration) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Once everything works here, remove \(m.railwayProjectName) on Railway so it stops running and billing.")
-                .font(.caption).foregroundStyle(Theme.fgMuted)
+                .font(.ui.caption).foregroundStyle(Theme.fgMuted)
             HStack(spacing: 8) {
                 if let url = URL(string: "https://railway.com/project/\(m.railwayProjectId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")/settings") {
                     Link(destination: url) {
-                        Label("Open on Railway", systemImage: "arrow.up.right.square").font(.subheadline.weight(.medium))
+                        Label("Open on Railway", systemImage: "arrow.up.right.square").font(.ui.subheadline.weight(.medium))
                     }
                     .foregroundStyle(Theme.fg)
                 }
@@ -412,7 +412,7 @@ struct ProjCutoverSheet: View {
                       busy: busy, failure: failure, run: start) {
             LoadableView(state: plan, skeletonRows: 4, retry: load) { p in
                 VStack(alignment: .leading, spacing: 24) {
-                    if let blocker = p.blocker { Text(blocker).font(.subheadline).foregroundStyle(Theme.danger) }
+                    if let blocker = p.blocker { Text(blocker).font(.ui.subheadline).foregroundStyle(Theme.danger) }
                     if !p.apps.isEmpty {
                         PaneSection("Railway's apps during the switch") {
                             CardList {
@@ -422,17 +422,17 @@ struct ProjCutoverSheet: View {
                                 choice(on: !pauseOn, title: "Keep them running",
                                        text: "No downtime. Anything written on Railway after the last copy starts is not brought over.") { pause = false }
                             }
-                            Text("On Railway: \(p.apps.joined(separator: ", ")). Move Back starts them again.").font(.caption).foregroundStyle(Theme.fgMuted)
+                            Text("On Railway: \(p.apps.joined(separator: ", ")). Move Back starts them again.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                         }
                     }
                     PaneSection("What happens") {
                         CardList {
                             ForEach(Array(Self.steps(p, pause: pauseOn, manual: manual).enumerated()), id: \.offset) { i, st in
                                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                    Text("\(i + 1)").font(.subheadline.weight(.medium)).foregroundStyle(Theme.fgSubtle).monospacedDigit()
+                                    Text("\(i + 1)").font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fgSubtle).monospacedDigit()
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(st.0).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
-                                        if let d = st.1 { Text(d).font(.caption).foregroundStyle(Theme.fgMuted) }
+                                        Text(st.0).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                                        if let d = st.1 { Text(d).font(.ui.caption).foregroundStyle(Theme.fgMuted) }
                                     }
                                     Spacer(minLength: 0)
                                 }
@@ -478,10 +478,10 @@ struct ProjCutoverSheet: View {
                 Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? Theme.fg : Theme.fgSubtle)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
+                        Text(title).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
                         if let badge { ProjTag(text: badge, tone: .success) }
                     }
-                    Text(text).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                    Text(text).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
@@ -502,34 +502,34 @@ struct ProjCutoverSheet: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(d.hostname).font(.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
-                    Text("\(d.service) · \(Text(now.label).foregroundStyle(now.tone.text))").font(.caption).foregroundStyle(Theme.fgMuted)
+                    Text(d.hostname).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
+                    Text("\(d.service) · \(Text(now.label).foregroundStyle(now.tone.text))").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
                 Spacer(minLength: 8)
                 switch d.mode {
-                case "cloudflare": Label("Servera switches it", systemImage: "cloud").font(.caption.weight(.medium)).foregroundStyle(Theme.fgMuted)
-                case "manual": Label("You change it", systemImage: "hand.raised").font(.caption.weight(.medium)).foregroundStyle(Theme.fgMuted)
-                default: Label("Already points here", systemImage: "checkmark").font(.caption.weight(.medium)).foregroundStyle(Theme.success)
+                case "cloudflare": Label("Servera switches it", systemImage: "cloud").font(.ui.caption.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                case "manual": Label("You change it", systemImage: "hand.raised").font(.ui.caption.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                default: Label("Already points here", systemImage: "checkmark").font(.ui.caption.weight(.medium)).foregroundStyle(Theme.success)
                 }
             }
             if d.mode == "cloudflare", !changes.isEmpty {
                 ForEach(Array(changes.enumerated()), id: \.offset) { _, c in
                     HStack(spacing: 5) {
                         if c.before != nil { Text(record(c.before)).strikethrough(c.action == "delete") }
-                        if c.before != nil, c.after != nil { Image(systemName: "arrow.right").font(.caption2) }
+                        if c.before != nil, c.after != nil { Image(systemName: "arrow.right").font(.ui.caption2) }
                         if c.after != nil { Text(record(c.after)).foregroundStyle(Theme.fg) }
                     }
-                    .font(.caption2.monospaced())
+                    .font(.ui.caption2.monospaced())
                     .foregroundStyle(Theme.fgMuted)
                 }
-                if d.proxy { Text("The proxy goes back on once the certificate is in place.").font(.caption2).foregroundStyle(Theme.fgMuted) }
+                if d.proxy { Text("The proxy goes back on once the certificate is in place.").font(.ui.caption2).foregroundStyle(Theme.fgMuted) }
             }
             if d.mode == "manual" {
                 ForEach(d.records ?? [], id: \.self) { r in
                     ValueRow(label: "\(r.type) \(r.name)", value: r.value, mono: true, copyable: true)
                         .padding(.horizontal, -16)
                 }
-                if let note = d.note { Text(note).font(.caption).foregroundStyle(Theme.fgMuted) }
+                if let note = d.note { Text(note).font(.ui.caption).foregroundStyle(Theme.fgMuted) }
             }
         }
         .padding(14)

@@ -25,8 +25,7 @@ struct MacStatusMenu: View {
             VStack(alignment: .leading, spacing: 2) {
                 menuButton("Open Servera", systemImage: "macwindow") { show(nil) }
                 menuButton("Settings…", systemImage: "gearshape") {
-                    NSApp.activate()
-                    openWindow.settings()
+                    MacSettingsState.shared.open()
                 }
                 menuButton("Quit Servera", systemImage: "power") { NSApp.terminate(nil) }
             }
@@ -135,12 +134,14 @@ struct MacStatusIcon: View {
         }
     }
 
-    @MainActor static let mark: NSImage = {
+    @MainActor static let mark: NSImage = makeMark()
+
+    @MainActor private static func makeMark() -> NSImage {
         let renderer = ImageRenderer(content: Mark().foregroundStyle(.black).frame(width: 16, height: 16))
         renderer.scale = 2
         let image = renderer.nsImage ?? NSImage(systemSymbolName: "circle", accessibilityDescription: nil)!
         image.size = NSSize(width: 16, height: 16)
         image.isTemplate = true
         return image
-    }()
+    }
 }

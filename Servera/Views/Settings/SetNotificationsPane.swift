@@ -61,7 +61,11 @@ struct SetNotificationsPane: View {
             : (Theme.success, "Problems are reported to \(on.count == 1 ? on[0].name : "\(on.count) channels")",
                last.map { "Last sent \(setRelative($0))." } ?? "Nothing has been sent yet; send a test to check.")
         return SetStatus(tone: tone, title: line, detail: detail) {
+            #if os(macOS)
+            DSButton("Add Channel", variant: .primary) { editing = SetChannelEdit(channel: nil) }
+            #else
             SmallButton(title: "Add Channel", primary: true) { editing = SetChannelEdit(channel: nil) }
+            #endif
         }
     }
 
@@ -73,13 +77,13 @@ struct SetNotificationsPane: View {
                         SetDot(tone: Theme.danger)
                         VStack(alignment: .leading, spacing: 4) {
                             // The message starts with an emoji for chat channels; here the dot says it.
-                            Text(Self.withoutEmoji(a.message)).font(.subheadline).foregroundStyle(Theme.fg)
+                            Text(Self.withoutEmoji(a.message)).font(.ui.subheadline).foregroundStyle(Theme.fg)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Text("since \(setRelative(a.since))").font(.caption).foregroundStyle(Theme.fgMuted)
+                            Text("since \(setRelative(a.since))").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 12)
                 }
             }
@@ -103,17 +107,56 @@ struct SetNotificationsPane: View {
             : c.lastDeliveryAt == nil ? ("Nothing sent yet", Theme.fgSubtle)
             : !c.lastError.isEmpty ? ("Failed \(setRelative(c.lastDeliveryAt))", Theme.danger)
             : ("Delivered \(setRelative(c.lastDeliveryAt))", Theme.success)
+        #if os(macOS)
+        // The dashboard's row: who and where, then what it receives, how it last went, Test, more.
+        return HStack(spacing: 14) {
+            SetChannelMark(kind: c.kind, tone: c.enabled ? Theme.fg : Theme.fgSubtle)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(c.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                Text(c.target).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                if c.enabled, !c.lastError.isEmpty || c.lastProblem != nil {
+                    Text(Self.problemLine(c)).font(.ui.caption).foregroundStyle(Theme.danger).lineLimit(KitInset.centered ? 1 : 2).help(Self.problemLine(c))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(c.enabled ? 1 : 0.6)
+            Text(everything ? "Everything" : "Server alerts only").font(.ui.caption).foregroundStyle(Theme.fgMuted)
+                .frame(width: 128, alignment: .leading)
+            HStack(spacing: 8) {
+                Text(label).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                SetDot(tone: tone)
+            }
+            .frame(width: 176, alignment: .trailing)
+            DSButton(sent == c.id ? "Sent" : "Test", variant: .ghost, size: .sm, icon: sent == c.id ? .check : nil,
+                     loading: testing == c.id) { Task { await test(c) } }
+                .disabled(!c.enabled)
+            SetMoreMenu(label: "More for \(c.name)") { menu(c, d, everything: everything) }
+        }
+        .padding(.horizontal, KitInset.row)
+        .padding(.vertical, 12)
+        .background(fresh == c.id ? Theme.success.opacity(0.08) : .clear)
+        .contextMenu { menu(c, d, everything: everything) }
+        .setConfirm($deleting, id: c.id, title: "Delete \(c.name)?", action: "Delete Channel",
+                    message: "Servera stops sending alerts there. To stop only for a while, pause it instead.") {
+            Task { await delete(c) }
+        }
+        .task(id: fresh) {
+            guard fresh == c.id else { return }
+            try? await Task.sleep(for: .seconds(2.4))
+            withAnimation { fresh = nil }
+        }
+        #else
         return HStack(alignment: .top, spacing: 12) {
             SetChannelMark(kind: c.kind, tone: c.enabled ? Theme.fg : Theme.fgSubtle).padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
-                Text(c.name).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
-                Text(c.target).font(.caption.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                Text(c.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                Text(c.target).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1)
                 if c.enabled, let problem = c.lastProblem {
-                    Text(problem.summary).font(.caption).foregroundStyle(Theme.danger).lineLimit(2)
+                    Text(problem.summary).font(.ui.caption).foregroundStyle(Theme.danger).lineLimit(2)
                 }
                 HStack(spacing: 6) {
                     SetDot(tone: tone)
-                    Text("\(label) · \(everything ? "Everything" : "Server alerts only")").font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(2)
+                    Text("\(label) · \(everything ? "Everything" : "Server alerts only")").font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(2)
                 }
             }
             .opacity(c.enabled ? 1 : 0.6)
@@ -139,6 +182,7 @@ struct SetNotificationsPane: View {
             try? await Task.sleep(for: .seconds(2.4))
             withAnimation { fresh = nil }
         }
+        #endif
     }
 
     @ViewBuilder
@@ -165,19 +209,19 @@ struct SetNotificationsPane: View {
                 HStack(spacing: 12) {
                     SetMark(name: "envelope", tone: Theme.fgMuted)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Email server").font(.subheadline).foregroundStyle(Theme.fg)
+                        Text("Email server").font(KitInset.centered ? .system(size: 14, weight: .semibold) : .ui.subheadline).foregroundStyle(Theme.fg)
                         if smtp.configured {
                             Text("\(Text("\(smtp.host ?? ""):\(String(smtp.port ?? 0))").monospaced().foregroundStyle(Theme.fg)) · from \(smtp.from ?? "")")
-                                .font(.caption).foregroundStyle(Theme.fgMuted)
+                                .font(.ui.caption).foregroundStyle(Theme.fgMuted)
                         } else {
-                            Text("Not set up. Email channels and emailed invitations need it.").font(.caption).foregroundStyle(Theme.fgMuted)
+                            Text("Not set up. Email channels and emailed invitations need it.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                         }
                     }
                     Spacer(minLength: 8)
                     SmallButton(title: smtp.configured ? "Change" : "Set Up") { smtpOpen = true }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.horizontal, KitInset.row)
+                .padding(.vertical, KitInset.centered ? 16 : KitInset.settingRow)
             }
         }
     }
@@ -331,7 +375,7 @@ private struct SetChannelSheet: View {
             if let secret {
                 SetSheet(title: "Signing secret", cancel: "Done") {
                     Text("Shown only now. Check the X-Servera-Signature header of each request with it.")
-                        .font(.subheadline).foregroundStyle(Theme.fgMuted)
+                        .font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                     SetCopyField(value: secret, label: "Copy secret")
                 }
             } else if let kind {
@@ -349,7 +393,7 @@ private struct SetChannelSheet: View {
                                 SetItemRow(title: k.label, detail: blocked ? "Set up the email server first" : k.note) {
                                     SetChannelMark(kind: k.value, tone: Theme.fgMuted)
                                 } trailing: {
-                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                                    Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -390,7 +434,7 @@ private struct SetChannelSheet: View {
         }
         SetField(label: "Name", text: $name, placeholder: "\(SetChannelKind.label(kind)) alerts")
         VStack(alignment: .leading, spacing: 8) {
-            Text("What it gets").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Text("What it gets").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             SetChoiceList(selection: $scope, options: [
                 (value: "all", title: "Everything", detail: "Server alerts, and every project's deploys, crashes, backups and monitors"),
                 (value: "platform", title: "Server alerts only", detail: "Servers offline, disks, memory, RAID, and Servera's own backups"),
@@ -516,7 +560,7 @@ private struct SetTelegramFields: View {
             }), placeholder: channel == nil ? "123456789:AAH…" : "Unchanged", hint: channel != nil && token.isEmpty ? "Leave empty to keep it" : nil,
                      error: !token.isEmpty ? tokenProblem.map { "\($0.summary). \($0.fix ?? "")" } : nil)
             if let bot {
-                Label("@\(bot.username)", systemImage: "checkmark").font(.caption).foregroundStyle(Theme.success)
+                Label("@\(bot.username)", systemImage: "checkmark").font(.ui.caption).foregroundStyle(Theme.success)
             } else if looking {
                 ProgressView().controlSize(.small)
             }
@@ -534,11 +578,11 @@ private struct SetTelegramFields: View {
         let unavailable = lookup?.listUnavailable == true
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Chat").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                Text("Chat").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                 Spacer()
                 if !unavailable {
                     Button(typing ? "Pick from the list" : "Enter an ID") { typing.toggle() }
-                        .font(.caption).foregroundStyle(Theme.fgMuted)
+                        .font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
             }
             if typing || unavailable {
@@ -558,7 +602,7 @@ private struct SetTelegramFields: View {
                                            detail: chat.type == "private" ? "Direct message" : chat.type == "channel" ? "Channel" : "Group") {
                                     SetMark(name: chat.type == "private" ? "person" : chat.type == "channel" ? "megaphone" : "person.2", size: 16, tone: Theme.fgMuted)
                                 } trailing: {
-                                    if chatId == chat.id { Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg) }
+                                    if chatId == chat.id { Image(systemName: "checkmark").font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg) }
                                 }
                             }
                             .buttonStyle(.plain)
@@ -570,7 +614,7 @@ private struct SetTelegramFields: View {
                     if shown.isEmpty {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("Waiting for the bot to get a message").font(.caption).foregroundStyle(Theme.fgMuted)
+                            Text("Waiting for the bot to get a message").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                         }
                     }
                     HStack(spacing: 16) {
@@ -581,7 +625,7 @@ private struct SetTelegramFields: View {
                             Link(destination: url) { Label("Add it to a group", systemImage: "arrow.up.right") }
                         }
                     }
-                    .font(.caption.weight(.medium))
+                    .font(.ui.caption.weight(.medium))
                     .foregroundStyle(Theme.fg)
                 }
             }
@@ -638,7 +682,7 @@ private struct SetSMTPSheet: View {
             HStack(alignment: .top, spacing: 12) {
                 SetField(label: "Port", text: $port, keyboard: .numberPad).frame(width: 110)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Security").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                    Text("Security").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                     Picker("Security", selection: $tls) {
                         Text("STARTTLS").tag("starttls")
                         Text("TLS").tag("tls")

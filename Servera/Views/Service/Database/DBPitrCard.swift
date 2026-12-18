@@ -51,7 +51,92 @@ struct DBPitrCard: View {
         .toast($toast)
     }
 
+    @ViewBuilder
     private func card(_ r: DBRecovery) -> some View {
+        #if os(macOS)
+        macCard(r)
+        #else
+        iosCard(r)
+        #endif
+    }
+
+    #if os(macOS)
+    /// PitrCard.tsx: the title, what can be restored and the action beside it; the moment and
+    /// Restore to New Database on one line; the facts under them.
+    private func macCard(_ r: DBRecovery) -> some View {
+        let earliest = r.earliest
+        let off = !mysql && r.pitrSetting == false
+        let restorable = r.pitr && !off && earliest != nil
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("Restore to a point in time").ds(DS.Text.lead, .semibold, tracking: -0.01).foregroundStyle(DS.fg)
+                            .accessibilityAddTraits(.isHeader)
+                        DSInfoTip("The data as it was at the second you choose, in a new database next to this one. \(context.service.name) keeps running unchanged.")
+                    }
+                    summary(r, off: off).ds(DS.Text.body).foregroundStyle(DS.fgMuted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                macAction(r, off: off)
+            }
+            if restorable, let earliest {
+                let upper = max(earliest, Date())
+                HStack(alignment: .top, spacing: 8) {
+                    HStack(spacing: 8) {
+                        DSIcon(.calendarClock, size: 16).foregroundStyle(DS.fgSubtle)
+                        MacDateTimeField(selection: $target, range: earliest...upper, plain: true)
+                            .disabled(restoring)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Menu {
+                            ForEach([("5 minutes ago", 300.0), ("1 hour ago", 3600.0), ("1 day ago", 86_400.0)], id: \.0) { label, seconds in
+                                if Date().addingTimeInterval(-seconds) >= earliest {
+                                    Button(label) { target = Date().addingTimeInterval(-seconds) }
+                                }
+                            }
+                            Button("Now") { target = Date() }
+                        } label: {
+                            DSIcon(.rotateCcwClock, size: 16).foregroundStyle(DS.fgMuted)
+                        }
+                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                        .accessibilityLabel("Moments")
+                        .help("Moments")
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: DS.Control.field)
+                    .dsFieldChrome(focused: false)
+                    DSButton("Restore to New Database", variant: .primary, loading: restoring) {
+                        target = min(max(target, earliest), Date())
+                        confirming = true
+                    }
+                    .fixedSize()
+                }
+                .onAppear { target = min(max(target, earliest), Date()) }
+            }
+            if restoring {
+                Text("Restoring… this can take a few minutes; keep this panel open.").ds(DS.Text.xs).foregroundStyle(DS.fgMuted)
+            }
+            if r.pitr, !off {
+                if mysql { mysqlFacts(r) } else { pgFacts(r) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func macAction(_ r: DBRecovery, off: Bool) -> some View {
+        if off {
+            DSButton("Turn On", variant: .outline, size: .sm, loading: saving) {
+                Task { await save(pitrChanged: true) { $0["backup.pitr"] = .null } }
+            }
+        } else if !mysql, r.pitr, r.earliest == nil {
+            DSButton("Take One Now", variant: .outline, size: .sm, loading: takingRestorePoint, action: takeRestorePoint)
+        } else if !mysql, r.pitr {
+            DSButton("Turn Off", variant: .ghost, size: .sm) { confirmOff = true }
+        }
+    }
+    #endif
+
+    private func iosCard(_ r: DBRecovery) -> some View {
         let earliest = r.earliest
         let off = !mysql && r.pitrSetting == false
         let restorable = r.pitr && !off && earliest != nil
@@ -59,11 +144,11 @@ struct DBPitrCard: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text("Restore to a point in time").font(.headline).foregroundStyle(Theme.fg)
+                        Text("Restore to a point in time").font(.ui.headline).foregroundStyle(Theme.fg)
                         DBInfoButton(text: "The data as it was at the second you choose, in a new database next to this one. \(context.service.name) keeps running unchanged.")
                     }
                     summary(r, off: off)
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fgMuted)
                 }
                 Spacer(minLength: 8)
@@ -92,7 +177,7 @@ struct DBPitrCard: View {
                             }
                             Button("Now") { target = Date() }
                         } label: {
-                            Image(systemName: "clock.arrow.circlepath").font(.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34)
+                            Image(systemName: "clock.arrow.circlepath").font(.ui.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34)
                         }
                         .accessibilityLabel("Moments")
                     }
@@ -104,7 +189,7 @@ struct DBPitrCard: View {
                 .onAppear { target = min(max(target, earliest), Date()) }
             }
             if restoring {
-                Text("Restoring… this can take a few minutes; keep this panel open.").font(.caption).foregroundStyle(Theme.fgMuted)
+                Text("Restoring… this can take a few minutes; keep this panel open.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
             if r.pitr, !off {
                 if mysql { mysqlFacts(r) } else { pgFacts(r) }
@@ -140,7 +225,7 @@ struct DBPitrCard: View {
             SmallButton(title: "Take One Now", busy: takingRestorePoint, action: takeRestorePoint)
         } else if !mysql, r.pitr {
             Button("Turn Off") { confirmOff = true }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.fgMuted)
                 .buttonStyle(.plain)
                 .padding(.horizontal, 8)
@@ -178,11 +263,21 @@ struct DBPitrCard: View {
                     ForEach(Self.windows, id: \.self) { d in Text(d == 1 ? "Last day" : "Last \(d) days").tag(d) }
                 }
             } label: {
+                #if os(macOS)
+                HStack(spacing: 4) {
+                    Text(days == 1 ? "Last day" : "Last \(days) days").foregroundStyle(DS.fg)
+                    DSIcon(.chevronDown, size: 12).foregroundStyle(DS.fgMuted)
+                }
+                #else
                 HStack(spacing: 3) {
                     Text(days == 1 ? "Last day" : "Last \(days) days").foregroundStyle(Theme.fg)
-                    Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(Theme.fgSubtle)
+                    Image(systemName: "chevron.up.chevron.down").font(.ui.caption2).foregroundStyle(Theme.fgSubtle)
                 }
+                #endif
             }
+            #if os(macOS)
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            #endif
             .disabled(saving)
             .accessibilityLabel("Recovery window")
             if let size = r.walShipping?.archiveBytes { Text("· \(DBFormat.bytes(size)) archived") }
@@ -267,8 +362,13 @@ private struct DBFactsFlow<Content: View>: View {
 
     var body: some View {
         DBWrap(spacing: 6, lineSpacing: 4) { content }
-            .font(.caption)
+            #if os(macOS)
+            .ds(DS.Text.xs)
+            .foregroundStyle(DS.fgMuted)
+            #else
+            .font(.ui.caption)
             .foregroundStyle(Theme.fgMuted)
+            #endif
     }
 }
 
@@ -283,7 +383,7 @@ private struct DBTipText: View {
         Button { shown = true } label: { Text(text).foregroundStyle(tone) }
             .buttonStyle(.plain)
             .popover(isPresented: $shown) {
-                Text(tip).font(.footnote).padding(14).frame(idealWidth: 280).presentationCompactAdaptation(.popover)
+                Text(tip).font(.ui.footnote).padding(14).frame(idealWidth: 280).presentationCompactAdaptation(.popover)
             }
     }
 }

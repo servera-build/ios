@@ -68,7 +68,7 @@ struct ProjEnvironmentMenu: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let title {
                     Text(title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.ui.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.fg)
                         .lineLimit(1)
                 }
@@ -109,12 +109,12 @@ struct ProjEnvironmentMenu: View {
     private var environmentLine: some View {
             HStack(spacing: 4) {
                 if let preview = current?.preview {
-                    Image(systemName: "arrow.triangle.pull").font(.caption).foregroundStyle(Theme.fgMuted)
+                    Image(systemName: "arrow.triangle.pull").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                     Text("#\(preview.number) \(preview.title)")
                 } else {
                     Text(current?.name ?? context.environment?.name ?? "")
                 }
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                Image(systemName: "chevron.down").font(.ui.caption2.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
             }
             .font(compact ? .caption.weight(.medium) : .subheadline.weight(.semibold))
             .foregroundStyle(compact ? Theme.fgMuted : Theme.fg)
@@ -212,7 +212,7 @@ struct ProjSyncEnvironmentSheet: View {
                 case .loading:
                     SkeletonRows(rows: 3)
                 case .failed(let reason):
-                    Text(reason).font(.subheadline).foregroundStyle(Theme.danger)
+                    Text(reason).font(.ui.subheadline).foregroundStyle(Theme.danger)
                 case .loaded(let data):
                     if empty {
                         ProjEmpty(text: "\(target.name) already has the settings and variables of \(sources.first { $0.id == from }?.name ?? "it").")
@@ -278,7 +278,7 @@ struct ProjSyncEnvironmentSheet: View {
                 } else {
                     ProjCheck(on: chosen.contains(id))
                 }
-                title.font(.subheadline).foregroundStyle(disabled ? Theme.fgMuted : Theme.fg).lineLimit(1)
+                title.font(.ui.subheadline).foregroundStyle(disabled ? Theme.fgMuted : Theme.fg).lineLimit(1)
                 Spacer(minLength: 8)
                 change()
             }
@@ -301,7 +301,7 @@ struct ProjSyncEnvironmentSheet: View {
             Text("→").foregroundStyle(Theme.fgSubtle).accessibilityLabel("to")
             value(next, next: true)
         }
-        .font(.caption.monospaced())
+        .font(.ui.caption.monospaced())
         .frame(maxWidth: 200, alignment: .trailing)
     }
 
@@ -310,20 +310,20 @@ struct ProjSyncEnvironmentSheet: View {
         if let v {
             Text(v).foregroundStyle(next ? Theme.fg : Theme.fgMuted).strikethrough(!next).lineLimit(1).truncationMode(.middle)
         } else {
-            Text("not set").font(.caption.italic()).foregroundStyle(Theme.fgSubtle)
+            Text("not set").font(.ui.caption.italic()).foregroundStyle(Theme.fgSubtle)
         }
     }
 
     private func variableRow(_ v: ProjComparison.Variable, id: String) -> some View {
-        choiceRow(id: id, title: Text(v.key).font(.caption.monospaced()), disabled: v.sealed == true) {
+        choiceRow(id: id, title: Text(v.key).font(.ui.caption.monospaced()), disabled: v.sealed == true) {
             if v.sealed == true {
                 Label("sealed, set it here", systemImage: "lock")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
                     .accessibilityHint("A sealed value is never copied: set it in this environment.")
             } else {
                 Text(["added": "added", "changed": "new value", "removed": "removed"][v.change] ?? v.change)
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(v.change == "removed" ? Theme.danger : v.change == "added" ? Theme.success : Theme.fgMuted)
             }
         }

@@ -6,10 +6,10 @@ struct DBRedisValueText: View {
 
     var body: some View {
         if value.kind == "text" {
-            Text(value.text ?? "").font(.caption.monospaced())
+            Text(value.text ?? "").font(.ui.caption.monospaced())
         } else {
             Text("\(value.mime.map { "\($0.replacingOccurrences(of: "image/", with: "").uppercased()) \(value.kind == "image" ? "image" : "data")" } ?? "Binary") · \(DBFormat.bytes(Int64(value.bytes)))")
-                .font(.caption2)
+                .font(.ui.caption2)
                 .italic()
                 .foregroundStyle(Theme.fgSubtle)
         }
@@ -74,7 +74,7 @@ struct DBRedisData: View {
                     if canEdit { SmallButton(title: "Key", systemImage: "plus") { open = .new } }
                     DBIconButton(systemImage: "arrow.clockwise", label: "Reload keys", spinning: fetching) { nonce += 1 }
                 }
-                Text(summary).font(.caption).foregroundStyle(Theme.fgMuted).padding(.horizontal, 4)
+                Text(summary).font(.ui.caption).foregroundStyle(Theme.fgMuted).padding(.horizontal, 4)
                 content
             }
             .padding(16)
@@ -122,7 +122,7 @@ struct DBRedisData: View {
                     if wide {
                         HStack(spacing: 12) {
                             ForEach(["Key", "Value", "Type", "Expires", "Size"], id: \.self) { h in
-                                Text(h).font(.caption.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+                                Text(h).font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgMuted)
                                     .frame(maxWidth: h == "Key" || h == "Value" ? .infinity : 70, alignment: .leading)
                             }
                         }
@@ -134,7 +134,7 @@ struct DBRedisData: View {
                         Button { Task { await load(reset: false) } } label: {
                             HStack {
                                 Spacer()
-                                if more { ProgressView().controlSize(.small) } else { Text("Load More").font(.subheadline.weight(.medium)) }
+                                if more { ProgressView().controlSize(.small) } else { Text("Load More").font(.ui.subheadline.weight(.medium)) }
                                 Spacer()
                             }
                             .frame(minHeight: 44)
@@ -160,8 +160,8 @@ struct DBRedisData: View {
                         DBRedisValueText(value: k.key).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                         preview(k).frame(maxWidth: .infinity, alignment: .leading)
                         DBBadge(text: k.type, tone: DBRedisWords.tone(k.type)).frame(width: 70, alignment: .leading)
-                        Text(DBFormat.ttl(k.ttl)).font(.caption.monospacedDigit()).foregroundStyle(Theme.fgMuted).frame(width: 70, alignment: .leading)
-                        Text(size).font(.caption.monospacedDigit()).foregroundStyle(Theme.fgMuted).frame(width: 70, alignment: .leading)
+                        Text(DBFormat.ttl(k.ttl)).font(.ui.caption.monospacedDigit()).foregroundStyle(Theme.fgMuted).frame(width: 70, alignment: .leading)
+                        Text(size).font(.ui.caption.monospacedDigit()).foregroundStyle(Theme.fgMuted).frame(width: 70, alignment: .leading)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 4) {
@@ -174,7 +174,7 @@ struct DBRedisData: View {
                             preview(k)
                             Spacer(minLength: 6)
                             Text("\(DBFormat.ttl(k.ttl) == "Never" ? "" : "\(DBFormat.ttl(k.ttl)) · ")\(size)")
-                                .font(.caption2.monospacedDigit())
+                                .font(.ui.caption2.monospacedDigit())
                                 .foregroundStyle(Theme.fgSubtle)
                         }
                     }
@@ -193,7 +193,7 @@ struct DBRedisData: View {
         if k.type == "string" {
             DBRedisValueText(value: k.preview).foregroundStyle(Theme.fgMuted).lineLimit(1)
         } else {
-            Text(DBRedisWords.items(k.type, k.size)).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+            Text(DBRedisWords.items(k.type, k.size)).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
         }
     }
 
@@ -238,13 +238,13 @@ private struct DBKeySheet: View {
                     if let item {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(alignment: .firstTextBaseline) {
-                                DBRedisValueText(value: item.key).font(.subheadline.monospaced().weight(.semibold)).foregroundStyle(Theme.fg)
+                                DBRedisValueText(value: item.key).font(.ui.subheadline.monospaced().weight(.semibold)).foregroundStyle(Theme.fg)
                                 Spacer(minLength: 4)
                                 if let text = item.key.text { DBCopyButton(value: text, label: "Copy key") }
                             }
                             if let d = detail {
                                 Text("\(d.type) · \(d.type == "string" ? DBFormat.bytes(d.size) : DBRedisWords.items(d.type, d.size))\(d.memory >= 0 ? " · \(DBFormat.bytes(d.memory)) in memory" : "") · expires \(DBFormat.ttl(d.ttl).lowercased())")
-                                    .font(.caption)
+                                    .font(.ui.caption)
                                     .foregroundStyle(Theme.fgMuted)
                             }
                         }
@@ -255,7 +255,7 @@ private struct DBKeySheet: View {
                         } else {
                             SkeletonRows(rows: 6)
                         }
-                        if let failure, detail != nil { Text(failure).font(.footnote).foregroundStyle(Theme.danger) }
+                        if let failure, detail != nil { Text(failure).font(.ui.footnote).foregroundStyle(Theme.danger) }
                     } else {
                         newKey
                     }
@@ -286,11 +286,11 @@ private struct DBKeySheet: View {
     private var newKey: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Key").font(.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+                Text("Key").font(.ui.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted)
                 TextField("", text: $name).dbField(mono: true).accessibilityLabel("Key")
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Value").font(.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+                Text("Value").font(.ui.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted)
                 TextField("", text: Binding(get: { value ?? "" }, set: { value = $0 }), axis: .vertical)
                     .lineLimit(5...10)
                     .padding(.vertical, 8)
@@ -298,10 +298,10 @@ private struct DBKeySheet: View {
                     .accessibilityLabel("Value")
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Expires after (seconds)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+                Text("Expires after (seconds)").font(.ui.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted)
                 TextField("Never", text: $ttl).keyboardType(.numberPad).dbField().onChange(of: ttl) { ttl = ttl.filter(\.isNumber) }
             }
-            if let failure { Text(failure).font(.footnote).foregroundStyle(Theme.danger) }
+            if let failure { Text(failure).font(.ui.footnote).foregroundStyle(Theme.danger) }
             Button(writing ? "Creating…" : "Create String Key") {
                 Task {
                     let body: [String: DBJSONValue] = ["op": .s("create"), "key": .s(DBRedisWords.hex(name)), "value": .s(value ?? ""), "ttl": .n((Int64(ttl) ?? 0) * 1000)]
@@ -334,14 +334,14 @@ private struct DBKeySheet: View {
             } else {
                 let text = v.text ?? ""
                 Text(DBFormat.prettyJSON(text) ?? text)
-                    .font(.caption.monospaced())
+                    .font(.ui.caption.monospaced())
                     .foregroundStyle(Theme.fg)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
                     .background(Theme.surface2, in: .rect(cornerRadius: Theme.control))
             }
-            if d.partial { Text("Showing the first megabyte.").font(.caption).foregroundStyle(Theme.fgMuted) }
+            if d.partial { Text("Showing the first megabyte.").font(.ui.caption).foregroundStyle(Theme.fgMuted) }
         }
         if let fields = d.fields {
             pairs(left: d.type == "zset" ? "Member" : "Field", right: d.type == "zset" ? "Score" : "Value", fields)
@@ -351,7 +351,7 @@ private struct DBKeySheet: View {
                 ForEach(Array(items.enumerated()), id: \.offset) { i, v in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         if d.type == "list" {
-                            Text("\(i)").font(.caption.monospacedDigit()).foregroundStyle(Theme.fgSubtle).frame(width: 28, alignment: .trailing)
+                            Text("\(i)").font(.ui.caption.monospacedDigit()).foregroundStyle(Theme.fgSubtle).frame(width: 28, alignment: .trailing)
                         }
                         DBRedisValueText(value: v).foregroundStyle(Theme.fg).frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -363,14 +363,14 @@ private struct DBKeySheet: View {
         if let entries = d.entries {
             ForEach(entries, id: \.id) { e in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(e.id).font(.caption2.monospaced()).foregroundStyle(Theme.fgSubtle)
+                    Text(e.id).font(.ui.caption2.monospaced()).foregroundStyle(Theme.fgSubtle)
                     pairs(left: "Field", right: "Value", e.fields ?? [])
                 }
             }
         }
         if d.partial, d.type != "string" {
             Text("Showing the first \(DBFormat.count((d.fields?.count ?? d.items?.count ?? d.entries?.count ?? 0))); use Query for the rest.")
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgMuted)
         }
     }
@@ -381,7 +381,7 @@ private struct DBKeySheet: View {
                 Text(left).frame(width: 110, alignment: .leading)
                 Text(right).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.caption2.weight(.semibold))
+            .font(.ui.caption2.weight(.semibold))
             .foregroundStyle(Theme.fgMuted)
             .padding(.horizontal, 14)
             .padding(.vertical, 6)

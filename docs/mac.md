@@ -18,11 +18,23 @@ as a Developer ID–signed, notarized disk image.
   colours, `UIImage`, `UIPasteboard`, a keyboard type, a navigation bar's title mode), and holds the
   Mac's own terminal host (SwiftTerm's Mac view) and function editor (an `NSTextView` with a line
   number gutter).
-- **`Mac/App/`** is the app: its scenes (the main window, project windows, Settings, the menu bar
-  item), the menu commands and keyboard shortcuts, links and notifications.
-- **`Mac/Views/`** is the Mac's shell: the sign-in screen, the sidebar, the projects grid, the project
-  window with its sections in the toolbar, the command palette, the Settings window and the menu
-  bar's status.
+- **`Mac/App/`** is the app: its scenes (the main window, project windows, the menu bar item), the
+  menu commands and keyboard shortcuts, links and notifications.
+- **`Mac/Design/`** is the dashboard's design system for the Mac: tokens and icons generated from
+  the dashboard, and its components ([mac-design.md](mac-design.md)).
+- **`Mac/Shell/`** is the window: its sidebar (the workspace, Projects, Servers, Agents, Settings, the
+  projects, the account), its toolbar items and the project's pickers and popovers, all in the
+  dashboard's visual language.
+- **`Mac/Screens/`** holds the screens rebuilt on those components: Projects, New Project, Settings,
+  the service panel, its Overview and the deployment row. **`Mac/Views/`** holds the rest of the
+  Mac's own views: the sign-in screen, the project's detail, the ⌘K palettes (floating over the
+  window, as Spotlight does), the service's logs, This Mac and the menu bar's status.
+- **Shared screens with a Mac body.** Where a screen is shared with the iPhone (the settings panes,
+  project settings, deployments, logs, servers, agents), its `body` picks a `macBody` under
+  `#if os(macOS)` and keeps the iPhone's as it was. The form kits (`Servera/Views/Kit/Form.swift`,
+  `SetKit.swift`, `ProjKit.swift`, `SvcKit.swift`) draw the dashboard's rows on the Mac; `KitInset`
+  holds the measures that differ (a setting row's 24 points, a list row's avatar), and
+  `dsPageLeading()` gives a page's system-sized text the dashboard's line box (1.45 of the size).
 - **`Mac/Model/LiveNotifier.swift`** asks each paired installation for its projects every 20
   seconds. It feeds the menu bar and posts a local notification when a deploy goes live, fails, or
   a service crashes (Settings → This Mac turns each on or off).
@@ -57,8 +69,7 @@ The Mac pairs with an installation as a phone does (ADR 0075), in one step: the 
 email and password (and the two-step code) start a session; the session asks for a pairing code, as
 the dashboard's Account → Phones → Connect does; the code becomes the Mac's device token, kept in
 the Keychain; the session ends. The password is never stored. A pasted `servera://pair` link works
-too, as does Try the Demo. Unpair from the account menu at the foot of the sidebar or from
-Settings → This Mac.
+too, as does Try the Demo. Unpair from the account menu at the foot of the sidebar or from Settings → This Mac.
 
 ## Building and running
 
@@ -76,10 +87,24 @@ A Debug build takes launch arguments to open a place without a pointer, for scre
 (`Mac/App/MacDebug.swift`): `-macSignIn "url|email|password"`, `-macNav projects|servers|agents|project:<name>`,
 `-macSection`, `-openLink servera://open?…`, `-macAppearance dark|light`, `-macSize 900x600`,
 `-macSettings <pane>|thisMac`, `-macPalette add|all`, `-macNewProject YES|compose`, `-macEnvSheet new|sync`,
-`-macCompose "<yaml with \n>"`, `-demo YES`.
+`-macCompose "<yaml with \n>"`, `-demo YES`. For side-by-side checks with the dashboard,
+`-macStore <name>` keeps the run's installations apart from other development builds and
+`-macIgnoreMouse YES` lets the real pointer pass, so captures show no hover; `-openLink` also takes a
+dashboard address of a paired installation (`http://localhost:8080/projects/<id>?service=<id>`).
 
-`-macDrive "<steps>"` drives the window with events, since macOS UI tests need Automation Mode,
-which asks for an administrator's password: `wait:2`, `click:x,y` and `drag:x1,y1,x2,y2` (in the
+### UI tests
+
+`ServeraMacUITests` walks the shell through the demo, so no installation is needed: the sidebar's
+places, ⌘1–⌘4 and ⌘,, New Project, both ⌘K palettes (opening, closing, choosing), the project's bar
+popovers and sections, and the service panel's tabs. The run keeps a list of installations of its
+own (`-macStore uitest`), so the Mac's own pairing stays as it was. XCUITest takes the pointer and
+the keyboard while it runs, and the first run asks for Automation Mode (an administrator's password).
+
+```sh
+xcodebuild -project Servera.xcodeproj -scheme ServeraMac -derivedDataPath build/mac-test test
+```
+
+`-macDrive "<steps>"` drives the window with events without XCUITest: `wait:2`, `click:x,y` and `drag:x1,y1,x2,y2` (in the
 main window's content, top left origin, delivered to whichever of the app's windows is on top
 there), `scroll:x,y,dx,dy[,1 for ⌘]`, `key:cmd+k`, `key:shift+return`, `type:text`, and the posted
 `move:x,y`, `hidclick:x,y` and `hidreturn`, which go through the window server (hover needs them).

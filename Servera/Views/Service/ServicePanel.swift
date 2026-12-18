@@ -137,7 +137,7 @@ struct ServicePanel: View {
             ServiceIcon(context.item, size: 36)
             VStack(alignment: .leading, spacing: 3) {
                 Text(context.service.name)
-                    .font(.title2.weight(.bold))
+                    .font(.ui.title2.weight(.bold))
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 HStack(spacing: 5) {
@@ -150,19 +150,19 @@ struct ServicePanel: View {
                         Link(destination: url) {
                             HStack(spacing: 3) {
                                 Text(domain.hostname).lineLimit(1)
-                                Image(systemName: "arrow.up.right.square").font(.caption)
+                                Image(systemName: "arrow.up.right.square").font(.ui.caption)
                             }
                             .foregroundStyle(Theme.fg)
                         }
                     }
                 }
-                .font(.subheadline)
+                .font(.ui.subheadline)
             }
             Spacer(minLength: 8)
             if let onClose {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.footnote.weight(.bold))
+                        .font(.ui.footnote.weight(.bold))
                         .foregroundStyle(Theme.fgMuted)
                         .frame(width: 30, height: 30)
                         .background(Theme.fg.opacity(0.08), in: .circle)
@@ -213,7 +213,7 @@ struct ServicePanel: View {
                                 }
                                 #endif
                             }
-                                .font(.subheadline.weight(.medium))
+                                .font(.ui.subheadline.weight(.medium))
                                 .foregroundStyle(tab == item ? Theme.accentFg : Theme.fgMuted)
                                 .padding(.horizontal, 14)
                                 .frame(height: 32)
@@ -248,7 +248,7 @@ struct SectionHeading<Aside: View>: View {
     var body: some View {
         HStack {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.ui.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.fg)
             Spacer()
             aside
@@ -271,18 +271,30 @@ struct SmallButton: View {
     var primary = false
     var busy = false
     let action: () -> Void
+    #if os(macOS)
+    @Environment(\.kitInSettingsPage) var inSettingsPage
+    #endif
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if busy {
                     ProgressView().controlSize(.mini).tint(primary ? Theme.accentFg : Theme.fg)
                 } else if let systemImage {
-                    Image(systemName: systemImage).font(.caption.weight(.semibold))
+                    Image(systemName: systemImage).font(.ui.caption.weight(.semibold))
                 }
                 Text(title)
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .foregroundStyle(primary ? Theme.accentFg : Theme.fg)
             .padding(.horizontal, 12)
             .frame(height: 34)
@@ -303,8 +315,28 @@ struct Toast: Equatable {
 
 struct ToastOverlay: ViewModifier {
     @Binding var toast: Toast?
+    #if os(macOS)
+    /// The Mac shows the dashboard's toasts, bottom right, from the window's root.
+    @Environment(DSToasts.self) private var toasts: DSToasts?
+    #endif
 
     func body(content: Content) -> some View {
+        #if os(macOS)
+        if let toasts {
+            content.onChange(of: toast) {
+                guard let toast else { return }
+                toasts.show(toast.text, tone: toast.failed ? .danger : .success)
+                self.toast = nil
+            }
+        } else {
+            bubble(content)
+        }
+        #else
+        bubble(content)
+        #endif
+    }
+
+    private func bubble(_ content: Content) -> some View {
         content.overlay(alignment: .bottom) {
             if let toast {
                 HStack(spacing: 8) {
@@ -312,7 +344,7 @@ struct ToastOverlay: ViewModifier {
                         .foregroundStyle(toast.failed ? Theme.danger : Theme.success)
                     Text(toast.text).foregroundStyle(Theme.fg)
                 }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(Theme.surface2, in: .capsule)
@@ -333,3 +365,32 @@ struct ToastOverlay: ViewModifier {
 extension View {
     func toast(_ toast: Binding<Toast?>) -> some View { modifier(ToastOverlay(toast: toast)) }
 }
+
+#if os(macOS)
+extension SmallButton {
+    /// The dashboard's size="sm" button: primary, or secondary with its icon; outlined in a
+    /// service's settings, as every button there is.
+    var macBody: some View {
+        DSButton(title, variant: primary ? .primary : inSettingsPage ? .outline : .secondary, size: .sm,
+                 icon: systemImage.flatMap(DSIcons.init(symbol:)), loading: busy, action: action)
+    }
+}
+
+extension DSIcons {
+    /// The dashboard's icon for an SF Symbol name the shared views use.
+    init?(symbol: String) {
+        let map: [String: DSIcons] = [
+            "plus": .plus, "arrow.clockwise": .rotateCw, "arrow.counterclockwise": .rotateCcw, "arrow.up.right": .arrowUpRight, "arrow.up.right.square": .externalLink,
+            "play.fill": .play, "arrow.uturn.backward": .undo2, "arrow.up.left.and.arrow.down.right": .expand,
+            "archivebox": .archive, "trash": .trash, "text.alignleft": .scrollText, "sparkles": .sparkles,
+            "plus.square": .squarePlus, "paperplane": .send, "link": .link, "line.3.horizontal.decrease": .listFilter,
+            "flask": .flaskConical, "doc.text": .fileText, "doc.plaintext": .fileText, "checkmark.shield": .shieldCheck,
+            "checkmark": .check, "arrow.up": .arrowUp, "arrow.down.circle": .circleArrowDown,
+            "cloud": .cloud, "point.3.connected.trianglepath.dotted": .webhook, "envelope": .mail, "icloud": .cloud, "icloud.slash": .cloudOff, "key": .keyRound, "externaldrive": .hardDrive, "arrow.down.to.line": .download,
+            "bell": .bell, "person": .userRound, "person.2": .users, "server.rack": .server, "lock": .lock,
+        ]
+        guard let icon = map[symbol] else { return nil }
+        self = icon
+    }
+}
+#endif

@@ -7,6 +7,17 @@ enum MacNav: Hashable {
     case servers
     case node(UUID)
     case agents
+    case settings
+
+    var tab: MacHomeTab? {
+        switch self {
+        case .projects: .projects
+        case .servers, .node: .servers
+        case .agents: .agents
+        case .settings: .settings
+        case .project: nil
+        }
+    }
 }
 
 /// One installation in the main window: a sidebar with the workspace, its projects and the
@@ -56,22 +67,62 @@ struct MacMainView: View {
         return projects.filter { workspaceOf[$0.id].map { $0 == current } ?? true }
     }
 
+    private var actions: MacShellActions {
+        MacShellActions(search: { searching = true },
+                        shortcuts: { showingShortcuts = true },
+                        settings: { pane in
+                            if let pane { MacSettingsState.shared.pane = .pane(pane) }
+                            selection = .settings
+                        },
+                        newProject: { newProject = InstallationNewRequest() },
+                        newWorkspace: { addingWorkspace = true },
+                        connectAnother: { addingAnother = true },
+                        signOut: { confirmUnpair = true },
+                        openProject: { project, service in
+                            model.open(Destination(installationID: installation.id, projectID: project, serviceID: service))
+                        },
+                        openNode: { selection = .node($0) },
+                        home: { selection = .projects })
+    }
+
+    private var tab: Binding<MacHomeTab> {
+        Binding(get: { selection?.tab ?? .projects }, set: { t in
+            switch t {
+            case .projects: selection = .projects
+            case .servers: selection = .servers
+            case .agents: selection = .agents
+            case .settings: selection = .settings
+            }
+        })
+    }
+
+    @State private var showingStatus = false
+    /// The installation's release, for the administrator: a newer one puts a dot on Settings.
+    @State private var version: HomeVersionInfo?
+
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
-            MacSidebar(installation: installation, projects: visible, all: projects, workspaceOf: workspaceOf,
-                       selection: $selection,
-                       onNewProject: { newProject = InstallationNewRequest() },
-                       onNewWorkspace: { addingWorkspace = true },
-                       onConnectAnother: { addingAnother = true },
-                       onUnpair: { confirmUnpair = true },
-                       onShortcuts: { showingShortcuts = true },
-                       onToast: { toast = $0 },
-                       toggleStar: toggleStar)
-                .navigationSplitViewColumnWidth(min: 220, ideal: 256, max: 340)
+            MacSidebar(installation: installation, projects: visible, counts: counts, selection: $selection,
+                       updateAvailable: version?.updateAvailable == true, actions: actions, toggleStar: toggleStar)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 248, max: 320)
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toolbar { homeToolbar }
+                .macToolbarGround()
         }
         .navigationTitle(title)
+        .onChange(of: MacSettingsState.shared.openRequest) { selection = .settings }
+        // Another place chosen while New Project is open leaves it.
+        .onChange(of: selection) { newProject = nil }
+        .task(id: session.isAdmin) {
+            guard session.isAdmin else { version = nil; return }
+            while !Task.isCancelled {
+                version = try? await installation.client().get("/system/version")
+                try? await Task.sleep(for: .seconds(600))
+            }
+        }
         .toast($toast)
         .macMenus(main: MacMainFocus(
             showProjects: { selection = .projects },
@@ -81,7 +132,10 @@ struct MacMainView: View {
             refresh: { Task { await load() } },
             search: { searching = true },
             openLink: { openingLink = true },
-            shortcuts: { showingShortcuts = true }))
+            shortcuts: { showingShortcuts = true },
+            showSettings: { selection = .settings },
+            favorites: (visible ?? []).filter { $0.favorite == true }.sorted { $0.name < $1.name }.map { ($0.id, $0.name) },
+            openProject: { selection = .project($0) }))
         .sheet(isPresented: $openingLink) { MacOpenLinkSheet() }
         .background(MacWindowReader { found in
             window = found
@@ -107,11 +161,11 @@ struct MacMainView: View {
         } message: {
             Text(links.failure ?? "")
         }
-        .sheet(isPresented: $searching) {
+        .macPalette(isPresented: $searching) {
             MacGlobalPalette(installation: installation, projects: visible ?? [], isAdmin: session.isAdmin,
                              go: { selection = $0 },
                              newProject: { newProject = InstallationNewRequest(start: $0) },
-                             openSettings: { openWindow.settings() })
+                             openSettings: { selection = .settings })
         }
         .task {
             #if DEBUG
@@ -146,13 +200,6 @@ struct MacMainView: View {
             if case .project(let id) = selection, let current = session.workspace?.id, workspaceOf[id] != current {
                 selection = .projects
             }
-        }
-        .sheet(item: $newProject) { request in
-            HomeNewProjectSheet(installation: installation, workspaceID: session.workspace?.id, start: request.start) { created in
-                newProject = nil
-                Task { await open(created) }
-            }
-            .frame(minWidth: 640, idealWidth: 720, minHeight: 640, idealHeight: 760)
         }
         .sheet(item: $welcome) { step in
             HomeWelcomeSheet(step: step) { start in
@@ -196,16 +243,70 @@ struct MacMainView: View {
         case .project(let id): projects?.first { $0.id == id }?.name ?? "Project"
         case .servers, .node: "Servers"
         case .agents: "Agents"
-        default: session.workspace?.name ?? installation.title
+        case .settings: "Settings"
+        default: "Projects"
         }
+    }
+
+    /// The toolbar of the home places: Search with ⌘K, the installation's status, New Project. Plain
+    /// items in the dashboard's look, without the system's glass behind each.
+    @ToolbarContentBuilder
+    private var homeToolbar: some ToolbarContent {
+        if selection?.tab != nil || selection == nil {
+            ToolbarItem(placement: .primaryAction) {
+                HStack(spacing: 8) {
+                    MacSearchButton(action: { searching = true })
+                    MacHealthButton(installation: installation, projects: visible, openProject: actions.openProject, openNode: actions.openNode)
+                    if (selection == .projects || selection == nil), newProject == nil {
+                        DSButton("New Project", variant: .primary, size: .sm, icon: .plus) { newProject = InstallationNewRequest() }
+                            .help("New Project (⇧⌘N)")
+                    }
+                }
+                .fixedSize()
+                .padding(.trailing, 6)
+                // A group of its own, so each button keeps its own name rather than the item's.
+                .accessibilityElement(children: .contain)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+    }
+
+    private var counts: [UUID: Int]? {
+        guard projects != nil else { return nil }
+        return workspaceOf.values.reduce(into: [:]) { $0[$1, default: 0] += 1 }
     }
 
     @ViewBuilder
     private var detail: some View {
+        if let request = newProject {
+            // New Project is a page of the window (NewProjectPage.tsx): its palette over the mark.
+            MacNewProjectPage(installation: installation, workspaceID: session.workspace?.id, start: request.start,
+                              onCreated: { created in
+                                  newProject = nil
+                                  Task { await open(created) }
+                              },
+                              onCancel: { newProject = nil })
+                .id(request.id)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        DSButton("Cancel", variant: .ghost, size: .sm) { newProject = nil }.keyboardShortcut(.cancelAction)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+        } else {
+            places
+        }
+    }
+
+    @ViewBuilder
+    private var places: some View {
         switch selection {
+        case .settings:
+            MacSettingsPage()
         case .project(let id):
             if let project = projects?.first(where: { $0.id == id }) {
-                MacProjectDetail(installation: installation, project: project)
+                MacProjectDetail(installation: installation, project: project, projects: visible ?? [], actions: actions,
+                                 openProject: { selection = .project($0) })
                     .id(project.id)
             } else {
                 ScreenMessage(title: "Not found", detail: "This project is gone, or in another workspace.")
@@ -217,15 +318,15 @@ struct MacMainView: View {
         case .agents:
             NavigationStack { AgentsScreen() }
         case .projects, .none:
-            MacProjectsView(installation: installation, projects: visible, all: projects, createdAt: createdAt, failure: failure, loads: loads,
+            MacProjectsPage(installation: installation, projects: visible, createdAt: createdAt, failure: failure,
+                            elsewhere: !(projects ?? []).isEmpty,
                             open: { selection = .project($0.id) },
+                            openService: { p, s in actions.openProject(p.id, s) },
                             openWindow: { openWindow(id: "project", value: MacProjectRef(installationID: installation.id, projectID: $0.id)) },
                             newProject: { newProject = InstallationNewRequest() },
-                            openStep: { welcome = $0 },
                             toggleStar: toggleStar,
                             retry: { Task { await load() } },
-                            openNode: { _ in selection = .servers },
-                            search: { searching = true })
+                            notices: AnyView(HomeNotices(refresh: loads, openSettings: { actions.settings($0) }, openStep: { welcome = $0 })))
         }
     }
 
@@ -283,8 +384,8 @@ struct MacMainView: View {
         case .node(let id): selection = .node(id)
         case .agents: selection = .agents
         case .settings(let pane):
-            MacSettingsState.shared.pane = pane.map(MacSettingsItem.pane)
-            openWindow.settings()
+            if let pane { MacSettingsState.shared.pane = .pane(pane) }
+            selection = .settings
         case .project(let destination, let section, let settings):
             if let project = destination.projectID, section != .architecture || settings != nil {
                 links.section = (project, section, settings, link.logsQuery)
@@ -301,187 +402,5 @@ struct MacMainView: View {
         if let note = created.note { toast = Toast(text: note, failed: created.failed) }
         model.destination = Destination(installationID: installation.id, projectID: created.projectID,
                                         environmentID: created.environmentID, serviceID: created.serviceID)
-    }
-}
-
-/// The sidebar: the workspace on top, every project of it (favourites first), the installation's
-/// places, and who is signed in at the foot.
-struct MacSidebar: View {
-    let installation: Installation
-    let projects: [ProjectSummary]?
-    let all: [ProjectSummary]?
-    let workspaceOf: [UUID: UUID]
-    @Binding var selection: MacNav?
-    let onNewProject: () -> Void
-    let onNewWorkspace: () -> Void
-    let onConnectAnother: () -> Void
-    let onUnpair: () -> Void
-    let onShortcuts: () -> Void
-    let onToast: (Toast) -> Void
-    let toggleStar: (ProjectSummary) -> Void
-    @Environment(AppModel.self) private var model
-    @Environment(Session.self) private var session
-    @Environment(AppRouter.self) private var router
-    @Environment(\.openWindow) private var openWindow
-
-    private var sorted: [ProjectSummary] { (projects ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
-
-    var body: some View {
-        List {
-            Section {
-                navRow(.projects, "Projects", "square.grid.2x2", badge: projects?.count)
-                if session.isAdmin { navRow(.servers, "Servers", "server.rack", alsoFor: { if case .node = $0 { true } else { false } }) }
-                navRow(.agents, "Agents", "sparkles")
-            }
-            let favorites = sorted.filter { $0.favorite == true }
-            if !favorites.isEmpty {
-                Section("Favorites") {
-                    ForEach(favorites) { row($0) }
-                }
-            }
-            Section {
-                ForEach(sorted.filter { $0.favorite != true }) { row($0) }
-            } header: {
-                HStack {
-                    Text("Projects")
-                    Spacer()
-                    Button("New Project", systemImage: "plus", action: onNewProject)
-                        .labelStyle(.iconOnly)
-                        .foregroundStyle(Theme.fgMuted)
-                        .help("New Project (⇧⌘N)")
-                }
-            }
-        }
-        .listStyle(.sidebar)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            HomeWorkspaceMenu(installation: installation, counts: counts,
-                              onConnectAnother: onConnectAnother,
-                              onNewWorkspace: onNewWorkspace,
-                              onWorkspaceSettings: { router.openSettings(session.isWorkspaceAdmin ? .workspace : .members) },
-                              onToast: onToast)
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) { account }
-    }
-
-    private var counts: [UUID: Int]? {
-        guard all != nil else { return nil }
-        return workspaceOf.values.reduce(into: [:]) { $0[$1, default: 0] += 1 }
-    }
-
-    /// A place in the sidebar, highlighted as the dashboard's side list highlights it.
-    private func navRow(_ nav: MacNav, _ title: String, _ icon: String, badge: Int? = nil,
-                        alsoFor: (MacNav) -> Bool = { _ in false }) -> some View {
-        MacSidebarRow(selected: selection == nav || selection.map(alsoFor) == true, action: { selection = nav }) {
-            Image(systemName: icon).foregroundStyle(Theme.fgMuted).frame(width: 20)
-            Text(title).foregroundStyle(Theme.fg)
-            Spacer(minLength: 4)
-            if let badge { Text("\(badge)").font(.caption).monospacedDigit().foregroundStyle(Theme.fgSubtle) }
-        }
-    }
-
-    private func row(_ project: ProjectSummary) -> some View {
-        MacSidebarRow(selected: selection == .project(project.id), action: { selection = .project(project.id) }) {
-            ProjectLogo(address: project.logo, installation: installation, size: 20)
-            Text(project.name).foregroundStyle(Theme.fg).lineLimit(1)
-            Spacer(minLength: 4)
-            if project.failing > 0 {
-                Circle().fill(Theme.danger).frame(width: 7, height: 7)
-                    .help("\(project.failing) failing")
-            } else if project.deploying > 0 {
-                ProgressView().controlSize(.mini)
-                    .help("Deploying")
-            }
-        }
-        .contextMenu {
-            Button("Open in New Window") {
-                openWindow(id: "project", value: MacProjectRef(installationID: installation.id, projectID: project.id))
-            }
-            Button(project.favorite == true ? "Remove from Favorites" : "Add to Favorites") { toggleStar(project) }
-            Divider()
-            Button("Copy Link") {
-                UIPasteboard.general.string = Destination(installationID: installation.id, projectID: project.id).url.absoluteString
-            }
-        }
-    }
-
-    private var account: some View {
-        Menu {
-            Section("\(installation.userName) · \(installation.userEmail)") {
-                if model.installations.count > 1 {
-                    ForEach(model.installations) { other in
-                        Button {
-                            model.select(other.id)
-                        } label: {
-                            if other.id == installation.id { Label(other.title, systemImage: "checkmark") } else { Text(other.title) }
-                        }
-                    }
-                    Divider()
-                }
-                Button("Connect Another Installation…", systemImage: "plus", action: onConnectAnother)
-            }
-            Section {
-                Picker(selection: Binding(get: { MacAppearance.current }, set: { MacAppearance.current = $0 })) {
-                    ForEach(MacAppearance.allCases) { Text($0.title).tag($0) }
-                } label: {
-                    Label("Appearance", systemImage: "circle.lefthalf.filled")
-                }
-                .pickerStyle(.menu)
-                Button("Keyboard Shortcuts", systemImage: "keyboard", action: onShortcuts)
-            }
-            Section {
-                Button(installation.isDemo ? "Leave Demo" : "Sign Out…", systemImage: "rectangle.portrait.and.arrow.right",
-                       role: .destructive, action: onUnpair)
-            }
-        } label: {
-            HStack(spacing: 10) {
-                Text(String(installation.userName.prefix(1)).uppercased())
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.accentFg)
-                    .frame(width: 26, height: 26)
-                    .background(Theme.accent, in: .circle)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(installation.userName).font(.callout.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
-                    Text(installation.title).font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
-            }
-            .contentShape(.rect)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .accessibilityLabel("Account")
-    }
-}
-
-/// A sidebar row: the dashboard's quiet highlight for the place in view, a lighter one under the
-/// pointer, rather than the system's accent.
-struct MacSidebarRow<Content: View>: View {
-    let selected: Bool
-    let action: () -> Void
-    @ViewBuilder var content: Content
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) { content }
-                .font(.body)
-                .padding(.horizontal, 8)
-                .frame(height: 28)
-                .background(selected ? Theme.surface3 : hovering ? Theme.surface2 : .clear, in: .rect(cornerRadius: 7))
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
