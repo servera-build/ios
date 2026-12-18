@@ -432,6 +432,7 @@ struct MacSidebar: View {
                 }
                 .pickerStyle(.menu)
                 Button("Keyboard Shortcuts", systemImage: "keyboard", action: onShortcuts)
+                Button("Settings…", systemImage: "gearshape") { openWindow.settings() }
             }
             Section {
                 Button(installation.isDemo ? "Leave Demo" : "Sign Out…", systemImage: "rectangle.portrait.and.arrow.right",
@@ -459,6 +460,7 @@ struct MacSidebar: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .accessibilityLabel("Account")
+        .accessibilityIdentifier("account-menu")
     }
 }
 

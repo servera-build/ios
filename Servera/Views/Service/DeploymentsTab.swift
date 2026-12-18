@@ -106,6 +106,7 @@ struct DeploymentsTab: View {
             #endif
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("deployment-\(d.id.uuidString)")
         .contextMenu { menu(d) }
     }
 

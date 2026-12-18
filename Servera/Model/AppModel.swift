@@ -34,7 +34,18 @@ final class AppModel {
     private static let storeKey = "installations"
     private static let currentKey = "currentInstallation"
 
+    /// A Mac UI test's run (`-macUITest YES`, debug builds): no installation is read or written, so
+    /// the tests start at the welcome screen and leave the Mac's own pairing as it was.
+    private let ephemeral: Bool = {
+        #if DEBUG && os(macOS)
+        UserDefaults.standard.bool(forKey: "macUITest")
+        #else
+        false
+        #endif
+    }()
+
     init() {
+        if ephemeral { return }
         if let data = UserDefaults.standard.data(forKey: Self.storeKey),
            let saved = try? JSONDecoder().decode([Installation].self, from: data) {
             // One whose token is gone (a restored backup on another phone) is paired no more.
@@ -116,6 +127,7 @@ final class AppModel {
     }
 
     private func save() {
+        if ephemeral { return }
         if let data = try? JSONEncoder().encode(installations.filter { !$0.isDemo }) {
             UserDefaults.standard.set(data, forKey: Self.storeKey)
         }
