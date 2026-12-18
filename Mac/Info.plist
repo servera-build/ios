@@ -52,5 +52,13 @@
 	<string>Copyright © 2026 Servera contributors. Apache License 2.0.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to a Servera installation on your local network.</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://raw.githubusercontent.com/servera-build/ios/main/appcast/mac.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>bglbfRTmNSQ+l3cfNIPLYD1GlT0igomcWx1bByIiO24=</string>
 </dict>
 </plist>

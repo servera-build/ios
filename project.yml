@@ -11,6 +11,10 @@ packages:
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
     exactVersion: 1.11.2
+  # Updates for the Mac app, which is not in the App Store (MIT).
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.0
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -96,10 +100,15 @@ targets:
       - Mac
     dependencies:
       - package: SwiftTerm
+      - package: Sparkle
     entitlements:
       path: Mac/ServeraMac.entitlements
       properties:
         com.apple.security.app-sandbox: true
+        # Sparkle's installer service, outside the sandbox, installs an update (docs/mac.md).
+        com.apple.security.temporary-exception.mach-lookup.global-name:
+          - $(PRODUCT_BUNDLE_IDENTIFIER)-spks
+          - $(PRODUCT_BUNDLE_IDENTIFIER)-spki
         # The installation's API, its event streams and the terminal's web socket.
         com.apple.security.network.client: true
         # A logo picked from a file, logs and keys saved to a file the person picks.
@@ -124,12 +133,18 @@ targets:
             localhost:
               NSIncludesSubdomains: true
               NSExceptionAllowsInsecureHTTPLoads: true
+        # Updates (docs/mac.md): the appcast scripts/mac-release.sh writes, signed with the key
+        # whose public half is here; the private half never enters the repository.
+        SUFeedURL: https://raw.githubusercontent.com/servera-build/ios/main/appcast/mac.xml
+        SUPublicEDKey: bglbfRTmNSQ+l3cfNIPLYD1GlT0igomcWx1bByIiO24=
+        SUEnableInstallerLauncherService: true
+        SUEnableAutomaticChecks: true
     settings:
       base:
         PRODUCT_NAME: Servera
         PRODUCT_BUNDLE_IDENTIFIER: build.servera.mac
         MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "2"
+        CURRENT_PROJECT_VERSION: "3"
         DEVELOPMENT_TEAM: PDC2FEBG96
         CODE_SIGN_STYLE: Manual
         # Developer ID in every configuration: the Keychain knows the app by its signature, so a

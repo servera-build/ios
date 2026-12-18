@@ -91,8 +91,32 @@ step reaches it.
 ## Sandbox and hardened runtime
 
 The app runs in the App Sandbox with the hardened runtime. It asks for outgoing network connections
-(the API, event streams and the terminal's WebSocket) and read access to files the person picks (a
-logo); the Keychain needs no entitlement for the app's own items. Local notifications need none.
+(the API, event streams and the terminal's WebSocket) and read and write access to files the person
+picks (a logo, a saved log or key); the Keychain needs no entitlement for the app's own items. Local
+notifications need none. Sparkle's installer runs as its own service outside the sandbox; the app
+may look it up by name (`build.servera.mac-spks`, `-spki`), the one temporary exception it has.
+
+## Installing
+
+People download `Servera.dmg` from the newest release,
+`https://github.com/servera-build/ios/releases/latest/download/Servera.dmg`, open it and drag
+Servera to Applications. It needs macOS 26 or later. The app and the disk image are notarized, so
+Gatekeeper opens them without a warning. This repository's releases are the Mac app's only: the
+iPhone app ships through the App Store, so *latest* is always the newest Mac build.
+
+## Updates
+
+The app updates itself with [Sparkle](https://sparkle-project.org) 2. It checks
+`appcast/mac.xml` on this repository's `main` (`SUFeedURL`) once a day, and **Servera → Check for
+Updates…** checks at once. An update is installed only when its EdDSA signature matches
+`SUPublicEDKey` in the app's Info.plist; the DMG is also notarized, so it passes Gatekeeper. Debug
+builds never check, unless launched with `-macUpdates YES`.
+
+The private key signs every update. It lives in the release Mac's login Keychain (account
+`servera-mac`) and, exported, in `~/.servera-sparkle/servera-mac.ed25519`; keep a copy in the team's
+password manager. **Lost, the installed apps can no longer be updated**: a new key needs a build
+people download by hand. Never commit it. Sparkle's `sign_update` and `generate_keys` (from the
+Sparkle release the app uses) are kept in `~/.servera-sparkle/bin`.
 
 ## Releasing
 
@@ -110,7 +134,13 @@ NOTARY_PROFILE=servera-notary scripts/mac-release.sh
 
 or as `NOTARY_KEY` (the `.p8` path), `NOTARY_KEY_ID` and `NOTARY_ISSUER`. `SKIP_NOTARIZE=1` builds and
 signs only. Nothing is uploaded to App Store Connect or TestFlight. Bump `MARKETING_VERSION` and
-`CURRENT_PROJECT_VERSION` in the `ServeraMac` target's settings for each release.
+`CURRENT_PROJECT_VERSION` in the `ServeraMac` target's settings for each release: Sparkle compares
+the build number.
+
+`scripts/mac-publish.sh` then publishes it: it signs the DMG for Sparkle, creates the GitHub
+release `mac-v<version>-<build>` with `Servera.dmg` (marked latest), checks that the file downloads,
+puts the build at the top of `appcast/mac.xml`, and commits and pushes the appcast. Installed apps
+see the update from then on.
 
 The app icon is the iPhone's art set in the macOS icon grid: `swift tools/mac/make-icon.swift
 Servera/Assets.xcassets/AppIcon.appiconset/icon-1024.png Mac/Assets.xcassets/MacIcon.appiconset`

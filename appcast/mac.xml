@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Servera for Mac</title>
+    <link>https://github.com/servera-build/ios/releases</link>
+    <language>en</language>
+    <item>
+      <title>Servera 1.0 (3)</title>
+      <pubDate>Fri, 18 Dec 2026 08:34:46 GMT</pubDate>
+      <sparkle:version>3</sparkle:version>
+      <sparkle:shortVersionString>1.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:releaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.0-3</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/servera-build/ios/releases/download/mac-v1.0-3/Servera.dmg" length="19568064" type="application/octet-stream" sparkle:edSignature="WA570bNtJgxAMKnZYK8q5On2N7E6l9+Nym1/PRHhwzJJ3Z1QKiejNW7yYKsDW1aim2Q1c+eEVfZ6kK2oUnx0Dw=="/>
+    </item>
+  </channel>
+</rss>
