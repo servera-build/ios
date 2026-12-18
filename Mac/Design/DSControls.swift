@@ -303,15 +303,27 @@ struct DSTextField: View {
     var height: CGFloat = DS.Control.field
     var leadingIcon: DSIcons?
     var onSubmit: (() -> Void)?
+    /// Takes the keyboard as it appears, as an inline edit's field does.
+    var autofocus = false
     @FocusState private var focused: Bool
 
     init(_ placeholder: String, text: Binding<String>, secure: Bool = false, mono: Bool = false, invalid: Bool = false,
-         height: CGFloat = DS.Control.field, leadingIcon: DSIcons? = nil, onSubmit: (() -> Void)? = nil) {
+         height: CGFloat = DS.Control.field, leadingIcon: DSIcons? = nil, autofocus: Bool = false, onSubmit: (() -> Void)? = nil) {
         self.placeholder = placeholder; self._text = text; self.secure = secure; self.mono = mono
-        self.invalid = invalid; self.height = height; self.leadingIcon = leadingIcon; self.onSubmit = onSubmit
+        self.invalid = invalid; self.height = height; self.leadingIcon = leadingIcon; self.autofocus = autofocus; self.onSubmit = onSubmit
     }
 
     var body: some View {
+        // Once the field is in the window: focus asked for as it appears does not take.
+        field.task {
+            guard autofocus else { return }
+            try? await Task.sleep(for: .milliseconds(60))
+            focused = true
+        }
+    }
+
+    @ViewBuilder
+    private var field: some View {
         HStack(spacing: 8) {
             if let leadingIcon { DSIcon(leadingIcon, size: 14).foregroundStyle(DS.fgSubtle) }
             Group {

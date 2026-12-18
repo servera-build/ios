@@ -11,6 +11,11 @@ struct ProjEnvironmentsSection: View {
     @State private var deleting: ProjEnvironment?
     @State private var fresh: UUID?
     @State private var failure: String?
+    #if os(macOS)
+    /// The environment renamed in its row, as the dashboard renames it: a name is all it takes.
+    @State private var editing: UUID?
+    @State private var saving = false
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -55,7 +60,45 @@ struct ProjEnvironmentsSection: View {
         }
     }
 
+    @ViewBuilder
     private func row(_ e: ProjEnvironment) -> some View {
+        #if os(macOS)
+        if editing == e.id {
+            editRow(e)
+        } else {
+            viewRow(e)
+        }
+        #else
+        viewRow(e)
+        #endif
+    }
+
+    #if os(macOS)
+    /// The name in a field with ✓ and ×: Return saves, Escape leaves it as it was.
+    private func editRow(_ e: ProjEnvironment) -> some View {
+        let save = {
+            guard !name.trimmingCharacters(in: .whitespaces).isEmpty, !saving else { return }
+            Task {
+                saving = true
+                if await rename(e) { editing = nil }
+                saving = false
+            }
+        }
+        return HStack(spacing: 8) {
+            DSTextField("Name", text: $name, autofocus: true, onSubmit: save)
+                .frame(maxWidth: 320)
+            DSIconButton(.check, label: "Save", size: .sm, iconSize: 16, action: save)
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || saving)
+            DSIconButton(.x, label: "Cancel", size: .sm, iconSize: 16) { editing = nil }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, KitInset.row)
+        .frame(minHeight: 60)
+        .onExitCommand { editing = nil }
+    }
+    #endif
+
+    private func viewRow(_ e: ProjEnvironment) -> some View {
         let last = environments.count <= 1
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
@@ -104,19 +147,27 @@ struct ProjEnvironmentsSection: View {
 
     private func startRename(_ e: ProjEnvironment) {
         name = e.name
+        #if os(macOS)
+        editing = e.id
+        #else
         renaming = e
+        #endif
     }
 
-    private func rename(_ e: ProjEnvironment) async {
+    @discardableResult
+    private func rename(_ e: ProjEnvironment) async -> Bool {
         struct Payload: Encodable, Sendable { let name: String }
         let trimmed = String(name.trimmingCharacters(in: .whitespaces).prefix(60))
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
+        if trimmed == e.name { return true }
         do {
             try await context.client.patch("/projects/\(context.project.id.uuidString)/environments/\(e.id.uuidString)", body: Payload(name: trimmed))
             fresh = e.id
             await reload()
+            return true
         } catch {
             failure = error.localizedDescription
+            return false
         }
     }
 }

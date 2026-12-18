@@ -87,7 +87,12 @@ struct SvcValueField: View {
             }
         }
         .onChange(of: text) { old, new in received(old: old, new: new) }
-        .onAppear { if autofocus { focused = true } }
+        .task {
+            // Once the field is in the window: focus asked for as it appears does not take.
+            guard autofocus else { return }
+            try? await Task.sleep(for: .milliseconds(60))
+            focused = true
+        }
     }
 
     #if os(macOS)
@@ -139,7 +144,12 @@ struct SvcValueField: View {
             if picking { picking = false } else { pickedAt = nil }
             received(old: old, new: new)
         }
-        .onAppear { if autofocus { focused = true } }
+        .task {
+            // Once the field is in the window: focus asked for as it appears does not take.
+            guard autofocus else { return }
+            try? await Task.sleep(for: .milliseconds(60))
+            focused = true
+        }
     }
 
     private var highlights: AttributedString {
