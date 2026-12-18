@@ -5,7 +5,6 @@ import SwiftUI
 struct MacStatusMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
     @State private var notifier = LiveNotifier.shared
 
     private var installations: [Installation] { model.installations.filter { !$0.isDemo } }
@@ -27,7 +26,7 @@ struct MacStatusMenu: View {
                 menuButton("Open Servera", systemImage: "macwindow") { show(nil) }
                 menuButton("Settings…", systemImage: "gearshape") {
                     NSApp.activate()
-                    openSettings()
+                    openWindow.settings()
                 }
                 menuButton("Quit Servera", systemImage: "power") { NSApp.terminate(nil) }
             }
