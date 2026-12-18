@@ -305,12 +305,16 @@ struct DSTextField: View {
     var onSubmit: (() -> Void)?
     /// Takes the keyboard as it appears, as an inline edit's field does.
     var autofocus = false
+    /// Something inside the field's right edge: a tag saying what the value is, a button.
+    var trailing: AnyView?
     @FocusState private var focused: Bool
 
     init(_ placeholder: String, text: Binding<String>, secure: Bool = false, mono: Bool = false, invalid: Bool = false,
-         height: CGFloat = DS.Control.field, leadingIcon: DSIcons? = nil, autofocus: Bool = false, onSubmit: (() -> Void)? = nil) {
+         height: CGFloat = DS.Control.field, leadingIcon: DSIcons? = nil, autofocus: Bool = false, trailing: AnyView? = nil,
+         onSubmit: (() -> Void)? = nil) {
         self.placeholder = placeholder; self._text = text; self.secure = secure; self.mono = mono
-        self.invalid = invalid; self.height = height; self.leadingIcon = leadingIcon; self.autofocus = autofocus; self.onSubmit = onSubmit
+        self.invalid = invalid; self.height = height; self.leadingIcon = leadingIcon; self.autofocus = autofocus
+        self.trailing = trailing; self.onSubmit = onSubmit
     }
 
     var body: some View {
@@ -338,8 +342,10 @@ struct DSTextField: View {
             .ds(DS.Text.body, design: mono ? .mono : .sans, leading: .none)
             .foregroundStyle(DS.fg)
             .onSubmit { onSubmit?() }
+            if let trailing { trailing.fixedSize() }
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, 12)
+        .padding(.trailing, trailing == nil ? 12 : 6)
         .frame(height: height)
         .contentShape(.rect)
         .onTapGesture { focused = true }

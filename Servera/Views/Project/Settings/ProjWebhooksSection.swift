@@ -204,10 +204,16 @@ struct ProjWebhookSheet: View {
                 ProjField(label: "Name", text: $name, placeholder: "Ops channel").frame(width: 200)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("URL").ds(DS.Text.body, .medium).foregroundStyle(DS.fg)
-                    ProjInput(text: $url, placeholder: webhook.map { "\($0.url) (unchanged)" } ?? "https://example.com/webhook", keyboard: .URL)
-                        .overlay(alignment: .trailing) {
-                            if !url.isEmpty || webhook == nil { ProjTag(text: Self.format(url).label).padding(.trailing, 8).allowsHitTesting(false) }
-                        }
+                    // The same field as the name's, with what the receiver gets inside its right edge.
+                    DSTextField(webhook.map { "\($0.url) (unchanged)" } ?? "https://example.com/webhook", text: $url,
+                                trailing: !url.isEmpty || webhook == nil ? AnyView(
+                                    Text(Self.format(url).label)
+                                        .ds(DS.Text.caption, .medium, leading: .none)
+                                        .foregroundStyle(DS.fgMuted)
+                                        .padding(.horizontal, 8)
+                                        .frame(height: 24)
+                                        .background(DS.surface3, in: .rect(cornerRadius: DS.Radius.xs, style: .continuous))
+                                ) : nil)
                 }
             }
             #else

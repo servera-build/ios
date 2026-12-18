@@ -175,6 +175,22 @@ private struct DSMenuRow: View {
 
 // MARK: - Dialog
 
+/// Lays its one view out at its ideal height, at most `cap`: a scroll view as tall as its content
+/// until it would pass the cap, then scrolling, in the first layout already.
+struct DSCappedHeight: Layout {
+    let cap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let view = subviews.first else { return .zero }
+        let ideal = view.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? ideal.width, height: min(ideal.height, cap))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 /// Dialog.tsx's card: a header with the title, a line on what it is for and the close button; the
 /// body; an optional footer bar with the actions. Present it with `.dsDialog(isPresented:)`.
 struct DSDialog<Content: View, Footer: View>: View {
@@ -187,37 +203,56 @@ struct DSDialog<Content: View, Footer: View>: View {
     @Environment(\.dsDialogClose) private var close
     /// The body's own height, and the header's and footer's: the body scrolls once the whole would
     /// not fit the window, so a long form keeps its title and its actions in view.
-    @State private var contentHeight: CGFloat = 0
     @State private var chromeHeight: CGFloat = 0
 
     /// The height of the window the dialog opens over (the sheet's parent, or its own window).
     @State private var windowHeight: CGFloat = 0
 
-    /// The most the dialog may take: that window's content, less a margin above and below.
+    /// The most the dialog may take: that window's content, less a margin above and below. Before
+    /// the dialog's own window is known, the window in front is the one it opens over.
     private var room: CGFloat {
-        let window = windowHeight > 0 ? windowHeight : (NSScreen.main?.visibleFrame.height ?? 800) * 0.8
-        return max(320, window - 64)
+        let front = NSApp.keyWindow.map { Self.space(in: $0.sheetParent ?? $0) }
+        let window = windowHeight > 0 ? windowHeight : (front ?? (NSScreen.main?.visibleFrame.height ?? 800) * 0.8)
+        // A sheet sits in the middle of the window; this much to spare keeps it from pushing the
+        // window to make room.
+        return max(320, window - 120)
+    }
+
+    /// The window's content height, or less when the window runs past the screen's bottom: a sheet
+    /// that would pass it makes macOS move the window up.
+    static func space(in window: NSWindow) -> CGFloat {
+        let content = window.contentLayoutRect.height
+        guard let screen = window.screen?.visibleFrame else { return content }
+        let top = window.frame.maxY - (window.frame.height - window.contentLayoutRect.maxY)
+        return min(content, top - screen.minY)
+    }
+
+    /// The body's most: the room less the header and footer, guessed until they are measured.
+    private var bodyCap: CGFloat {
+        let chrome = chromeHeight > 0 ? chromeHeight : (Footer.self == EmptyView.self ? 72 : 164)
+        return max(120, room - chrome)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            ScrollView {
-                content
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, Footer.self == EmptyView.self ? 24 : 0)
-                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
+            // As tall as the body from the first frame, up to what the window has room for: a dialog
+            // drawn taller first, then shrunk, made the window it opened over jump.
+            DSCappedHeight(cap: bodyCap) {
+                ScrollView {
+                    content
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, Footer.self == EmptyView.self ? 24 : 0)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(height: contentHeight == 0 ? nil : min(contentHeight, max(120, room - chromeHeight)))
             footerBar
         }
         .frame(width: size.width)
         .background(DS.surface)
         .background(MacWindowReader { window in
-            let host = window.sheetParent ?? window
-            let height = host.contentLayoutRect.height
+            let height = Self.space(in: window.sheetParent ?? window)
             if abs(height - windowHeight) > 1 { windowHeight = height }
         })
         .accessibilityElement(children: .contain)
