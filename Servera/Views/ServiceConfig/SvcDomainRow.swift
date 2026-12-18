@@ -16,6 +16,23 @@ struct SvcDomainRow: View {
     @State private var checked = false
     @State private var checkFailure: String?
     @Environment(\.svcToast) private var toast
+    #if os(macOS)
+    @Environment(AppRouter.self) private var router: AppRouter?
+    #endif
+
+    #if os(macOS)
+    /// ConnectCloudflareHint.tsx's sentence, its link opening Settings → Cloudflare.
+    private var cloudflareHint: AttributedString {
+        var text = AttributedString(domain.dns?.dnsHost == "Cloudflare" ? "Its DNS is on Cloudflare. " : "Is this domain on Cloudflare? ")
+        var link = AttributedString("Connect Cloudflare")
+        link.link = URL(string: "servera-settings:cloudflare")
+        link.foregroundColor = Theme.fg
+        link.underlineStyle = .single
+        text += link
+        text += AttributedString(" and Servera sets the record up for you.")
+        return text
+    }
+    #endif
 
     private var needsWork: Bool {
         domain.kind == "custom" && domain.dns != nil && !["live", "local", "unchecked"].contains(domain.dns?.state ?? "")
@@ -133,9 +150,21 @@ struct SvcDomainRow: View {
             if let detail = domain.dns?.detail { Text(detail).font(.subheadline).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true) }
             if showCloudflare { SvcCloudflareDomain(client: client, domain: domain, live: false, replace: replace) }
             if isOwner, !showCloudflare, cloudflareConnected == false {
+                #if os(macOS)
+                // "Connect Cloudflare in Settings…" opens that pane.
+                Text(cloudflareHint)
+                    .font(.caption)
+                    .foregroundStyle(Theme.fgMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .environment(\.openURL, OpenURLAction { _ in
+                        router?.openSettings(.cloudflare)
+                        return .handled
+                    })
+                #else
                 Text("\(domain.dns?.dnsHost == "Cloudflare" ? "Its DNS is on Cloudflare." : "Is this domain on Cloudflare?") Connect Cloudflare in Settings and Servera sets the record up for you.")
                     .font(.caption)
                     .foregroundStyle(Theme.fgMuted)
+                #endif
             }
             if let found = domain.dns?.found, !found.isEmpty {
                 Text("Now: \(Text(found.joined(separator: " · ")).font(.caption.monospaced()).foregroundStyle(Theme.fg))")

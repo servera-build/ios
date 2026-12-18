@@ -437,12 +437,34 @@ struct SvcRepoPicker: View {
 struct SvcImageRegistry: View {
     let image: String
     @Environment(Session.self) private var session: Session?
+    #if os(macOS)
+    @Environment(AppRouter.self) private var router: AppRouter?
+    #endif
     @State private var credential: SvcRegistries.Credential?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 0)
             if let credential {
+                #if os(macOS)
+                // "· Registries" opens the workspace's registries (ImageRegistry.tsx).
+                HStack(spacing: 5) {
+                    Label {
+                        Text("Pulled as \(credential.username) with the credentials for \(Text(credential.registry).font(.caption.monospaced()).foregroundStyle(Theme.fg))")
+                            .lineLimit(1)
+                    } icon: {
+                        Image(systemName: "lock")
+                    }
+                    Text("·")
+                    Button("Registries") { router?.openSettings(.registries) }
+                        .buttonStyle(.plain)
+                        .underline()
+                        .foregroundStyle(Theme.fg)
+                        .fixedSize()
+                }
+                .font(.caption)
+                .foregroundStyle(Theme.fgMuted)
+                #else
                 Label {
                     Text("Pulled as \(credential.username) with the credentials for \(Text(credential.registry).font(.caption.monospaced()).foregroundStyle(Theme.fg))")
                 } icon: {
@@ -450,6 +472,7 @@ struct SvcImageRegistry: View {
                 }
                 .font(.caption)
                 .foregroundStyle(Theme.fgMuted)
+                #endif
             }
         }
         .task(id: image) {

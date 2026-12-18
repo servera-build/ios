@@ -359,11 +359,11 @@ The structure, section list, shared draft with its Unsaved changes bar, filter b
     - "Connect GitHub, GitLab, Gitea or Forgejo" is not a link;
     - search ignores the connection name;
     - no private-repository lock on the collapsed field.
-  - **Partial: image registry line.** "· Registries" does not link to workspace Settings → Registries.
+  - **Image registry line:** "· Registries" opens Settings → Registries on the Mac; on the iPhone it is not a link.
 - **Build:** no gaps.
 - **Deploy:** no gaps.
 - **Networking:**
-  - **Partial:** "Connect Cloudflare in Settings…" is not a link.
+  - "Connect Cloudflare" opens Settings → Cloudflare on the Mac, in the web's sentence; on the iPhone it is not a link.
   - **Partial:** saving a rate limit shows no "<host>: N/min per visitor" toast.
 - **Scale:** **Partial:** the server list loads once. The web polls it every 10–30 s, so online state and the Move to… candidates stay current.
 - **Storage (volume):** no gaps.
@@ -407,6 +407,8 @@ Web: `features/settings/*`. iPhone: `Settings/*`.
 The pane list and order match. The iPhone adds two panes of its own: Phone notifications (iOS-specific) and CLI Sign-in (a separate `/cli-login` page on the web).
 
 Many iPhone controls are "dashboard-only": they open an alert with Open Dashboard (`Settings/SetKit.swift` `.dashboardOnly`). On the Mac each of these is a gap.
+
+**Decision needed:** most of Profile & security cannot be built in the apps as the server stands. Name, password, two-step sign-in and sessions (`updateMe`, `changePassword`, `setupTwoStep`… in `internal/server/account.go`) call `sessionPrincipal`, and pairing a phone (`createDevicePairing`) calls `requireSession`: both refuse the device token the iPhone and the Mac sign in with. Closing these gaps needs the server to accept a device token there (perhaps with the password asked again), or they stay in the dashboard.
 
 - **Profile & security** (`AccountSection.tsx`, `DevicesCard.tsx` vs `SetAccountPane.swift`):
   - **Name:** dashboard-only. The web edits it inline (`PATCH /me`).
