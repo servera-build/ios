@@ -401,6 +401,9 @@ struct ServiceNode: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: NodeCardMetrics.iconGap) {
                 ServiceIcon(item, size: 28)
+                    #if os(macOS)
+                    .frame(height: 32)
+                    #endif
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.service.name)
@@ -452,6 +455,9 @@ struct ServiceNode: View {
                     .accessibilityLabel(count == 1 ? "1 item needs attention" : "\(count) items need attention")
                 }
             }
+            #if os(macOS)
+            .frame(minHeight: (item.attention?.count ?? 0) > 0 ? 21 : 19)
+            #endif
             .padding(.top, NodeCardMetrics.statusGap)
             if status.failing, let detail = (item.next ?? item.deployment)?.statusDetail, !detail.isEmpty {
                 Text(detail)

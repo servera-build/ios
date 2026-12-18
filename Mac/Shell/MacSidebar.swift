@@ -82,7 +82,7 @@ struct MacSidebar: View {
         .frame(maxHeight: .infinity, alignment: .top)
         // The dashboard's chrome colour (bg-subtle), solid: not the system's material, which
         // shifts with the wallpaper.
-        .background(DS.bgSubtle)
+        .background(DS.bgSubtle.ignoresSafeArea())
     }
 
     private func place(_ nav: MacNav, _ title: String, _ icon: DSIcons, trailing: String? = nil, ai: Bool = false,

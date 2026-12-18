@@ -215,8 +215,10 @@ struct SetPaneView: View {
             case .tokens: SetTokensPane()
             }
         }
+        #if os(iOS)
         .navigationTitle(pane.heading)
         .navigationBarTitleDisplayMode(.large)
+        #endif
     }
 
     @ViewBuilder

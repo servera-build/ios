@@ -610,10 +610,10 @@ private struct MacCanvasControl: View {
         Button(action: action) {
             ZStack {
                 if filled { DSIconShape(icon: icon).fill() }
-                DSIcon(icon, size: 12, stroke: 3)
+                DSIcon(icon, size: 12, stroke: 3.5)
             }
             .frame(width: 12, height: 12)
-                .foregroundStyle(DS.fg.opacity(hovering ? 1 : 0.8))
+                .foregroundStyle(DS.fg)
                 .frame(width: 26, height: 26)
                 .background(hovering ? DS.surface2 : DS.surface)
                 .contentShape(.rect)

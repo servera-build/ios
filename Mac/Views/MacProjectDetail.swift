@@ -42,7 +42,6 @@ struct MacProjectDetail: View {
         sectionContent
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .frame(minWidth: 640, minHeight: 480)
-            .background(DS.bg)
             .navigationTitle(project.name)
             .toolbar(removing: .title)
             .toolbar { projectToolbar }

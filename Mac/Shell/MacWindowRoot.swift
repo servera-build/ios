@@ -17,10 +17,10 @@ extension View {
 }
 
 extension View {
-    /// The window toolbar on every page: the page's own colour under it and the dashboard's
-    /// hairline below, so a page with a canvas and one with a list look the same.
+    /// The window toolbar on every page: clear, over the page's own colour, which runs up under it.
+    /// The sidebar keeps its colour to the top of the window, under the window's buttons.
     func macToolbarGround() -> some View {
-        toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-            .toolbarBackground(DS.bg, for: .windowToolbar)
+        toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .background(DS.bg.ignoresSafeArea())
     }
 }

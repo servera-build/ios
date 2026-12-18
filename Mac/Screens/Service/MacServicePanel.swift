@@ -149,12 +149,15 @@ extension View {
     func macPanelFrame() -> some View {
         self
             .clipShape(.rect(cornerRadius: DS.Radius.panel, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous).strokeBorder(MacPanelShadow.edge, lineWidth: 1))
             .dsShadow(MacPanelShadow.shadow, radius: DS.Radius.panel)
     }
 }
 
 enum MacPanelShadow {
+    /// The panel's half-point ring of border-strong, as a one-point line on a display without
+    /// Retina: at half strength, so it reads as the dashboard's (light #CCC, dark #111).
+    static let edge = Color.dynamic(light: RGBA(0, 0, 0, 0.18), dark: RGBA(1, 1, 1, 0.05))
     static let shadow: DynamicShadow = {
         let layer = [ShadowLayer(x: 0, y: 30, blur: 80, spread: -20, color: RGBA(0, 0, 0, 0.45))]
         return DynamicShadow(light: layer, dark: layer)

@@ -109,7 +109,6 @@ struct MacMainView: View {
         } detail: {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(DS.bg)
                 .toolbar { homeToolbar }
                 .macToolbarGround()
         }
