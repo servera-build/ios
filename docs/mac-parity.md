@@ -147,10 +147,13 @@ Web: `app/ProjectLayout.tsx`, `app/ProjectPickers.tsx`, `features/project/Activi
 
 Present on the iPhone: the attention popover, activity feed, notifications note with the webhooks link, pending-changes bar with Review / Deploy / Discard all, review dialog (per-service include, note, Put back), and the migration panel with cutover, copy, move back and finish.
 
-- **Missing: project switcher.**
+- **Project switcher:** equivalent on the Mac.
   - Web: the project name in the bar is a searchable picker (`ProjectPicker`: "Find a project…", every project with its logo and a check on the current one, and **New Project** at the bottom).
   - iPhone: the name is plain text. To change project you go back to the list.
-- **Partial: environment picker.** The menu has the same items (environments, Pull Requests, Sync From…, New Environment, PR link), but no "Find an environment…" search field. This matters with many preview environments.
+  - Mac: the sidebar lists every project with its logo and marks the current one; ⌘K outside a project finds one, and ⇧⌘N makes one.
+- **Environment picker:** equivalent on the Mac.
+  - The menu has the same items (environments, Pull Requests, Sync From…, New Environment, PR link), but no "Find an environment…" search field. This matters with many preview environments.
+  - Mac: ⌘K finds an environment by name (the palette's Switch Environment group). The iPhone still has no search.
 - **Partial: Logo in the bar.** The web's left logo links to all projects. The iPhone has a "Projects" back button. *Mac note:* this is equivalent.
 - **Keyboard:** ⇧↵ deploys everything waiting: at parity on the Mac, missing on the iPhone.
 
@@ -561,7 +564,7 @@ The dialog opens with `?` (outside text fields) or from the account menu's "Keyb
 
 | Keys | Action |
 |---|---|
-| ⌘K | Command palette of the project in front (Add, Go to Service, sections); outside a project, the global palette |
+| ⌘K | Command palette of the project in front (Add, Go to Service, Switch Environment, sections); outside a project, the global palette |
 | ⌘N | The palette's Add group: a new service |
 | ⇧⌘N | New Project |
 | ⌥⌘N | New window |
@@ -597,6 +600,8 @@ It is searchable with fuzzy matching (`lib/paletteFilter.ts`) and keyword aliase
 3. **Templates**: five stacks; the whole catalog once the user searches ("Type to search all N templates").
 4. **Storage**: Bucket ("S3-compatible object storage, one bucket per environment").
 5. **Go to service**: every service on the canvas.
+
+*Mac note:* the Mac's palette adds a **Switch Environment** group (every other environment of the project) and the project's sections.
 
 Mac gaps against it:
 - Databases and Templates are one row each that opens the catalog sheet, rather than every database and template in the palette.

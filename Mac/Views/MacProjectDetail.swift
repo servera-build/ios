@@ -94,7 +94,8 @@ struct MacProjectDetail: View {
         .toast($composeNote)
         .sheet(isPresented: $commands.palette) {
             if let context {
-                MacCommandPalette(context: context, commands: commands, addOnly: commands.paletteAddOnly)
+                MacCommandPalette(context: context, commands: commands, addOnly: commands.paletteAddOnly,
+                                  switchEnvironment: { environmentID = $0 })
             }
         }
         .onChange(of: model.destination) {

@@ -148,6 +148,8 @@ struct MacCommandPalette: View {
     let context: ProjectContext
     let commands: MacProjectCommands
     let addOnly: Bool
+    /// Moves the project to another environment, as the bar's environment menu does.
+    var switchEnvironment: ((UUID) -> Void)? = nil
     @Environment(AppModel.self) private var model
     @State private var services: [ProjCanvas.Item] = []
 
@@ -176,6 +178,16 @@ struct MacCommandPalette: View {
                                 icon: item.service.kind == "database" ? "cylinder" : item.service.kind == "bucket" ? "archivebox" : "app") {
                     model.open(Destination(installationID: context.installation.id, projectID: context.project.id,
                                            environmentID: context.environmentID, serviceID: item.id))
+                }
+            }
+            if let switchEnvironment {
+                list += context.environments.filter { $0.id != context.environmentID }.map { environment in
+                    MacPaletteEntry(id: "environment-\(environment.id)", section: "Switch Environment", title: environment.name,
+                                    detail: environment.services == 1 ? "1 service" : "\(environment.services) services",
+                                    icon: "square.stack.3d.down.right",
+                                    keywords: "environment env") {
+                        switchEnvironment(environment.id)
+                    }
                 }
             }
             list += MacProjectSection.allCases.map { section in
