@@ -41,7 +41,10 @@ struct SetGitPane: View {
             if let st = status.value, st.configured, let app = st.app {
                 if app.public == false {
                     // GitHub installs a private app only on its owner's account: it is made public there first.
-                    SmallButton(title: "Allow Other Accounts", systemImage: "arrow.up.right") { open(app.advancedUrl) }
+                    // The Mac uses the dashboard's external-link mark; the iPhone keeps its arrow.
+                    SmallButton(title: "Allow Other Accounts", systemImage: KitInset.centered ? "arrow.up.right.square" : "arrow.up.right") {
+                        open(app.advancedUrl)
+                    }
                 } else {
                     SmallButton(title: "Install on Another Account", busy: busy == "install") { Task { await install() } }
                 }
@@ -174,7 +177,7 @@ struct SetGitPane: View {
         let base = "\(org ? "Organization" : "Personal account") · \(i.repositorySelection == "all" ? "all repositories" : "selected repositories")"
         let waiting = (!(i.missingPermissions ?? []).isEmpty ? " · permissions to accept" : "") + (i.approved ? "" : " · installed by itself")
         return HStack(spacing: 14) {
-            SetGitHubAvatar(login: i.account, organization: org, size: 32)
+            SetGitHubAvatar(login: i.account, organization: org, size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(i.account).ds(DS.Text.body, .medium).foregroundStyle(DS.fg).lineLimit(1)
                 Text("\(base)\(Text(waiting).foregroundStyle(DS.warning))").ds(DS.Text.caption).foregroundStyle(DS.fgMuted)

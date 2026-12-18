@@ -56,7 +56,11 @@ struct ProjLogSearch: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(Theme.fgMuted)
             TextField("Filter and search logs", text: $text)
+                #if os(macOS)
+                .ds(DS.Text.body, design: text.isEmpty ? .sans : .mono, leading: .none)
+                #else
                 .font(text.isEmpty ? .subheadline : .subheadline.monospaced())
+                #endif
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)

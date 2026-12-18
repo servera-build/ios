@@ -221,6 +221,9 @@ Gaps:
   - In the suggestions, ↑/↓ move, Tab or Enter completes a tag, and Esc closes the list.
   - None of this exists on the iPhone.
 - Histogram reading is at parity on the Mac (a step's counts on hover).
+- **Mac layout:** at parity with `LogsPage.tsx`: search, download, range and live on one row, the
+  Time / Service / Data header above the list whatever it holds, and the rows in those columns.
+  `/` to focus the search is not there yet, so the field shows no `/` key.
 
 ## 10. Service panel tabs, one by one
 
@@ -493,7 +496,9 @@ Web: `features/nodes/*`. iPhone: `Servers/*`.
 Web: `features/agents/AgentsPage.tsx`. iPhone: `Agents/AgentsScreen.swift`.
 
 - No functional gaps.
-- **Partial:** the web syntax-highlights the prompt and the snippets (prose, shell, JSON, markdown). The iPhone shows plain monospaced text.
+- **Partial on the iPhone:** the web syntax-highlights the prompt and the snippets (prose, shell,
+  JSON, markdown); the iPhone shows plain monospaced text. The Mac highlights them as the web does
+  (`Mac/Design/DSHighlight.swift`, a port of `lib/highlight.tsx`), with the AI edge on the prompt.
 
 ## 17. Auth, sign-in and welcome
 

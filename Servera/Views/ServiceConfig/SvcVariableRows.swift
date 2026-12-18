@@ -172,6 +172,10 @@ struct SvcVariableRow: View {
                 .foregroundStyle(Theme.fgMuted)
         } else if whole {
             SvcReferenceChip(value: variable.value, resolved: resolved, references: references)
+                #if os(macOS)
+                // The value it resolves to, secret hidden, as a help tag: the dashboard keeps rows one line high.
+                .help(resolved.map(SvcRefs.masked) ?? "")
+                #endif
         } else if variable.value.isEmpty {
             Text("empty").font(KitInset.centered ? .system(size: 13, design: .monospaced) : .ui.footnote.monospaced()).italic().foregroundStyle(Theme.fgSubtle)
         } else if revealed {
@@ -179,7 +183,18 @@ struct SvcVariableRow: View {
                 .font(KitInset.centered ? .system(size: 13, design: .monospaced) : .ui.footnote.monospaced())
                 .textSelection(.enabled)
         } else {
+            #if os(macOS)
+            // The dashboard's eight bullets in its mono face: small dots, a character's width apart.
+            HStack(spacing: 4.3) {
+                ForEach(0..<8, id: \.self) { _ in Circle().frame(width: 3.5, height: 3.5) }
+            }
+            .foregroundStyle(DS.fgSubtle)
+            .frame(height: 19)
+            .accessibilityElement()
+            .accessibilityLabel("Hidden value")
+            #else
             Text("••••••••").font(KitInset.centered ? .system(size: 13, design: .monospaced) : .ui.footnote.monospaced()).foregroundStyle(Theme.fgSubtle)
+            #endif
         }
     }
 
@@ -240,9 +255,12 @@ struct SvcReferenceChip: View {
                 .background(broken ? Theme.warning.opacity(0.14) : Theme.fg.opacity(0.07), in: .rect(cornerRadius: 6))
                 if broken {
                     Text("Points at no variable in this environment").font(.ui.caption2).foregroundStyle(Theme.warning)
-                } else if let resolved {
+                }
+                #if os(iOS)
+                if !broken, let resolved {
                     Text(SvcRefs.masked(resolved)).font(.ui.caption2.monospaced()).foregroundStyle(Theme.fgSubtle).lineLimit(1).truncationMode(.middle)
                 }
+                #endif
             }
         }
     }

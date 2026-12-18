@@ -112,7 +112,7 @@ struct ProjDangerSection: View {
     /// outlined Delete; the project in a danger-soft panel with its button on the right.
     private var macContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ProjSectionHeader(title: "Danger Zone")
+            ProjSectionHeader(title: "Danger Zone").padding(.bottom, 20)
             Text("Services").ds(DS.Text.subtitle, .semibold).foregroundStyle(DS.fg)
                 .padding(.horizontal, 4).padding(.bottom, 12)
             LoadableView(state: services, skeletonRows: 2, retry: load) { list in
