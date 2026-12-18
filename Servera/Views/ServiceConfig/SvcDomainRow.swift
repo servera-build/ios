@@ -51,7 +51,18 @@ struct SvcDomainRow: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: open)
+        #if os(macOS)
+        // Says what was saved, as RateLimitDialog.tsx does.
+        .sheet(isPresented: $limiting) {
+            SvcRateLimitSheet(client: client, domain: domain) { fresh in
+                replace(fresh)
+                toast.wrappedValue = Toast(text: fresh.rateLimit.map { "\(fresh.hostname): \(svcRateLabel($0)) per visitor" }
+                                           ?? "\(fresh.hostname) has no rate limit")
+            }
+        }
+        #else
         .sheet(isPresented: $limiting) { SvcRateLimitSheet(client: client, domain: domain, replace: replace) }
+        #endif
     }
 
     private var row: some View {

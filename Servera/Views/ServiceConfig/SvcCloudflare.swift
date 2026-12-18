@@ -35,6 +35,7 @@ struct SvcRateLimitSheet: View {
                             ForEach(windows, id: \.seconds) { Text($0.label).tag($0.seconds) }
                         }
                         .pickerStyle(.menu)
+                        .labelsHidden()
                         .tint(Theme.fg)
                         .frame(height: 44)
                     }
@@ -43,6 +44,7 @@ struct SvcRateLimitSheet: View {
                 if domain.rateLimit != nil {
                     Button("Remove Limit", role: .destructive) { Task { await save(requests: 0, window: 0) } }
                         .font(.subheadline)
+                        .macForeground(Theme.danger)
                         .disabled(busy)
                 }
                 Spacer()

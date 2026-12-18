@@ -118,7 +118,17 @@ struct SvcScaleSettings: View {
                 .svcCard(padding: 0)
             }
         }
+        #if os(macOS)
+        // Online state and the Move to… candidates stay current, as the web's polling keeps them.
+        .task {
+            while !Task.isCancelled {
+                await loadNodes()
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
+        #else
         .task { await loadNodes() }
+        #endif
     }
 
     private func slider(_ label: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double, memory: Bool) -> some View {

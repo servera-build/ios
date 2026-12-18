@@ -362,8 +362,8 @@ The structure, section list, shared draft with its Unsaved changes bar, filter b
 - **Deploy:** no gaps.
 - **Networking:**
   - "Connect Cloudflare" opens Settings → Cloudflare on the Mac, in the web's sentence; on the iPhone it is not a link.
-  - **Partial:** saving a rate limit shows no "<host>: N/min per visitor" toast.
-- **Scale:** **Partial:** the server list loads once. The web polls it every 10–30 s, so online state and the Move to… candidates stay current.
+  - Saving a rate limit says "<host>: N/min per visitor" (or "has no rate limit") on the Mac; the iPhone shows no toast.
+- **Scale:** the Mac refreshes the server list every 15 s, as the web polls it, so online state and the Move to… candidates stay current. **Partial on the iPhone:** it loads once.
 - **Storage (volume):** no gaps.
 - **Database settings** (credentials, password rotation, Postgres, Redis and MySQL version and rebuild, HA and standby, image and auto-update, pooling, extensions): no gaps apart from the filter.
 - **Backups schedule:** no gaps.

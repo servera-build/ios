@@ -419,3 +419,15 @@ struct PaneScroll<Content: View>: View {
         .background(Theme.bg)
     }
 }
+
+extension View {
+    /// A colour the Mac needs where iOS draws it already, such as a destructive plain button's red.
+    @ViewBuilder
+    func macForeground(_ color: Color) -> some View {
+        #if os(macOS)
+        foregroundStyle(color)
+        #else
+        self
+        #endif
+    }
+}
