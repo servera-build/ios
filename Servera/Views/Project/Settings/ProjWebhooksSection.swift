@@ -198,6 +198,19 @@ struct ProjWebhookSheet: View {
     var body: some View {
         ProjFormSheet(title: webhook == nil ? "New Webhook" : "Edit Webhook", action: webhook == nil ? "Create Webhook" : "Save Webhook",
                       enabled: webhook != nil || !url.trimmingCharacters(in: .whitespaces).isEmpty, busy: busy, failure: failure, run: save) {
+            #if os(macOS)
+            // Name and URL side by side, what the receiver gets inside the URL's field (WebhookSheet.tsx).
+            HStack(alignment: .top, spacing: 12) {
+                ProjField(label: "Name", text: $name, placeholder: "Ops channel").frame(width: 200)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("URL").ds(DS.Text.body, .medium).foregroundStyle(DS.fg)
+                    ProjInput(text: $url, placeholder: webhook.map { "\($0.url) (unchanged)" } ?? "https://example.com/webhook", keyboard: .URL)
+                        .overlay(alignment: .trailing) {
+                            if !url.isEmpty || webhook == nil { ProjTag(text: Self.format(url).label).padding(.trailing, 8).allowsHitTesting(false) }
+                        }
+                }
+            }
+            #else
             ProjField(label: "Name", text: $name, placeholder: "Ops channel")
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -207,6 +220,7 @@ struct ProjWebhookSheet: View {
                 }
                 ProjInput(text: $url, placeholder: webhook.map { "\($0.url) (unchanged)" } ?? "https://example.com/webhook", keyboard: .URL)
             }
+            #endif
             eventsSection
             PaneSection("Environments") {
                 ProjChips {
@@ -272,9 +286,113 @@ struct ProjWebhookSheet: View {
         .task { await loadDeliveries() }
     }
 
+    @ViewBuilder
     private var eventsSection: some View {
-        let preset = events.count == catalog.count ? "all"
+        #if os(macOS)
+        macEventsSection
+        #else
+        iosEventsSection
+        #endif
+    }
+
+    private var preset: String {
+        events.count == catalog.count ? "all"
             : events.count == problems.count && problems.allSatisfy(events.contains) ? "problems" : "custom"
+    }
+
+    #if os(macOS)
+    /// WebhookSheet.tsx's events: the count beside the title and the presets at its right, then the
+    /// groups in one bordered list, each with a box that takes them all, its events under it with
+    /// their severity.
+    private var macEventsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                Text("\(Text("Events").fontWeight(.semibold).foregroundStyle(DS.fg))  \(Text("\(events.count) of \(catalog.count)").foregroundStyle(DS.fgMuted))")
+                    .ds(DS.Text.lead)
+                    .monospacedDigit()
+                Spacer(minLength: 8)
+                DSSegmented(selection: Binding(get: { preset }, set: { p in
+                    if p == "problems" { events = problems } else if p == "all" { events = catalog.map(\.type) }
+                }), options: [(value: "problems", title: "Problems"), (value: "all", title: "Everything"), (value: "custom", title: "Custom")])
+                .fixedSize()
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(groups.enumerated()), id: \.element) { index, g in
+                    let items = catalog.filter { $0.group == g }
+                    let on = items.filter { events.contains($0.type) }.count
+                    Button {
+                        if on == items.count {
+                            events.removeAll { e in items.contains { $0.type == e } }
+                        } else {
+                            for i in items where !events.contains(i.type) { events.append(i.type) }
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            DSCheckboxMark(checked: on == items.count, mixed: on > 0)
+                            Text(g).ds(DS.Text.body, .semibold).foregroundStyle(DS.fg)
+                            Spacer(minLength: 8)
+                            Text("\(on) of \(items.count)").ds(DS.Text.caption).monospacedDigit().foregroundStyle(DS.fgSubtle)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(height: 44)
+                        .background(DS.surface2.opacity(0.6))
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("All \(g.lowercased()) events")
+                    .overlay(alignment: .top) { if index > 0 { DS.border.frame(height: 1) } }
+                    ForEach(items, id: \.type) { e in
+                        macEventRow(e).overlay(alignment: .top) { DS.border.frame(height: 1) }
+                    }
+                }
+            }
+            .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
+        }
+    }
+
+    private func macEventRow(_ e: ProjEventInfo) -> some View {
+        let checked = events.contains(e.type)
+        return Button {
+            if let i = events.firstIndex(of: e.type) { events.remove(at: i) } else { events.append(e.type) }
+        } label: {
+            HStack(alignment: .center, spacing: 12) {
+                DSCheckboxMark(checked: checked)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(e.label).ds(DS.Text.body, .medium).foregroundStyle(checked ? DS.fg : DS.fgMuted)
+                    Text(e.description).ds(DS.Text.caption).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                macSeverity(e.severity)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(checked ? .isSelected : [])
+    }
+
+    private func macSeverity(_ s: String) -> some View {
+        let (label, icon, tone): (String, DSIcons, Color?) = switch s {
+        case "critical": ("Critical", .circleExclamationPoint, DS.danger)
+        case "warning": ("Warning", .triangleExclamationPoint, DS.warning)
+        default: ("Info", .info, nil)
+        }
+        return HStack(spacing: 5) {
+            DSIcon(icon, size: 13)
+            Text(label).ds(DS.Text.caption, .medium, leading: .none)
+        }
+        .foregroundStyle(tone ?? DS.fgMuted)
+        .padding(.horizontal, 8)
+        .frame(height: 24)
+        .background((tone ?? DS.fg).opacity(tone == nil ? 0.08 : 0.14), in: .capsule)
+        .fixedSize()
+    }
+    #endif
+
+    private var iosEventsSection: some View {
+        let preset = self.preset
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Events").font(.ui.headline).foregroundStyle(Theme.fg)

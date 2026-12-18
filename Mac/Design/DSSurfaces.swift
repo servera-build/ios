@@ -185,44 +185,85 @@ struct DSDialog<Content: View, Footer: View>: View {
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
     @Environment(\.dsDialogClose) private var close
+    /// The body's own height, and the header's and footer's: the body scrolls once the whole would
+    /// not fit the window, so a long form keeps its title and its actions in view.
+    @State private var contentHeight: CGFloat = 0
+    @State private var chromeHeight: CGFloat = 0
+
+    /// The height of the window the dialog opens over (the sheet's parent, or its own window).
+    @State private var windowHeight: CGFloat = 0
+
+    /// The most the dialog may take: that window's content, less a margin above and below.
+    private var room: CGFloat {
+        let window = windowHeight > 0 ? windowHeight : (NSScreen.main?.visibleFrame.height ?? 800) * 0.8
+        return max(320, window - 64)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title).ds(DS.Text.title, .semibold, leading: .snug, tracking: -0.01).foregroundStyle(DS.fg)
-                    if let description {
-                        Text(description).ds(DS.Text.body, leading: .relaxed).foregroundStyle(DS.fgMuted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 20)
+            header
             ScrollView {
                 content
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 24)
                     .padding(.bottom, Footer.self == EmptyView.self ? 24 : 0)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .fixedSize(horizontal: false, vertical: true)
-            if Footer.self != EmptyView.self {
-                HStack(spacing: 8) {
-                    Spacer(minLength: 0)
-                    footer
-                }
-                .padding(.horizontal, 24).padding(.vertical, 16)
-                .frame(maxWidth: .infinity)
-                .background(DS.surface2)
-                .dsHairline(.top)
-                .padding(.top, 24)
-            }
+            .frame(height: contentHeight == 0 ? nil : min(contentHeight, max(120, room - chromeHeight)))
+            footerBar
         }
         .frame(width: size.width)
         .background(DS.surface)
+        .background(MacWindowReader { window in
+            let host = window.sheetParent ?? window
+            let height = host.contentLayoutRect.height
+            if abs(height - windowHeight) > 1 { windowHeight = height }
+        })
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
+    }
+
+    /// The title, its line, and the close button at the right, as Dialog.tsx has them.
+    private var header: some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).ds(DS.Text.title, .semibold, leading: .snug, tracking: -0.01).foregroundStyle(DS.fg)
+                if let description {
+                    Text(description).ds(DS.Text.body, leading: .relaxed).foregroundStyle(DS.fgMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            if !hideClose {
+                DSIconButton(.x, label: "Close", size: .sm, iconSize: 18) {
+                    if let close { close() } else { dismiss() }
+                }
+                .padding(.top, -2)
+            }
+        }
+        .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 20)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { headerHeight = $0; chromeHeight = headerHeight + footerHeight }
+    }
+
+    @State private var headerHeight: CGFloat = 0
+    @State private var footerHeight: CGFloat = 0
+    @Environment(\.dismiss) private var dismiss
+
+    @ViewBuilder
+    private var footerBar: some View {
+        if Footer.self != EmptyView.self {
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                footer
+            }
+            .padding(.horizontal, 24).padding(.vertical, 16)
+            .frame(maxWidth: .infinity)
+            .background(DS.surface2)
+            .dsHairline(.top)
+            .padding(.top, 24)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { footerHeight = $0; chromeHeight = headerHeight + footerHeight }
+        }
     }
 }
 
