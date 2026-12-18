@@ -384,7 +384,7 @@ Present on the iPhone:
 Gaps:
 
 - **Partial: Health actions that need a deploy.** On the web they mark the panel pending at once (`onPendingDeploy`). On the iPhone the changes bar appears only on the next refresh, up to 15 s later.
-- **Missing: Mongo document editor keys.** ⌘↵ saves and Esc cancels (`MongoData.tsx`).
+- **Mongo document editor keys:** ⌘↵ saves and Esc cancels (`MongoData.tsx`), even while typing: at parity on the Mac, missing on the iPhone.
 - *Mac note:* the web `DataGrid` is a spreadsheet-like grid. On a Mac, a `Table` with column resizing and keyboard row navigation would match it better than the phone's row sheets.
 
 ## 13. Volumes, buckets, functions
@@ -580,7 +580,7 @@ The dialog opens with `?` (outside text fields) or from the account menu's "Keyb
 | ⇧↵ | Deploy the pending changes (on the canvas, not while typing) |
 | ⌘+ / ⌘− / ⌘0 | Terminal type size |
 
-Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), every `/` focus shortcut except the Projects, service Settings and service Logs filters, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits (the Mac's deployment sheet and volume panel take Esc), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
+Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), every `/` focus shortcut except the Projects, service Settings and service Logs filters, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits (the Mac's deployment sheet and volume panel take Esc), Space/Enter toggles in Review Changes and Sync.
 
 ### 18.3 Command palettes
 

@@ -397,14 +397,30 @@ struct DBDocumentEditor: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                #if os(macOS)
+                // ⌘↵ saves and Esc cancels, even while typing (MongoData.tsx).
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(saving ? "Saving…" : saveLabel) { Task { await submit() } }
+                        .fontWeight(.semibold)
+                        .disabled(saving)
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .help("\(saveLabel) (⌘↵)")
+                }
+                #else
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(saving ? "Saving…" : saveLabel) { Task { await submit() } }
                         .fontWeight(.semibold)
                         .disabled(saving)
                 }
+                #endif
             }
         }
+        #if os(macOS)
+        // A Mac sheet takes its content's size: room to read and write a document.
+        .frame(minWidth: 560, idealWidth: 640, minHeight: 420, idealHeight: 520)
+        #endif
         .presentationDetents([.large])
         .onAppear {
             text = initial
