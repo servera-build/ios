@@ -3,9 +3,10 @@
 # Servera.dmg, then the build at the top of appcast/mac.xml, which every installed app reads
 # through Sparkle. Run after scripts/mac-release.sh.
 #
-# The appcast item carries the DMG's EdDSA signature. sign_update reads the private key from the
-# login Keychain (account servera-mac), or from SPARKLE_KEY, a file exported with
-# `generate_keys --account servera-mac -x`. The key never enters the repository.
+# The appcast item carries the DMG's EdDSA signature. sign_update reads the private key from
+# SPARKLE_KEY (default ~/.servera-sparkle/servera-mac.ed25519, exported with
+# `generate_keys --account servera-mac -x`), or else the login Keychain (account servera-mac).
+# The key never enters the repository.
 #
 #   SPARKLE_BIN  folder with Sparkle's sign_update (default ~/.servera-sparkle/bin)
 #
@@ -18,6 +19,8 @@ REPO=servera-build/ios
 DMG="$OUT/Servera.dmg"
 APP="$OUT/export/Servera.app"
 SIGN="${SPARKLE_BIN:-$HOME/.servera-sparkle/bin}/sign_update"
+# The exported key, when there is one: the Keychain asks before a copy of sign_update reads it.
+[[ -z ${SPARKLE_KEY:-} && -f $HOME/.servera-sparkle/servera-mac.ed25519 ]] && SPARKLE_KEY=$HOME/.servera-sparkle/servera-mac.ed25519
 
 step() { print -P "%F{cyan}==>%f $*" }
 
