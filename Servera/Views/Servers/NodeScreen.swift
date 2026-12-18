@@ -39,6 +39,7 @@ struct NodeScreen: View {
         }
         .navigationTitle(node?.name ?? "Server")
         .navigationBarTitleDisplayMode(.large)
+        #if os(iOS)
         .toolbar {
             if let node, session.isAdmin {
                 if node.state.id == .cordoned {
@@ -52,6 +53,7 @@ struct NodeScreen: View {
                 }
             }
         }
+        #endif
         .refreshable { await load() }
         .toast($toast)
         .task(id: session.isAdmin) {
@@ -64,13 +66,34 @@ struct NodeScreen: View {
     }
 
     @ViewBuilder
-    private func content(_ n: NodeInfo) -> some View {
-        let state = n.state
+    private func subtitle(_ n: NodeInfo) -> some View {
         Text([n.controlPlane == true ? "Runs Servera and your services" : "Runs your services",
               n.publicAddress.homeNonEmpty ?? n.meshAddress.homeNonEmpty].compactMap { $0 }.joined(separator: " · "))
             .font(.subheadline)
             .foregroundStyle(Theme.fgMuted)
+    }
+
+    @ViewBuilder
+    private func content(_ n: NodeInfo) -> some View {
+        let state = n.state
+        #if os(macOS)
+        // The Mac's toolbar shows no dialog from its items: the server's actions sit in the page.
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            subtitle(n)
+            Spacer(minLength: 8)
+            if session.isAdmin {
+                if state.id == .cordoned {
+                    SmallButton(title: allowing ? "Working…" : "Take New Services", busy: allowing) { Task { await allow(n) } }
+                }
+                NodeActionsMenu(node: n, toast: $toast, reload: load, removed: { dismiss() })
+                    .fixedSize()
+            }
+        }
+        .padding(.top, -12)
+        #else
+        subtitle(n)
             .padding(.top, -12)
+        #endif
         StatusLine(tone: state.tone, title: state.label, detail: state.detail)
         if n.status == "pending" {
             NodeJoinSection(node: n)

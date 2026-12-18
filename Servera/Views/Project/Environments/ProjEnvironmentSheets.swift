@@ -17,6 +17,22 @@ struct ProjEnvironmentMenu: View {
     @State private var environments: [ProjEnvironment] = []
     @State private var creating = false
     @State private var syncing = false
+    #if os(macOS)
+    /// The Mac shows the sheets from a host in the window's content (a sheet on a toolbar item
+    /// never shows there); the toolbar's menu (`presents` false) asks it.
+    @Environment(MacProjectCommands.self) private var commands: MacProjectCommands?
+    var presents = true
+    #endif
+
+    private func ask(new: Bool) {
+        #if os(macOS)
+        if !presents, let commands {
+            commands.environmentSheet = new ? "new" : "sync"
+            return
+        }
+        #endif
+        if new { creating = true } else { syncing = true }
+    }
 
     private var current: ProjEnvironment? { environments.first { $0.id == environmentID } }
 
@@ -39,9 +55,9 @@ struct ProjEnvironmentMenu: View {
             }
             Section {
                 if environments.count > 1, let current {
-                    Button("Sync \(current.preview == nil ? current.name : "This Environment") From…", systemImage: "arrow.down.to.line") { syncing = true }
+                    Button("Sync \(current.preview == nil ? current.name : "This Environment") From…", systemImage: "arrow.down.to.line") { ask(new: false) }
                 }
-                Button("New Environment", systemImage: "plus") { creating = true }
+                Button("New Environment", systemImage: "plus") { ask(new: true) }
             }
             if let preview = current?.preview, let url = URL(string: preview.url) {
                 Link(destination: url) {
@@ -69,6 +85,13 @@ struct ProjEnvironmentMenu: View {
                 await LiveChanges.wait(live, seconds: 15, project: context.project.id)
             }
         }
+        #if os(macOS)
+        .onChange(of: commands?.environmentSheet) {
+            guard presents, let asked = commands?.environmentSheet else { return }
+            commands?.environmentSheet = nil
+            if asked == "new" { creating = true } else { syncing = true }
+        }
+        #endif
         .sheet(isPresented: $creating) {
             ProjNewEnvironmentSheet(context: context, environments: environments, defaultFrom: environmentID) { id in
                 Task {

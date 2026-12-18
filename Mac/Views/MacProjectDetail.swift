@@ -57,7 +57,7 @@ struct MacProjectDetail: View {
             }
             if let context {
                 ToolbarItem(placement: .primaryAction) {
-                    ProjectActions(context: context)
+                    ProjectActions(context: context, presents: false)
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Command Palette", systemImage: "command") { commands.showPalette(addOnly: false) }
@@ -69,7 +69,12 @@ struct MacProjectDetail: View {
         // the content: a sheet on a toolbar item does not show on the Mac.
         .background {
             if let context {
-                ProjAddMenu(context: context, canvas: nil, reload: {}, presents: true)
+                ZStack {
+                    ProjAddMenu(context: context, canvas: nil, reload: {}, presents: true)
+                    // The bar's panels (activity, attention, notifications, webhooks, the move).
+                    ProjectActions(context: context, presents: true)
+                    ProjEnvironmentMenu(context: context, environmentID: $environmentID, reload: { await reloadProject() }, presents: true)
+                }
                     .hidden()
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -115,6 +120,10 @@ struct MacProjectDetail: View {
             #if DEBUG
             if let s = MacDebug.section, let section = MacProjectSection.allCases.first(where: { $0.rawValue.lowercased() == s }) {
                 commands.section = section
+            }
+            if let sheet = UserDefaults.standard.string(forKey: "macEnvSheet") {
+                try? await Task.sleep(for: .seconds(1.5))
+                commands.environmentSheet = sheet
             }
             if let compose = UserDefaults.standard.string(forKey: "macCompose") {
                 try? await Task.sleep(for: .seconds(1.5))
@@ -176,7 +185,7 @@ struct MacProjectDetail: View {
                 .lineLimit(1)
             if let context {
                 Text("/").foregroundStyle(Theme.fgSubtle)
-                ProjEnvironmentMenu(context: context, environmentID: $environmentID, reload: { await reloadProject() })
+                ProjEnvironmentMenu(context: context, environmentID: $environmentID, reload: { await reloadProject() }, presents: false)
                     .fixedSize()
             }
         }

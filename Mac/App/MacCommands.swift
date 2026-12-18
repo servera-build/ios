@@ -41,6 +41,11 @@ final class MacProjectCommands {
     var addRequest: AddRequest?
     /// A Compose file to import into the project, open in its sheet ("" opens it empty).
     var composeContent: String?
+    /// One of the project bar's panels, asked of the host that shows it.
+    var panel: Panel?
+    typealias Panel = MacProjectPanel
+    /// New Environment ("new") or Sync From… ("sync"), asked of the host.
+    var environmentSheet: String?
     /// A zoom asked of the canvas from the View menu.
     var zoomRequest: ZoomRequest?
 
