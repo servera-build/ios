@@ -45,7 +45,11 @@ final class LiveNotifier {
                 await self?.pause()
             }
         }
-        Task { await refreshAuthorization() }
+        Task {
+            await refreshAuthorization()
+            // Ask once, when there is something to tell: an installation is paired.
+            if authorization == .notDetermined, !installations().isEmpty { await ask() }
+        }
     }
 
     /// Looks again at once: a deploy was just started, or an installation was added.
