@@ -39,12 +39,9 @@ struct MacHomeBar: View {
         }
         .macPageColumn()
         .macWindowDragArea()
-        .background {
-            ZStack {
-                DSVisualEffect(material: .headerView)
-                DS.bgSubtle.opacity(0.85)
-            }
-        }
+        // bg-bg-subtle/85 over the page: nothing scrolls under the Mac's bar, so no blur is needed.
+        .background(DS.bgSubtle.opacity(0.85))
+        .background(DS.bg)
         .dsHairline(.bottom)
     }
 
@@ -94,24 +91,25 @@ struct MacWorkspaceSwitcher: View {
                     .ds(DS.Text.subtitle, .semibold, leading: .none)
                     .foregroundStyle(DS.fg)
                     .lineLimit(1)
+                    .frame(maxWidth: 240, alignment: .leading)
                     .padding(.leading, current?.logo == nil ? 4 : 0)
                 if !session.invitations.isEmpty { Circle().fill(DS.accent).frame(width: 6, height: 6) }
                 DSIcon(.chevronsUpDown, size: 14).foregroundStyle(DS.fgSubtle)
             }
             .padding(.leading, 6).padding(.trailing, 8)
             .frame(height: 36)
-            .frame(maxWidth: 300, alignment: .leading)
+            .fixedSize()
             .background(hovering || open ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .padding(.leading, -6)
         .accessibilityLabel("Workspace: \(current?.name ?? "none")")
         .modifier(DSPresent(id: "workspaces", isPresented: $open,
                             kind: .attached(side: .bottom, align: .start, offset: 8, modal: true), anchored: true,
                             content: AnyView(MacWorkspaceMenu(installation: installation, counts: counts, actions: actions,
                                                               close: { open = false }).environment(session))))
+        .padding(.leading, -6)
     }
 }
 

@@ -9,6 +9,13 @@ import UserNotifications
 struct ServeraMacApp: App {
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var delegate
 
+    init() {
+        // The dashboard draws its text antialiased without smoothing (-webkit-font-smoothing:
+        // antialiased); the app does the same, so light text on dark is as thin as there. Set
+        // before AppKit draws anything: it reads it once.
+        UserDefaults.standard.set(0, forKey: "AppleFontSmoothing")
+    }
+
     var body: some Scene {
         WindowGroup("Servera", id: "main") {
             MacRootView()

@@ -71,19 +71,23 @@ struct DSTextStyle: ViewModifier {
         let font: Font = design == .mono
             ? .system(size: size, weight: weight, design: .monospaced)
             : .system(size: size, weight: weight)
-        // Each line takes the CSS line box (size × line-height), above or below the font's own.
+        // Each line takes the CSS line box (size × line-height). Taller than the font's own, Core
+        // Text spreads the extra above and below as CSS does; shorter, CSS keeps the glyphs centred
+        // where Core Text would trim the top, so the frame is trimmed evenly instead.
         let box = size * leading.rawValue
+        let natural = Self.naturalLineHeight(size: size, mono: design == .mono)
         let em = tracking ?? (design == .display ? DS.Text.headingTracking : design == .mono ? 0 : DS.Text.tracking)
         return content
             .font(font)
             .tracking(size * em)
-            .lineHeight(.exact(points: box))
+            .lineHeight(box >= natural ? .exact(points: box) : nil)
+            .padding(.vertical, box >= natural ? 0 : (box - natural) / 2)
     }
 
     /// The height AppKit gives one line of the system font at this size.
     static func naturalLineHeight(size: CGFloat, mono: Bool) -> CGFloat {
         let font = mono ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular) : NSFont.systemFont(ofSize: size)
-        return ceil(font.ascender - font.descender + font.leading)
+        return font.ascender - font.descender + font.leading
     }
 }
 
@@ -151,9 +155,11 @@ extension View {
     /// backdrop-blur-xl.
     func dsMaterial(radius: CGFloat) -> some View {
         self
+            // The material over the page's own colour: what the dashboard's translucent menus show
+            // over its pages, without the Mac's greyer system blur.
             .background {
                 ZStack {
-                    DSVisualEffect()
+                    DS.bg
                     DS.material
                 }
                 .clipShape(.rect(cornerRadius: radius, style: .continuous))

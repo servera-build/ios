@@ -73,7 +73,7 @@ struct MacProjectsPage: View {
                     Text("\(failing) failing")
                 }
             }
-            MacQuietToggle(on: sortOpen, action: { sortOpen.toggle() }) {
+            MacQuietToggle(on: false, open: sortOpen, action: { sortOpen.toggle() }) {
                 DSIcon(.arrowUpDown, size: 14)
                 Text(sort.title)
                 DSIcon(.chevronDown, size: 14)
@@ -194,7 +194,10 @@ enum MacProjectLayout: String { case grid, list }
 
 /// A quiet 36-point button that holds a state (the failing filter, the sort menu's trigger).
 struct MacQuietToggle<Label: View>: View {
+    /// Pressed (aria-pressed): surface-3 and the text colour.
     let on: Bool
+    /// A menu open from it (data-state=open): surface-2, the text stays muted.
+    var open = false
     var spacing: CGFloat = 6
     let action: () -> Void
     @ViewBuilder var label: Label
@@ -207,7 +210,7 @@ struct MacQuietToggle<Label: View>: View {
                 .foregroundStyle(on || hovering ? DS.fg : DS.fgMuted)
                 .padding(.horizontal, 12)
                 .frame(height: 36)
-                .background(on ? DS.surface3 : hovering ? DS.surface2 : .clear,
+                .background(on ? DS.surface3 : hovering || open ? DS.surface2 : .clear,
                             in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
                 .contentShape(.rect)
         }
@@ -341,7 +344,8 @@ struct MacDotGrid: View {
             for r in 0..<rows {
                 for c in 0..<cols {
                     let x = ox + CGFloat(c) * spacing, y = oy + CGFloat(r) * spacing
-                    path.addEllipse(in: CGRect(x: x - 0.65, y: y - 0.65, width: 1.3, height: 1.3))
+                    // radial-gradient(circle, ink 1px, transparent 1.3px): a dot of about 1.25 points, as bright overall.
+                    path.addEllipse(in: CGRect(x: x - 1.25, y: y - 1.25, width: 2.5, height: 2.5))
                 }
             }
             ctx.fill(path, with: .color(color))
