@@ -214,3 +214,27 @@ extension Animation {
     /// Tailwind's transition default: 150 ms, ease (colours on hover and press).
     static let dsHover = Animation.timingCurve(0.4, 0, 0.2, 1, duration: 0.15)
 }
+
+// MARK: - Numbers, as the dashboard writes them (web/src/lib/format.ts)
+
+enum DSFormat {
+    private static let units = ["B", "KB", "MB", "GB", "TB"]
+
+    /// bytes(): 1024-based, no decimals for bytes, `digits` for the rest ("179.0 MB").
+    static func bytes(_ n: Double?, digits: Int = 1) -> String {
+        guard let n, n.isFinite else { return "—" }
+        var v = n
+        var i = 0
+        while v >= 1024 && i < units.count - 1 { v /= 1024; i += 1 }
+        return i == 0 ? "\(Int(v)) \(units[0])" : String(format: "%.\(digits)f %@", v, units[i])
+    }
+
+    static func megabytes(_ mb: Double) -> String { bytes(mb * 1024 * 1024) }
+
+    /// percent(): "<0.1%" for a sliver, else `digits` decimals.
+    static func percent(_ n: Double, digits: Int = 1) -> String {
+        guard n.isFinite else { return "—" }
+        if n > 0 && n < 0.1 { return "<0.1%" }
+        return String(format: "%.\(digits)f%%", n)
+    }
+}

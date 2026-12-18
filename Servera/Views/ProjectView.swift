@@ -113,7 +113,7 @@ struct ProjectView: View {
                 #endif
             } else {
                 ProjectCanvas(services: services, connections: connections, selectedID: $selectedID,
-                              visibleWidth: wide && selectedID != nil ? canvasSize.width - panelWidth - 32 : nil,
+                              visibleWidth: wide && selectedID != nil ? canvasSize.width - visiblePanelWidth - 32 : nil,
                               visibleHeight: wide || selectedID == nil ? nil : detent == .large ? canvasSize.height * 0.12 : canvasSize.height * 0.46,
                               bottomInset: bottomInset, move: move,
                               openVolume: { id, volume in openVolume = VolumeRequest(serviceID: id, volume: volume) },
@@ -143,10 +143,30 @@ struct ProjectView: View {
     /// dashboard's; a narrower window opens it in a sheet from the bottom.
     /// Room for the floating panel beside the canvas: an iPad, an unfolded Duo (still a compact size
     /// class), a phone on its side.
+    #if os(macOS)
+    private var wide: Bool { true }
+    /// The Mac panel's width (MacPanelShadow), for the canvas to keep its cards beside it.
+    private var macPanelWidth: CGFloat {
+        min(canvasSize.width - 24, MacPanelShadow.width(window: canvasSize.width + 68, wide: panelTab == .database || panelTab == .code))
+    }
+    #else
     private var wide: Bool { canvasSize.width >= 700 }
+    #endif
 
     @ViewBuilder
     private var floatingPanel: some View {
+        #if os(macOS)
+        // The dashboard's sheet beside the canvas: 12 points in from its edges, clamp(560, 58vw,
+        // 1040) wide (wider for data and code), flat on the surface.
+        if let id = selectedID, let context = context(for: id) {
+            MacServicePanel(context: context, request: panelRequest, tab: $panelTab, onClose: { selectedID = nil })
+                .frame(width: macPanelWidth)
+                .frame(maxHeight: .infinity)
+                .macPanelFrame()
+                .padding(12)
+                .transition(.offset(x: 32).combined(with: .opacity).animation(.dsSoft(DS.Motion.slideIn)))
+        }
+        #else
         if wide, let id = selectedID, let context = context(for: id) {
             ServicePanel(context: context, request: panelRequest, tab: $panelTab, onClose: { selectedID = nil })
                 .frame(width: panelWidth)
@@ -157,6 +177,15 @@ struct ProjectView: View {
                 .padding(.trailing, 16)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
         }
+        #endif
+    }
+
+    private var visiblePanelWidth: CGFloat {
+        #if os(macOS)
+        macPanelWidth
+        #else
+        panelWidth
+        #endif
     }
 
     /// The panel's left edge: drag it to make the panel wider or narrower.

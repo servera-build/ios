@@ -303,8 +303,28 @@ struct Toast: Equatable {
 
 struct ToastOverlay: ViewModifier {
     @Binding var toast: Toast?
+    #if os(macOS)
+    /// The Mac shows the dashboard's toasts, bottom right, from the window's root.
+    @Environment(DSToasts.self) private var toasts: DSToasts?
+    #endif
 
     func body(content: Content) -> some View {
+        #if os(macOS)
+        if let toasts {
+            content.onChange(of: toast) {
+                guard let toast else { return }
+                toasts.show(toast.text, tone: toast.failed ? .danger : .success)
+                self.toast = nil
+            }
+        } else {
+            bubble(content)
+        }
+        #else
+        bubble(content)
+        #endif
+    }
+
+    private func bubble(_ content: Content) -> some View {
         content.overlay(alignment: .bottom) {
             if let toast {
                 HStack(spacing: 8) {
