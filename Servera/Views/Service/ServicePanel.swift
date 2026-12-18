@@ -74,7 +74,16 @@ struct ServicePanel: View {
             Group {
                 switch tab {
                 case .overview:
+                    #if os(macOS)
+                    // A bucket's own Overview (BucketTab.tsx); the iPhone keeps the app's for now.
+                    if context.service.kind == "bucket" {
+                        MacBucketOverview(context: context)
+                    } else {
+                        OverviewTab(context: context, showTab: { tab = $0 }, openDeployment: { openDeployment = $0 })
+                    }
+                    #else
                     OverviewTab(context: context, showTab: { tab = $0 }, openDeployment: { openDeployment = $0 })
+                    #endif
                 case .deployments:
                     DeploymentsTab(context: context, open: { openDeployment = $0 })
                 case .logs:
