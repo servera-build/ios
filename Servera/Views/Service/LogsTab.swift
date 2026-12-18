@@ -10,6 +10,7 @@ struct LogsTab: View {
     #if os(macOS)
     /// Paused: the lines on screen stay; new ones wait until Resume.
     @State private var frozen: [RuntimeLogLine]?
+    @FocusState private var filterFocused: Bool
     #endif
 
     private static let limit = 2000
@@ -23,6 +24,12 @@ struct LogsTab: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .foregroundStyle(Theme.fg)
+                        #if os(macOS)
+                        // `/` finds, Esc clears (LogViewer.tsx).
+                        .focused($filterFocused)
+                        .onExitCommand { query = ""; filterFocused = false }
+                        .help("Filter logs (/)")
+                        #endif
                 }
                 .font(.subheadline)
                 .padding(.horizontal, 10)
@@ -51,9 +58,20 @@ struct LogsTab: View {
                     .padding(.bottom, 8)
             }
             #endif
+            #if os(macOS)
+            LogLines(lines: filtered.map { ($0.ts, $0.level == "error" ? "stderr" : $0.stream ?? "stdout", $0.line) },
+                     empty: connected ? (query.isEmpty ? "No output yet" : "No line matches") : "Connecting…",
+                     highlight: query.trimmingCharacters(in: .whitespaces))
+                // Another filter is another list: it starts at its newest line, following.
+                .id(query.trimmingCharacters(in: .whitespaces))
+            #else
             LogLines(lines: filtered.map { ($0.ts, $0.level == "error" ? "stderr" : $0.stream ?? "stdout", $0.line) },
                      empty: connected ? (query.isEmpty ? "No output yet" : "No line matches") : "Connecting…")
+            #endif
         }
+        #if os(macOS)
+        .macKey(44, modifiers: []) { filterFocused = true }
+        #endif
         .task(id: context.service.id) { await follow() }
     }
 
@@ -127,6 +145,8 @@ struct LogLines: View {
     let lines: [(Date, String, String)]
     let empty: String
     #if os(macOS)
+    /// What the filter matched, marked in each line (LogViewer.tsx).
+    var highlight = ""
     /// Following the newest line: true while the view is at its bottom (LogViewer.tsx's follow mode).
     @State private var following = true
     #endif
@@ -145,10 +165,17 @@ struct LogLines: View {
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
                                 Text(Clock.time(line.0))
                                     .foregroundStyle(Theme.fgSubtle)
+                                #if os(macOS)
+                                Text(Self.marked(Self.plain(line.2), highlight))
+                                    .foregroundStyle(tone(line.1))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .textSelection(.enabled)
+                                #else
                                 Text(Self.plain(line.2))
                                     .foregroundStyle(tone(line.1))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .textSelection(.enabled)
+                                #endif
                             }
                             .font(.system(size: 11.5, design: .monospaced))
                             .id(index)
@@ -168,6 +195,12 @@ struct LogLines: View {
                     following = atBottom
                 }
                 .onChange(of: lines.count) { if following { proxy.scrollTo(lines.count - 1, anchor: .bottom) } }
+                // The lazy rows' heights are guessed until drawn: once they are, land on the newest again.
+                .task {
+                    try? await Task.sleep(for: .milliseconds(200))
+                    proxy.scrollTo(lines.count - 1, anchor: .bottom)
+                    following = true
+                }
                 .overlay(alignment: .bottomTrailing) {
                     if !following {
                         Button {
@@ -201,6 +234,23 @@ struct LogLines: View {
         default: Theme.fg
         }
     }
+
+    #if os(macOS)
+    /// The line with each match of the filter on a warning-coloured ground, case ignored.
+    static func marked(_ line: String, _ query: String) -> AttributedString {
+        var text = AttributedString(line)
+        guard !query.isEmpty else { return text }
+        var from = line.startIndex
+        while let range = line.range(of: query, options: .caseInsensitive, range: from..<line.endIndex) {
+            if let lower = AttributedString.Index(range.lowerBound, within: text),
+               let upper = AttributedString.Index(range.upperBound, within: text) {
+                text[lower..<upper].backgroundColor = Theme.warning.opacity(0.32)
+            }
+            from = range.upperBound
+        }
+        return text
+    }
+    #endif
 
     /// Without terminal colour codes, which the phone draws in its own colours.
     static func plain(_ line: String) -> String {

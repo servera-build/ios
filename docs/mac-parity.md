@@ -288,7 +288,7 @@ The tab set and order are identical:
 - **Partial: follow mode.** The Mac follows the newest line only while at the bottom, with a "Newest"
   button when it is not (also in a deployment's logs); the jump to the first line is missing. The
   iPhone always scrolls to the bottom.
-- **Missing: filter match highlighting**, `/` to focus the filter, and Esc to clear it.
+- **Filter match highlighting**, `/` to focus the filter, and Esc to clear it: at parity on the Mac; missing on the iPhone.
 - **Partial: per-line details.**
   - The warn level is not coloured.
   - No `#n` replica prefix.
@@ -582,7 +582,7 @@ The dialog opens with `?` (outside text fields) or from the account menu's "Keyb
 | ⇧↵ | Deploy the pending changes (on the canvas, not while typing) |
 | ⌘+ / ⌘− / ⌘0 | Terminal type size |
 
-Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), every `/` focus shortcut except the Projects filter, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits and the deployment sheet (it closes with the sheet's own Done; the Mac's volume panel takes Esc), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
+Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), every `/` focus shortcut except the Projects, service Settings and service Logs filters, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits and the deployment sheet (it closes with the sheet's own Done; the Mac's volume panel takes Esc), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
 
 ### 18.3 Command palettes
 
