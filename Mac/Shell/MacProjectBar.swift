@@ -516,9 +516,15 @@ extension MacProjectSection {
 /// in view on surface-2, its name and ⌘1–⌘4 as a tooltip.
 struct MacProjectRail: View {
     @Binding var selection: MacProjectSection
+    /// Back to the projects: the Servera mark on top, as the dashboard's logo leads home.
+    var home: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 4) {
+            if let home {
+                MacProjectRailHome(action: home)
+                DS.border.frame(width: 20, height: 1).padding(.vertical, 6)
+            }
             ForEach(Array(MacProjectSection.allCases.enumerated()), id: \.element) { index, section in
                 MacProjectRailItem(section: section, selected: selection == section, shortcut: index + 1) {
                     selection = section
@@ -531,6 +537,28 @@ struct MacProjectRail: View {
         .frame(maxHeight: .infinity)
         .background(DS.bgSubtle)
         .dsHairline(.trailing)
+    }
+}
+
+private struct MacProjectRailHome: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Mark(motion: .still)
+                .foregroundStyle(hovering ? DS.fg : DS.fgMuted)
+                .frame(width: 18, height: 18)
+                .frame(width: 36, height: 36)
+                .background(hovering ? DS.fg.opacity(0.05) : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.dsHover, value: hovering)
+        .help("All Projects")
+        .accessibilityLabel("All Projects")
+        .accessibilityIdentifier("project-rail-home")
     }
 }
 

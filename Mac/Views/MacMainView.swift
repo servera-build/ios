@@ -41,6 +41,8 @@ struct MacMainView: View {
     @State private var confirmUnpair = false
     @State private var toast: Toast?
     @State private var columns: NavigationSplitViewVisibility = .all
+    /// The sidebar as it was before a project hid it, to give back on leaving the project.
+    @State private var sidebarBeforeProject: NavigationSplitViewVisibility?
     /// The global palette (⌘K outside a project).
     @State private var searching = false
     @State private var openingLink = false
@@ -126,7 +128,20 @@ struct MacMainView: View {
         .navigationTitle(title)
         .onChange(of: MacSettingsState.shared.openRequest) { selection = .settings }
         // Another place chosen while New Project is open leaves it.
-        .onChange(of: selection) { newProject = nil }
+        .onChange(of: selection) { old, new in
+            newProject = nil
+            // Inside a project its rail is the menu: the sidebar steps aside, and comes back on
+            // leaving unless it was hidden already. The toggle still shows it at any time.
+            let wasProject = if case .project = old { true } else { false }
+            let isProject = if case .project = new { true } else { false }
+            if isProject && !wasProject {
+                sidebarBeforeProject = columns
+                withAnimation(.snappy(duration: 0.25)) { columns = .detailOnly }
+            } else if wasProject && !isProject, let before = sidebarBeforeProject {
+                sidebarBeforeProject = nil
+                withAnimation(.snappy(duration: 0.25)) { columns = before }
+            }
+        }
         .task(id: session.isAdmin) {
             guard session.isAdmin else { version = nil; return }
             while !Task.isCancelled {

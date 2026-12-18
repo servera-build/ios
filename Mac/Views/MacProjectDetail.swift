@@ -40,7 +40,7 @@ struct MacProjectDetail: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            MacProjectRail(selection: $commands.section)
+            MacProjectRail(selection: $commands.section, home: actions.home)
             sectionContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
