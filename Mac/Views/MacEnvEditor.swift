@@ -81,9 +81,11 @@ final class MacEnvEditorModel {
     var open: Bool { start != nil && start != dismissed && !matches.isEmpty }
     var shown: [SvcMatch] { Array(matches.prefix(Self.listed)) }
 
-    /// Reads what is being typed at the caret, and where the caret is drawn.
-    func update() {
+    /// Reads what is being typed at the caret, and where the caret is drawn. Only typing opens the
+    /// list: a click into a reference already written leaves it closed.
+    func update(typing typed: Bool = false) {
         guard let view = textView else { return }
+        guard typed || start != nil else { return }
         let string = view.string
         let location = view.selectedRange().location
         guard view.selectedRange().length == 0, location <= (string as NSString).length,
@@ -260,7 +262,7 @@ private struct MacEnvTextView: NSViewRepresentable {
             parent.text = view.string
             MainActor.assumeIsolated {
                 parent.model.highlight(view)
-                parent.model.update()
+                parent.model.update(typing: true)
             }
         }
 
