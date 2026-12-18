@@ -192,7 +192,7 @@ struct PendingChangesBar: View {
             toast = Toast(text: failed.joined(separator: "\n"), failed: true)
         } else if !sharedKeys.isEmpty {
             // What stays is said, so the bar still there is no surprise.
-            toast = Toast(text: "Service changes discarded. \(SvcChangeWords.plural(sharedKeys.count, "shared variable change")) stay: deploy them, or change them back in Shared Variables.")
+            toast = Toast(text: "Service changes discarded. \(SvcChangeWords.plural(sharedKeys.count, "shared variable change")) \(sharedKeys.count == 1 ? "stays: deploy it, or change it" : "stay: deploy them, or change them") back in Shared Variables.")
         } else {
             toast = Toast(text: "Changes discarded")
         }
