@@ -512,6 +512,58 @@ extension MacProjectSection {
     }
 }
 
+/// ProjectLayout.tsx's rail: the project's places as icons down the page's leading edge, the place
+/// in view on surface-2, its name and ⌘1–⌘4 as a tooltip.
+struct MacProjectRail: View {
+    @Binding var selection: MacProjectSection
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ForEach(Array(MacProjectSection.allCases.enumerated()), id: \.element) { index, section in
+                MacProjectRailItem(section: section, selected: selection == section, shortcut: index + 1) {
+                    selection = section
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 8)
+        .frame(width: 52)
+        .frame(maxHeight: .infinity)
+        .background(DS.bgSubtle)
+        .dsHairline(.trailing)
+    }
+}
+
+private struct MacProjectRailItem: View {
+    let section: MacProjectSection
+    let selected: Bool
+    let shortcut: Int
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            DSIcon(section.dsIcon, size: 18, stroke: 1.75)
+                .foregroundStyle(selected || hovering ? DS.fg : DS.fgSubtle)
+                .frame(width: 36, height: 36)
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).fill(DS.surface2)
+                    } else if hovering {
+                        RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).fill(DS.fg.opacity(0.05))
+                    }
+                }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.dsHover, value: hovering)
+        .help("\(section.rawValue) (⌘\(shortcut))")
+        .accessibilityLabel(section.rawValue)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    }
+}
+
 
 // MARK: - Pickers
 

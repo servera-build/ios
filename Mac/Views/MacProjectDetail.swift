@@ -39,8 +39,11 @@ struct MacProjectDetail: View {
     }
 
     var body: some View {
-        sectionContent
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        HStack(spacing: 0) {
+            MacProjectRail(selection: $commands.section)
+            sectionContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
             .frame(minWidth: 640, minHeight: 480)
             .navigationTitle(project.name)
             .toolbar(removing: .title)
@@ -158,8 +161,8 @@ struct MacProjectDetail: View {
     }
 
     /// The project's toolbar, a Mac toolbar in the dashboard's look: the project and environment
-    /// pickers on the leading side, the sections as the dashboard's segmented control, and the
-    /// project's buttons, Find (⌘K) and Add on the trailing side. No glass behind the items.
+    /// pickers on the leading side, and the project's buttons, Find (⌘K) and Add on the trailing
+    /// side. No glass behind the items. The sections are the rail beside the page.
     @ToolbarContentBuilder
     private var projectToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
@@ -168,14 +171,8 @@ struct MacProjectDetail: View {
                               newProject: actions.newProject, openProject: openProject)
         }
         .sharedBackgroundVisibility(.hidden)
-        ToolbarItem(placement: .principal) {
-            DSSegmented(selection: $commands.section, options: MacProjectSection.allCases.map { ($0, $0.rawValue) },
-                        icon: { $0.dsIcon })
-                .help("⌘1 to ⌘4")
-                // A group of its own, so each section keeps its name rather than the item's.
-                .accessibilityElement(children: .contain)
-        }
-        .sharedBackgroundVisibility(.hidden)
+        // The project's buttons at the trailing edge, as the sections in the middle used to keep them.
+        ToolbarSpacer(.flexible)
         if let context {
             ToolbarItem(placement: .primaryAction) {
                 MacProjectBarButtons(context: context)
