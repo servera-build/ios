@@ -12,7 +12,8 @@ final class MacFlowsUITests: XCTestCase {
     @MainActor
     private func launchDemo() {
         app = XCUIApplication()
-        app.launchArguments = ["-macUITest", "YES", "-macAppearance", "light"]
+        // No window comes back from an earlier run (a Settings window left open, say).
+        app.launchArguments = ["-macUITest", "YES", "-macAppearance", "light", "-ApplePersistenceIgnoreState", "YES", "-macSize", "1320x860"]
         app.launch()
         let demo = app.buttons["try-demo"]
         XCTAssertTrue(demo.waitForExistence(timeout: 20), "no welcome screen")
@@ -20,10 +21,12 @@ final class MacFlowsUITests: XCTestCase {
         XCTAssertTrue(element("storefront").waitForExistence(timeout: 20), "the demo's projects did not show")
     }
 
-    /// Anything with this identifier or label.
+    /// Anything with this identifier or label, or a label that starts with it ("worker, Running").
     @MainActor
     private func element(_ name: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ OR label == %@", name, name)).firstMatch
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@", name, name, name + ","))
+            .firstMatch
     }
 
     @MainActor
@@ -36,12 +39,13 @@ final class MacFlowsUITests: XCTestCase {
     func testOpenProjectAndDragCard() throws {
         launchDemo()
         openStorefront()
-        let card = element("worker")
+        // A card the service panel does not cover.
+        let card = element("api")
         let before = card.frame
-        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.click(forDuration: 0.3, thenDragTo: start.withOffset(CGVector(dx: 140, dy: 90)))
+        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.2))
+        start.click(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 140, dy: 90)))
         sleep(1)
-        let after = element("worker").frame
+        let after = element("api").frame
         XCTAssertGreaterThan(abs(after.midX - before.midX) + abs(after.midY - before.midY), 40,
                              "the card did not move: \(before) → \(after)")
     }
@@ -61,10 +65,11 @@ final class MacFlowsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["panel-tab-deployments"].exists, "the service panel has no tabs")
 
         // ⌘1–4: the project's sections, as the View menu lists them.
-        for (key, section, shows) in [("2", "Observability", "Observability"), ("3", "Logs", "Logs"),
-                                      ("4", "Settings", "Settings"), ("1", "Architecture", "api")] {
+        for (key, section) in [("2", "Observability"), ("3", "Logs"), ("4", "Settings"), ("1", "Architecture")] {
             app.typeKey(key, modifierFlags: .command)
-            XCTAssertTrue(element(shows).waitForExistence(timeout: 5), "⌘\(key) did not show \(section)")
+            let selected = NSPredicate(format: "value == 1")
+            expectation(for: selected, evaluatedWith: app.radioButtons[section].firstMatch)
+            waitForExpectations(timeout: 5)
         }
     }
 
@@ -89,20 +94,23 @@ final class MacFlowsUITests: XCTestCase {
     @MainActor
     func testAccountMenuSettingsAndLeave() throws {
         launchDemo()
-        let account = app.menuButtons["account-menu"]
+        let account = app.menuButtons["account-menu"].firstMatch
         XCTAssertTrue(account.waitForExistence(timeout: 5), "no account menu")
         account.click()
-        let settings = app.menuItems["Settings…"]
+        let settings = account.menuItems["Settings…"]
         XCTAssertTrue(settings.waitForExistence(timeout: 5), "the account menu has no Settings…")
         settings.click()
-        XCTAssertTrue(app.windows["Settings"].waitForExistence(timeout: 10), "Settings did not open")
-        app.windows["Settings"].buttons[XCUIIdentifierCloseWindow].click()
+        let settingsWindow = app.windows["settings"]
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 10), "Settings did not open")
+        settingsWindow.buttons[XCUIIdentifierCloseWindow].click()
 
         account.click()
-        let leave = app.menuItems["Leave Demo"]
+        let leave = account.menuItems["Leave Demo"]
         XCTAssertTrue(leave.waitForExistence(timeout: 5), "the account menu has no Leave Demo")
         leave.click()
-        if app.buttons["Leave"].waitForExistence(timeout: 3) { app.buttons["Leave"].click() }
+        // Its confirmation names the same action.
+        let confirm = app.buttons.matching(NSPredicate(format: "label == 'Leave Demo' OR title == 'Leave Demo'")).firstMatch
+        if confirm.waitForExistence(timeout: 3) { confirm.click() }
         XCTAssertTrue(app.buttons["try-demo"].waitForExistence(timeout: 10), "leaving the demo did not go back to the welcome screen")
     }
 }
