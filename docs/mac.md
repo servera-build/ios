@@ -27,9 +27,29 @@ as a Developer ID–signed, notarized disk image.
   seconds. It feeds the menu bar and posts a local notification when a deploy goes live, fails, or
   a service crashes (Settings → This Mac turns each on or off).
 
-A shared view that needs a Mac hook reads it under `#if os(macOS)`: the service panel publishes
+A shared view that needs a Mac hook reads it under `#if os(macOS)`: the service panel offers
 itself to the Service menu, the add menu opens the form the palette asks for, and the terminal and
-the function editor live inside the panel.
+the function editor live inside the panel. Some things the Mac needs that the iPhone does not yet
+(the bucket Overview, cron runs, the HTTP log, the change stream) are built for both but switched on
+for the Mac only, so the iPhone 1.0 behaves as it did.
+
+Three Mac rules worth knowing before changing the shell:
+
+- **Menus read the window in front when they run.** SwiftUI keeps a menu item's action from the
+  render that made it, so a `@FocusedValue` captured at launch stays nil. Each window offers its
+  main view, project and service to `MacActive` (`Mac/App/MacCommands.swift`), and the commands ask
+  it for the key window's.
+- **Nothing is presented from a toolbar item.** A sheet, popover or dialog attached to a toolbar
+  item never shows on the Mac. The toolbar's add menu, the project bar's buttons and the environment
+  menu forward to a hidden instance of themselves in the window's content (`presents: true`), which
+  shows the form, panel or sheet; a server's actions sit in its page.
+- **Links go to the main window in front.** The scenes take no external events
+  (`handlesExternalEvents(matching: [])`); the app delegate hands every URL to `MacLinks`, which
+  opens a main window when none is open, and only the front one follows it.
+
+Live updates: `Servera/Model/LiveChanges.swift` follows `GET /changes`; screens that poll call
+`LiveChanges.wait(live, seconds:, project:)`, which sleeps as before where no `LiveChanges` is in
+the environment (the iPhone) and waits for a change that touches the project on the Mac.
 
 ## Signing in
 
@@ -55,7 +75,14 @@ release read the same Keychain items. A development installation answers on
 A Debug build takes launch arguments to open a place without a pointer, for screenshots and checks
 (`Mac/App/MacDebug.swift`): `-macSignIn "url|email|password"`, `-macNav projects|servers|agents|project:<name>`,
 `-macSection`, `-openLink servera://open?…`, `-macAppearance dark|light`, `-macSize 900x600`,
-`-macSettings <pane>|thisMac`, `-macPalette add|all`, `-macNewProject YES`, `-demo YES`.
+`-macSettings <pane>|thisMac`, `-macPalette add|all`, `-macNewProject YES`, `-macEnvSheet new|sync`,
+`-macCompose "<yaml with \n>"`, `-demo YES`.
+
+`-macDrive "<steps>"` drives the window with events, since macOS UI tests need Automation Mode,
+which asks for an administrator's password: `wait:2`, `click:x,y` and `drag:x1,y1,x2,y2` (in the
+main window's content, top left origin, delivered to whichever of the app's windows is on top
+there), `scroll:x,y,dx,dy[,1 for ⌘]`, `key:cmd+k`, `key:shift+return`, `type:text`, and the posted
+`move:x,y`, `hidclick:x,y` and `hidreturn`, which go through the window server (hover needs them).
 
 ## Sandbox and hardened runtime
 

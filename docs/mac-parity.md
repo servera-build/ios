@@ -26,6 +26,12 @@ Nothing on this page is half built in the app: a feature is either complete or l
 - A menu bar item with each installation's state, failing and deploying projects.
 - Local notifications when a deploy goes live, fails, or a service crashes, from the app's own
   polling (`Mac/Model/LiveNotifier.swift`), with a tap opening the service's deployments.
+- Live updates from the installation's change stream (`GET /changes`), plain drag, scroll and zoom on
+  the canvas, values on hover, the log line beside the list, the global ⌘K palette, Projects sort,
+  list view and failing filter, Appearance, Keyboard Shortcuts, dashboard links, the bucket
+  Overview, cron runs, the HTTP log, Compose import into a project, ⇧↵, 1–7 and `/`.
+- Things the iPhone 1.0 does not do yet are built for both and switched on for the Mac only: when
+  the iPhone gets them, its own entries below close too.
 
 ## Mac-only gaps (not on the web either, but expected of a Mac app)
 
