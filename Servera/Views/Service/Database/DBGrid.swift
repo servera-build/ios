@@ -101,11 +101,11 @@ struct DBGrid: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     if column.pk { DSIcon(.keyRound, size: 12).foregroundStyle(DS.fgSubtle).accessibilityLabel("Primary key") }
-                    Text(column.name).ds(DS.Text.caption, .semibold, leading: .none).foregroundStyle(DS.fg).lineLimit(1)
+                    Text(column.name).ds(DS.Text.caption, .semibold).foregroundStyle(DS.fg).lineLimit(1)
                     if sorted { DSIcon(sort?.desc == true ? .arrowDown : .arrowUp, size: 12).foregroundStyle(DS.fg) }
                 }
                 if let type = column.type {
-                    Text(type).ds(DS.Text.micro, leading: .none).foregroundStyle(DS.fgSubtle).lineLimit(1)
+                    Text(type).ds(DS.Text.micro).foregroundStyle(DS.fgSubtle).lineLimit(1)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)

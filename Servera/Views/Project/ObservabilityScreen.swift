@@ -96,6 +96,57 @@ struct ObservabilityScreen: View {
     // MARK: Bar
 
     private var bar: some View {
+        #if os(macOS)
+        macBar
+        #else
+        iosBar
+        #endif
+    }
+
+    #if os(macOS)
+    /// ObservabilityPage.tsx's bar: Add Block, then the range menu and Live, all 36 high.
+    private var macBar: some View {
+        HStack(spacing: 8) {
+            DSButton("Add Block", icon: .squarePlus) { editing = .new }
+                .disabled(blocks.value == nil)
+                .accessibilityIdentifier("proj-obs-add")
+            Spacer(minLength: 0)
+            Menu {
+                Picker("Range", selection: $range) {
+                    ForEach(ProjObs.ranges, id: \.0) { id, label in Text(label).tag(id) }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    DSIcon(.clock, size: 16).foregroundStyle(DS.fgMuted)
+                    Text(ProjObs.ranges.first { $0.0 == range }?.1 ?? range).ds(DS.Text.body, .medium, leading: .none)
+                }
+                .foregroundStyle(DS.fg)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 1))
+                .contentShape(.rect)
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            Button { live.toggle() } label: {
+                HStack(spacing: 8) {
+                    DSStatusDot(tone: live ? .success : .neutral, busy: live)
+                    Text(live ? "Live" : "Paused").ds(DS.Text.body, .medium, leading: .none)
+                }
+                .foregroundStyle(live ? DS.success : DS.fgMuted)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(live ? DS.successSoft : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(live ? .clear : DS.borderStrong, lineWidth: 1))
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(live ? "Pause live updates" : "Resume live updates")
+            .accessibilityHint(live ? "Live: refreshing every 15 seconds." : "Paused.")
+        }
+    }
+    #endif
+
+    private var iosBar: some View {
         HStack(spacing: 8) {
             SmallButton(title: "Add Block", systemImage: "plus.square") { editing = .new }
                 .disabled(blocks.value == nil)

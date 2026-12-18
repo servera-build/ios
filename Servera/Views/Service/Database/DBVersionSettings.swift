@@ -1,17 +1,38 @@
 import SwiftUI
 
 /// A fact of a version list: its label on the left, its value beside it.
+/// The version's facts: one card on the iPhone; on the Mac the dashboard's plain two-column list
+/// (a grid, 24 between the columns, 6 between the rows).
+private struct DBFactList<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        #if os(macOS)
+        VStack(alignment: .leading, spacing: 6) { content }
+        #else
+        CardList { content }
+        #endif
+    }
+}
+
 private struct DBFactRow<Value: View>: View {
     let label: String
     @ViewBuilder var value: Value
 
     var body: some View {
+        #if os(macOS)
+        HStack(alignment: .firstTextBaseline, spacing: 24) {
+            Text(label).ds(DS.Text.body).foregroundStyle(DS.fgMuted).frame(width: 60, alignment: .leading)
+            value.ds(DS.Text.body).foregroundStyle(DS.fg).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        #else
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 84, alignment: .leading)
             value.font(.ui.subheadline).foregroundStyle(Theme.fg).frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
+        #endif
     }
 }
 
@@ -95,7 +116,7 @@ struct DBPGVersionSetting: View {
                 DBErrorBox(message: failure) { nonce += 1 }
             } else if let d = info {
                 VStack(alignment: .leading, spacing: 12) {
-                    CardList {
+                    DBFactList {
                         DBFactRow(label: "Version") { Text("PostgreSQL \(d.version)").fontWeight(.medium) }
                         if DBSupportRow.shows(d.support), let support = d.support { DBSupportRow(name: "PostgreSQL", support: support) }
                         DBFactRow(label: "Sorting") {
@@ -454,7 +475,7 @@ struct DBRedisVersionSetting: View {
             } else if let d = info {
                 let name = d.server == "valkey" ? "Valkey" : "Redis"
                 let bundled = d.modules.contains { $0 != "ldap" }
-                CardList {
+                DBFactList {
                     DBFactRow(label: "Version") { Text("\(name) \(d.version)").fontWeight(.medium) }
                     if DBSupportRow.shows(d.support), let support = d.support { DBSupportRow(name: name, support: support) }
                     DBFactRow(label: "Modules") {
@@ -531,7 +552,7 @@ struct DBMySQLVersionSetting: View {
             } else if let failure, info == nil {
                 DBErrorBox(message: failure) { nonce += 1 }
             } else if let d = info {
-                CardList {
+                DBFactList {
                     DBFactRow(label: "Version") { Text("\(name) \(d.version)").fontWeight(.medium) }
                     if DBSupportRow.shows(d.support), let support = d.support { DBSupportRow(name: name, support: support) }
                     if let next = d.upgrades.first {

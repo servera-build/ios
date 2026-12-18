@@ -81,6 +81,10 @@ struct SvcScaleSettings: View {
             : "It is redeployed on \(targetNode?.name ?? "")."
     }
 
+    #if os(macOS)
+    @State private var choice: UUID?
+    #endif
+
     @ViewBuilder
     private func server(_ current: SvcNode?) -> some View {
         let candidates = (nodes ?? []).filter { $0.id != current?.id && $0.online == true && $0.schedulable == true }
@@ -96,6 +100,21 @@ struct SvcScaleSettings: View {
                         Text("10.127.0.\(mesh)").font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted)
                     }
                     Spacer(minLength: 6)
+                    #if os(macOS)
+                    // The dashboard's select and Move button: choose the server, then move.
+                    if !candidates.isEmpty {
+                        DSSelect(selection: $choice, options: [(UUID?.none, "Move to…")] + candidates.map { (Optional($0.id), $0.name) },
+                                 height: 32)
+                            .frame(width: 176)
+                            .disabled(moving)
+                            .accessibilityLabel("Move to")
+                        DSButton("Move", variant: .outline, size: .sm, icon: .truck, loading: moving) {
+                            target = choice
+                            confirming = true
+                        }
+                        .disabled(choice == nil)
+                    }
+                    #else
                     if !candidates.isEmpty {
                         Menu {
                             ForEach(candidates) { node in
@@ -118,6 +137,7 @@ struct SvcScaleSettings: View {
                         }
                         .disabled(moving)
                     }
+                    #endif
                 }
                 .padding(.leading, 16)
                 .padding(.trailing, 8)

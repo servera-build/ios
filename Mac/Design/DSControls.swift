@@ -61,6 +61,9 @@ private struct DSButtonBody: View {
             configuration.label
                 .ds(m.text, .medium, leading: .none)
                 .lineLimit(1)
+                // AppKit greys a disabled control's label on its own; the dashboard only fades the
+                // whole button to 50% (below), so the label keeps its colour.
+                .environment(\.isEnabled, true)
         }
         .padding(.horizontal, m.padding)
         .frame(maxWidth: fill ? .infinity : nil)

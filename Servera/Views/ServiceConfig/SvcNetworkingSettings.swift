@@ -48,6 +48,35 @@ private struct SvcPrivateName: View {
     var body: some View {
         let host = "\(slug).servera.internal"
         let others = [slug] + aliases.filter { !$0.isEmpty && $0 != slug }
+        #if os(macOS)
+        // PrivateName: the mark at 18, the host in mono lead, every other name as a code chip.
+        HStack(spacing: 14) {
+            DSIcon(ready ? .circleCheck : .circleDashed, size: 18)
+                .foregroundStyle(ready ? DS.success : DS.fgSubtle)
+                .accessibilityLabel(ready ? "Reachable" : "Reachable once it runs")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(host).ds(DS.Text.lead, design: .mono).foregroundStyle(DS.fg).lineLimit(1).truncationMode(.middle)
+                    .textSelection(.enabled)
+                HStack(spacing: 4) {
+                    Text("\(ready ? "Ready" : "Reachable once it runs") · also")
+                    ForEach(Array(others.enumerated()), id: \.offset) { i, name in
+                        HStack(spacing: 0) {
+                            Text(name).ds(DS.Text.caption, design: .mono, leading: .none).foregroundStyle(DS.fg)
+                                .padding(.horizontal, 4).padding(.vertical, 1)
+                                .background(DS.surface3, in: .rect(cornerRadius: DS.Radius.xs, style: .continuous))
+                            if i < others.count - 1 { Text(",") }
+                        }
+                    }
+                }
+                .ds(DS.Text.caption)
+                .foregroundStyle(DS.fgMuted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            DSCopyButton(value: host, label: "Copy private hostname")
+        }
+        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 12)
+        .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+        #else
         HStack(spacing: 12) {
             Image(systemName: ready ? "checkmark.circle" : "circle.dashed")
                 .foregroundStyle(ready ? Theme.success : Theme.fgSubtle)
@@ -65,6 +94,7 @@ private struct SvcPrivateName: View {
         .padding(.trailing, 6)
         .padding(.vertical, 10)
         .svcCard(padding: 0)
+        #endif
     }
 }
 
@@ -75,6 +105,14 @@ struct SvcCopyButton: View {
     @State private var copied = false
 
     var body: some View {
+        #if os(macOS)
+        DSCopyButton(value: value, label: label)
+        #else
+        iosBody
+        #endif
+    }
+
+    private var iosBody: some View {
         Button {
             UIPasteboard.general.string = value
             copied = true

@@ -209,7 +209,12 @@ final class TermConnection {
             if let data = m.data, let bytes = Data(base64Encoded: data) { output(Array(bytes)) }
         case "exit":
             let code = m.code ?? 0
+            #if os(macOS)
+            // Bright black, the palette's grey: SwiftTerm on the Mac draws "dim" at full strength.
+            output(Array("\r\n\u{1b}[90m[session ended, exit code \(code)]\u{1b}[0m\r\n".utf8))
+            #else
             output(Array("\r\n\u{1b}[2m[session ended, exit code \(code)]\u{1b}[0m\r\n".utf8))
+            #endif
             finish(.ended(code: code, noShell: mode == .shell && code == 127 && !typed))
         case "error":
             finish(.failed(m.message.flatMap { $0.isEmpty ? nil : $0 } ?? "The terminal could not start."))

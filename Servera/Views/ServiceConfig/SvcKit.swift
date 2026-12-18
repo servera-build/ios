@@ -622,10 +622,13 @@ extension SvcTagList {
 
 extension SvcTextField {
     var macBody: some View {
-        HStack(spacing: 6) {
-            DSTextField(placeholder, text: $text, mono: mono)
-            if let trailing { Text(trailing).ds(DS.Text.body).foregroundStyle(DS.fgSubtle) }
-        }
+        // The unit sits inside the field at its right, in caption, as the dashboard draws it.
+        DSTextField(placeholder, text: $text, mono: mono)
+            .overlay(alignment: .trailing) {
+                if let trailing {
+                    Text(trailing).ds(DS.Text.caption).foregroundStyle(DS.fgSubtle).padding(.trailing, 12).allowsHitTesting(false)
+                }
+            }
     }
 }
 

@@ -145,6 +145,43 @@ final class MacShellUITests: XCTestCase {
         }
     }
 
+    /// In a service: {} starts a reference in the add row's value and lists what it can use; Esc
+    /// closes the list. In Settings, / focuses the filter.
+    @MainActor
+    func testReferenceButtonAndSettingsFilter() throws {
+        launchDemo()
+        openStorefront()
+        app.typeKey("k", modifierFlags: .command)
+        let field = app.textFields["palette-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "⌘K did not open the project's palette")
+        field.typeText("worker")
+        sleep(1)
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.buttons["tab-variables"].waitForExistence(timeout: 10), "the palette did not open the service")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "the palette stayed open")
+        app.buttons["tab-variables"].click()
+        let braces = app.buttons["reference-variable"]
+        XCTAssertTrue(braces.waitForExistence(timeout: 10), "the add row has no {} button")
+        braces.click()
+        let value = app.textFields["variable-value"].firstMatch
+        XCTAssertTrue(value.waitForExistence(timeout: 5), "no value field")
+        XCTAssertEqual(value.value as? String, "${{", "{} did not start a reference")
+        let list = element("Variables to reference")
+        XCTAssertTrue(list.waitForExistence(timeout: 5), "{} did not list the variables to reference")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(list.waitForNonExistence(timeout: 5), "Esc did not close the list")
+
+        app.buttons["tab-settings"].click()
+        let filter = app.textFields["settings-filter"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 10), "Settings has no filter")
+        // Click the page away from any field, then "/" brings the filter the keyboard.
+        app.buttons["tab-settings"].click()
+        app.typeText("/")
+        app.typeText("zzqx")
+        XCTAssertTrue(text("No settings match").waitForExistence(timeout: 5), "/ did not focus the settings filter")
+        XCTAssertEqual(filter.value as? String, "zzqx", "/ was typed into the filter instead of focusing it")
+    }
+
     /// The project's bar opens Activity and Notifications as popovers; Esc closes them.
     @MainActor
     func testProjectBarPopovers() throws {

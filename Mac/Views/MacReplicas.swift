@@ -71,7 +71,7 @@ struct MacReplicas: View {
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(r.cpuPercent.map { Self.percent($0) } ?? "—").monospacedDigit().lineLimit(1).fixedSize()
-            Text(r.memoryBytes.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .memory) } ?? "—")
+            Text(r.memoryBytes.map { DBFormat.bytes(Int64($0)) } ?? "—")
                 .monospacedDigit()
                 .lineLimit(1)
                 .frame(width: 80, alignment: .trailing)
@@ -108,7 +108,8 @@ struct MacReplicas: View {
     }
 
     static func percent(_ value: Double) -> String {
-        value < 0.1 ? "<0.1%" : value < 10 ? String(format: "%.1f%%", value) : String(format: "%.0f%%", value)
+        // format.ts's percent: one decimal, "<0.1%" for a trace, "0.0%" for none.
+        value > 0 && value < 0.1 ? "<0.1%" : String(format: "%.1f%%", value)
     }
 
     /// An RFC 3339 time, whatever the digits after the second.

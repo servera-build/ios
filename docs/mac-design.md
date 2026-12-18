@@ -49,6 +49,7 @@ disabled, selected, loading, error):
 | IconButton | `DSIconButton` |
 | Input, Textarea, Select, Field | `DSTextField`, `DSTextArea`, `DSSelect`, `DSField` |
 | Switch, CheckboxMark, Choice | `.toggleStyle(.ds)`, `DSCheckboxMark`, `DSCheckbox`, `DSChoice` |
+| settings' Stepper | `DSStepper` |
 | Tabs (segmented), the bar's and inspector's underlined tabs | `DSSegmented`, `DSUnderlineTabs` |
 | Badge, StatusDot, StatusBadge, Kbd | `DSBadge`, `DSStatusDot`, `DSStatusBadge`, `DSKbd` |
 | Tooltip, InfoTip | `.dsTooltip(_:)`, `DSInfoTip` |
@@ -81,6 +82,20 @@ Rules that hold everywhere:
 - **The ⌘K palettes**: floating over the window near its top, as Spotlight and Open Quickly do,
   `.macPalette(isPresented:)`; Esc or a click outside closes them. The page behind is not dimmed.
 - **Toasts**: the dashboard's, bottom right, from the window's root (`.macWindowRoot()`).
+- **A field's suggestions** (the `$` variable references): a list floating under the field that
+  leaves the keyboard in it, `DSOverlayKind.floating`; ↑/↓ move, Return or Tab inserts, Escape
+  closes, as the dashboard's combobox does.
+- **Keys that work anywhere on a page** (`/` to focus a search or filter): `.macKey(character:)`,
+  matched by the character typed so it works whatever the keyboard needs for it (⇧7 on a Turkish
+  keyboard), and never while a field or the terminal has the keyboard.
+
+### A service's settings
+
+Inside a service's Settings the shared pieces take the dashboard's settings look, from the
+`kitInSettingsPage` environment value the page sets: `PaneSection` becomes a Setting (the title in
+subtitle semibold, its line beside it), `CardList` becomes one card on surface-2 at 60%, and
+`SmallButton` is outlined. Each section has its mark in a 40-point ring on the rail that runs down
+to the next section.
 
 ## Layout
 

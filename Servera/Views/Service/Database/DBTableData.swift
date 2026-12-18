@@ -302,7 +302,7 @@ struct DBRowsView: View {
                         .ds(DS.Text.caption, leading: .none).monospacedDigit().foregroundStyle(DS.fgMuted)
                 }
                 Spacer(minLength: 4)
-                DSButton("Filter", variant: .outline, size: .sm, icon: .listFilter) { filtering = true }
+                DSButton("Filter", variant: .outline, size: .sm, icon: .funnel) { filtering = true }
                     .disabled((page?.columns ?? []).isEmpty)
                 if editable {
                     DSButton("Row", variant: .outline, size: .sm, icon: .plus) { open = .new }
