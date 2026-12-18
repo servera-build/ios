@@ -104,8 +104,8 @@ struct SetAuditPane: View {
                 guard details != nil else { return }
                 withAnimation(.snappy) { if expanded { open.remove(e.id) } else { open.insert(e.id) } }
             } label: {
-                HStack(alignment: .top, spacing: 12) {
-                    SetInitials(name: e.actor.kind == "system" ? "Servera" : (e.actor.name.flatMap { $0.isEmpty ? nil : $0 } ?? e.actor.email ?? "?"), size: 28)
+                HStack(alignment: KitInset.centered ? .center : .top, spacing: 12) {
+                    SetInitials(name: e.actor.kind == "system" ? "Servera" : (e.actor.name.flatMap { $0.isEmpty ? nil : $0 } ?? e.actor.email ?? "?"), size: KitInset.avatar)
                     Text("\(Text(SetAudit.actor(e)).fontWeight(.medium)) \(SetAudit.sentence(e))\(Text(e.project.map { " in \($0)" } ?? "").foregroundStyle(Theme.fgMuted))")
                         .font(.ui.subheadline)
                         .foregroundStyle(Theme.fg)
@@ -120,7 +120,7 @@ struct SetAuditPane: View {
                         .padding(.top, 3)
                 }
                 .padding(.horizontal, KitInset.row)
-                .padding(.vertical, 11)
+                .padding(.vertical, KitInset.centered ? 10 : 11)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)

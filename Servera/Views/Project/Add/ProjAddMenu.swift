@@ -141,6 +141,16 @@ struct ProjAddMenu: View {
             case .template: form = .template
             case .bucket: Task { await createBucket() }
             case .compose: commands?.composeContent = ""
+            case let .databaseTemplate(key, version):
+                Task {
+                    if templates.isEmpty { await loadCatalog() }
+                    if let t = templates.first(where: { $0.key == key }) { await createTemplate(t, version: version) }
+                }
+            case let .stack(key):
+                Task {
+                    if stacks.isEmpty { await loadCatalog() }
+                    if let s = stacks.first(where: { $0.key == key }) { await createStack(s) }
+                }
             }
             if canvasGiven == nil { Task { loadedCanvas = try? await context.client.projCanvas(context) } }
         }

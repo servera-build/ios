@@ -103,6 +103,45 @@ struct SetNotificationsPane: View {
             : c.lastDeliveryAt == nil ? ("Nothing sent yet", Theme.fgSubtle)
             : !c.lastError.isEmpty ? ("Failed \(setRelative(c.lastDeliveryAt))", Theme.danger)
             : ("Delivered \(setRelative(c.lastDeliveryAt))", Theme.success)
+        #if os(macOS)
+        // The dashboard's row: who and where, then what it receives, how it last went, Test, more.
+        return HStack(spacing: 14) {
+            SetChannelMark(kind: c.kind, tone: c.enabled ? Theme.fg : Theme.fgSubtle)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(c.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                Text(c.target).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                if c.enabled, !c.lastError.isEmpty || c.lastProblem != nil {
+                    Text(Self.problemLine(c)).font(.ui.caption).foregroundStyle(Theme.danger).lineLimit(1).help(Self.problemLine(c))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(c.enabled ? 1 : 0.6)
+            Text(everything ? "Everything" : "Server alerts only").font(.ui.caption).foregroundStyle(Theme.fgMuted)
+                .frame(width: 128, alignment: .leading)
+            HStack(spacing: 8) {
+                Text(label).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                SetDot(tone: tone)
+            }
+            .frame(width: 176, alignment: .trailing)
+            DSButton(sent == c.id ? "Sent" : "Test", variant: .ghost, size: .sm, icon: sent == c.id ? .check : nil,
+                     loading: testing == c.id) { Task { await test(c) } }
+                .disabled(!c.enabled)
+            SetMoreMenu(label: "More for \(c.name)") { menu(c, d, everything: everything) }
+        }
+        .padding(.horizontal, KitInset.row)
+        .padding(.vertical, 12)
+        .background(fresh == c.id ? Theme.success.opacity(0.08) : .clear)
+        .contextMenu { menu(c, d, everything: everything) }
+        .setConfirm($deleting, id: c.id, title: "Delete \(c.name)?", action: "Delete Channel",
+                    message: "Servera stops sending alerts there. To stop only for a while, pause it instead.") {
+            Task { await delete(c) }
+        }
+        .task(id: fresh) {
+            guard fresh == c.id else { return }
+            try? await Task.sleep(for: .seconds(2.4))
+            withAnimation { fresh = nil }
+        }
+        #else
         return HStack(alignment: .top, spacing: 12) {
             SetChannelMark(kind: c.kind, tone: c.enabled ? Theme.fg : Theme.fgSubtle).padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
@@ -139,6 +178,7 @@ struct SetNotificationsPane: View {
             try? await Task.sleep(for: .seconds(2.4))
             withAnimation { fresh = nil }
         }
+        #endif
     }
 
     @ViewBuilder

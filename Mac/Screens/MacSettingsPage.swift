@@ -65,7 +65,7 @@ struct MacSettingsPage: View {
         ScrollView {
             HStack(alignment: .top, spacing: 56) {
                 nav.frame(width: 210)
-                pane.frame(maxWidth: 780, alignment: .leading)
+                pane.frame(maxWidth: 780, alignment: .leading).dsPageLeading()
             }
             .padding(.top, 32).padding(.bottom, 96)
             .macPageColumn()

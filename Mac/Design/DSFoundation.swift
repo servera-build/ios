@@ -170,6 +170,12 @@ extension View {
             .dsShadow(DS.shadowLg, radius: radius)
     }
 
+    /// The page's own line box (body's line-height, 1.45 of the size) for every text below that
+    /// does not set its own: the shared views' system-sized text then sits in the dashboard's lines.
+    func dsPageLeading() -> some View {
+        lineHeight(.multiple(factor: DS.Text.lineHeight))
+    }
+
     /// A hairline (--border) along one edge, as border-b / border-t draw it.
     func dsHairline(_ edge: Edge, color: Color = DS.border) -> some View {
         overlay(alignment: edge.alignment) {

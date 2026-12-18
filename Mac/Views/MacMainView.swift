@@ -161,7 +161,7 @@ struct MacMainView: View {
         } message: {
             Text(links.failure ?? "")
         }
-        .sheet(isPresented: $searching) {
+        .macPalette(isPresented: $searching) {
             MacGlobalPalette(installation: installation, projects: visible ?? [], isAdmin: session.isAdmin,
                              go: { selection = $0 },
                              newProject: { newProject = InstallationNewRequest(start: $0) },
@@ -257,7 +257,7 @@ struct MacMainView: View {
                 HStack(spacing: 8) {
                     MacSearchButton(action: { searching = true })
                     MacHealthButton(installation: installation, projects: visible, openProject: actions.openProject, openNode: actions.openNode)
-                    if selection == .projects || selection == nil {
+                    if (selection == .projects || selection == nil), newProject == nil {
                         DSButton("New Project", variant: .primary, size: .sm, icon: .plus) { newProject = InstallationNewRequest() }
                             .help("New Project (⇧⌘N)")
                     }

@@ -64,7 +64,7 @@ struct DeploymentsTab: View {
         let coming = all.filter(\.inProgress)
         let past = all.filter { $0.id != live?.id && !$0.inProgress }
         return ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: KitInset.centered ? 28 : 26) {
                 if live != nil || !coming.isEmpty {
                     VStack(spacing: 4) {
                         ForEach(coming) { row($0) }
@@ -72,12 +72,12 @@ struct DeploymentsTab: View {
                     }
                 }
                 ForEach(days(Array(past.prefix(shown))), id: \.label) { day in
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: KitInset.centered ? 0 : 2) {
                         Text(day.label)
                             .font(.ui.caption.weight(.medium))
                             .foregroundStyle(Theme.fgMuted)
                             .padding(.horizontal, 10)
-                            .padding(.bottom, 2)
+                            .padding(.bottom, KitInset.centered ? 4 : 2)
                         ForEach(day.items) { row($0) }
                     }
                 }
@@ -88,25 +88,24 @@ struct DeploymentsTab: View {
                         .padding(.horizontal, 10)
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 20)
+            .padding(.horizontal, KitInset.centered ? 18 : 10)
+            .padding(.top, KitInset.centered ? 24 : 20)
+            .padding(.bottom, KitInset.centered ? 40 : 20)
         }
         .refreshable { await load() }
     }
 
+    @ViewBuilder
     private func row(_ d: Deployment, lead: Bool = false) -> some View {
+        #if os(macOS)
+        MacDeploymentRow(deployment: d, item: context.item, lead: lead, open: { open(d) }) { menu(d) }
+        #else
         Button { open(d) } label: {
-            #if os(macOS)
-            VStack(alignment: .leading, spacing: 0) {
-                DeploymentRow(deployment: d, item: context.item, lead: lead)
-                if d.inProgress { MacDeploySteps(deployment: d).padding(.leading, 44).padding(.bottom, 8) }
-            }
-            #else
             DeploymentRow(deployment: d, item: context.item, lead: lead)
-            #endif
         }
         .buttonStyle(.plain)
         .contextMenu { menu(d) }
+        #endif
     }
 
     @ViewBuilder
@@ -133,10 +132,22 @@ struct DeploymentsTab: View {
         for d in list {
             let label = calendar.isDateInToday(d.createdAt) ? "Today"
                 : calendar.isDateInYesterday(d.createdAt) ? "Yesterday"
-                : d.createdAt.formatted(Date.FormatStyle(locale: Locale(identifier: "en_GB")).weekday(.wide).day().month(.wide))
+                : Self.dayLabel(d.createdAt)
             if days.last?.label == label { days[days.count - 1].items.append(d) } else { days.append(Day(label: label, items: [d])) }
         }
         return days
+    }
+
+    /// An older day: "16 Dec" on the Mac as the dashboard writes it (dayLabel), with the year when it
+    /// is not this one; the weekday and month in full on the iPhone.
+    private static func dayLabel(_ date: Date) -> String {
+        let style = Date.FormatStyle(locale: Locale(identifier: "en_GB"))
+        #if os(macOS)
+        let thisYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
+        return thisYear ? date.formatted(style.day().month(.abbreviated)) : date.formatted(style.day().month(.abbreviated).year())
+        #else
+        return date.formatted(style.weekday(.wide).day().month(.wide))
+        #endif
     }
 
     #if os(macOS)

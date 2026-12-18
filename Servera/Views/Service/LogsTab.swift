@@ -11,11 +11,21 @@ struct LogsTab: View {
     /// Paused: the lines on screen stay; new ones wait until Resume.
     @State private var frozen: [RuntimeLogLine]?
     @FocusState private var filterFocused: Bool
+    /// The Mac's Output and HTTP switch, at the head of the toolbar (LogsTab.tsx's `lead`).
+    var macLead: AnyView?
     #endif
 
     private static let limit = 2000
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    private var iosBody: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 HStack(spacing: 8) {
@@ -167,23 +177,49 @@ struct LogLines: View {
     #endif
 
     var body: some View {
+        #if os(macOS)
+        // LogViewer.tsx: the log in a box on --log-bg, its columns named at the top.
+        let multiDay = lines.first.map { first in !Calendar.current.isDate(first.0, inSameDayAs: lines.last?.0 ?? first.0) } ?? false
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Text("Time").padding(.leading, 12).frame(width: multiDay ? 152 : 100, alignment: .leading)
+                Text("Message").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .ds(DS.Text.micro, .medium)
+            .foregroundStyle(DS.fgSubtle)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .dsHairline(.bottom)
+            content
+        }
+        .background(DS.logBg, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+        .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
+        #else
+        content
+        #endif
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if lines.isEmpty {
             Text(empty)
                 .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgSubtle)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollViewReader { proxy in
                 ScrollView([.vertical]) {
                     #if os(macOS)
                     let multiDay = lines.first.map { first in !Calendar.current.isDate(first.0, inSameDayAs: lines.last?.0 ?? first.0) } ?? false
-                    LazyVStack(alignment: .leading, spacing: 1) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                             macRow(line, multiDay: multiDay).id(index)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 6)
                     #else
                     LazyVStack(alignment: .leading, spacing: 1) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
@@ -203,7 +239,9 @@ struct LogLines: View {
                     .padding(.vertical, 12)
                     #endif
                 }
+                #if os(iOS)
                 .background(Theme.bgSubtle)
+                #endif
                 .onAppear { proxy.scrollTo(lines.count - 1, anchor: .bottom) }
                 #if os(macOS)
                 // New lines keep the view at the bottom only while it is there: reading older lines,
@@ -281,20 +319,30 @@ struct LogLines: View {
         case "warn": Theme.warning
         default: Theme.borderStrong
         }
-        return HStack(alignment: .top, spacing: 10) {
-            RoundedRectangle(cornerRadius: 1.5).fill(bar).frame(width: 3).padding(.vertical, 2)
-            Text(multiDay ? "\(line.0.formatted(.dateTime.day().month(.abbreviated))) \(Clock.time(line.0))" : Clock.time(line.0))
-                .foregroundStyle(Theme.fgSubtle)
-                .help(line.0.formatted(date: .abbreviated, time: .standard))
+        let tone: Color = switch line.1 {
+        case "stderr": DS.logStderr
+        case "system": DS.logSystem
+        default: DS.fg
+        }
+        return HStack(alignment: .top, spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                RoundedRectangle(cornerRadius: 1.5).fill(bar).frame(width: 3).padding(.vertical, 3)
+                Text(multiDay ? "\(line.0.formatted(Date.FormatStyle(locale: Locale(identifier: "en_GB")).day().month(.abbreviated))) \(Clock.time(line.0))" : Clock.time(line.0))
+                    .foregroundStyle(DS.fgSubtle)
+                    .monospacedDigit()
+                    .help(line.0.formatted(date: .abbreviated, time: .standard))
+            }
+            .frame(width: multiDay ? 152 : 100, alignment: .leading)
             Text(Self.marked(Self.plain(line.2), highlight))
-                .foregroundStyle(tone(line.1))
+                .foregroundStyle(tone)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .font(.system(size: 11.5, design: .monospaced))
-        .padding(.vertical, 1)
-        .background(line.1 == "stderr" ? Theme.danger.opacity(0.06) : .clear)
+        .font(.system(size: DS.Text.caption, design: .monospaced))
+        .lineHeight(.exact(points: DS.Text.caption * 1.65))
+        .padding(.horizontal, 16)
+        .background(line.1 == "stderr" ? DS.dangerSoft.opacity(0.4) : .clear)
     }
 
     /// The line with each match of the filter on a warning-coloured ground, case ignored.
@@ -318,3 +366,82 @@ struct LogLines: View {
         line.replacingOccurrences(of: #"\u001B\[[0-9;]*[A-Za-z]"#, with: "", options: .regularExpression)
     }
 }
+
+#if os(macOS)
+extension LogsTab {
+    /// LogsTab.tsx on the Mac: the filter with its `/` key, Output and HTTP, pause, the project's
+    /// Logs and download on one line; the log in its box; whether it is live under it.
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                MacLogFilter(query: $query, focused: $filterFocused)
+                if let macLead { macLead }
+                DSIconButton(frozen == nil ? .pause : .play, label: frozen == nil ? "Pause" : "Resume", iconSize: 16) {
+                    frozen = frozen == nil ? lines : nil
+                }
+                DSIconButton(.arrowUpRight, label: "Open in the project's Logs", iconSize: 16) {
+                    let name = context.service.name
+                    let query = "@service:" + (name.contains(" ") ? "\"\(name)\"" : name)
+                    MacLinks.shared.section = (context.projectID, .logs, nil, query)
+                }
+                DSIconButton(.download, label: "Download the lines shown", iconSize: 16) {
+                    let text = filtered.map { "\(ISO8601DateFormatter.withFraction.string(from: $0.ts)) \($0.line)" }.joined(separator: "\n")
+                    MacSave.text(text, name: "\(context.service.name)-logs.txt")
+                }
+                .disabled(filtered.isEmpty)
+            }
+            LogLines(lines: filtered.map { ($0.ts, macStream($0), macText($0)) },
+                     empty: connected ? (query.isEmpty ? "Nothing written yet. New lines appear as the service writes them." : "No lines match “\(query)”.") : lost ? "Reconnecting…" : "Connecting…",
+                     highlight: query.trimmingCharacters(in: .whitespaces))
+                .id(query.trimmingCharacters(in: .whitespaces))
+            HStack(spacing: 8) {
+                if connected, frozen == nil {
+                    Circle().fill(DS.success).frame(width: 6, height: 6)
+                    Text("Live")
+                } else if connected {
+                    Text("Paused · new lines wait until you resume")
+                } else {
+                    Text(lost ? "Reconnecting…" : "Connecting…")
+                }
+            }
+            .ds(DS.Text.caption)
+            .foregroundStyle(DS.fgMuted)
+            .padding(.horizontal, 4)
+        }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 20)
+        .macKey(44, modifiers: []) { filterFocused = true }
+        .task(id: context.service.id) { await follow() }
+    }
+}
+
+/// The log's filter (LogViewer.tsx): a field with a search icon, `/` shown until something is
+/// typed; Esc clears it.
+struct MacLogFilter: View {
+    @Binding var query: String
+    var focused: FocusState<Bool>.Binding
+    var placeholder = "Filter logs"
+
+    var body: some View {
+        HStack(spacing: 8) {
+            DSIcon(.search, size: 14).foregroundStyle(DS.fgSubtle)
+            TextField("", text: $query, prompt: Text(placeholder).foregroundStyle(DS.fgSubtle))
+                .textFieldStyle(.plain)
+                .ds(DS.Text.body, leading: .none)
+                .foregroundStyle(DS.fg)
+                .focused(focused)
+                .onExitCommand { query = ""; focused.wrappedValue = false }
+            if query.isEmpty { DSKbd("/") }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 10)
+        .frame(height: DS.Control.field)
+        .background(DS.field, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+                .strokeBorder(focused.wrappedValue ? DS.fgSubtle : DS.borderStrong, lineWidth: 1)
+        }
+        .help("Filter logs (/)")
+    }
+}
+#endif

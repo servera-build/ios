@@ -225,6 +225,22 @@ struct SetUpdatesPane: View {
                         : !n.online ? ("Offline", Theme.fgSubtle)
                         : n.controlPlane || Self.same(n.version, v.current) ? ("Up to date", Theme.success)
                         : ("Older agent", Theme.warning)
+                    Group {
+                    #if os(macOS)
+                    // The dashboard's columns: the server, its version, its state.
+                    HStack(spacing: 12) {
+                        Text("\(Text(n.name).fontWeight(.medium))\(Text(n.controlPlane ? "  runs Servera" : "").font(.ui.caption).foregroundStyle(Theme.fgSubtle))")
+                            .font(.ui.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(n.version.isEmpty ? "unknown" : n.version).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted)
+                            .lineLimit(1).frame(width: 160, alignment: .leading)
+                        HStack(spacing: 8) {
+                            Text(label).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                            SetDot(tone: tone)
+                        }
+                        .frame(width: 176, alignment: .trailing)
+                    }
+                    #else
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(n.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
@@ -234,8 +250,10 @@ struct SetUpdatesPane: View {
                         Spacer(minLength: 8)
                         SetStateLabel(text: label, tone: tone)
                     }
+                    #endif
+                    }
                     .padding(.horizontal, KitInset.row)
-                    .padding(.vertical, 11)
+                    .padding(.vertical, KitInset.centered ? 12 : 11)
                 }
             }
         }

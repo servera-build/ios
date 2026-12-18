@@ -22,12 +22,14 @@ extension View {
 /// ProjectLogo.tsx: a project's logo, or the mark as an outline on a quiet square until it has one.
 struct MacProjectLogo: View {
     enum Size {
-        case xs, sm, md, lg, xl
+        /// row: size-7 rounded-control, the global search's projects.
+        case xs, sm, md, row, lg, xl
         var side: CGFloat {
             switch self {
             case .xs: 16
             case .sm: 20
             case .md: 24
+            case .row: 28
             case .lg: 32
             case .xl: 64
             }
@@ -36,7 +38,7 @@ struct MacProjectLogo: View {
             switch self {
             case .xs: DS.Radius.sm
             case .sm, .md: DS.Radius.xs
-            case .lg: DS.Radius.control
+            case .row, .lg: DS.Radius.control
             case .xl: DS.Radius.card
             }
         }

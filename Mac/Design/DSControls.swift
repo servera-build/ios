@@ -356,6 +356,8 @@ struct DSTextArea: View {
             }
             TextEditor(text: $text)
                 .scrollContentBackground(.hidden)
+                // A textarea shows no scroller until its text outgrows it.
+                .scrollIndicators(.hidden)
                 .focused($focused)
                 .font(mono ? .system(size: DS.Text.body, design: .monospaced) : .system(size: DS.Text.body))
                 .lineSpacing(DS.Text.body * (DSLeading.relaxed.rawValue - 1.2))

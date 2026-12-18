@@ -83,7 +83,7 @@ struct SetBackupsPane: View {
                 }
         }
         .padding(.horizontal, KitInset.row)
-        .padding(.vertical, 14)
+        .padding(.vertical, KitInset.settingRow)
     }
 
     private var recoveryKit: some View {
@@ -108,7 +108,7 @@ struct SetBackupsPane: View {
             }
         }
         .padding(.horizontal, KitInset.row)
-        .padding(.vertical, 14)
+        .padding(.vertical, KitInset.settingRow)
     }
 
     // MARK: Servera's database
@@ -155,7 +155,14 @@ struct SetBackupsPane: View {
             }
             Spacer(minLength: 8)
             Text(setBytes(b.sizeBytes)).font(.ui.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
-            Image(systemName: symbol).font(.ui.footnote).foregroundStyle(tone).frame(width: 22).accessibilityLabel(label)
+            Group {
+                #if os(macOS)
+                DSIcon(DSIcons(symbol: symbol) ?? .cloud, size: 14)
+                #else
+                Image(systemName: symbol).font(.ui.footnote)
+                #endif
+            }
+            .foregroundStyle(tone).frame(width: 22).accessibilityLabel(label)
         }
         .padding(.horizontal, KitInset.row)
         .padding(.vertical, 12)

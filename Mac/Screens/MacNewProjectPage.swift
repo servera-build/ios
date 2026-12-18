@@ -15,6 +15,8 @@ struct MacPaletteItem: Identifiable {
     var more = false
     var busy = false
     var tall = false
+    /// The box the icon sits in: 20 on New Project, 24 or 28 in the ⌘K palettes.
+    var iconBox: CGFloat = 20
     let action: () -> Void
 }
 
@@ -24,13 +26,15 @@ struct MacPaletteList: View {
     @Binding var selected: Int
     var empty: String = "Nothing matches."
     var maxHeight: CGFloat = 460
+    /// 40 on New Project; the ⌘K palettes' rows are min-h-11.
+    var rowHeight: CGFloat = 40
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if items.isEmpty {
-                        Text(empty).ds(DS.Text.body).foregroundStyle(DS.fgMuted).frame(maxWidth: .infinity).padding(.vertical, 24)
+                        Text(empty).ds(DS.Text.body).foregroundStyle(DS.fgMuted).frame(maxWidth: .infinity).padding(.vertical, rowHeight > 40 ? 32 : 24)
                     }
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if let group = item.group, index == 0 || items[index - 1].group != group {
@@ -53,7 +57,7 @@ struct MacPaletteList: View {
 
     private func row(_ item: MacPaletteItem, on: Bool) -> some View {
         HStack(alignment: item.tall ? .top : .center, spacing: 12) {
-            item.icon.frame(width: 20, height: 20).padding(.top, item.tall ? 2 : 0)
+            item.icon.frame(width: item.iconBox, height: item.iconBox).padding(.top, item.tall ? 2 : 0)
             item.label
                 .ds(DS.Text.lead, leading: .none)
                 .foregroundStyle(on ? DS.fg : DS.fgMuted)
@@ -63,7 +67,8 @@ struct MacPaletteList: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, item.tall ? 10 : 0)
-        .frame(minHeight: 40)
+        .padding(.vertical, rowHeight > 40 ? 6 : 0)
+        .frame(minHeight: rowHeight)
         .background(on ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
@@ -81,6 +86,8 @@ struct MacPaletteInput: View {
     var onMove: (Int) -> Void = { _ in }
     var onSubmit: () -> Void = {}
     var onEscape: () -> Void = {}
+    /// 48 with lead type on New Project; 56 with title type and an Esc key in the ⌘K palettes.
+    var large = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -92,7 +99,7 @@ struct MacPaletteInput: View {
             TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(DS.fgSubtle))
                 .textFieldStyle(.plain)
                 .focused($focused)
-                .ds(DS.Text.lead, design: mono ? .mono : .sans, leading: .none)
+                .ds(large ? DS.Text.title : DS.Text.lead, design: mono ? .mono : .sans, leading: .none)
                 .foregroundStyle(DS.fg)
                 .onSubmit(onSubmit)
                 .onKeyPress(.downArrow) { onMove(1); return .handled }
@@ -103,9 +110,10 @@ struct MacPaletteInput: View {
                     back()
                     return .handled
                 }
+            if large { DSKbd("Esc") }
         }
         .padding(.horizontal, 14)
-        .frame(height: 48)
+        .frame(height: large ? 56 : 48)
         .dsHairline(.bottom)
         .onAppear { focused = true }
     }
@@ -298,7 +306,7 @@ struct MacNewProjectPage: View {
                                        busy: model.busy == "image:\(image)") { model.deployImage(image) })
         }
         let choices: [(String, String, String, AnyView, Bool, String?, () -> Void)] = [
-            ("repo", "git repository repo github gitlab gitea forgejo source code", "Git Repository", icon(.gitBranch), true, nil,
+            ("repo", "git repository repo github gitlab gitea forgejo source code", "Git Repository", AnyView(DSGitReposMark(size: 20)), true, nil,
              { open(.repo, (url ?? ownerName) == nil ? q : "") }),
             ("database", "database postgres postgresql mysql mariadb redis valkey mongodb", "Database", icon(.database), true, nil, { open(.database) }),
             ("template", "template stack app \(templateWords)", "Template", icon(.layers), true, nil, { open(.template) }),

@@ -129,7 +129,7 @@ private struct SetLogoRow: View {
             .padding(.leading, 78)
         }
         .padding(.horizontal, KitInset.row)
-        .padding(.vertical, 14)
+        .padding(.vertical, KitInset.settingRow)
         .task(id: workspace.logo) {
             guard let address = workspace.logo, !address.isEmpty else { image = nil; return }
             if let data = try? await session.client.data(at: address) { image = UIImage(data: data) }
@@ -257,7 +257,7 @@ private struct SetNameRow: View {
             if let failure { Text(failure).font(.ui.caption).foregroundStyle(Theme.danger) }
         }
         .padding(.horizontal, KitInset.row)
-        .padding(.vertical, 14)
+        .padding(.vertical, KitInset.settingRow)
         .onChange(of: focused) { if !focused { Task { await commit() } } }
         .sensoryFeedback(.success, trigger: saved) { _, new in new }
         .animation(.snappy, value: saved)

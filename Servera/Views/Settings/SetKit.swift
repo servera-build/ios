@@ -584,6 +584,10 @@ func setDashboardURL(_ installation: Installation, pane: String) -> URL {
 
 /// "3 min ago", "in 6 days", "yesterday"; a date past a month (lib/format.ts, relativeTime).
 func setRelative(_ date: Date?, now: Date = .now) -> String {
+    #if os(macOS)
+    // The dashboard's own words (relativeTime): "10 hr ago", "yesterday".
+    return DSFormat.relative(date, now: now)
+    #else
     guard let date else { return "—" }
     let seconds = date.timeIntervalSince(now)
     if abs(seconds) < 10 { return "just now" }
@@ -603,6 +607,7 @@ func setRelative(_ date: Date?, now: Date = .now) -> String {
     var parts = DateComponents()
     parts.setValue(value, for: unit)
     return f.localizedString(from: parts)
+    #endif
 }
 
 /// "4 Mar 2026".

@@ -5,9 +5,31 @@ import SwiftUI
 enum KitInset {
     #if os(macOS)
     static let row: CGFloat = 12
+    /// A setting's row (SettingRow): py-6 on the dashboard.
+    static let settingRow: CGFloat = 24
+    /// The dashboard's avatar in a list row (Initials, size-9).
+    static let avatar: CGFloat = 36
+    static let centered = true
     #else
     static let row: CGFloat = 16
+    static let settingRow: CGFloat = 14
+    static let avatar: CGFloat = 28
+    static let centered = false
     #endif
+}
+
+/// What a row says and its buttons: side by side on the Mac (SettingRow), the buttons under the
+/// words on the iPhone.
+struct KitStack<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        #if os(macOS)
+        HStack(alignment: .center, spacing: 24) { content }
+        #else
+        VStack(alignment: .leading, spacing: 12) { content }
+        #endif
+    }
 }
 
 /// A row that says what something is and holds its buttons: on the iPhone the buttons go under the
@@ -639,8 +661,8 @@ extension CardList {
 extension FormRow {
     var macBody: some View {
         HStack(alignment: .center, spacing: 24) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label).ds(DS.Text.lead, .medium).foregroundStyle(DS.fg)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).ds(DS.Text.lead, .semibold).foregroundStyle(DS.fg)
                 if let detail {
                     Text(detail).ds(DS.Text.body).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
@@ -649,8 +671,7 @@ extension FormRow {
             trailing
         }
         .padding(.horizontal, KitInset.row)
-        .padding(.vertical, 14)
-        .frame(minHeight: 52)
+        .padding(.vertical, KitInset.settingRow)
     }
 }
 
@@ -673,8 +694,8 @@ extension ValueRow {
 extension ToggleRow {
     var macBody: some View {
         HStack(spacing: 24) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label).ds(DS.Text.lead, .medium).foregroundStyle(DS.fg)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).ds(DS.Text.lead, .semibold).foregroundStyle(DS.fg)
                 if let detail {
                     Text(detail).ds(DS.Text.body).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
@@ -683,8 +704,7 @@ extension ToggleRow {
             Toggle(label, isOn: $isOn).toggleStyle(.ds).labelsHidden().disabled(disabled)
         }
         .padding(.horizontal, KitInset.row)
-        .padding(.vertical, 14)
-        .frame(minHeight: 52)
+        .padding(.vertical, KitInset.settingRow)
     }
 }
 

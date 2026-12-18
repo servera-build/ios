@@ -40,7 +40,13 @@ final class MacProjectCommands {
         let nonce = UUID()
     }
 
-    enum Kind: Equatable { case repo, image, function, cron, database, template, bucket, compose }
+    enum Kind: Equatable {
+        case repo, image, function, cron, database, template, bucket, compose
+        /// A database from the palette's list, at a major version (nil: the newest).
+        case databaseTemplate(String, String?)
+        /// A template of several services from the palette's list.
+        case stack(String)
+    }
 
     var addRequest: AddRequest?
     /// A Compose file to import into the project, open in its sheet ("" opens it empty).

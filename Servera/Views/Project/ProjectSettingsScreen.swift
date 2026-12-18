@@ -267,7 +267,7 @@ struct ProjNewButton: View {
 extension ProjSettingsSection {
     var dsIcon: DSIcons {
         switch self {
-        case .general: .settings
+        case .general: .settings2
         case .variables: .slidersHorizontal
         case .environments: .layers
         case .previews: .gitPullRequest
@@ -318,6 +318,7 @@ extension ProjSettingsSectionView {
                 }
             }
             .frame(maxWidth: 724, alignment: .leading)
+            .dsPageLeading()
             .padding(.horizontal, 48).padding(.top, 48).padding(.bottom, 80)
             .frame(maxWidth: .infinity)
         }

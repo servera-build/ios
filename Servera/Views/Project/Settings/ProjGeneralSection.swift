@@ -129,6 +129,13 @@ struct ProjLogoPicker: View {
     @State private var busy = false
     @State private var failure: String?
 
+    /// size-16 on the dashboard; 56 on the iPhone.
+    #if os(macOS)
+    private static let side: CGFloat = 64
+    #else
+    private static let side: CGFloat = 56
+    #endif
+
     var body: some View {
         Menu {
             Button(logo == nil ? "Choose Image…" : "Change…", systemImage: "photo") { choosing = true }
@@ -138,21 +145,35 @@ struct ProjLogoPicker: View {
         } label: {
             ZStack {
                 if logo != nil {
-                    ProjectLogo(address: logo, installation: context.installation, size: 56)
+                    ProjectLogo(address: logo, installation: context.installation, size: Self.side)
                 } else {
                     RoundedRectangle(cornerRadius: Theme.card)
                         .strokeBorder(Theme.borderStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                        .frame(width: 56, height: 56)
-                        .overlay { Image(systemName: "photo.badge.plus").font(.ui.title3).foregroundStyle(Theme.fgSubtle) }
+                        .frame(width: Self.side, height: Self.side)
+                        .overlay {
+                            #if os(macOS)
+                            DSIcon(.imagePlus, size: 20).foregroundStyle(DS.fgSubtle)
+                            #else
+                            Image(systemName: "photo.badge.plus").font(.ui.title3).foregroundStyle(Theme.fgSubtle)
+                            #endif
+                        }
                 }
                 if busy {
-                    RoundedRectangle(cornerRadius: Theme.control).fill(Theme.surface.opacity(0.8)).frame(width: 56, height: 56)
+                    RoundedRectangle(cornerRadius: Theme.control).fill(Theme.surface.opacity(0.8)).frame(width: Self.side, height: Self.side)
                     ProgressView()
                 }
             }
+            .contentShape(.rect)
         } primaryAction: {
             choosing = true
         }
+        #if os(macOS)
+        // The label drawn as it is (a dashed square, or the logo), not as a menu button.
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        #endif
         .accessibilityLabel(logo == nil ? "Upload a logo for \(label)" : "Change the logo of \(label)")
         .photosPicker(isPresented: $choosing, selection: $item, matching: .images)
         .onChange(of: item) {
