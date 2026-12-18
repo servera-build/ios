@@ -31,6 +31,12 @@ struct SvcScaleSettings: View {
                        detail: hasVolume ? "One replica: a volume is mounted by one container at a time." : "Copies running side by side, sharing the traffic.",
                        keywords: "instances horizontal scale") {
                 let replicas = hasVolume ? 1 : (draft["deploy.replicas"].int ?? 1)
+                #if os(macOS)
+                DSStepper(label: "Replicas", value: Binding(get: { replicas }, set: { draft["deploy.replicas"] = .number(Double($0)) }),
+                          range: 1...50) { "\($0) \($0 == 1 ? "replica" : "replicas")" }
+                    .disabled(hasVolume)
+                    .opacity(hasVolume ? 0.5 : 1)
+                #else
                 Stepper(value: Binding(get: { replicas }, set: { draft["deploy.replicas"] = .number(Double($0)) }), in: 1...50) {
                     Text("\(replicas) \(replicas == 1 ? "replica" : "replicas")")
                         .font(.ui.body.weight(.medium).monospacedDigit())
@@ -42,6 +48,7 @@ struct SvcScaleSettings: View {
                 .svcCard(padding: 0)
                 .opacity(hasVolume ? 0.5 : 1)
                 .sensoryFeedback(.selection, trigger: replicas)
+                #endif
             }
         }
         SvcToggleSetting(title: "Resource limits", detail: "Cap CPU and memory per replica. Off: it may use what the server has.",

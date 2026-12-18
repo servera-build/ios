@@ -442,6 +442,7 @@ struct MacLogFilter: View {
                 .strokeBorder(focused.wrappedValue ? DS.fgSubtle : DS.borderStrong, lineWidth: 1)
         }
         .help("Filter logs (/)")
+        .macKey(character: "/") { focused.wrappedValue = true }
     }
 }
 #endif

@@ -9,39 +9,47 @@ struct MacServiceAttention: View {
     @State private var hovered: ProjAttention?
 
     var body: some View {
-        HomeSection("Needs Attention") {
-            CardList {
-                ForEach(items, id: \.self) { item in
+        VStack(alignment: .leading, spacing: 0) {
+            MacOverviewHeading("Needs Attention").padding(.horizontal, 4)
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element) { index, item in
+                    if index > 0 { Rectangle().fill(DS.border).frame(height: 1) }
                     Button { open(item) } label: { row(item) }
                         .buttonStyle(.plain)
-                        .background(hovered == item ? Theme.fg.opacity(0.04) : .clear)
+                        .background(hovered == item ? DS.surface3 : .clear)
                         .onHover { hovered = $0 ? item : (hovered == item ? nil : hovered) }
+                        .animation(.dsHover, value: hovered)
                 }
             }
+            .background(DS.surface2)
+            .clipShape(.rect(cornerRadius: DS.Radius.panel, style: .continuous))
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Needs attention")
     }
 
     private func row(_ item: ProjAttention) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.warning).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+            DSIcon(.triangleExclamationPoint, size: 16).foregroundStyle(DS.warning).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title).ds(DS.Text.body, .medium).foregroundStyle(DS.fg)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = item.detail, !detail.isEmpty {
-                    Text(detail).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).ds(DS.Text.caption, leading: .snug).foregroundStyle(DS.fgMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 8)
-            HStack(spacing: 3) {
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 2) {
                 Text(item.place)
-                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                DSIcon(.chevronRight, size: 14)
             }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(hovered == item ? Theme.fg : Theme.fgMuted)
+            .ds(DS.Text.caption, .medium)
+            .foregroundStyle(hovered == item ? DS.fg : DS.fgMuted)
             .padding(.top, 2)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .contentShape(.rect)
     }
 

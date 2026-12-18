@@ -11,6 +11,22 @@ struct SvcBackupScheduleSettings: View {
         SvcSetting("Schedule",
                    detail: "How often backups are taken (UTC). More often means less to lose; frequent backups are thinned after two days to one a day.",
                    keywords: "backup cron schedule hourly daily") {
+            #if os(macOS)
+            // The frequency and how long to keep, side by side (a 9rem column for the days).
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    DSSelect(selection: frequency(schedule), options: svcBackupPresets.map { ($0.id, $0.label) } + [("custom", "Custom (cron)")])
+                        .accessibilityLabel("Backup frequency")
+                    if custom {
+                        SvcTextField(placeholder: "17 3 * * *", text: $draft.text("backup.schedule"), mono: true)
+                            .accessibilityLabel("Backup schedule")
+                    }
+                }
+                SvcTextField(placeholder: "14", text: $draft.integer("backup.retentionDays"), trailing: "days")
+                    .frame(width: 144)
+                    .accessibilityLabel("Retention in days")
+            }
+            #else
             CardList {
                 PickerRow(label: "Frequency", selection: Binding(get: { custom ? "custom" : svcBackupPreset(schedule) }, set: { id in
                     if id == "custom" {
@@ -31,12 +47,24 @@ struct SvcBackupScheduleSettings: View {
                         .accessibilityLabel("Retention in days")
                 }
             }
+            #endif
         }
         .onAppear {
             guard !started else { return }
             started = true
             custom = svcBackupPreset(schedule) == "custom"
         }
+    }
+
+    private func frequency(_ schedule: String) -> Binding<String> {
+        Binding(get: { custom ? "custom" : svcBackupPreset(schedule) }, set: { id in
+            if id == "custom" {
+                custom = true
+            } else {
+                custom = false
+                draft["backup.schedule"] = .text(svcBackupPresets.first { $0.id == id }?.cron ?? "")
+            }
+        })
     }
 }
 

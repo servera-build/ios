@@ -251,7 +251,9 @@ struct VariablesTab: View {
                 DSTextField("NEW_VARIABLE", text: $newKey, mono: true, invalid: newError != nil, onSubmit: submit)
                     .frame(width: max(120, listWidth * 0.36 - 8))
                     .onChange(of: newKey) { newError = nil }
-                DSTextField("Value", text: $newValue, mono: true, onSubmit: submit)
+                SvcValueField(placeholder: "Value", text: $newValue, references: references, onSubmit: submit) { pasted in
+                    Task { _ = await add(pasted, existing: existing) }
+                }
                 DSButton("Add", variant: .primary, icon: .plus, loading: saving, action: submit)
                     .disabled(newKey.trimmingCharacters(in: .whitespaces).isEmpty)
             }

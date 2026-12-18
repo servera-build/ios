@@ -32,12 +32,14 @@ struct MacReplicas: View {
     var body: some View {
         let rows = rows
         let spread = Set(rows.compactMap(\.node)).count > 1
-        HomeSection("Replicas") {
+        VStack(alignment: .leading, spacing: 0) {
+            MacOverviewHeading("Replicas")
             VStack(spacing: 0) {
                 ForEach(rows) { row in
                     line(row, spread: spread)
                 }
             }
+            .padding(.horizontal, -10)
         }
         .task { nodes = (try? await context.client.get("/nodes")) ?? [] }
     }
@@ -48,17 +50,19 @@ struct MacReplicas: View {
         return HStack(spacing: 12) {
             Circle().fill(tone(r.state)).frame(width: 8, height: 8)
                 .help(oom ? "Out of memory" : (r.state ?? ""))
-            Text("Replica \(row.id + 1)").font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
-                .frame(width: 84, alignment: .leading)
+            Text("Replica \(row.id + 1)").ds(DS.Text.body, .medium).foregroundStyle(DS.fg)
+                .frame(width: 96, alignment: .leading)
             if spread, let node = row.node {
-                Label(node, systemImage: "server.rack").labelStyle(.titleAndIcon)
-                    .lineLimit(1)
-                    .frame(width: 110, alignment: .leading)
-                    .help("Runs on \(node)")
+                HStack(spacing: 6) {
+                    DSIcon(.server, size: 14)
+                    Text(node).lineLimit(1)
+                }
+                .frame(width: 112, alignment: .leading)
+                .help("Runs on \(node)")
             }
             Group {
                 if oom {
-                    Text("Out of memory").foregroundStyle(Theme.danger)
+                    Text("Out of memory").foregroundStyle(DS.danger)
                 } else {
                     Text([r.state == "healthy" && (r.detail ?? "").isEmpty ? nil : r.state, r.detail.flatMap { $0.isEmpty ? nil : $0 }]
                         .compactMap { $0 }.joined(separator: " · "))
@@ -70,23 +74,24 @@ struct MacReplicas: View {
             Text(r.memoryBytes.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .memory) } ?? "—")
                 .monospacedDigit()
                 .lineLimit(1)
-                .frame(width: 72, alignment: .trailing)
+                .frame(width: 80, alignment: .trailing)
             Text(uptime(r))
                 .lineLimit(1)
-                .foregroundStyle(Theme.fgSubtle)
-                .frame(width: 88, alignment: .trailing)
+                .foregroundStyle(DS.fgSubtle)
+                .frame(width: 96, alignment: .trailing)
         }
-        .font(.subheadline)
-        .foregroundStyle(Theme.fgMuted)
-        .padding(.vertical, 7)
+        .ds(DS.Text.body)
+        .foregroundStyle(DS.fgMuted)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
     }
 
     private func tone(_ state: String?) -> Color {
         switch state {
-        case "healthy": Theme.success
-        case "starting": Theme.warning
-        case "failed", "unresponsive": Theme.danger
-        default: Theme.fgSubtle
+        case "healthy": DS.success
+        case "starting": DS.warning
+        case "failed", "unresponsive": DS.danger
+        default: DS.fgSubtle
         }
     }
 

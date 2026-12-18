@@ -21,12 +21,13 @@ struct MacBranchPicker: View {
         Button { open = true } label: {
             HStack {
                 Text(selection.isEmpty ? "Choose a branch" : selection)
-                    .font(.body.monospaced())
-                    .foregroundStyle(selection.isEmpty ? Theme.fgSubtle : Theme.fg)
+                    .ds(DS.Text.lead, design: .mono, leading: .none)
+                    .foregroundStyle(selection.isEmpty ? DS.fgSubtle : DS.fg)
                     .lineLimit(1)
                 Spacer()
-                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Theme.fgSubtle)
+                DSIcon(.chevronDown, size: 16).foregroundStyle(DS.fgMuted)
             }
+            .frame(height: 40)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

@@ -486,9 +486,21 @@ struct ServiceNode: View {
                     .padding(14)
             }
         }
+        #if os(macOS)
+        // The dashboard keeps the card's own border (red while it fails, violet when changed) and
+        // rings a selected card outside it in the accent.
+        .overlay(RoundedRectangle(cornerRadius: Theme.card)
+            .strokeBorder(changed ? Theme.change.opacity(0.55) : status.failing ? Theme.danger.opacity(0.55) : Theme.borderStrong, lineWidth: 1))
+        .overlay {
+            if selected {
+                RoundedRectangle(cornerRadius: Theme.card + 1.5).strokeBorder(Theme.accent, lineWidth: 1.5).padding(-1.5)
+            }
+        }
+        #else
         .overlay(RoundedRectangle(cornerRadius: Theme.card)
             .strokeBorder(selected ? Theme.accent : changed ? Theme.change.opacity(0.55) : status.failing ? Theme.danger.opacity(0.55) : Theme.borderStrong,
                           lineWidth: selected ? 1.5 : 1))
+        #endif
         .nodeShadow(selected: selected)
         .animation(.smooth(duration: 0.3), value: changed)
         .accessibilityElement(children: .combine)

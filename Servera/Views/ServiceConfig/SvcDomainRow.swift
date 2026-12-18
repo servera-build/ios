@@ -65,7 +65,70 @@ struct SvcDomainRow: View {
         #endif
     }
 
+    @ViewBuilder
     private var row: some View {
+        #if os(macOS)
+        macRow
+        #else
+        iosRow
+        #endif
+    }
+
+    #if os(macOS)
+    @State private var hovering = false
+
+    /// DomainRow.tsx: its state's mark, the address and what it is, then copy, who may open it,
+    /// rate limit and remove, quiet until the row is hovered.
+    private var macRow: some View {
+        let state = svcDomainState(domain)
+        return HStack(spacing: 12) {
+            macStateIcon
+            VStack(alignment: .leading, spacing: 0) {
+                if domain.hostname.hasPrefix("*.") || domain.url == nil {
+                    Text(domain.hostname).ds(DS.Text.lead).foregroundStyle(DS.fg).lineLimit(1).truncationMode(.middle)
+                } else if let url = domain.url {
+                    Link(destination: url) {
+                        Text(domain.hostname).ds(DS.Text.lead).foregroundStyle(DS.fg).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                meta(state).ds(DS.Text.caption)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if needsWork || (isOwner && domain.cloudflare != nil) {
+                DSButton(needsWork ? "Set Up" : "Cloudflare", variant: .ghost, size: .xs) { open.toggle() }
+                    .accessibilityAddTraits(open ? .isSelected : [])
+            }
+            HStack(spacing: 0) {
+                DSCopyButton(value: domain.hostname, label: "Copy \(domain.hostname)")
+                DSIconButton(domain.isProtected ? .lockKeyholeOpen : .lockKeyhole,
+                             label: domain.isProtected ? "Open to Everyone" : "Only This Project’s Team", size: .sm, iconSize: 14) {
+                    Task { await setProtected(!domain.isProtected) }
+                }
+                DSIconButton(.gauge, label: "Rate Limit…", size: .sm, iconSize: 14) { limiting = true }
+                DSIconButton(.trash, label: "Remove \(domain.hostname)", size: .sm, iconSize: 14, action: remove)
+            }
+            .opacity(hovering ? 1 : 0.6)
+        }
+        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 10)
+        .contentShape(.rect)
+        .onHover { hovering = $0 }
+        .animation(.dsHover, value: hovering)
+        .contextMenu { actions }
+    }
+
+    @ViewBuilder
+    private var macStateIcon: some View {
+        switch domain.dns?.state {
+        case "live": DSIcon(.circleCheck, size: 16).foregroundStyle(DS.success)
+        case "local": DSIcon(.globe, size: 16).foregroundStyle(DS.fgMuted)
+        case "ready": DSIcon(.clock, size: 16).foregroundStyle(DS.warning)
+        case "unchecked", nil: DSIcon(.circleDashed, size: 16).foregroundStyle(DS.fgSubtle)
+        default: DSIcon(.triangleExclamationPoint, size: 16).foregroundStyle(domain.dns?.state == "error" ? DS.danger : DS.warning)
+        }
+    }
+    #endif
+
+    private var iosRow: some View {
         let state = svcDomainState(domain)
         return HStack(spacing: 10) {
             stateIcon

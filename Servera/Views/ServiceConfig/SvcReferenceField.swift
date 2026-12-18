@@ -36,10 +36,22 @@ struct SvcValueField: View {
     @State private var dismissed: Int?
     @State private var expanded = false
     @FocusState private var focused: Bool
+    #if os(macOS)
+    @State private var active = 0
+    @State private var fieldWidth: CGFloat = 320
+    #endif
 
     private static let shown = 15
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 4) {
                 TextField(placeholder, text: $text, selection: $selection, axis: .vertical)
@@ -74,6 +86,112 @@ struct SvcValueField: View {
         .onChange(of: text) { old, new in received(old: old, new: new) }
         .onAppear { if autofocus { focused = true } }
     }
+
+    #if os(macOS)
+    /// The dashboard's ReferenceInput: one 36-point line with the braces button inside its right
+    /// edge; the matches float under it, arrow keys move, Return or Tab inserts, Escape closes.
+    private var macBody: some View {
+        HStack(spacing: 4) {
+            TextField("", text: $text, selection: $selection, prompt: Text(placeholder).foregroundStyle(DS.fgSubtle))
+                .textFieldStyle(.plain)
+                .ds(DS.Text.body, design: .mono, leading: .none)
+                .foregroundStyle(DS.fg)
+                .focused($focused)
+                .onSubmit { if !insertActive() { onSubmit() } }
+                .onKeyPress(.downArrow) { move(1) }
+                .onKeyPress(.upArrow) { move(-1) }
+                .onKeyPress(.tab) { insertActive() ? .handled : .ignored }
+                .onKeyPress(.escape) {
+                    guard listOpen, let typing else { return .ignored }
+                    dismissed = offset(typing.start)
+                    return .handled
+                }
+                .accessibilityIdentifier("variable-value")
+            if references.refs != nil {
+                DSIconButton(.braces, label: "Reference a variable", size: .sm, iconSize: 14, action: startReference)
+                    .accessibilityIdentifier("reference-variable")
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, references.refs != nil ? 4 : 12)
+        .frame(height: DS.Control.field)
+        .contentShape(.rect)
+        .onTapGesture { focused = true }
+        .dsFieldChrome(focused: focused)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { fieldWidth = $0 }
+        .anchorPreference(key: DSOverlayKey.self, value: .bounds) { anchor in
+            guard listOpen, let typing else { return [] }
+            return [DSOverlayEntry(id: "references-\(offset(typing.start))", kind: .floating(side: .bottom, align: .start, offset: 6),
+                                   anchor: anchor, content: AnyView(macList), dismiss: {})]
+        }
+        .onChange(of: text) { old, new in
+            active = 0
+            received(old: old, new: new)
+        }
+        .onAppear { if autofocus { focused = true } }
+    }
+
+    private var listOpen: Bool {
+        guard focused, let typing, !matches.isEmpty else { return false }
+        return dismissed != offset(typing.start)
+    }
+
+    private var shownMatches: [SvcMatch] { expanded ? matches : Array(matches.prefix(Self.shown)) }
+
+    private func move(_ by: Int) -> KeyPress.Result {
+        guard listOpen else { return .ignored }
+        let n = shownMatches.count
+        active = (min(active, n - 1) + by + n) % n
+        return .handled
+    }
+
+    /// Inserts the highlighted match when the list is open; false when there is none.
+    private func insertActive() -> Bool {
+        guard listOpen else { return false }
+        let list = shownMatches
+        pick(list[min(active, list.count - 1)].candidate)
+        return true
+    }
+
+    private var macList: some View {
+        let list = shownMatches
+        let current = min(active, max(0, list.count - 1))
+        return ScrollViewReader { reader in
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.element.candidate) { i, match in
+                        SvcCandidateRow(match: match, references: references, active: i == current)
+                            .id(i)
+                            .onHover { if $0 { active = i } }
+                            .onTapGesture { pick(match.candidate) }
+                    }
+                    if !expanded, matches.count > Self.shown {
+                        Button { expanded = true } label: {
+                            HStack(spacing: 10) {
+                                DSIcon(.ellipsis, size: 16)
+                                Text("Show \(matches.count - Self.shown) More").ds(DS.Text.body, leading: .none)
+                            }
+                            .foregroundStyle(DS.fgMuted)
+                            .padding(.horizontal, 10)
+                            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(6)
+            }
+            .scrollIndicators(.never)
+            .onChange(of: current) { reader.scrollTo(current) }
+        }
+        .frame(width: max(fieldWidth, 320))
+        .frame(maxHeight: 420)
+        .fixedSize(horizontal: false, vertical: true)
+        .dsMaterial(radius: DS.Radius.card)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Variables to reference")
+    }
+    #endif
 
     private var caret: String.Index? {
         guard case .selection(let range)? = selection?.indices else { return nil }
@@ -160,8 +278,24 @@ struct SvcValueField: View {
 struct SvcCandidateRow: View {
     let match: SvcMatch
     let references: SvcReferenceSet
+    var active = false
 
     var body: some View {
+        #if os(macOS)
+        HStack(spacing: 10) {
+            SvcCandidateIcon(candidate: match.candidate, references: references)
+            Text(path)
+                .ds(DS.Text.caption, design: .mono, leading: .none)
+                .foregroundStyle(active ? DS.fg : DS.fgMuted)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 36)
+        .background(active ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control))
+        .contentShape(.rect)
+        #else
         HStack(spacing: 10) {
             SvcCandidateIcon(candidate: match.candidate, references: references)
             Text(path)
@@ -174,6 +308,7 @@ struct SvcCandidateRow: View {
         .padding(.horizontal, 14)
         .frame(minHeight: 40)
         .contentShape(.rect)
+        #endif
     }
 
     private var path: AttributedString {
@@ -182,8 +317,14 @@ struct SvcCandidateRow: View {
         for (i, ch) in match.candidate.path.enumerated() {
             var piece = AttributedString(String(ch))
             if hits.contains(i) {
+                #if os(macOS)
+                piece.foregroundColor = DS.fg
+                piece.underlineStyle = .single
+                piece.underlineColor = NSColor(DS.fgSubtle)
+                #else
                 piece.foregroundColor = Theme.fg
                 piece.underlineStyle = .single
+                #endif
             }
             out += piece
         }
@@ -202,9 +343,15 @@ struct SvcCandidateIcon: View {
             if let svc = references.service(candidate.serviceID) {
                 ServiceIcon(kind: svc.kind, template: svc.template, icon: svc.icon, sourceType: svc.sourceType, repo: svc.repo, image: nil, size: 18)
             } else {
+                #if os(macOS)
+                DSIcon(candidate.kind == .shared ? .globe : candidate.kind == .provided ? .sparkles : .braces,
+                       size: candidate.kind == .provided ? 14 : 16)
+                    .foregroundStyle(DS.fgMuted)
+                #else
                 Image(systemName: candidate.kind == .shared ? "globe" : candidate.kind == .provided ? "sparkles" : "curlybraces")
                     .font(.ui.footnote)
                     .foregroundStyle(Theme.fgMuted)
+                #endif
             }
         }
         .frame(width: 20, height: 20)

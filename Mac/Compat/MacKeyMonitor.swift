@@ -8,11 +8,18 @@ extension View {
     func macKey(_ keyCode: UInt16, modifiers: NSEvent.ModifierFlags, action: @escaping () -> Void) -> some View {
         background(MacKeyCatcher(keyCode: keyCode, modifiers: modifiers, action: action))
     }
+
+    /// A key matched by the character it types, whatever the keyboard layout needs for it (`/` is
+    /// ⇧7 on a Turkish keyboard), and with no ⌘, ⌃ or ⌥.
+    func macKey(character: String, action: @escaping () -> Void) -> some View {
+        background(MacKeyCatcher(keyCode: 0, modifiers: [], character: character, action: action))
+    }
 }
 
 private struct MacKeyCatcher: NSViewRepresentable {
     let keyCode: UInt16
     let modifiers: NSEvent.ModifierFlags
+    var character: String?
     let action: () -> Void
 
     func makeNSView(context: Context) -> CatcherView {
@@ -26,6 +33,7 @@ private struct MacKeyCatcher: NSViewRepresentable {
     private func update(_ view: CatcherView) {
         view.keyCode = keyCode
         view.modifiers = modifiers
+        view.character = character
         view.action = action
     }
 
@@ -34,6 +42,7 @@ private struct MacKeyCatcher: NSViewRepresentable {
     final class CatcherView: NSView {
         var keyCode: UInt16 = 0
         var modifiers: NSEvent.ModifierFlags = []
+        var character: String?
         var action: (() -> Void)?
         private var monitor: Any?
 
@@ -45,13 +54,19 @@ private struct MacKeyCatcher: NSViewRepresentable {
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, let window = self.window, event.window === window, window.attachedSheet == nil,
-                      event.keyCode == self.keyCode,
-                      event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function]) == self.modifiers,
-                      !Self.typing(in: window)
+                      self.matches(event), !Self.typing(in: window)
                 else { return event }
                 self.action?()
                 return nil
             }
+        }
+
+        private func matches(_ event: NSEvent) -> Bool {
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
+            if let character {
+                return event.characters == character && flags.isDisjoint(with: [.command, .control, .option])
+            }
+            return event.keyCode == keyCode && flags == modifiers
         }
 
         func stop() {

@@ -196,6 +196,44 @@ private struct SvcRepoOrImageSource: View {
     }
 
     private var card: some View {
+        #if os(macOS)
+        macCard
+        #else
+        iosCard
+        #endif
+    }
+
+    #if os(macOS)
+    /// The source as the dashboard shows it: the provider's mark, the repository as a link, then
+    /// a pencil to change it and an outlined Disconnect.
+    private var macCard: some View {
+        HStack(spacing: 14) {
+            ServiceIcon(kind: "app", template: nil, icon: nil, sourceType: type, repo: repo, image: image, size: 28)
+            if isRepo, !repo.isEmpty, let url = SvcRepo.url(repo) {
+                Link(destination: url) {
+                    Text(SvcRepo.label(repo)).ds(DS.Text.subtitle, .medium).foregroundStyle(DS.fg)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(isRepo ? "No repository" : image.isEmpty ? "No image" : image)
+                    .ds(DS.Text.lead, design: .mono).foregroundStyle(DS.fg)
+                    .lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            DSIconButton(.pencil, label: isRepo ? "Change repository" : "Change image") {
+                before = draft["source"]
+                editing = true
+            }
+            DSButton("Disconnect", variant: .outline, size: .sm) { disconnecting = true }
+        }
+        .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+    }
+    #endif
+
+    private var iosCard: some View {
         HStack(spacing: 12) {
             ServiceIcon(kind: "app", template: nil, icon: nil, sourceType: type, repo: repo, image: image, size: 26)
             if isRepo, !repo.isEmpty, let url = SvcRepo.url(repo) {
@@ -290,6 +328,9 @@ private struct SvcBranchSetting: View {
         let ci = draft["source.waitForCI"] == .bool(true)
         let branch = draft["source.branch"].string ?? ""
         SvcSetting("Branch", detail: "Deployments build this branch.", keywords: "git branch auto deploy automatic github push wait for ci checks actions") {
+            #if os(macOS)
+            macBlock(branch: branch, auto: auto, ci: ci)
+            #else
             CardList {
                 picker(branch)
                 HStack(spacing: 12) {
@@ -319,9 +360,51 @@ private struct SvcBranchSetting: View {
                     .padding(.vertical, 10)
                 }
             }
+            #endif
         }
         .task(id: repo) { await load() }
     }
+
+    #if os(macOS)
+    /// The branch, then what a push does, on one card (SettingsTab.tsx): the picker on the card,
+    /// the rows under it a shade darker, each with an outlined button.
+    private func macBlock(branch: String, auto: Bool, ci: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                DSIcon(.gitBranch, size: 18).foregroundStyle(DS.fgMuted)
+                picker(branch)
+            }
+            .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 4)
+            macRow(icon: .zap, on: auto,
+                   title: auto ? "Deploys when \(branch.isEmpty ? "the branch" : branch) is pushed" : "Deploys only when you deploy it",
+                   button: auto ? "Disable" : "Enable") { draft["source.autoDeploy"] = .bool(!auto) }
+            // GitHub's checks, GitLab's pipeline jobs, Gitea's and Forgejo's statuses (ADR 0045).
+            if auto {
+                macRow(icon: .shieldCheck, on: ci, title: ci ? "Waits for CI to pass" : "Deploys without waiting for CI",
+                       detail: ci ? "A push whose checks fail is skipped." : nil,
+                       button: ci ? "Stop Waiting" : "Wait for CI") { draft["source.waitForCI"] = .bool(!ci) }
+            }
+        }
+        .background(DS.surface2.opacity(0.6))
+        .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+    }
+
+    private func macRow(icon: DSIcons, on: Bool, title: String, detail: String? = nil, button: String,
+                        action: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            DSIcon(icon, size: 18).foregroundStyle(on ? DS.fg : DS.fgSubtle)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).ds(DS.Text.lead).foregroundStyle(on ? DS.fg : DS.fgMuted)
+                if let detail { Text(detail).ds(DS.Text.caption).foregroundStyle(DS.fgMuted) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            DSButton(button, variant: .outline, size: .sm, action: action)
+        }
+        .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 10)
+        .background(DS.fg.opacity(0.02))
+        .overlay(alignment: .top) { Rectangle().fill(DS.border).frame(height: 1) }
+    }
+    #endif
 
     @ViewBuilder
     private func picker(_ branch: String) -> some View {
@@ -330,7 +413,9 @@ private struct SvcBranchSetting: View {
         let list = branches?.branches ?? []
         let sorted = def.map { d in [d] + list.filter { $0 != d } } ?? list
         HStack(spacing: 12) {
+            #if !os(macOS)
             Image(systemName: "arrow.triangle.branch").foregroundStyle(Theme.fgMuted).frame(width: 22)
+            #endif
             if !SvcRepo.isRef(repo) || failure != nil || branches == nil {
                 VStack(alignment: .leading, spacing: 3) {
                     if branches == nil, failure == nil, SvcRepo.isRef(repo) {
@@ -369,8 +454,12 @@ private struct SvcBranchSetting: View {
                 #endif
             }
         }
+        #if os(macOS)
+        .frame(minHeight: 40)
+        #else
         .padding(.horizontal, 14)
         .frame(minHeight: 48)
+        #endif
     }
 
     private func load() async {

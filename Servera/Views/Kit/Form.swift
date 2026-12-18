@@ -80,6 +80,9 @@ struct PaneSection<Content: View, Aside: View>: View {
     var detail: String?
     @ViewBuilder var aside: Aside
     @ViewBuilder var content: Content
+    #if os(macOS)
+    @Environment(\.kitInSettingsPage) var inSettingsPage
+    #endif
 
     var body: some View {
         #if os(macOS)
@@ -121,6 +124,7 @@ struct CardList<Content: View>: View {
     @ViewBuilder var content: Content
     #if os(macOS)
     @Environment(\.kitGroupedLists) private var grouped
+    @Environment(\.kitInSettingsPage) private var inSettingsPage
     #endif
 
     var body: some View {
@@ -647,7 +651,31 @@ extension View {
 
 
 extension PaneSection {
+    @ViewBuilder
     var macBody: some View {
+        if inSettingsPage {
+            // In a service's settings it is one Setting (primitives.tsx): the title in subtitle
+            // semibold with its line under it, what it does beside it, its content 12 below.
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title).ds(DS.Text.subtitle, .semibold).foregroundStyle(DS.fg).accessibilityAddTraits(.isHeader)
+                        if let detail {
+                            Text(detail).ds(DS.Text.body, leading: .relaxed).foregroundStyle(DS.fgMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    aside
+                }
+                content
+            }
+        } else {
+            pageBody
+        }
+    }
+
+    private var pageBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text(title).ds(DS.Text.title, .semibold, design: .display, tracking: -0.01).foregroundStyle(DS.fg)
@@ -681,7 +709,18 @@ extension CardList {
                 }
             }
         }
-        if grouped {
+        if inSettingsPage {
+            // A service's settings: one card on surface-2 at 60%, its rows' own padding.
+            VStack(alignment: .leading, spacing: 0) {
+                Group(subviews: content) { subviews in
+                    ForEach(Array(subviews.enumerated()), id: \.offset) { index, subview in
+                        subview.overlay(alignment: .top) { if index > 0 { DS.border.frame(height: 1) } }
+                    }
+                }
+            }
+            .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+            .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+        } else if grouped {
             // The project settings' lists: one container on surface-2 at 60%, panel corners.
             rows
                 .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.panel, style: .continuous))
@@ -883,6 +922,8 @@ extension EnvironmentValues {
     /// Lists drawn as one grouped container rather than flat rows: the project settings' sections
     /// (rounded-panel bg-surface-2/60 in project/settings/*.tsx).
     @Entry var kitGroupedLists = false
+    /// Inside a service's settings page: sections are Settings and lists are cards (primitives.tsx).
+    @Entry var kitInSettingsPage = false
 }
 #endif
 

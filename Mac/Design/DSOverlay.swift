@@ -14,6 +14,9 @@ enum DSOverlayKind {
     case attached(side: DSSide, align: DSAlign, offset: CGFloat, modal: Bool)
     /// Beside its trigger, never taking clicks (Tooltip).
     case tooltip(side: DSSide)
+    /// Beside a field that keeps the keyboard, taking clicks but leaving the rest of the window
+    /// alone (a combobox's list, such as the variable references).
+    case floating(side: DSSide, align: DSAlign, offset: CGFloat)
 }
 
 enum DSSide { case top, bottom, leading, trailing }
@@ -184,6 +187,11 @@ struct DSOverlayHost: ViewModifier {
                 entry.content
             }
             .allowsHitTesting(false)
+        case .floating(let side, let align, let offset):
+            DSAttached(anchor: entry.anchor.map { proxy[$0] } ?? .zero, side: side, align: align, offset: offset,
+                       bounds: CGRect(origin: .zero, size: proxy.size)) {
+                entry.content
+            }
         }
     }
 }

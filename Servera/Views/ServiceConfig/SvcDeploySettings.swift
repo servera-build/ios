@@ -55,6 +55,32 @@ struct SvcDeploySettings: View {
                            onClear: { draft["deploy.startCommand"] = .null }) {
             SvcTextField(placeholder: "node server.js", text: $draft.text("deploy.startCommand"), mono: true)
         }
+        #if os(macOS)
+        if !isDatabase {
+            SvcOptionalSetting(title: "User", detail: "Replaces the image's own user: a name or UID, with an optional :group.",
+                               keywords: "uid gid run as user group", addLabel: "User",
+                               hasValue: !(draft["deploy.user"].string ?? "").isEmpty,
+                               onClear: { draft["deploy.user"] = .null }) {
+                SvcTextField(placeholder: "1000:1000", text: $draft.text("deploy.user"), mono: true)
+            }
+            SvcOptionalSetting(title: "Working directory", detail: "Replaces the image's own directory the command starts in.",
+                               keywords: "workdir cwd working_dir directory", addLabel: "Working Directory",
+                               hasValue: !(draft["deploy.workingDir"].string ?? "").isEmpty,
+                               onClear: { draft["deploy.workingDir"] = .null }) {
+                SvcTextField(placeholder: "/app", text: $draft.text("deploy.workingDir"), mono: true)
+            }
+            SvcOptionalSetting(title: "Shared memory",
+                               detail: "The size of /dev/shm, for browsers and others that share memory between processes. Default 64 MB.",
+                               keywords: "shm_size shm dev/shm chrome chromium playwright puppeteer", addLabel: "Shared Memory",
+                               hasValue: (draft["deploy.shmSizeMB"].int ?? 0) > 0,
+                               onClear: { draft["deploy.shmSizeMB"] = .null }) {
+                HStack(spacing: 8) {
+                    SvcTextField(placeholder: "1024", text: $draft.integer("deploy.shmSizeMB")).frame(width: 96)
+                    Text("MB").ds(DS.Text.body).foregroundStyle(DS.fgMuted)
+                }
+            }
+        }
+        #endif
         if !isDatabase {
             SvcOptionalSetting(title: "Pre-deploy command", detail: "Runs once before the new version starts, e.g. migrations.",
                                keywords: "migrate migration release", addLabel: "Pre-deploy Command",

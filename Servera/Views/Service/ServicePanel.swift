@@ -271,6 +271,9 @@ struct SmallButton: View {
     var primary = false
     var busy = false
     let action: () -> Void
+    #if os(macOS)
+    @Environment(\.kitInSettingsPage) var inSettingsPage
+    #endif
 
     var body: some View {
         #if os(macOS)
@@ -365,10 +368,11 @@ extension View {
 
 #if os(macOS)
 extension SmallButton {
-    /// The dashboard's size="sm" button: primary, or secondary with its icon.
+    /// The dashboard's size="sm" button: primary, or secondary with its icon; outlined in a
+    /// service's settings, as every button there is.
     var macBody: some View {
-        DSButton(title, variant: primary ? .primary : .secondary, size: .sm, icon: systemImage.flatMap(DSIcons.init(symbol:)),
-                 loading: busy, action: action)
+        DSButton(title, variant: primary ? .primary : inSettingsPage ? .outline : .secondary, size: .sm,
+                 icon: systemImage.flatMap(DSIcons.init(symbol:)), loading: busy, action: action)
     }
 }
 

@@ -356,8 +356,12 @@ struct DSTextArea: View {
             }
             TextEditor(text: $text)
                 .scrollContentBackground(.hidden)
-                // A textarea shows no scroller until its text outgrows it.
-                .scrollIndicators(.hidden)
+                // The field grows with its text instead of scrolling, so AppKit never shows a
+                // scroller knob in it (a hidden indicator still drew one when the last line's
+                // spacing overflowed by a point).
+                .scrollIndicators(.never)
+                .scrollDisabled(true)
+                .fixedSize(horizontal: false, vertical: true)
                 .focused($focused)
                 .font(mono ? .system(size: DS.Text.body, design: .monospaced) : .system(size: DS.Text.body))
                 .lineSpacing(DS.Text.body * (DSLeading.relaxed.rawValue - 1.2))
@@ -987,5 +991,70 @@ struct DSCodeBlock: View {
         .background(DS.logBg, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
         .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+    }
+}
+
+// MARK: - Stepper
+
+/// Stepper (settings/primitives.tsx): − and + either side of the value, on surface-2, 40 high.
+struct DSStepper: View {
+    let label: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    let text: (Int) -> String
+
+    var body: some View {
+        HStack(spacing: 0) {
+            step(.minus, "Fewer", disabled: value <= range.lowerBound) { value = max(range.lowerBound, value - 1) }
+            Text(text(value))
+                .ds(DS.Text.lead, .medium, leading: .none)
+                .monospacedDigit()
+                .foregroundStyle(DS.fg)
+                .frame(minWidth: 96)
+                .contentTransition(.numericText())
+            step(.plus, "More", disabled: value >= range.upperBound) { value = min(range.upperBound, value + 1) }
+        }
+        .padding(4)
+        .frame(height: 40)
+        .background(DS.surface2, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(text(value))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: value = min(range.upperBound, value + 1)
+            case .decrement: value = max(range.lowerBound, value - 1)
+            @unknown default: break
+            }
+        }
+    }
+
+    private func step(_ icon: DSIcons, _ label: String, disabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) { DSIcon(icon, size: 14) }
+            .buttonStyle(DSStepperButtonStyle())
+            .disabled(disabled)
+            .opacity(disabled ? 0.4 : 1)
+            .accessibilityLabel(label)
+    }
+}
+
+private struct DSStepperButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { StepBody(configuration: configuration) }
+
+    private struct StepBody: View {
+        let configuration: Configuration
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(hovering && enabled ? DS.fg : DS.fgMuted)
+                .frame(width: 32, height: 32)
+                .background(hovering && enabled ? DS.surface3 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+                .contentShape(.rect)
+                .onHover { hovering = $0 }
+                .animation(.dsHover, value: hovering)
+        }
     }
 }

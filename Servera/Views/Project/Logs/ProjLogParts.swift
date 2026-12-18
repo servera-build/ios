@@ -70,6 +70,12 @@ struct ProjLogSearch: View {
                     submit(text.trimmingCharacters(in: .whitespaces))
                 }
                 .accessibilityIdentifier("proj-logs-search")
+                #if os(macOS)
+                .macKey(character: "/") { focused = true }
+                #endif
+            #if os(macOS)
+            if text.isEmpty { DSKbd("/") }
+            #endif
             if !text.isEmpty {
                 Button {
                     text = ""
