@@ -62,20 +62,20 @@ struct PendingChangesBar: View {
             // Blue is the state, as on the cards: a dot and the button.
             Circle().fill(Theme.change).frame(width: 8, height: 8).padding(.trailing, 6)
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(SvcChangeWords.plural(total, "change")) to deploy").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
-                Text(shown).font(.caption).foregroundStyle(Theme.fgMuted)
+                Text("\(SvcChangeWords.plural(total, "change")) to deploy").font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
+                Text(shown).font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
             .lineLimit(1)
             Spacer(minLength: 4)
             Button("Review") { reviewing = true }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.fgMuted)
                 .padding(.horizontal, 8)
                 .frame(height: 34)
                 .fixedSize()
             Button { Task { await deployAll() } } label: {
                 Text(deploying ? "Deploying…" : "Deploy")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.ui.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .frame(height: 34)
@@ -94,7 +94,7 @@ struct PendingChangesBar: View {
                 Button("Discard All Changes…", systemImage: "arrow.uturn.backward", role: .destructive) { confirmDiscard = true }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.footnote.weight(.semibold))
+                    .font(.ui.footnote.weight(.semibold))
                     .foregroundStyle(Theme.fgMuted)
                     .frame(width: 32, height: 34)
                     .contentShape(.rect)
@@ -262,8 +262,8 @@ struct ServiceChangesBar: View {
             Circle().fill(Theme.change).frame(width: 8, height: 8)
             Button { reviewing = true } label: {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
-                    summary.font(.caption).foregroundStyle(Theme.fgMuted)
+                    Text(label).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
+                    summary.font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -278,7 +278,7 @@ struct ServiceChangesBar: View {
                 Button { discarding = true } label: {
                     Label("Discard", systemImage: "arrow.uturn.backward")
                         .labelStyle(.titleOnly)
-                        .font(.subheadline.weight(.medium))
+                        .font(.ui.subheadline.weight(.medium))
                         .foregroundStyle(Theme.fgMuted)
                         .padding(.horizontal, 8)
                         .frame(height: 32)
@@ -287,7 +287,7 @@ struct ServiceChangesBar: View {
             }
             Button { Task { await deploy() } } label: {
                 Label("Deploy", systemImage: "paperplane")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.ui.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .frame(height: 32)
@@ -312,7 +312,7 @@ struct ServiceChangesBar: View {
     private var summary: Text {
         var out = Text("")
         for (n, item) in items.prefix(3).enumerated() {
-            let piece = item.mono.isEmpty ? Text(item.text) : Text("\(Text(item.mono).font(.caption.monospaced()).foregroundStyle(Theme.fg)) \(item.text)")
+            let piece = item.mono.isEmpty ? Text(item.text) : Text("\(Text(item.mono).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg)) \(item.text)")
             out = n == 0 ? piece : Text("\(out), \(piece)")
         }
         if items.count > 3 { out = Text("\(out) +\(items.count - 3)") }
@@ -361,15 +361,15 @@ private struct SvcDiscardSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("The service goes back to the variables and settings of its running deployment. Nothing is redeployed.")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fgMuted)
                     CardList {
                         if changes.restorable {
                             ForEach(changes.ownList, id: \.key) { v in
                                 HStack {
-                                    Text(v.key).font(.footnote.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
+                                    Text(v.key).font(.ui.footnote.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
                                     Spacer()
-                                    Text(v.change == "added" ? "removed" : "restored").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                                    Text(v.change == "added" ? "removed" : "restored").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                                 }
                                 .padding(.horizontal, 16)
                                 .frame(minHeight: 44)
@@ -377,17 +377,17 @@ private struct SvcDiscardSheet: View {
                         }
                         ForEach(changes.sections, id: \.self) { s in
                             FormRow(label: "\(SvcChangeWords.sections[s] ?? s) settings") {
-                                Text("restored").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                                Text("restored").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                             }
                         }
                     }
                     if !changes.sharedList.isEmpty || (!changes.ownList.isEmpty && !changes.restorable) {
-                        Text(note).font(.caption).foregroundStyle(Theme.fgMuted)
+                        Text(note).font(.ui.caption).foregroundStyle(Theme.fgMuted)
                     }
                     if let failure { SvcFailure(text: failure) }
                     Button(role: .destructive) { Task { await discard() } } label: {
                         Text(busy ? "Discarding…" : "Discard Changes")
-                            .font(.body.weight(.semibold))
+                            .font(.ui.body.weight(.semibold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 50)
                             .background(Theme.danger, in: .rect(cornerRadius: Theme.card))

@@ -105,13 +105,13 @@ struct ProjectScreen: View {
                                     compact: true, title: project.name)
                     .frame(maxWidth: 170, alignment: .leading)
             } else {
-                Text(project.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                Text(project.name).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
             }
         } else {
             HStack(spacing: 8) {
                 ProjectLogo(address: project.logo, installation: installation, size: 22)
                 Text(project.name)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.ui.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 if let context {

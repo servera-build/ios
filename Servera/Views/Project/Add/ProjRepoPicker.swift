@@ -67,7 +67,7 @@ struct ProjRepoField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Repository").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Text("Repository").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             Button { open = true } label: {
                 HStack(spacing: 10) {
                     ProjProviderMark(repo: repo)
@@ -75,7 +75,7 @@ struct ProjRepoField: View {
                         .foregroundStyle(repo.isEmpty ? Theme.fgSubtle : Theme.fg)
                         .lineLimit(1)
                     Spacer(minLength: 8)
-                    Image(systemName: "chevron.down").font(.caption).foregroundStyle(Theme.fgSubtle)
+                    Image(systemName: "chevron.down").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
@@ -142,7 +142,7 @@ struct ProjRepoSheet: View {
                             Label("Refresh", systemImage: "arrow.clockwise")
                                 .symbolEffect(.rotate, isActive: list.loading)
                         }
-                        .font(.footnote)
+                        .font(.ui.footnote)
                         .foregroundStyle(Theme.fgMuted)
                     }
                 }
@@ -177,7 +177,7 @@ struct ProjRepoSheet: View {
                         .lineLimit(1)
                     Spacer()
                 }
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 46)
                 .contentShape(.rect)
@@ -186,7 +186,7 @@ struct ProjRepoSheet: View {
         }
         if list.repos == nil, let failure = list.failure {
             Text("Connect GitHub, GitLab, Gitea or Forgejo to list your repositories, or paste a public one's address.")
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(Theme.fgMuted)
                 .accessibilityHint(failure)
                 .padding(14)
@@ -208,13 +208,13 @@ struct ProjRepoSheet: View {
             Button { pick(r.source, r.defaultBranch) } label: {
                 HStack(spacing: 12) {
                     ProjProviderMark(repo: r.source, provider: r.provider)
-                    Text(r.fullName).font(.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
+                    Text(r.fullName).font(.ui.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
                     Spacer(minLength: 8)
                     if r.private {
-                        Image(systemName: "lock").font(.caption).foregroundStyle(Theme.fgSubtle).accessibilityLabel("Private")
+                        Image(systemName: "lock").font(.ui.caption).foregroundStyle(Theme.fgSubtle).accessibilityLabel("Private")
                     }
-                    Text(projRelative(r.pushedAt)).font(.caption).foregroundStyle(Theme.fgSubtle)
-                    Image(systemName: "checkmark").font(.caption.weight(.semibold)).foregroundStyle(Theme.fg)
+                    Text(projRelative(r.pushedAt)).font(.ui.caption).foregroundStyle(Theme.fgSubtle)
+                    Image(systemName: "checkmark").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fg)
                         .opacity(ProjRepoRef.same(r.source, value) ? 1 : 0)
                 }
                 .padding(.horizontal, 14)
@@ -239,7 +239,7 @@ struct ProjBranchField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Branch").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Text("Branch").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             if let answer {
                 let sorted = [answer.defaultBranch] + answer.branches.filter { $0 != answer.defaultBranch }
                 Menu {
@@ -253,7 +253,7 @@ struct ProjBranchField: View {
                 field(branch.isEmpty ? (ProjRepoRef.isRef(repo) ? "Default branch" : "Choose a repository first") : branch,
                       muted: branch.isEmpty, loading: ProjRepoRef.isRef(repo) && failure == nil)
                 if let failure {
-                    Text("Its branches could not be read: \(failure)").font(.caption).foregroundStyle(Theme.fgMuted)
+                    Text("Its branches could not be read: \(failure)").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
             }
         }
@@ -262,14 +262,14 @@ struct ProjBranchField: View {
 
     private func field(_ text: String, muted: Bool, loading: Bool = false) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "arrow.triangle.branch").font(.footnote).foregroundStyle(Theme.fgSubtle)
+            Image(systemName: "arrow.triangle.branch").font(.ui.footnote).foregroundStyle(Theme.fgSubtle)
             if loading {
                 SkeletonBlock().frame(width: 90, height: 11)
             } else {
                 Text(text).font(muted ? .body : .body.monospaced()).foregroundStyle(muted ? Theme.fgSubtle : Theme.fg).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Theme.fgSubtle)
+            Image(systemName: "chevron.up.chevron.down").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 44)

@@ -35,9 +35,9 @@ private struct SvcFunctionSource: View {
                        : "Its files are \(repo)\(rootDir.isEmpty ? "" : "/\(rootDir)") on \(branch.isEmpty ? "the default branch" : branch): a push deploys them.",
                    keywords: "function runtime bun node python version") {
             HStack(spacing: 12) {
-                Image(systemName: "curlybraces").font(.title3).foregroundStyle(Theme.fg)
+                Image(systemName: "curlybraces").font(.ui.title3).foregroundStyle(Theme.fg)
                 Text("\(runtime?.name ?? draft["source.runtime"].string ?? "") \(version(draft["source.runtimeVersion"].string))")
-                    .font(.body.weight(.medium))
+                    .font(.ui.body.weight(.medium))
                     .foregroundStyle(Theme.fg)
                 Spacer(minLength: 8)
                 if let runtime, let current = draft["source.runtimeVersion"].string, !current.isEmpty, runtime.version != current {
@@ -200,13 +200,13 @@ private struct SvcRepoOrImageSource: View {
             ServiceIcon(kind: "app", template: nil, icon: nil, sourceType: type, repo: repo, image: image, size: 26)
             if isRepo, !repo.isEmpty, let url = SvcRepo.url(repo) {
                 Link(SvcRepo.label(repo), destination: url)
-                    .font(.body.weight(.medium))
+                    .font(.ui.body.weight(.medium))
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
             } else {
                 Text(isRepo ? "No repository" : image.isEmpty ? "No image" : image)
-                    .font(.subheadline.monospaced())
+                    .font(.ui.subheadline.monospaced())
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -219,7 +219,7 @@ private struct SvcRepoOrImageSource: View {
                 }
                 Button("Disconnect…", systemImage: "xmark.circle", role: .destructive) { disconnecting = true }
             } label: {
-                Image(systemName: "ellipsis").font(.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+                Image(systemName: "ellipsis").font(.ui.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted)
                     .frame(width: 34, height: 34).contentShape(.rect)
             }
             .accessibilityLabel(isRepo ? "Repository actions" : "Image actions")
@@ -250,7 +250,7 @@ private struct SvcRepoOrImageSource: View {
                             .foregroundStyle(repo.isEmpty ? Theme.fgSubtle : Theme.fg)
                             .lineLimit(1)
                         Spacer()
-                        Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Theme.fgSubtle)
+                        Image(systemName: "chevron.up.chevron.down").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                     }
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
@@ -295,7 +295,7 @@ private struct SvcBranchSetting: View {
                 HStack(spacing: 12) {
                     Image(systemName: "bolt").foregroundStyle(auto ? Theme.fg : Theme.fgSubtle).frame(width: 22)
                     Text(auto ? "Deploys when \(branch.isEmpty ? "the branch" : branch) is pushed" : "Deploys only when you deploy it")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(auto ? Theme.fg : Theme.fgMuted)
                     Spacer(minLength: 6)
                     SmallButton(title: auto ? "Disable" : "Enable") { draft["source.autoDeploy"] = .bool(!auto) }
@@ -308,9 +308,9 @@ private struct SvcBranchSetting: View {
                         Image(systemName: "checkmark.shield").foregroundStyle(ci ? Theme.fg : Theme.fgSubtle).frame(width: 22)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(ci ? "Waits for CI to pass" : "Deploys without waiting for CI")
-                                .font(.subheadline)
+                                .font(.ui.subheadline)
                                 .foregroundStyle(ci ? Theme.fg : Theme.fgMuted)
-                            if ci { Text("A push whose checks fail is skipped.").font(.caption).foregroundStyle(Theme.fgMuted) }
+                            if ci { Text("A push whose checks fail is skipped.").font(.ui.caption).foregroundStyle(Theme.fgMuted) }
                         }
                         Spacer(minLength: 6)
                         SmallButton(title: ci ? "Stop Waiting" : "Wait for CI") { draft["source.waitForCI"] = .bool(!ci) }
@@ -337,10 +337,10 @@ private struct SvcBranchSetting: View {
                         SkeletonBlock().frame(width: 100, height: 12)
                     } else {
                         Text(branch.isEmpty ? (SvcRepo.isRef(repo) ? "Default branch" : "Choose a repository first") : branch)
-                            .font(.body.monospaced())
+                            .font(.ui.body.monospaced())
                             .foregroundStyle(branch.isEmpty ? Theme.fgSubtle : Theme.fg)
                     }
-                    if let failure { Text("Its branches could not be read: \(failure)").font(.caption).foregroundStyle(Theme.fgMuted) }
+                    if let failure { Text("Its branches could not be read: \(failure)").font(.ui.caption).foregroundStyle(Theme.fgMuted) }
                 }
                 Spacer()
             } else {
@@ -357,11 +357,11 @@ private struct SvcBranchSetting: View {
                 } label: {
                     HStack {
                         Text(shown.isEmpty ? "Choose a branch" : shown)
-                            .font(.body.monospaced())
+                            .font(.ui.body.monospaced())
                             .foregroundStyle(shown.isEmpty ? Theme.fgSubtle : Theme.fg)
                             .lineLimit(1)
                         Spacer()
-                        Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Theme.fgSubtle)
+                        Image(systemName: "chevron.up.chevron.down").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                     }
                     .contentShape(.rect)
                 }
@@ -413,13 +413,13 @@ struct SvcRepoPicker: View {
                     ForEach(0..<5, id: \.self) { _ in SkeletonBlock().frame(width: 180, height: 12).listRowBackground(Theme.surface2.opacity(0.5)) }
                 case .failed:
                     Text("Connect GitHub, GitLab, Gitea or Forgejo to list your repositories, or paste a public one's address.")
-                        .font(.footnote)
+                        .font(.ui.footnote)
                         .foregroundStyle(Theme.fgMuted)
                         .listRowBackground(Theme.surface2.opacity(0.5))
                 case .loaded:
                     if shown.isEmpty {
                         Text(list.isEmpty ? "Your Git accounts have no repositories yet." : "No repository matches. Paste its address.")
-                            .font(.footnote)
+                            .font(.ui.footnote)
                             .foregroundStyle(Theme.fgMuted)
                             .listRowBackground(Theme.surface2.opacity(0.5))
                     }
@@ -429,10 +429,10 @@ struct SvcRepoPicker: View {
                                 ServiceIcon(kind: "app", template: nil, icon: nil, sourceType: "repo", repo: repo.source, image: nil, size: 18)
                                 Text(repo.fullName).foregroundStyle(Theme.fg).lineLimit(1)
                                 Spacer(minLength: 6)
-                                if repo.private == true { Image(systemName: "lock").font(.caption).foregroundStyle(Theme.fgSubtle) }
-                                if let pushed = repo.pushedAt { Text(relativeTime(pushed)).font(.caption).foregroundStyle(Theme.fgSubtle) }
+                                if repo.private == true { Image(systemName: "lock").font(.ui.caption).foregroundStyle(Theme.fgSubtle) }
+                                if let pushed = repo.pushedAt { Text(relativeTime(pushed)).font(.ui.caption).foregroundStyle(Theme.fgSubtle) }
                                 if SvcRepo.name(repo.source).lowercased() == SvcRepo.name(value).lowercased() {
-                                    Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.fg)
+                                    Image(systemName: "checkmark").font(.ui.footnote.weight(.semibold)).foregroundStyle(Theme.fg)
                                 }
                             }
                         }
@@ -487,7 +487,7 @@ struct SvcImageRegistry: View {
                 // "· Registries" opens the workspace's registries (ImageRegistry.tsx).
                 HStack(spacing: 5) {
                     Label {
-                        Text("Pulled as \(credential.username) with the credentials for \(Text(credential.registry).font(.caption.monospaced()).foregroundStyle(Theme.fg))")
+                        Text("Pulled as \(credential.username) with the credentials for \(Text(credential.registry).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg))")
                             .lineLimit(1)
                     } icon: {
                         Image(systemName: "lock")
@@ -499,15 +499,15 @@ struct SvcImageRegistry: View {
                         .foregroundStyle(Theme.fg)
                         .fixedSize()
                 }
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgMuted)
                 #else
                 Label {
-                    Text("Pulled as \(credential.username) with the credentials for \(Text(credential.registry).font(.caption.monospaced()).foregroundStyle(Theme.fg))")
+                    Text("Pulled as \(credential.username) with the credentials for \(Text(credential.registry).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg))")
                 } icon: {
                     Image(systemName: "lock")
                 }
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgMuted)
                 #endif
             }
@@ -545,8 +545,8 @@ struct SvcImageUpdate: View {
                             HStack(spacing: 12) {
                                 Image(systemName: "shippingbox").foregroundStyle(Theme.fgMuted)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(imageName).font(.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
-                                    if let about { Text(about).font(.caption).foregroundStyle(Theme.fgMuted) }
+                                    Text(imageName).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
+                                    if let about { Text(about).font(.ui.caption).foregroundStyle(Theme.fgMuted) }
                                 }
                                 Spacer(minLength: 0)
                             }
@@ -556,7 +556,7 @@ struct SvcImageUpdate: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        if let about { Text(about).font(.caption).foregroundStyle(Theme.fgMuted) }
+                        if let about { Text(about).font(.ui.caption).foregroundStyle(Theme.fgMuted) }
                         if update != nil { strip.clipShape(.rect(cornerRadius: Theme.card)) }
                     }
                 }
@@ -594,9 +594,9 @@ struct SvcImageUpdate: View {
         HStack(spacing: 12) {
             Image(systemName: "arrow.up.circle").foregroundStyle(Theme.change)
             VStack(alignment: .leading, spacing: 2) {
-                Text("A newer image: \(change)").font(.subheadline.weight(.medium)).foregroundStyle(Theme.change)
+                Text("A newer image: \(change)").font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.change)
                 if let update {
-                    Text(detail(update)).font(.caption).foregroundStyle(Theme.fgMuted)
+                    Text(detail(update)).font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
             }
             Spacer(minLength: 6)
@@ -672,7 +672,7 @@ struct SvcAutoUpdateSetting: View {
                     let picked = days.isEmpty || days.contains(day)
                     Button { toggle(day, days) } label: {
                         Text(letter)
-                            .font(.footnote.weight(.medium))
+                            .font(.ui.footnote.weight(.medium))
                             .foregroundStyle(picked ? Theme.accentFg : Theme.fgMuted)
                             .frame(width: 34, height: 34)
                             .background(picked ? Theme.accent : Theme.fg.opacity(0.06), in: .circle)
@@ -689,8 +689,8 @@ struct SvcAutoUpdateSetting: View {
                 hourPicker("Window ends", Binding(get: { end }, set: { draft["source.autoUpdate.endHour"] = .number(Double($0)) }))
                 Text("UTC").foregroundStyle(Theme.fgMuted)
             }
-            .font(.subheadline)
-            Text(note(start: start, end: end)).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+            .font(.ui.subheadline)
+            Text(note(start: start, end: end)).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
         }
     }
 

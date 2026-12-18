@@ -43,7 +43,7 @@ struct SvcValueField: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 4) {
                 TextField(placeholder, text: $text, selection: $selection, axis: .vertical)
-                    .font(.subheadline.monospaced())
+                    .font(.ui.subheadline.monospaced())
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .foregroundStyle(Theme.fg)
@@ -53,7 +53,7 @@ struct SvcValueField: View {
                 if references.refs != nil {
                     Button(action: startReference) {
                         Image(systemName: "curlybraces")
-                            .font(.footnote.weight(.medium))
+                            .font(.ui.footnote.weight(.medium))
                             .foregroundStyle(Theme.fgMuted)
                             .frame(width: 32, height: 40)
                             .contentShape(.rect)
@@ -103,7 +103,7 @@ struct SvcValueField: View {
             if !expanded, matches.count > Self.shown {
                 Button { expanded = true } label: {
                     Label("Show \(matches.count - Self.shown) More", systemImage: "ellipsis")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fgMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 14)
@@ -165,7 +165,7 @@ struct SvcCandidateRow: View {
         HStack(spacing: 10) {
             SvcCandidateIcon(candidate: match.candidate, references: references)
             Text(path)
-                .font(.footnote.monospaced())
+                .font(.ui.footnote.monospaced())
                 .foregroundStyle(Theme.fgMuted)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -203,7 +203,7 @@ struct SvcCandidateIcon: View {
                 ServiceIcon(kind: svc.kind, template: svc.template, icon: svc.icon, sourceType: svc.sourceType, repo: svc.repo, image: nil, size: 18)
             } else {
                 Image(systemName: candidate.kind == .shared ? "globe" : candidate.kind == .provided ? "sparkles" : "curlybraces")
-                    .font(.footnote)
+                    .font(.ui.footnote)
                     .foregroundStyle(Theme.fgMuted)
             }
         }

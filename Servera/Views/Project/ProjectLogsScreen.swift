@@ -45,11 +45,11 @@ struct ProjLogsView: View {
                     Button {
                         withAnimation { stream?.around = nil }
                     } label: {
-                        Label("Back to the search", systemImage: "arrow.left").font(.subheadline.weight(.medium))
+                        Label("Back to the search", systemImage: "arrow.left").font(.ui.subheadline.weight(.medium))
                     }
                     .foregroundStyle(Theme.fg)
                     Text("The lines just before and after the selected one, from the same service.")
-                        .font(.caption).foregroundStyle(Theme.fgMuted)
+                        .font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
@@ -139,7 +139,7 @@ struct ProjLogsView: View {
                 exportMenu
                 Button { live.toggle() } label: {
                     Image(systemName: relative && live ? "pause.fill" : "play.fill")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(relative && live ? Theme.success : Theme.fgMuted)
                         .frame(width: 40, height: 36)
                         .background(relative && live ? Theme.success.opacity(0.14) : .clear, in: .rect(cornerRadius: Theme.control))
@@ -186,7 +186,7 @@ struct ProjLogsView: View {
                 Image(systemName: "clock").foregroundStyle(Theme.fgMuted)
                 Text(rangeLabel).lineLimit(1).monospacedDigit()
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .foregroundStyle(Theme.fg)
             .padding(.horizontal, 12)
             .frame(height: 36)
@@ -220,7 +220,7 @@ struct ProjLogsView: View {
             }
         } label: {
             Image(systemName: "square.and.arrow.up")
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
                 .frame(width: 40, height: 36)
                 .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.borderStrong, lineWidth: 1))
@@ -261,7 +261,7 @@ struct ProjLogsView: View {
                         Spacer()
                         Text("Service")
                     }
-                    .font(.caption.weight(.medium))
+                    .font(.ui.caption.weight(.medium))
                     .foregroundStyle(Theme.fgMuted)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
@@ -311,7 +311,7 @@ struct ProjLogsView: View {
     private func floating(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.fgMuted)
                 .frame(width: 38, height: 38)
                 .background(.regularMaterial, in: .rect(cornerRadius: Theme.control))
@@ -324,7 +324,7 @@ struct ProjLogsView: View {
     private func edge(_ text: String) -> some View {
         HStack(spacing: 12) {
             Rectangle().fill(Theme.border).frame(height: 1)
-            Text(text).font(.caption).foregroundStyle(Theme.fgSubtle).fixedSize()
+            Text(text).font(.ui.caption).foregroundStyle(Theme.fgSubtle).fixedSize()
             Rectangle().fill(Theme.border).frame(height: 1)
         }
         .padding(.horizontal, 16)
@@ -333,9 +333,9 @@ struct ProjLogsView: View {
 
     private func placeholder(_ title: String, _ text: String) -> some View {
         VStack(spacing: 8) {
-            Image(systemName: "text.alignleft").font(.title).foregroundStyle(Theme.fgSubtle).padding(.bottom, 6)
-            Text(title).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
-            Text(text).font(.subheadline).foregroundStyle(Theme.fgMuted).multilineTextAlignment(.center)
+            Image(systemName: "text.alignleft").font(.ui.title).foregroundStyle(Theme.fgSubtle).padding(.bottom, 6)
+            Text(title).font(.ui.title3.weight(.semibold)).foregroundStyle(Theme.fg)
+            Text(text).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).multilineTextAlignment(.center)
         }
         .padding(32)
         .frame(maxWidth: 420)

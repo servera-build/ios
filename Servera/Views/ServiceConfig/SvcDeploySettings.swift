@@ -89,7 +89,7 @@ struct SvcDeploySettings: View {
                     SvcTextField(placeholder: "10", text: $draft.integer("deploy.maxRestarts"), keyboard: .numberPad).frame(width: 80)
                     Text("restarts").foregroundStyle(Theme.fgMuted)
                 }
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .padding(.horizontal, 4)
             }
         }
@@ -110,7 +110,7 @@ struct SvcDeploySettings: View {
             SvcTextField(placeholder: placeholder, text: $draft.integer(path), keyboard: .numberPad)
                 .frame(width: 100)
                 .accessibilityLabel(label)
-            Text("seconds").font(.subheadline).foregroundStyle(Theme.fgMuted)
+            Text("seconds").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
         }
     }
 }
@@ -142,7 +142,7 @@ private struct SvcHealthcheck: View {
             .fixedSize()
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(kind == "path" ? "Path" : "Command, run in the container").font(.caption).foregroundStyle(Theme.fgMuted)
+                    Text(kind == "path" ? "Path" : "Command, run in the container").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                     if kind == "path" {
                         SvcTextField(placeholder: "/health", text: Binding(get: { draft["deploy.healthcheckPath"].string ?? "" },
                                                                          set: { draft["deploy.healthcheckPath"] = .string($0.isEmpty ? "/" : $0) }), mono: true)
@@ -156,11 +156,11 @@ private struct SvcHealthcheck: View {
             Divider().overlay(Theme.border)
             Toggle(isOn: $draft.flag("deploy.liveness")) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Keep checking").font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                    Text("Keep checking").font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
                     Text(!liveness ? "Only while a deployment starts."
                          : policy == "never" ? "Every 20 seconds after deploy; a replica that fails 3 times in a row is marked unresponsive and you are alerted."
                          : "Every 20 seconds after deploy; a replica that fails 3 times in a row is restarted, up to the restart policy’s limit.")
-                        .font(.caption)
+                        .font(.ui.caption)
                         .foregroundStyle(Theme.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }

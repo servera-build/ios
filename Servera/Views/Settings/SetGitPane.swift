@@ -58,7 +58,7 @@ struct SetGitPane: View {
             HStack(spacing: 10) {
                 SetDot(tone: Theme.fgSubtle)
                 Text("\(Text("No GitHub App yet").fontWeight(.medium).foregroundStyle(Theme.fg)) · public repositories only")
-                    .font(.body).foregroundStyle(Theme.fgMuted)
+                    .font(.ui.body).foregroundStyle(Theme.fgMuted)
             }
             Button {
                 dashboard = SetDashboardOnly(title: "Create GitHub App", pane: "github",
@@ -70,7 +70,7 @@ struct SetGitPane: View {
             if !st.webhooks {
                 Label("\(st.publicUrl) is not reachable from the internet, so the app is made without webhooks: new commits are picked up within 30 seconds instead. Webhooks turn on when Servera runs on a public HTTPS domain.",
                       systemImage: "point.3.connected.trianglepath.dotted")
-                    .font(.caption).foregroundStyle(Theme.fgMuted)
+                    .font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
         }
     }
@@ -83,13 +83,13 @@ struct SetGitPane: View {
                     HStack(spacing: 12) {
                         SetMark(name: "logo-github", size: 28)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(app.name).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                            Text(app.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
                             HStack(spacing: 5) {
                                 Text("Owned by").foregroundStyle(Theme.fgMuted)
                                 SetGitHubAvatar(login: app.owner, size: 16)
                                 Text(app.owner).foregroundStyle(Theme.fg)
                             }
-                            .font(.caption)
+                            .font(.ui.caption)
                         }
                         Spacer(minLength: 8)
                         SetMoreMenu(label: "More for the GitHub App") {
@@ -107,12 +107,12 @@ struct SetGitPane: View {
                     .padding(.leading, 40)
                 }
             }
-            if let error = st.error { Text(error).font(.caption).foregroundStyle(Theme.danger) }
+            if let error = st.error { Text(error).font(.ui.caption).foregroundStyle(Theme.danger) }
             if installations.contains(where: { !($0.missingPermissions ?? []).isEmpty }), let app = st.app {
                 // An app made by an older release lacks Checks and Deployments (ADR 0064).
                 VStack(alignment: .leading, spacing: 10) {
                     Text("\(Text("GitHub can show more of each deployment.").fontWeight(.medium).foregroundStyle(Theme.fg)) Allow Checks and Deployments on the app, then accept them for each account.")
-                        .font(.subheadline).foregroundStyle(Theme.fgMuted)
+                        .font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                     SmallButton(title: "Update Permissions", systemImage: "arrow.up.right") { open(app.permissionsUrl) }
                 }
                 .padding(14)
@@ -121,10 +121,10 @@ struct SetGitPane: View {
             }
             if installations.isEmpty {
                 Text("Not installed on any account yet: install it to give Servera access to repositories.")
-                    .font(.subheadline).foregroundStyle(Theme.fgMuted)
+                    .font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Installed on").font(.caption).foregroundStyle(Theme.fgSubtle)
+                    Text("Installed on").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                     CardList {
                         ForEach(installations) { installationRow($0) }
                     }
@@ -201,7 +201,7 @@ struct SetGitPane: View {
                     ForEach(workspaces) { w in
                         VStack(alignment: .leading, spacing: 6) {
                             if workspaces.count > 1 {
-                                Text(w.name).font(.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted).padding(.horizontal, 4)
+                                Text(w.name).font(.ui.footnote.weight(.semibold)).foregroundStyle(Theme.fgMuted).padding(.horizontal, 4)
                             }
                             CardList {
                                 ForEach(accounts) { a in
@@ -210,8 +210,8 @@ struct SetGitPane: View {
                                         HStack(spacing: 12) {
                                             SetGitAccountMark(account: a)
                                             VStack(alignment: .leading, spacing: 2) {
-                                                Text(a.label).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
-                                                Text(a.detail).font(.caption).foregroundStyle(Theme.fgMuted)
+                                                Text(a.label).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                                                Text(a.detail).font(.ui.caption).foregroundStyle(Theme.fgMuted)
                                             }
                                         }
                                     }
@@ -377,7 +377,7 @@ private struct SetAddGitServerSheet: View {
                  actionEnabled: !baseUrl.trimmingCharacters(in: .whitespaces).isEmpty && !token.trimmingCharacters(in: .whitespaces).isEmpty,
                  busy: busy, run: { Task { await connect() } }) {
             Text("Private repositories, deploys on every push and commit statuses, as with GitHub.")
-                .font(.subheadline).foregroundStyle(Theme.fgMuted)
+                .font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
             SetChoiceList(selection: Binding(get: { kind }, set: choose), options: [
                 (value: "gitlab", title: "GitLab", detail: "gitlab.com, or your own GitLab."),
                 (value: "gitea", title: "Gitea or Forgejo", detail: "Your own server, Codeberg included."),
@@ -387,15 +387,15 @@ private struct SetAddGitServerSheet: View {
                      keyboard: .URL)
             VStack(alignment: .leading, spacing: 6) {
                 SetField(label: "Access token", text: $token, secure: true)
-                Text(help.text).font(.caption).foregroundStyle(Theme.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                Text(help.text).font(.ui.caption).foregroundStyle(Theme.fgSubtle).fixedSize(horizontal: false, vertical: true)
                 if let url = help.url {
-                    Link(destination: url) { Label("Create one", systemImage: "arrow.up.right").font(.caption.weight(.medium)) }
+                    Link(destination: url) { Label("Create one", systemImage: "arrow.up.right").font(.ui.caption.weight(.medium)) }
                         .foregroundStyle(Theme.fg)
                 }
             }
             if session.workspaces.count > 1 {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Workspaces that may use it").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                    Text("Workspaces that may use it").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                     CardList {
                         ForEach(session.workspaces) { w in
                             ToggleRow(label: w.name, isOn: Binding(get: { !off.contains(w.id) },

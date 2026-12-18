@@ -223,7 +223,7 @@ private struct HomeNewRoot: View {
             }
             if prose {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Or let your AI agent build it").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle).padding(.leading, 4)
+                    Text("Or let your AI agent build it").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle).padding(.leading, 4)
                     CardList {
                         HomePaletteRow(icon: .symbol("sparkles")) {
                             Text("\(copied ? "Copied the prompt" : "Copy a prompt for your agent") \(Text("“\(q)”").foregroundStyle(Theme.fgSubtle))")
@@ -302,9 +302,9 @@ private struct HomeRepoPage: View {
                 case .failed:
                     VStack(alignment: .leading, spacing: 4) {
                         NavigationLink { SettingsScreen() } label: {
-                            Text("Connect GitHub, GitLab, Gitea or Forgejo").font(.footnote.weight(.medium)).foregroundStyle(Theme.fg).underline()
+                            Text("Connect GitHub, GitLab, Gitea or Forgejo").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fg).underline()
                         }
-                        Text("to list your repositories, or paste a public one's address.").font(.footnote).foregroundStyle(Theme.fgMuted)
+                        Text("to list your repositories, or paste a public one's address.").font(.ui.footnote).foregroundStyle(Theme.fgMuted)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
@@ -317,10 +317,10 @@ private struct HomeRepoPage: View {
                             Text(repo.fullName)
                         } trailing: {
                             HStack(spacing: 8) {
-                                if repo.private { Image(systemName: "lock").font(.caption).accessibilityLabel("Private") }
+                                if repo.private { Image(systemName: "lock").font(.ui.caption).accessibilityLabel("Private") }
                                 if let at = repo.pushedAt { Text(relativeTime(at)) }
                             }
-                            .font(.caption)
+                            .font(.ui.caption)
                             .foregroundStyle(Theme.fgSubtle)
                         } action: { model.deployRepo(repo.source, branch: repo.defaultBranch) }
                     }
@@ -336,7 +336,7 @@ private struct HomeRepoPage: View {
                         .symbolEffect(.rotate, isActive: refreshing)
                 }
             }
-            .font(.footnote)
+            .font(.ui.footnote)
             .foregroundStyle(Theme.fgMuted)
             .padding(.horizontal, 4)
         }
@@ -387,7 +387,7 @@ private struct HomeDatabasePage: View {
                             Text(t.name)
                         } trailing: {
                             if let shown = version ?? t.versions?.first {
-                                Text(shown).font(.caption).foregroundStyle(Theme.fgSubtle)
+                                Text(shown).font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                             }
                         } action: { model.deployDatabase(t.key, name: t.name, version: version) }
                     }
@@ -434,7 +434,7 @@ private struct HomeTemplatePage: View {
                 if !items.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         if category == nil {
-                            Text(c).font(.caption.weight(.medium)).foregroundStyle(Theme.fgSubtle).padding(.leading, 4)
+                            Text(c).font(.ui.caption.weight(.medium)).foregroundStyle(Theme.fgSubtle).padding(.leading, 4)
                         }
                         CardList {
                             ForEach(items) { stack in row(stack) }
@@ -464,9 +464,9 @@ private struct HomeTemplatePage: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(category ?? "All categories")
-                            Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                            Image(systemName: "chevron.down").font(.ui.caption2.weight(.semibold))
                         }
-                        .font(.subheadline.weight(category == nil ? .regular : .medium))
+                        .font(.ui.subheadline.weight(category == nil ? .regular : .medium))
                         .fixedSize()
                     }
                     .accessibilityLabel("Category")
@@ -483,16 +483,16 @@ private struct HomeTemplatePage: View {
                     .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text(stack.name).font(.body.weight(.medium)).foregroundStyle(Theme.fg)
+                        Text(stack.name).font(.ui.body.weight(.medium)).foregroundStyle(Theme.fg)
                         if model.busy == "stack:\(stack.key)" { ProgressView().controlSize(.small) }
                     }
-                    Text(stack.description).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                    Text(stack.description).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                     HStack(spacing: 12) {
                         Text(stack.services.map(\.name).joined(separator: " + "))
                         Text(stack.license)
                     }
-                    .font(.caption2)
+                    .font(.ui.caption2)
                     .foregroundStyle(Theme.fgSubtle)
                     .padding(.top, 3)
                 }
@@ -523,7 +523,7 @@ private struct HomeImagePage: View {
         PaneScroll {
             VStack(alignment: .leading, spacing: 10) {
                 TextField("nginx:alpine", text: $query)
-                    .font(.body.monospaced())
+                    .font(.ui.body.monospaced())
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
@@ -539,23 +539,23 @@ private struct HomeImagePage: View {
                     if !q.isEmpty && !valid {
                         Text("Not an image reference").foregroundStyle(Theme.warning)
                     } else if valid {
-                        Text("Deploy \(Text(q).font(.footnote.monospaced()).foregroundStyle(Theme.fg))").foregroundStyle(Theme.fgMuted)
+                        Text("Deploy \(Text(q).font(.ui.footnote.monospaced()).foregroundStyle(Theme.fg))").foregroundStyle(Theme.fgMuted)
                     } else {
                         Text("Enter an image from Docker Hub or any public registry").foregroundStyle(Theme.fgMuted)
                     }
                     Spacer(minLength: 4)
                     HomeInfoButton(text: "The image is pulled on the server and pinned by digest; private registries are not supported yet.")
                 }
-                .font(.footnote)
+                .font(.ui.footnote)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background((!q.isEmpty && !valid ? Theme.warning.opacity(0.12) : Theme.surface2.opacity(0.7)), in: .rect(cornerRadius: Theme.control))
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Examples").font(.caption.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                Text("Examples").font(.ui.caption.weight(.medium)).foregroundStyle(Theme.fgMuted)
                 ForEach(Self.examples, id: \.self) { example in
                     Button(example) { query = example }
-                        .font(.footnote.monospaced())
+                        .font(.ui.footnote.monospaced())
                         .foregroundStyle(Theme.fgMuted)
                         .padding(.vertical, 3)
                 }
@@ -606,12 +606,12 @@ struct HomePaletteRow<Label: View, Trailing: View>: View {
             HStack(spacing: 12) {
                 iconView.frame(width: 22, height: 22)
                 label
-                    .font(.body)
+                    .font(.ui.body)
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if busy { ProgressView().controlSize(.small) } else { trailing }
-                if more { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle) }
+                if more { Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle) }
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 50)
@@ -624,14 +624,14 @@ struct HomePaletteRow<Label: View, Trailing: View>: View {
     private var iconView: some View {
         switch icon {
         case .symbol(let name):
-            Image(systemName: name).font(.body).foregroundStyle(Theme.fgMuted)
+            Image(systemName: name).font(.ui.body).foregroundStyle(Theme.fgMuted)
         case .logo(let name):
             Image(name).resizable().scaledToFit()
         case .provider(let provider):
             if provider == "github" {
                 Image("logo-github").resizable().renderingMode(.template).scaledToFit().foregroundStyle(Theme.fg).padding(1)
             } else {
-                Image(systemName: "arrow.triangle.branch").font(.body).foregroundStyle(Theme.fgMuted)
+                Image(systemName: "arrow.triangle.branch").font(.ui.body).foregroundStyle(Theme.fgMuted)
             }
         case .service(let template, let icon):
             ServiceIcon(kind: "database", template: template, icon: icon, sourceType: nil, repo: nil, image: nil, size: 22)

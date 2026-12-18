@@ -59,7 +59,7 @@ struct ProjVariablesEditor: View {
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                         }
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .padding(.horizontal, 10)
                         .frame(height: 36)
                         .background(Theme.field, in: .rect(cornerRadius: Theme.control))
@@ -75,7 +75,7 @@ struct ProjVariablesEditor: View {
                     SmallButton(title: "Edit as Text", systemImage: "doc.text") { asText = true }
                     Button { adding = true } label: {
                         Image(systemName: "plus")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.ui.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.accentFg)
                             .frame(width: 36, height: 36)
                             .background(Theme.fg, in: .circle)
@@ -85,14 +85,14 @@ struct ProjVariablesEditor: View {
                     .accessibilityIdentifier("proj-variable-new")
                 }
                 if list.isEmpty {
-                    Text("No shared variables in \(environment.name) yet.").font(.footnote).foregroundStyle(Theme.fgSubtle)
+                    Text("No shared variables in \(environment.name) yet.").font(.ui.footnote).foregroundStyle(Theme.fgSubtle)
                 }
                 if !shown.isEmpty {
                     CardList {
                         ForEach(shown) { v in row(v) }
                     }
                 } else if !list.isEmpty {
-                    Text("No variables match “\(filter)”").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                    Text("No variables match “\(filter)”").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                 }
             }
         }
@@ -135,20 +135,20 @@ struct ProjVariablesEditor: View {
         let whole = !sealed && v.value.range(of: Self.wholeReference, options: .regularExpression) != nil
         let open = revealed.contains(v.key)
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(v.key).font(.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1).frame(width: 130, alignment: .leading)
+            Text(v.key).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1).frame(width: 130, alignment: .leading)
             Group {
                 if sealed {
                     Label("Sealed", systemImage: "lock").foregroundStyle(Theme.fgMuted)
                 } else if whole {
-                    Label(v.value.trimmingCharacters(in: .whitespaces), systemImage: "curlybraces").font(.caption.monospaced()).foregroundStyle(Theme.fg)
+                    Label(v.value.trimmingCharacters(in: .whitespaces), systemImage: "curlybraces").font(.ui.caption.monospaced()).foregroundStyle(Theme.fg)
                 } else if v.value.isEmpty {
                     Text("empty").italic().foregroundStyle(Theme.fgSubtle)
                 } else {
-                    Text(open ? v.value : "••••••••").font(.subheadline.monospaced()).foregroundStyle(open ? Theme.fg : Theme.fgSubtle)
+                    Text(open ? v.value : "••••••••").font(.ui.subheadline.monospaced()).foregroundStyle(open ? Theme.fg : Theme.fgSubtle)
                         .textSelection(.enabled)
                 }
             }
-            .font(.subheadline)
+            .font(.ui.subheadline)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
             .onTapGesture { editing = v }
@@ -177,7 +177,7 @@ struct ProjVariablesEditor: View {
                 }
                 .accessibilityLabel("\(v.key) actions")
             }
-            .font(.subheadline)
+            .font(.ui.subheadline)
             .foregroundStyle(Theme.fgMuted)
             .buttonStyle(.plain)
         }
@@ -240,7 +240,7 @@ struct ProjVariablesTextSheet: View {
                       action: "Save changes", enabled: (c.set.count + c.remove.count) > 0 && c.errors.isEmpty, busy: busy, failure: failure,
                       run: { submit(c) }) {
             TextEditor(text: $text)
-                .font(.footnote.monospaced())
+                .font(.ui.footnote.monospaced())
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .scrollContentBackground(.hidden)
@@ -253,11 +253,11 @@ struct ProjVariablesTextSheet: View {
                 Label(sealed.count == 1 ? "\(sealed[0]) is sealed: it is not listed and stays as it is. A line with a sealed name replaces its value."
                           : "\(sealed.count) sealed variables are not listed and stay as they are. A line with a sealed name replaces its value.",
                       systemImage: "lock")
-                    .font(.caption).foregroundStyle(Theme.fgMuted)
+                    .font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
-            ForEach(c.errors, id: \.self) { Text($0).font(.caption).foregroundStyle(Theme.danger) }
+            ForEach(c.errors, id: \.self) { Text($0).font(.ui.caption).foregroundStyle(Theme.danger) }
             Text(c.set.count + c.remove.count == 0 ? "No changes" : "\(c.set.count) to add or update, \(c.remove.count) to delete")
-                .font(.caption).foregroundStyle(Theme.fgMuted)
+                .font(.ui.caption).foregroundStyle(Theme.fgMuted)
         }
         .onAppear { text = ProjDotenv.format(current) }
     }

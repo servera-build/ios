@@ -89,15 +89,15 @@ struct DBGrid: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     if column.pk {
-                        Image(systemName: "key.horizontal").font(.caption2).foregroundStyle(Theme.fgSubtle).accessibilityLabel("Primary key")
+                        Image(systemName: "key.horizontal").font(.ui.caption2).foregroundStyle(Theme.fgSubtle).accessibilityLabel("Primary key")
                     }
-                    Text(column.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                    Text(column.name).font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
                     if sorted {
-                        Image(systemName: sort?.desc == true ? "arrow.down" : "arrow.up").font(.caption2.weight(.bold)).foregroundStyle(Theme.fg)
+                        Image(systemName: sort?.desc == true ? "arrow.down" : "arrow.up").font(.ui.caption2.weight(.bold)).foregroundStyle(Theme.fg)
                     }
                 }
                 if let type = column.type {
-                    Text(type).font(.caption2).foregroundStyle(Theme.fgSubtle).lineLimit(1)
+                    Text(type).font(.ui.caption2).foregroundStyle(Theme.fgSubtle).lineLimit(1)
                 }
             }
             .padding(.horizontal, 10)
@@ -142,15 +142,15 @@ struct DBCellText: View {
     var body: some View {
         if let value {
             if value.isEmpty {
-                Text("empty").font(.caption2).italic().foregroundStyle(Theme.fgSubtle)
+                Text("empty").font(.ui.caption2).italic().foregroundStyle(Theme.fgSubtle)
             } else {
                 Text("\(firstLine(value))\(cut ? Text("…").foregroundStyle(Theme.fgSubtle) : Text(""))")
-                    .font(.caption.monospaced())
+                    .font(.ui.caption.monospaced())
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
         } else {
-            Text("NULL").font(.caption2.weight(.medium)).italic().foregroundStyle(Theme.fgSubtle)
+            Text("NULL").font(.ui.caption2.weight(.medium)).italic().foregroundStyle(Theme.fgSubtle)
         }
     }
 

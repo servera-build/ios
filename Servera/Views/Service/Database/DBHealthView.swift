@@ -45,7 +45,7 @@ struct DBHealthView: View {
     private func findings(_ items: [DBFinding]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Findings").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+                Text("Findings").font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fgMuted)
                 Spacer()
                 DBIconButton(systemImage: "arrow.clockwise", label: "Check again", spinning: fetching) { Task { await load() } }
             }
@@ -53,7 +53,7 @@ struct DBHealthView: View {
             if items.isEmpty {
                 HStack(spacing: 10) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success)
-                    Text("Nothing needs attention.").font(.subheadline).foregroundStyle(Theme.fg)
+                    Text("Nothing needs attention.").font(.ui.subheadline).foregroundStyle(Theme.fg)
                     Spacer()
                 }
                 .padding(16)
@@ -67,9 +67,9 @@ struct DBHealthView: View {
                                 .padding(.top, 1)
                                 .accessibilityLabel(f.level)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(f.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                                Text(f.title).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
                                 if let detail = f.detail, !detail.isEmpty {
-                                    Text(detail).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(3)
+                                    Text(detail).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(3)
                                 }
                             }
                             Spacer(minLength: 4)
@@ -147,7 +147,7 @@ private struct DBShowAll: View {
 
     var body: some View {
         Button(action: action) {
-            Text("Show all \(count)").font(.footnote).foregroundStyle(Theme.fgMuted)
+            Text("Show all \(count)").font(.ui.footnote).foregroundStyle(Theme.fgMuted)
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                 .padding(.horizontal, 16)
                 .contentShape(.rect)
@@ -185,11 +185,11 @@ private struct DBPGDetails: View {
                     CardList {
                         ForEach(Array(statements.enumerated()), id: \.offset) { _, s in
                             HStack(alignment: .top, spacing: 12) {
-                                Text(s.query).font(.caption.monospaced()).foregroundStyle(Theme.fg).lineLimit(2)
+                                Text(s.query).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg).lineLimit(2)
                                 Spacer(minLength: 4)
                                 VStack(alignment: .trailing, spacing: 2) {
-                                    Text("\(String(format: s.meanMs < 10 ? "%.2f" : "%.0f", s.meanMs)) ms avg").font(.caption.weight(.medium)).foregroundStyle(Theme.fg)
-                                    Text("\(DBFormat.compact(s.calls)) calls · \(String(format: "%.1f", s.totalMs / 1000)) s").font(.caption).foregroundStyle(Theme.fgMuted)
+                                    Text("\(String(format: s.meanMs < 10 ? "%.2f" : "%.0f", s.meanMs)) ms avg").font(.ui.caption.weight(.medium)).foregroundStyle(Theme.fg)
+                                    Text("\(DBFormat.compact(s.calls)) calls · \(String(format: "%.1f", s.totalMs / 1000)) s").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                                 }
                                 .monospacedDigit()
                             }
@@ -215,8 +215,8 @@ private struct DBPGDetails: View {
                         ForEach(Array(unused.prefix(12).enumerated()), id: \.offset) { _, i in
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(i.name).font(.caption.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
-                                    Text("on \(i.table) · \(DBFormat.bytes(i.bytes))").font(.caption).foregroundStyle(Theme.fgMuted)
+                                    Text(i.name).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
+                                    Text("on \(i.table) · \(DBFormat.bytes(i.bytes))").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                                 }
                                 Spacer(minLength: 4)
                                 DBCopyButton(value: "drop index concurrently \(i.schema == "public" ? "" : "\"\(i.schema)\".")\"\(i.name)\";",
@@ -228,7 +228,7 @@ private struct DBPGDetails: View {
                         }
                     }
                     Text("Counted since the statistics were last reset. Copy a DROP statement and run it in Query once you are sure.")
-                        .font(.caption)
+                        .font(.ui.caption)
                         .foregroundStyle(Theme.fgMuted)
                         .padding(.horizontal, 4)
                 }
@@ -241,14 +241,14 @@ private struct DBPGDetails: View {
         return HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(t.schema != "public" ? Text("\(t.schema).").foregroundStyle(Theme.fgSubtle) : Text(""))\(t.name)")
-                    .font(.subheadline.weight(.medium))
+                    .font(.ui.subheadline.weight(.medium))
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 Text("\(DBFormat.compact(t.rows)) rows · \(DBFormat.bytes(t.dataBytes)) data · \(DBFormat.bytes(t.indexBytes)) indexes")
-                    .font(.caption.monospacedDigit())
+                    .font(.ui.caption.monospacedDigit())
                     .foregroundStyle(Theme.fgMuted)
                 Text("\(Text("\(DBFormat.compact(t.dead)) dead rows").foregroundStyle(bloated ? Theme.warning : Theme.fgMuted)) · vacuumed \(DBFormat.date(t.lastVacuum).map { relativeTime($0) } ?? "never")")
-                    .font(.caption.monospacedDigit())
+                    .font(.ui.caption.monospacedDigit())
                     .foregroundStyle(Theme.fgMuted)
             }
             Spacer(minLength: 4)
@@ -314,12 +314,12 @@ private struct DBRedisDetails: View {
                 CardList {
                     FormRow(label: "Last snapshot") {
                         Text("\(lastSave > 0 ? relativeTime(Date(timeIntervalSince1970: lastSave)) : "Never") · \(info["persistence"]?["rdb_last_bgsave_status"] ?? "")")
-                            .font(.subheadline)
+                            .font(.ui.subheadline)
                             .foregroundStyle(info["persistence"]?["rdb_last_bgsave_status"] == "ok" ? Theme.fgMuted : Theme.danger)
                     }
                     FormRow(label: "Append-only file") {
                         Text(info["persistence"]?["aof_enabled"] == "1" ? "On: every write is kept" : "Off: up to the last snapshot is kept")
-                            .font(.subheadline)
+                            .font(.ui.subheadline)
                             .foregroundStyle(Theme.fgMuted)
                             .multilineTextAlignment(.trailing)
                     }
@@ -331,10 +331,10 @@ private struct DBRedisDetails: View {
                     CardList {
                         ForEach(Array(commands), id: \.self) { c in
                             HStack(spacing: 12) {
-                                Text(c.name).font(.caption.monospaced()).foregroundStyle(Theme.fg)
+                                Text(c.name).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg)
                                 Spacer()
-                                Text(DBFormat.compact(c.calls)).font(.caption.monospacedDigit()).foregroundStyle(Theme.fg).frame(width: 80, alignment: .trailing)
-                                Text(String(format: "%.1f µs", c.usec)).font(.caption.monospacedDigit()).foregroundStyle(Theme.fgMuted).frame(width: 80, alignment: .trailing)
+                                Text(DBFormat.compact(c.calls)).font(.ui.caption.monospacedDigit()).foregroundStyle(Theme.fg).frame(width: 80, alignment: .trailing)
+                                Text(String(format: "%.1f µs", c.usec)).font(.ui.caption.monospacedDigit()).foregroundStyle(Theme.fgMuted).frame(width: 80, alignment: .trailing)
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 9)
@@ -348,10 +348,10 @@ private struct DBRedisDetails: View {
                     CardList {
                         ForEach(spaces, id: \.self) { s in
                             HStack(spacing: 12) {
-                                Text(s.db).font(.caption.monospaced()).foregroundStyle(Theme.fg)
+                                Text(s.db).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg)
                                 Spacer()
-                                Text("\(DBFormat.count(s.keys)) keys").font(.caption.monospacedDigit()).foregroundStyle(Theme.fg)
-                                Text("\(DBFormat.count(s.expires)) expire").font(.caption.monospacedDigit()).foregroundStyle(Theme.fgMuted)
+                                Text("\(DBFormat.count(s.keys)) keys").font(.ui.caption.monospacedDigit()).foregroundStyle(Theme.fg)
+                                Text("\(DBFormat.count(s.expires)) expire").font(.ui.caption.monospacedDigit()).foregroundStyle(Theme.fgMuted)
                                     .frame(minWidth: 90, alignment: .trailing)
                             }
                             .padding(.horizontal, 16)
@@ -394,13 +394,13 @@ private struct DBEngineDetails: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 8) {
                                     Text("\(Text("\(o.schema).").foregroundStyle(Theme.fgSubtle))\(o.name)")
-                                        .font(.subheadline.weight(.medium))
+                                        .font(.ui.subheadline.weight(.medium))
                                         .foregroundStyle(Theme.fg)
                                         .lineLimit(1)
-                                    if !mongo, !o.hasPk { Text("no primary key").font(.caption2).foregroundStyle(Theme.fgSubtle) }
+                                    if !mongo, !o.hasPk { Text("no primary key").font(.ui.caption2).foregroundStyle(Theme.fgSubtle) }
                                 }
                                 Text("\(mongo ? "" : "~")\(DBFormat.compact(o.rows)) \(mongo ? "documents" : "rows") · \(DBFormat.bytes(o.bytes)) · \(DBFormat.bytes(o.indexBytes)) indexes")
-                                    .font(.caption.monospacedDigit())
+                                    .font(.ui.caption.monospacedDigit())
                                     .foregroundStyle(Theme.fgMuted)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

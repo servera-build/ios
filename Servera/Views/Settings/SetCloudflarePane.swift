@@ -42,7 +42,7 @@ struct SetCloudflarePane: View {
                 HStack(spacing: 8) {
                     SmallButton(title: "Replace Token") { replacing = true }
                     Button("Disconnect") { disconnecting = true }
-                        .font(.subheadline.weight(.medium))
+                        .font(.ui.subheadline.weight(.medium))
                         .foregroundStyle(Theme.fgMuted)
                         .confirmationDialog("Disconnect Cloudflare?", isPresented: $disconnecting, titleVisibility: .visible) {
                             Button("Disconnect", role: .destructive) { Task { await disconnect() } }
@@ -81,7 +81,7 @@ struct SetCloudflarePane: View {
                 CardList {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 4) {
                         ForEach(unused, id: \.self) { z in
-                            Label(z, systemImage: "globe").font(.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                            Label(z, systemImage: "globe").font(.ui.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1)
                                 .padding(.vertical, 6)
                         }
                     }
@@ -101,12 +101,12 @@ struct SetCloudflarePane: View {
         return VStack(alignment: .leading, spacing: 0) {
             Button(action: toggle) {
                 HStack(spacing: 10) {
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                    Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
-                    Image(systemName: "globe").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                    Image(systemName: "globe").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(zone).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
-                        Text(domains.count == 1 ? "1 domain" : "\(domains.count) domains").font(.caption).foregroundStyle(Theme.fgSubtle)
+                        Text(zone).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                        Text(domains.count == 1 ? "1 domain" : "\(domains.count) domains").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                     }
                     Spacer(minLength: 8)
                     SetStateLabel(text: summary, tone: pending.isEmpty ? Theme.success : blocked > 0 ? Theme.warning : Theme.change)
@@ -134,18 +134,18 @@ struct SetCloudflarePane: View {
             HStack(spacing: 10) {
                 Rectangle().fill(Theme.borderStrong).frame(width: 1).padding(.leading, 23)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(d.hostname).font(.footnote.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
+                    Text(d.hostname).font(.ui.footnote.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
                     HStack(spacing: 6) {
                         ServiceIcon(kind: d.serviceKind, template: d.serviceTemplate, icon: d.serviceIcon, sourceType: d.sourceType,
                                     repo: d.repo, image: nil, size: 14)
                         Text("\(d.projectName) / \(d.serviceName)\(d.environmentName == "production" ? "" : " · \(d.environmentName)")")
-                            .font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                            .font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
                     }
                     domainState(d)
                 }
                 .padding(.vertical, 8)
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
             }
             .padding(.trailing, 16)
             .contentShape(.rect)
@@ -163,7 +163,7 @@ struct SetCloudflarePane: View {
             : ("Not checked yet", Theme.fgSubtle)
         return HStack(spacing: 6) {
             SetDot(tone: tone)
-            Text(label).font(.caption).foregroundStyle(Theme.fgMuted)
+            Text(label).font(.ui.caption).foregroundStyle(Theme.fgMuted)
         }
     }
 

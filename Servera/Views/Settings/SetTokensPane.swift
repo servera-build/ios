@@ -49,7 +49,7 @@ struct SetTokensPane: View {
                 ForEach(showExpired ? made : live) { tokenRow($0) }
                 if made.count > live.count {
                     Button(showExpired ? "Hide expired" : "Show \(made.count - live.count) expired") { withAnimation { showExpired.toggle() } }
-                        .font(.caption.weight(.medium))
+                        .font(.ui.caption.weight(.medium))
                         .foregroundStyle(Theme.fgMuted)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
@@ -99,7 +99,7 @@ struct SetTokensPane: View {
                         SetItemRow(title: host, detail: "\(setCount(ts.count, "sign-in", "sign-ins")) · first \(setRelative(first))") {
                             SetMark(name: "apple.terminal", size: 16, tone: Theme.fgSubtle)
                         } trailing: {
-                            Text(last.map { "Used \(setRelative($0))" } ?? "Never used").font(.caption).foregroundStyle(Theme.fgMuted)
+                            Text(last.map { "Used \(setRelative($0))" } ?? "Never used").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                             SetMoreMenu(label: "More for \(host)") {
                                 Button("Revoke All…", systemImage: "trash", role: .destructive) { revokingHost = SetHostRevoke(host: host, ids: ts.map(\.id)) }
                             }
@@ -179,7 +179,7 @@ private struct SetCreateTokenSheet: View {
         Group {
             if let token {
                 SetSheet(title: "Token created", cancel: "Done") {
-                    Text("Shown only now. Copy it into your CI secrets or the agent’s settings.").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                    Text("Shown only now. Copy it into your CI secrets or the agent’s settings.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                     SetCopyField(value: token, label: "Copy token")
                 }
                 .interactiveDismissDisabled()
@@ -192,7 +192,7 @@ private struct SetCreateTokenSheet: View {
                         PickerRow(label: "Expires", selection: $days, options: [(30, "In 30 days"), (90, "In 90 days"), (365, "In a year"), (0, "Never")])
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Access").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                        Text("Access").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                         SetChoiceList(selection: $role, options: SetTokenAccess.all.map { (value: $0.role, title: $0.label, detail: $0.hint) })
                     }
                     projectAccess
@@ -207,7 +207,7 @@ private struct SetCreateTokenSheet: View {
     /// searchable list (ProjectAccess.tsx).
     private var projectAccess: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Project access").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Text("Project access").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             SetChoiceList(selection: Binding(get: { onlySome }, set: { onlySome = $0; if !$0 { scope = [] } }), options: [
                 (value: false, title: "All projects", detail: "Including projects created later"),
                 (value: true, title: "Only selected", detail: "Choose the projects it can reach"),
@@ -224,7 +224,7 @@ private struct SetCreateTokenSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 40)
                 .background(Theme.field, in: .rect(cornerRadius: Theme.control))
@@ -238,12 +238,12 @@ private struct SetCreateTokenSheet: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                                    .font(.body)
+                                    .font(.ui.body)
                                     .foregroundStyle(on ? Theme.fg : Theme.fgSubtle)
                                 ProjectLogo(address: p.logo, installation: session.installation, size: 22)
-                                Text(p.name).font(.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
+                                Text(p.name).font(.ui.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
                                 Spacer(minLength: 8)
-                                Text(setCount((p.preview ?? []).count, "service", "services")).font(.caption2).foregroundStyle(Theme.fgSubtle)
+                                Text(setCount((p.preview ?? []).count, "service", "services")).font(.ui.caption2).foregroundStyle(Theme.fgSubtle)
                             }
                             .padding(.horizontal, 16)
                             .frame(minHeight: 44)

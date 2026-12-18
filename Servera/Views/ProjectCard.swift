@@ -15,12 +15,12 @@ struct ProjectCard: View {
                 ProjectLogo(address: project.logo, installation: installation, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(project.name)
-                        .font(.body.weight(.semibold))
+                        .font(.ui.body.weight(.semibold))
                         .foregroundStyle(Theme.fg)
                         .lineLimit(1)
                     if let description = project.description, !description.isEmpty {
                         Text(description)
-                            .font(.footnote)
+                            .font(.ui.footnote)
                             .foregroundStyle(Theme.fgMuted)
                             .lineLimit(1)
                     }
@@ -42,7 +42,7 @@ struct ProjectCard: View {
                     .lineLimit(1)
                     .layoutPriority(1)
             }
-            .font(.footnote)
+            .font(.ui.footnote)
             .padding(.horizontal, 12)
             .padding(.top, 12)
             .padding(.bottom, 6)
@@ -67,7 +67,7 @@ private struct PreviewGround: View {
             DottedGround().clipShape(.rect(cornerRadius: Theme.card))
             if services.isEmpty {
                 Text("No services yet")
-                    .font(.footnote)
+                    .font(.ui.footnote)
                     .foregroundStyle(Theme.fgSubtle)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 4)
@@ -172,7 +172,7 @@ private struct MoreTile: View {
 
     var body: some View {
         Text("+\(count)")
-            .font(.subheadline.weight(.medium).monospacedDigit())
+            .font(.ui.subheadline.weight(.medium).monospacedDigit())
             .foregroundStyle(Theme.fgMuted)
             .frame(width: 48, height: 48)
             .background(Theme.surface2, in: .rect(cornerRadius: Theme.card))

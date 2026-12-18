@@ -86,7 +86,7 @@ struct DBTableList: View {
                     VStack(alignment: .leading, spacing: 6) {
                         if schemas.count > 1 {
                             Text(schema.uppercased())
-                                .font(.caption2.weight(.semibold))
+                                .font(.ui.caption2.weight(.semibold))
                                 .tracking(0.6)
                                 .foregroundStyle(Theme.fgSubtle)
                                 .padding(.horizontal, 4)
@@ -97,7 +97,7 @@ struct DBTableList: View {
                     }
                 }
                 if shown.isEmpty {
-                    Text("No \(noun == "tables" ? "table" : "collection") matches.").font(.subheadline).foregroundStyle(Theme.fgMuted).padding(.horizontal, 4)
+                    Text("No \(noun == "tables" ? "table" : "collection") matches.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted).padding(.horizontal, 4)
                 }
             }
             .padding(16)
@@ -112,20 +112,20 @@ struct DBTableList: View {
         return Button { choose(t.id) } label: {
             HStack(spacing: 10) {
                 Image(systemName: isTable ? "tablecells" : "eye")
-                    .font(.footnote)
+                    .font(.ui.footnote)
                     .foregroundStyle(Theme.fgSubtle)
                     .frame(width: 18)
                     .accessibilityLabel(isTable ? "" : t.kind)
                 Text(t.name)
-                    .font(.subheadline.weight(on ? .semibold : .regular))
+                    .font(.ui.subheadline.weight(on ? .semibold : .regular))
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 Spacer(minLength: 6)
                 if t.estimate >= 0 {
-                    Text(DBFormat.compact(t.estimate)).font(.caption.monospacedDigit()).foregroundStyle(Theme.fgSubtle)
+                    Text(DBFormat.compact(t.estimate)).font(.ui.caption.monospacedDigit()).foregroundStyle(Theme.fgSubtle)
                 }
                 if selection == nil {
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                    Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
                 }
             }
             .padding(.horizontal, 14)
@@ -192,7 +192,7 @@ struct DBRowsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let back {
                     Button { leave(.back, run: back) } label: {
-                        Label("Tables", systemImage: "chevron.left").font(.subheadline.weight(.medium))
+                        Label("Tables", systemImage: "chevron.left").font(.ui.subheadline.weight(.medium))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.fgMuted)
@@ -234,12 +234,12 @@ struct DBRowsView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("\(table.schema != "public" ? Text("\(table.schema).").foregroundStyle(Theme.fgSubtle).fontWeight(.regular) : Text(""))\(table.name)")
-                .font(.title3.weight(.semibold))
+                .font(.ui.title3.weight(.semibold))
                 .foregroundStyle(Theme.fg)
                 .lineLimit(1)
             if let p = page {
                 Text("\(p.exact ? "" : "~")\(DBFormat.count(max(p.total, 0))) \(p.total == 1 ? "row" : "rows")")
-                    .font(.footnote.monospacedDigit())
+                    .font(.ui.footnote.monospacedDigit())
                     .foregroundStyle(Theme.fgMuted)
             }
             Spacer(minLength: 4)
@@ -264,16 +264,16 @@ struct DBRowsView: View {
                     HStack(spacing: 5) {
                         Text(f.c).fontWeight(.medium).foregroundStyle(Theme.fg)
                         Text(f.label).foregroundStyle(Theme.fgMuted)
-                        if f.takesValue, let v = f.v { Text(v).font(.caption.monospaced()).foregroundStyle(Theme.fg) }
+                        if f.takesValue, let v = f.v { Text(v).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg) }
                         Button {
                             leave(.filters(filters.enumerated().filter { $0.offset != i }.map(\.element)))
                         } label: {
-                            Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(Theme.fgMuted).frame(width: 22, height: 22)
+                            Image(systemName: "xmark").font(.ui.caption2.weight(.bold)).foregroundStyle(Theme.fgMuted).frame(width: 22, height: 22)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Remove filter")
                     }
-                    .font(.caption)
+                    .font(.ui.caption)
                     .padding(.leading, 10)
                     .padding(.trailing, 4)
                     .frame(height: 30)
@@ -286,20 +286,20 @@ struct DBRowsView: View {
     private var pendingBar: some View {
         HStack(spacing: 8) {
             Text("\(pending) \(pending == 1 ? "change" : "changes") to apply")
-                .font(.subheadline.weight(.semibold))
+                .font(.ui.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.change)
             Spacer(minLength: 4)
             Button("Discard") {
                 staged = [:]
                 inserts = []
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .foregroundStyle(Theme.fg)
             .buttonStyle(.plain)
             .padding(.horizontal, 8)
             Button { Task { await apply() } } label: {
                 Text(applying ? "Applying…" : "Apply")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.ui.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .frame(height: 32)
@@ -343,7 +343,7 @@ struct DBRowsView: View {
         if let p = page, !p.rows.isEmpty {
             HStack {
                 Text("\(DBFormat.count(offset + 1))–\(DBFormat.count(offset + p.rows.count))\(p.total >= 0 ? " of \(p.exact ? "" : "~")\(DBFormat.count(p.total))" : "")")
-                    .font(.footnote.monospacedDigit())
+                    .font(.ui.footnote.monospacedDigit())
                     .foregroundStyle(Theme.fgMuted)
                 Spacer()
                 DBIconButton(systemImage: "chevron.left", label: "Previous page") { leave(.page(max(0, offset - Self.pageSize))) }
@@ -570,12 +570,12 @@ private struct DBRowSheet: View {
         let canChange = editing && (editable || isNew) && c.generated != true
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(c.name).font(.footnote.weight(.semibold)).foregroundStyle(Theme.fg)
-                if let type = c.type { Text(type).font(.caption2).foregroundStyle(Theme.fgSubtle) }
-                if c.pk == true { Text("primary key").font(.caption2).foregroundStyle(Theme.fgSubtle) }
+                Text(c.name).font(.ui.footnote.weight(.semibold)).foregroundStyle(Theme.fg)
+                if let type = c.type { Text(type).font(.ui.caption2).foregroundStyle(Theme.fgSubtle) }
+                if c.pk == true { Text("primary key").font(.ui.caption2).foregroundStyle(Theme.fgSubtle) }
                 Spacer(minLength: 4)
                 if edited {
-                    Text("changed").font(.caption2.weight(.medium)).foregroundStyle(Theme.change)
+                    Text("changed").font(.ui.caption2.weight(.medium)).foregroundStyle(Theme.change)
                 } else if let value {
                     DBCopyButton(value: value, label: "Copy \(c.name)")
                 }
@@ -588,18 +588,18 @@ private struct DBRowSheet: View {
                     .accessibilityLabel(c.name)
                 if c.nullable == true {
                     Button("Set NULL") { draft.updateValue(nil, forKey: c.name) }
-                        .font(.caption)
+                        .font(.ui.caption)
                         .foregroundStyle(Theme.fgMuted)
                         .buttonStyle(.plain)
                 }
             } else if let json {
                 ScrollView(.horizontal) {
-                    Text(json).font(.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled).padding(12)
+                    Text(json).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled).padding(12)
                 }
                 .frame(maxHeight: 290)
                 .background(Theme.surface2, in: .rect(cornerRadius: Theme.control))
             } else if let value, !value.isEmpty {
-                Text(value).font(.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled)
+                Text(value).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 DBCellText(value: value)

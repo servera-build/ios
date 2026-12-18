@@ -16,7 +16,7 @@ struct HomeInfoButton: View {
     var body: some View {
         Button { shown = true } label: {
             Image(systemName: "info.circle")
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(Theme.fgSubtle)
                 .padding(4)
                 .contentShape(.rect)
@@ -25,7 +25,7 @@ struct HomeInfoButton: View {
         .accessibilityLabel("More about this")
         .popover(isPresented: $shown) {
             Text(text)
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 280, alignment: .leading)
@@ -47,9 +47,9 @@ struct HomeSection<Content: View, Action: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 6) {
-                Text(title).font(.headline).foregroundStyle(Theme.fg)
+                Text(title).font(.ui.headline).foregroundStyle(Theme.fg)
                 if let count {
-                    Text("\(count)").font(.headline).foregroundStyle(Theme.fgSubtle).monospacedDigit()
+                    Text("\(count)").font(.ui.headline).foregroundStyle(Theme.fgSubtle).monospacedDigit()
                 }
                 if let info { HomeInfoButton(text: info) }
                 Spacer(minLength: 8)
@@ -80,7 +80,7 @@ struct HomeSnippet: View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 HStack {
-                    Text(title).font(.caption.monospaced()).foregroundStyle(Theme.fgMuted)
+                    Text(title).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted)
                     Spacer()
                     copy
                 }
@@ -91,7 +91,7 @@ struct HomeSnippet: View {
             }
             HStack(alignment: code.contains("\n") ? .top : .center, spacing: 8) {
                 Text(code)
-                    .font(.footnote.monospaced())
+                    .font(.ui.footnote.monospaced())
                     .foregroundStyle(Theme.fg)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -112,7 +112,7 @@ struct HomeSnippet: View {
             copied = true
         } label: {
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(copied ? Theme.success : Theme.fgMuted)
                 .frame(width: 36, height: 36)
                 .contentShape(.rect)
@@ -157,8 +157,8 @@ struct HomeErrorLine: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "exclamationmark.circle").font(.footnote)
-            Text(text).font(.footnote).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "exclamationmark.circle").font(.ui.footnote)
+            Text(text).font(.ui.footnote).fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Theme.danger)
         .frame(maxWidth: .infinity, alignment: .leading)

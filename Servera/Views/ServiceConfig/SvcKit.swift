@@ -58,9 +58,9 @@ struct SvcSetting<Content: View, Action: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline).foregroundStyle(Theme.fg)
+                    Text(title).font(.ui.headline).foregroundStyle(Theme.fg)
                     if let detail, !detail.isEmpty {
-                        Text(detail).font(.footnote).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                        Text(detail).font(.ui.footnote).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -104,9 +104,9 @@ struct SvcToggleSetting<Content: View>: View {
         CardList {
             Toggle(isOn: $isOn) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline).foregroundStyle(Theme.fg)
+                    Text(title).font(.ui.headline).foregroundStyle(Theme.fg)
                     if let detail {
-                        Text(detail).font(.footnote).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                        Text(detail).font(.ui.footnote).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -160,7 +160,7 @@ struct SvcOptionalSetting<Content: View>: View {
                     onClear()
                     open = false
                 }
-                .font(.footnote.weight(.medium))
+                .font(.ui.footnote.weight(.medium))
                 .foregroundStyle(Theme.fgMuted)
             }
         } content: {
@@ -196,11 +196,11 @@ struct SvcChoiceList<Value: Hashable>: View {
                 } label: {
                     HStack(spacing: 14) {
                         Image(systemName: on ? "largecircle.fill.circle" : "circle")
-                            .font(.title3)
+                            .font(.ui.title3)
                             .foregroundStyle(on ? Theme.accent : Theme.fgSubtle)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(option.label).font(.subheadline.weight(.medium)).foregroundStyle(on ? Theme.fg : Theme.fgMuted)
-                            Text(option.detail).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                            Text(option.label).font(.ui.subheadline.weight(.medium)).foregroundStyle(on ? Theme.fg : Theme.fgMuted)
+                            Text(option.detail).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
                     }
@@ -235,12 +235,12 @@ struct SvcTagList: View {
         CardList {
             ForEach(values, id: \.self) { value in
                 HStack {
-                    Text(value).font(.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
+                    Text(value).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
                     Spacer()
                     Button {
                         values.removeAll { $0 == value }
                     } label: {
-                        Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                        Image(systemName: "xmark").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove \(value)")
@@ -250,7 +250,7 @@ struct SvcTagList: View {
             }
             HStack {
                 TextField(placeholder, text: $draft)
-                    .font(.subheadline.monospaced())
+                    .font(.ui.subheadline.monospaced())
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .onSubmit(add)
@@ -297,7 +297,7 @@ struct SvcTextField: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .foregroundStyle(Theme.fg)
-            if let trailing { Text(trailing).font(.footnote).foregroundStyle(Theme.fgSubtle) }
+            if let trailing { Text(trailing).font(.ui.footnote).foregroundStyle(Theme.fgSubtle) }
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
@@ -324,7 +324,7 @@ struct SvcLabeledField: View {
     @ViewBuilder
     private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+            Text(label).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
             SvcTextField(placeholder: placeholder, text: $text, keyboard: keyboard)
         }
     }
@@ -365,13 +365,13 @@ struct SvcInfoButton: View {
         Button {
             shown = true
         } label: {
-            Image(systemName: "info.circle").font(.footnote).foregroundStyle(Theme.fgSubtle)
+            Image(systemName: "info.circle").font(.ui.footnote).foregroundStyle(Theme.fgSubtle)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("About")
         .popover(isPresented: $shown) {
             Text(text)
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(Theme.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 300)
@@ -399,7 +399,7 @@ struct SvcPill: View {
     private var iosBody: some View {
         Button(action: action) {
             Text(title)
-                .font(.footnote.weight(.medium))
+                .font(.ui.footnote.weight(.medium))
                 .foregroundStyle(on ? Theme.accentFg : Theme.fgMuted)
                 .padding(.horizontal, 12)
                 .frame(height: 30)
@@ -425,7 +425,7 @@ struct SvcFailure: View {
     @ViewBuilder
     private var iosBody: some View {
         Label(text, systemImage: "exclamationmark.circle")
-            .font(.footnote)
+            .font(.ui.footnote)
             .foregroundStyle(Theme.danger)
             .fixedSize(horizontal: false, vertical: true)
     }

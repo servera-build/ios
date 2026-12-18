@@ -31,10 +31,10 @@ struct ProjDangerSection: View {
                         ForEach(list) { s in
                             HStack(spacing: 14) {
                                 s.icon
-                                Text(s.service.name).font(.body.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                                Text(s.service.name).font(.ui.body.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
                                 Spacer(minLength: 8)
                                 Button("Delete", role: .destructive) { removing = s }
-                                    .font(.subheadline.weight(.medium))
+                                    .font(.ui.subheadline.weight(.medium))
                                     .foregroundStyle(Theme.danger)
                                     .accessibilityLabel("Delete \(s.service.name)")
                             }
@@ -48,10 +48,10 @@ struct ProjDangerSection: View {
             PaneSection("Project") {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Delete \(Text(project.name).fontWeight(.semibold)) with every service and its data in every environment.")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fg)
                     Button("Delete Project", role: .destructive) { deletingProject = true }
-                        .font(.subheadline.weight(.semibold))
+                        .font(.ui.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .frame(height: 40)

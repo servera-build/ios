@@ -14,7 +14,7 @@ struct ServersScreen: View {
 
     var body: some View {
         PaneScroll {
-            Text(Self.summary).font(.subheadline).foregroundStyle(Theme.fgMuted).padding(.top, -12)
+            Text(Self.summary).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).padding(.top, -12)
             if !session.isAdmin {
                 // Servers are the installation's: someone else is told whose they are.
                 ScreenMessage(title: "Managed by the administrator",
@@ -127,9 +127,9 @@ struct ServersScreen: View {
 
     private func total(_ label: String, value: String, of: String, pct: Double?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted)
-            Text(value).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-            Text(of).font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
+            Text(label).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
+            Text(value).font(.ui.title3.weight(.semibold)).foregroundStyle(Theme.fg).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            Text(of).font(.ui.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
             if let pct { HomeMeter(percent: pct, label: label).padding(.top, 6) } else { Color.clear.frame(height: 6).padding(.top, 6) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -152,10 +152,10 @@ struct NodeRow: View {
         HStack(spacing: 14) {
             StatusDot(tone: state.tone, pulsing: state.id == .pending)
             VStack(alignment: .leading, spacing: 2) {
-                Text(node.name).font(.body.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                Text(node.name).font(.ui.body.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
                 if node.online, !wide {
                     Text("CPU \(nodePercent(u.cpu)) · Memory \(nodePercent(u.memory)) · Disk \(nodePercent(u.disk))")
-                        .font(.caption).foregroundStyle(Theme.fgMuted).monospacedDigit().lineLimit(1)
+                        .font(.ui.caption).foregroundStyle(Theme.fgMuted).monospacedDigit().lineLimit(1)
                 }
                 Group {
                     if state.id != .online {
@@ -164,7 +164,7 @@ struct NodeRow: View {
                         Text(place)
                     }
                 }
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgMuted)
                 .lineLimit(1)
             }
@@ -175,17 +175,17 @@ struct NodeRow: View {
                     cell("Memory", u.memory, c?.memoryBytes.map(homeBytes) ?? "")
                     cell("Disk", u.disk, c?.diskBytes.map(homeBytes) ?? "")
                 } else {
-                    Text(state.detail ?? "").font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(2)
+                    Text(state.detail ?? "").font(.ui.caption).foregroundStyle(Theme.fgSubtle).lineLimit(2)
                         .frame(minWidth: 300, maxWidth: .infinity, alignment: .leading)
                 }
             }
             Text(node.online ? "\(node.services ?? 0)" : "—")
-                .font(.body.weight(.medium))
+                .font(.ui.body.weight(.medium))
                 .foregroundStyle(Theme.fg)
                 .monospacedDigit()
                 .frame(minWidth: 28, alignment: .trailing)
                 .accessibilityLabel(node.online ? homePlural(node.services ?? 0, "service") : "")
-            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+            Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
         }
         .padding(.leading, 10)
         .padding(.trailing, 16)
@@ -197,9 +197,9 @@ struct NodeRow: View {
     private func cell(_ label: String, _ pct: Double?, _ of: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(nodePercent(pct)).font(.caption.weight(.medium)).foregroundStyle((pct ?? 0) > 90 ? Theme.danger : Theme.fg).monospacedDigit()
+                Text(nodePercent(pct)).font(.ui.caption.weight(.medium)).foregroundStyle((pct ?? 0) > 90 ? Theme.danger : Theme.fg).monospacedDigit()
                 Spacer(minLength: 4)
-                Text(of).font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
+                Text(of).font(.ui.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
             }
             if let pct { HomeMeter(percent: pct, label: label) } else { Capsule().fill(Theme.surface3.opacity(0.6)).frame(height: 6) }
         }

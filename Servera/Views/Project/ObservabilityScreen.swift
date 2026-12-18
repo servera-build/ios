@@ -110,7 +110,7 @@ struct ObservabilityScreen: View {
                     Image(systemName: "clock").foregroundStyle(Theme.fgMuted)
                     Text(ProjObs.ranges.first { $0.0 == range }?.1 ?? range)
                 }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.fg)
                 .padding(.horizontal, 12)
                 .frame(height: 34)
@@ -122,7 +122,7 @@ struct ObservabilityScreen: View {
                     ProjDot(tone: live ? .success : .neutral, busy: live).id(live)
                     Text(live ? "Live" : "Paused")
                 }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(live ? Theme.success : Theme.fgMuted)
                 .padding(.horizontal, 12)
                 .frame(height: 34)
@@ -182,7 +182,7 @@ struct ObservabilityScreen: View {
             Menu {
                 menu(b, index: i, count: list.count)
             } label: {
-                Image(systemName: "ellipsis").font(.body).foregroundStyle(Theme.fgMuted).frame(width: 32, height: 28).contentShape(.rect)
+                Image(systemName: "ellipsis").font(.ui.body).foregroundStyle(Theme.fgMuted).frame(width: 32, height: 28).contentShape(.rect)
             }
             .accessibilityLabel("\(b.title) options")
         } content: {
@@ -210,9 +210,9 @@ struct ObservabilityScreen: View {
                 GridRow { mini(0.35, 2); mini(0.65, 3) }
             }
             .accessibilityHidden(true)
-            Text("Observe this environment").font(.title3.weight(.semibold)).foregroundStyle(Theme.fg).padding(.top, 28)
+            Text("Observe this environment").font(.ui.title3.weight(.semibold)).foregroundStyle(Theme.fg).padding(.top, 28)
             Text("Usage, resource charts, HTTP traffic and logs of every service here, on one page you arrange yourself.")
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)

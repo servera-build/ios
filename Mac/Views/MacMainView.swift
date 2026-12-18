@@ -114,6 +114,8 @@ struct MacMainView: View {
         }
         .navigationTitle(title)
         .onChange(of: MacSettingsState.shared.openRequest) { selection = .settings }
+        // Another place chosen while New Project is open leaves it.
+        .onChange(of: selection) { newProject = nil }
         .task(id: session.isAdmin) {
             guard session.isAdmin else { version = nil; return }
             while !Task.isCancelled {
@@ -199,13 +201,6 @@ struct MacMainView: View {
                 selection = .projects
             }
         }
-        .sheet(item: $newProject) { request in
-            HomeNewProjectSheet(installation: installation, workspaceID: session.workspace?.id, start: request.start) { created in
-                newProject = nil
-                Task { await open(created) }
-            }
-            .frame(minWidth: 640, idealWidth: 720, minHeight: 640, idealHeight: 760)
-        }
         .sheet(item: $welcome) { step in
             HomeWelcomeSheet(step: step) { start in
                 welcome = nil
@@ -281,6 +276,28 @@ struct MacMainView: View {
 
     @ViewBuilder
     private var detail: some View {
+        if let request = newProject {
+            // New Project is a page of the window (NewProjectPage.tsx): its palette over the mark.
+            MacNewProjectPage(installation: installation, workspaceID: session.workspace?.id, start: request.start,
+                              onCreated: { created in
+                                  newProject = nil
+                                  Task { await open(created) }
+                              },
+                              onCancel: { newProject = nil })
+                .id(request.id)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        DSButton("Cancel", variant: .ghost, size: .sm) { newProject = nil }.keyboardShortcut(.cancelAction)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+        } else {
+            places
+        }
+    }
+
+    @ViewBuilder
+    private var places: some View {
         switch selection {
         case .settings:
             MacSettingsPage()

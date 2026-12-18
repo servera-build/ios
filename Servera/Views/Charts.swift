@@ -29,23 +29,23 @@ struct TrendChart: View {
             VStack(alignment: .leading, spacing: 2) {
                 if let about {
                     HStack(spacing: 4) {
-                        Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                        Text(label).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                         HomeInfoButton(text: about)
                     }
                 } else {
-                    Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                    Text(label).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                 }
                 Text(point.map { format($0.1) } ?? value)
-                    .font(.title3.weight(.semibold))
+                    .font(.ui.title3.weight(.semibold))
                     .foregroundStyle(point == nil ? Theme.fg : tone)
                     .monospacedDigit()
                     .contentTransition(.numericText())
                 if let point {
                     Text(Clock.time(point.0, seconds: false) + (Calendar.current.isDateInToday(point.0) ? "" : " · " + point.0.formatted(.dateTime.day().month(.abbreviated))))
-                        .font(.caption.monospacedDigit())
+                        .font(.ui.caption.monospacedDigit())
                         .foregroundStyle(Theme.fgMuted)
                 } else if let line = note ?? peak {
-                    Text(line).font(.caption).foregroundStyle(Theme.fgSubtle)
+                    Text(line).font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                 }
             }
             .frame(width: 104, alignment: .leading)

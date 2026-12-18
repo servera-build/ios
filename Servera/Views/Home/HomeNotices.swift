@@ -119,10 +119,10 @@ struct HomeUpdateNotice: View {
 
     private func text(tone: Color, icon: String, title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).font(.title3).foregroundStyle(tone).frame(width: 22)
+            Image(systemName: icon).font(.ui.title3).foregroundStyle(tone).frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body.weight(.semibold)).foregroundStyle(Theme.fg)
-                Text(detail).font(.subheadline).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.ui.body.weight(.semibold)).foregroundStyle(Theme.fg)
+                Text(detail).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -135,7 +135,7 @@ struct HomeUpdateNotice: View {
                 if let v: HomeVersionInfo = try? await session.client.post("/system/version/notice", body: body()) { changed(v) }
             }
         } label: {
-            Image(systemName: "xmark").font(.subheadline.weight(.medium)).foregroundStyle(Theme.fgSubtle).frame(width: 34, height: 34)
+            Image(systemName: "xmark").font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fgSubtle).frame(width: 34, height: 34)
         }
         .buttonStyle(.plain)
         .disabled(busy)
@@ -160,8 +160,8 @@ struct HomeSetupChecklist: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 14) {
                     HStack(spacing: 8) {
-                        Text("Finish setting up").font(.body.weight(.semibold)).foregroundStyle(Theme.fg)
-                        Text("\(done) of \(checklist.items.count)").font(.body).foregroundStyle(Theme.fgMuted).monospacedDigit()
+                        Text("Finish setting up").font(.ui.body.weight(.semibold)).foregroundStyle(Theme.fg)
+                        Text("\(done) of \(checklist.items.count)").font(.ui.body).foregroundStyle(Theme.fgMuted).monospacedDigit()
                     }
                     ProgressView(value: Double(done), total: Double(checklist.items.count))
                         .tint(Theme.success)
@@ -176,7 +176,7 @@ struct HomeSetupChecklist: View {
                             }
                         }
                     } label: {
-                        Image(systemName: "xmark").font(.subheadline.weight(.medium)).foregroundStyle(Theme.fgSubtle).frame(width: 34, height: 34)
+                        Image(systemName: "xmark").font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fgSubtle).frame(width: 34, height: 34)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Dismiss the setup list")
@@ -188,13 +188,13 @@ struct HomeSetupChecklist: View {
                             HStack(alignment: .top, spacing: 12) {
                                 Circle().strokeBorder(Theme.borderStrong, lineWidth: 1.5).frame(width: 18, height: 18).padding(.top, 1)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.item.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
-                                    Text(entry.item.why).font(.caption).foregroundStyle(Theme.fgMuted)
+                                    Text(entry.item.title).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                                    Text(entry.item.why).font(.ui.caption).foregroundStyle(Theme.fgMuted)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .multilineTextAlignment(.leading)
                                 }
                                 Spacer(minLength: 4)
-                                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Theme.fgSubtle).padding(.top, 3)
+                                Image(systemName: "chevron.right").font(.ui.caption2.weight(.semibold)).foregroundStyle(Theme.fgSubtle).padding(.top, 3)
                             }
                             .padding(.vertical, 10)
                             .contentShape(.rect)
@@ -204,8 +204,8 @@ struct HomeSetupChecklist: View {
                 }
                 if !finished.isEmpty {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(systemName: "checkmark").font(.caption2.weight(.bold)).foregroundStyle(Theme.success)
-                        Text("Done: \(finished.joined(separator: ", "))").font(.caption).foregroundStyle(Theme.fgSubtle)
+                        Image(systemName: "checkmark").font(.ui.caption2.weight(.bold)).foregroundStyle(Theme.success)
+                        Text("Done: \(finished.joined(separator: ", "))").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                     }
                 }
             }
@@ -232,11 +232,11 @@ struct HomeOffsiteNotice: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 10) {
                         Circle().fill(Theme.warning).frame(width: 10, height: 10)
-                        Text("Backups stay on this server only").font(.body.weight(.semibold)).foregroundStyle(Theme.fg)
+                        Text("Backups stay on this server only").font(.ui.body.weight(.semibold)).foregroundStyle(Theme.fg)
                         HomeInfoButton(text: "Servera backs up every database each day, on this server. An off-site destination (S3-compatible storage or SFTP) gets encrypted copies, and for Postgres every minute of changes, so they survive losing the server.")
                     }
                     Text("If this server is lost, its backups go with it.")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fgMuted)
                         .padding(.leading, 20)
                 }
@@ -270,7 +270,7 @@ struct HomeCompactButton: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .foregroundStyle(primary ? Theme.accentFg : quiet ? Theme.fgMuted : Theme.fg)
             .padding(.horizontal, 14)
             .frame(height: 36)

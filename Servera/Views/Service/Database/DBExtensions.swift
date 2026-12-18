@@ -33,7 +33,7 @@ struct DBExtensionsSetting: View {
             }
         } content: {
             if !context.dbRunning {
-                Text("Start the database to manage its extensions.").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                Text("Start the database to manage its extensions.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
             } else {
                 LoadableView(state: list, skeletonRows: 3, retry: load) { all in
                     let mine = all.filter { $0.installed != nil || $0.declared }
@@ -42,7 +42,7 @@ struct DBExtensionsSetting: View {
                             DBExtensionRow(e: e) {
                                 if session.isAdmin, e.name != "plpgsql" {
                                     Button { removing = e } label: {
-                                        Label("Remove", systemImage: "trash").font(.footnote.weight(.medium)).labelStyle(.titleAndIcon)
+                                        Label("Remove", systemImage: "trash").font(.ui.footnote.weight(.medium)).labelStyle(.titleAndIcon)
                                     }
                                     .buttonStyle(.plain)
                                     .foregroundStyle(Theme.fgMuted)
@@ -122,13 +122,13 @@ private struct DBExtensionRow<Action: View>: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(e.name).font(.body.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1).layoutPriority(1)
-                    Text(e.installed ?? e.version).font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
-                    if e.preload { Text("Loads at start").font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1) }
+                    Text(e.name).font(.ui.body.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1).layoutPriority(1)
+                    Text(e.installed ?? e.version).font(.ui.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
+                    if e.preload { Text("Loads at start").font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1) }
                 }
-                if e.declared, e.installed == nil { Text("Waiting for a deploy").font(.caption.weight(.medium)).foregroundStyle(Theme.change) }
+                if e.declared, e.installed == nil { Text("Waiting for a deploy").font(.ui.caption.weight(.medium)).foregroundStyle(Theme.change) }
                 if let comment = e.comment, !comment.isEmpty {
-                    Text(comment).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                    Text(comment).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
                 }
             }
             Spacer(minLength: 4)
@@ -168,7 +168,7 @@ private struct DBExtensionPicker: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("\(total) extensions this image ships. One tap installs one in this database.")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fgMuted)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
@@ -177,9 +177,9 @@ private struct DBExtensionPicker: View {
                                 Button { category = c } label: {
                                     HStack(spacing: 5) {
                                         Text(c ?? "All")
-                                        Text("\(n)").font(.caption2.monospacedDigit()).foregroundStyle(category == c ? Theme.accentFg.opacity(0.7) : Theme.fgSubtle)
+                                        Text("\(n)").font(.ui.caption2.monospacedDigit()).foregroundStyle(category == c ? Theme.accentFg.opacity(0.7) : Theme.fgSubtle)
                                     }
-                                    .font(.footnote.weight(.medium))
+                                    .font(.ui.footnote.weight(.medium))
                                     .foregroundStyle(category == c ? Theme.accentFg : Theme.fgMuted)
                                     .padding(.horizontal, 12)
                                     .frame(height: 30)
@@ -216,7 +216,7 @@ private struct DBExtensionPicker: View {
 
     private func group(_ title: String, _ items: [DBExtension]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(.caption2.weight(.medium)).tracking(0.6).foregroundStyle(Theme.fgSubtle).padding(.horizontal, 4)
+            Text(title.uppercased()).font(.ui.caption2.weight(.medium)).tracking(0.6).foregroundStyle(Theme.fgSubtle).padding(.horizontal, 4)
             CardList { ForEach(items) { row($0) } }
         }
     }
@@ -224,7 +224,7 @@ private struct DBExtensionPicker: View {
     private func row(_ e: DBExtension) -> some View {
         DBExtensionRow(e: e) {
             if installed.contains(e.name) {
-                Label("Installed", systemImage: "checkmark").font(.footnote.weight(.medium)).foregroundStyle(Theme.success)
+                Label("Installed", systemImage: "checkmark").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.success)
             } else {
                 SmallButton(title: "Install", systemImage: "arrow.down.circle", busy: installing == e.name) { install(e.name) }
                     .disabled(installing != nil && installing != e.name)

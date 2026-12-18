@@ -67,7 +67,7 @@ struct OverviewTab: View {
                 SectionHeading(title: "Deploys") {
                     if deployments.count > 3, context.service.kind != "database" {
                         Button("All deploys") { showTab(.deployments) }
-                            .font(.footnote)
+                            .font(.ui.footnote)
                             .foregroundStyle(Theme.fgMuted)
                     }
                 }
@@ -79,16 +79,16 @@ struct OverviewTab: View {
                                 .frame(width: 8, height: 8)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(d.title)
-                                    .font(.subheadline)
+                                    .font(.ui.subheadline)
                                     .foregroundStyle(Theme.fg)
                                     .lineLimit(1)
                                 Text(reason(d) ?? "\(relativeTime(d.createdAt)) \(triggerName(d.trigger))")
-                                    .font(.caption)
+                                    .font(.ui.caption)
                                     .foregroundStyle(failing(d) ? Theme.danger : Theme.fgSubtle)
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 8)
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.fgSubtle)
+                            Image(systemName: "chevron.right").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                         }
                         .padding(.vertical, 8)
                         .contentShape(.rect)
@@ -178,15 +178,15 @@ private struct StatusHero: View {
             HStack(spacing: 10) {
                 Circle().fill(Theme.danger).frame(width: 10, height: 10)
                 Text(DeploymentTone.label(d.status))
-                    .font(.title3.weight(.bold))
+                    .font(.ui.title3.weight(.bold))
                     .foregroundStyle(Theme.danger)
                 Text(relativeTime(d.finishedAt ?? d.updatedAt ?? d.createdAt))
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fgMuted)
             }
             Text(oom ? "It ran out of memory. Raise its memory limit or find what holds on to memory."
                      : (d.statusDetail.flatMap { $0.isEmpty ? nil : $0 } ?? "It stopped without a message."))
-                .font(.callout)
+                .font(.ui.callout)
                 .foregroundStyle(Theme.fg)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
@@ -240,12 +240,12 @@ private struct StatusHero: View {
             HStack(spacing: 10) {
                 StatusDot(tone: status.tone, pulsing: status.busy)
                 Text(heading(status, d))
-                    .font(.title3.weight(.semibold))
+                    .font(.ui.title3.weight(.semibold))
                     .foregroundStyle(Theme.fg)
             }
             if let summary = summary(d) {
                 Text(summary)
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fgMuted)
                     .lineLimit(2)
             }
@@ -273,9 +273,9 @@ private struct StatusHero: View {
                 Link(destination: url) {
                     HStack(spacing: 5) {
                         Text("Open")
-                        Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgMuted)
+                        Image(systemName: "arrow.up.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgMuted)
                     }
-                    .font(.subheadline.weight(.medium))
+                    .font(.ui.subheadline.weight(.medium))
                     .foregroundStyle(Theme.fg)
                     .padding(.horizontal, 12)
                     .frame(height: 34)
@@ -461,16 +461,16 @@ private struct Facts: View {
                 row("TCP", copy: "\(p.domain):\(p.publicPort)") {
                     HStack(spacing: 6) {
                         Text(verbatim: "\(p.domain):\(p.publicPort)").lineLimit(1)
-                        Image(systemName: "arrow.right").font(.caption2).foregroundStyle(Theme.fgSubtle).accessibilityLabel("to")
+                        Image(systemName: "arrow.right").font(.ui.caption2).foregroundStyle(Theme.fgSubtle).accessibilityLabel("to")
                         Text(verbatim: ":\(p.applicationPort)").foregroundStyle(Theme.fgMuted)
                     }
-                    .font(.footnote.monospaced())
+                    .font(.ui.footnote.monospaced())
                 }
             }
             #endif
             row("Private", copy: privateHost) {
                 HStack(spacing: 8) {
-                    Text(privateHost).font(.footnote.monospaced())
+                    Text(privateHost).font(.ui.footnote.monospaced())
                     Text("also \(aliases.joined(separator: ", "))").foregroundStyle(Theme.fgSubtle)
                 }
                 .lineLimit(1)
@@ -481,7 +481,7 @@ private struct Facts: View {
                     Text("\(MacCron.describe(schedule).capitalizedFirst) (UTC)").help(schedule)
                 }
                 #else
-                row("Schedule") { Text("\(schedule) (UTC)").font(.footnote.monospaced()) }
+                row("Schedule") { Text("\(schedule) (UTC)").font(.ui.footnote.monospaced()) }
                 #endif
             }
             if !runsOn.isEmpty {
@@ -493,7 +493,7 @@ private struct Facts: View {
                 row("Disk") { Text(formatBytes(Double(used))) }
             }
         }
-        .font(.subheadline)
+        .font(.ui.subheadline)
         .foregroundStyle(Theme.fg)
         .task { nodes = (try? await context.client.get("/nodes")) ?? [] }
         #if os(macOS)
@@ -553,7 +553,7 @@ private struct Facts: View {
                     toast = Toast(text: "Copied")
                 }
                 .labelStyle(.iconOnly)
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(Theme.fgSubtle)
             }
         }
@@ -582,7 +582,7 @@ private struct Activity: View {
             let points = resources?.points ?? []
             #if os(macOS)
             if quiet(points) {
-                Text("No activity in this range").font(.subheadline).foregroundStyle(Theme.fgMuted).padding(.vertical, 8)
+                Text("No activity in this range").font(.ui.subheadline).foregroundStyle(Theme.fgMuted).padding(.vertical, 8)
             } else {
                 macCharts(points)
             }
@@ -674,7 +674,7 @@ private struct Activity: View {
         HStack(spacing: 2) {
             ForEach(Self.ranges, id: \.1) { label, value in
                 Button(label) { range = value }
-                    .font(.caption.weight(.semibold))
+                    .font(.ui.caption.weight(.semibold))
                     .foregroundStyle(range == value ? Theme.fg : Theme.fgMuted)
                     .frame(width: 38, height: 26)
                     .background(range == value ? Theme.surface3 : .clear, in: .rect(cornerRadius: 7))

@@ -33,10 +33,10 @@ struct SetAccountPane: View {
             HStack(spacing: 14) {
                 SetInitials(name: (user?.name).flatMap { $0.isEmpty ? nil : $0 } ?? user?.email ?? "?", size: 48)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Name").font(.caption).foregroundStyle(Theme.fgMuted)
-                    Text(user?.name ?? " ").font(.body.weight(.medium)).foregroundStyle(Theme.fg)
+                    Text("Name").font(.ui.caption).foregroundStyle(Theme.fgMuted)
+                    Text(user?.name ?? " ").font(.ui.body.weight(.medium)).foregroundStyle(Theme.fg)
                     Text("What the people in your workspaces see, on members and invitations.")
-                        .font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                        .font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 SmallButton(title: "Change") { dashboard = SetDashboardOnly(title: "Change Your Name", pane: "account") }
@@ -44,7 +44,7 @@ struct SetAccountPane: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
             FormRow(label: "Email", detail: "You sign in with it. Ask the installation's administrator to change it.") {
-                Text(user?.email ?? "").font(.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1).minimumScaleFactor(0.8)
+                Text(user?.email ?? "").font(.ui.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1).minimumScaleFactor(0.8)
             }
         }
     }
@@ -58,22 +58,22 @@ struct SetAccountPane: View {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 10) {
-                            Text("Two-step sign-in").font(.subheadline).foregroundStyle(Theme.fg)
+                            Text("Two-step sign-in").font(.ui.subheadline).foregroundStyle(Theme.fg)
                             HStack(spacing: 5) {
                                 SetDot(tone: on ? Theme.success : Theme.warning)
-                                Text(on ? "On" : "Off").font(.caption).foregroundStyle(on ? Theme.success : Theme.warning)
+                                Text(on ? "On" : "Off").font(.ui.caption).foregroundStyle(on ? Theme.success : Theme.warning)
                             }
                         }
                         if !on {
                             Text("A password alone signs in. Add a code from an authenticator app on your phone (1Password, Google Authenticator, Authy…).")
-                                .font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                                .font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     HStack(spacing: 8) {
                         if on {
                             SmallButton(title: "New Recovery Codes") { dashboard = SetDashboardOnly(title: "New Recovery Codes", pane: "account") }
                             Button("Turn Off") { dashboard = SetDashboardOnly(title: "Turn Off Two-Step Sign-In", pane: "account") }
-                                .font(.subheadline.weight(.medium))
+                                .font(.ui.subheadline.weight(.medium))
                                 .foregroundStyle(Theme.fgMuted)
                                 .padding(.horizontal, 6)
                         } else {

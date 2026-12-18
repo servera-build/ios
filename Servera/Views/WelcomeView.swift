@@ -29,10 +29,10 @@ struct WelcomeView: View {
                     .foregroundStyle(Theme.fg)
                     .padding(.bottom, 32)
                 Text("Connect to Servera")
-                    .font(.title.weight(.bold))
+                    .font(.ui.title.weight(.bold))
                     .foregroundStyle(Theme.fg)
                 Text("Account → Phones on your dashboard shows the code.")
-                    .font(.body)
+                    .font(.ui.body)
                     .foregroundStyle(Theme.fgMuted)
                     .multilineTextAlignment(.center)
                     .padding(.top, 8)
@@ -58,7 +58,7 @@ struct WelcomeView: View {
                     .buttonStyle(SecondaryButtonStyle())
 
                     Button("Try the Demo", action: onDemo)
-                        .font(.subheadline.weight(.medium))
+                        .font(.ui.subheadline.weight(.medium))
                         .foregroundStyle(Theme.fgMuted)
                         .padding(.top, 4)
                         .accessibilityIdentifier("try-demo")
@@ -117,7 +117,7 @@ struct LegalLinks: View {
             Text("·").accessibilityHidden(true)
             Link("Support", destination: AppLinks.support)
         }
-        .font(.footnote)
+        .font(.ui.footnote)
         .foregroundStyle(Theme.fgSubtle)
     }
 }

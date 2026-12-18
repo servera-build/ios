@@ -60,11 +60,11 @@ struct ProjEnvironmentsSection: View {
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(e.name).font(.body.weight(.medium)).foregroundStyle(Theme.fg)
+                    Text(e.name).font(.ui.body.weight(.medium)).foregroundStyle(Theme.fg)
                     if e.id == context.environmentID { ProjTag(text: "In view") }
                 }
                 Text("\(e.preview.map { "Preview of pull request #\($0.number), \($0.title) · " } ?? "")Created \(projRelative(e.createdAt))")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgSubtle)
                     .lineLimit(1)
             }
@@ -74,7 +74,7 @@ struct ProjEnvironmentsSection: View {
                 Button("Delete…", systemImage: "trash", role: .destructive) { deleting = e }
                     .disabled(last)
             } label: {
-                Image(systemName: "ellipsis").font(.body).foregroundStyle(Theme.fgMuted).frame(width: 32, height: 32).contentShape(.rect)
+                Image(systemName: "ellipsis").font(.ui.body).foregroundStyle(Theme.fgMuted).frame(width: 32, height: 32).contentShape(.rect)
             }
             .accessibilityLabel("\(e.name) actions")
         }

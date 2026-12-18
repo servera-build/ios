@@ -99,7 +99,7 @@ struct TerminalTab: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
         .overlay(alignment: .topTrailing) {
             Image(systemName: "arrow.up.left.and.arrow.down.right")
-                .font(.footnote.weight(.semibold))
+                .font(.ui.footnote.weight(.semibold))
                 .foregroundStyle(Theme.fgMuted)
                 .padding(12)
         }
@@ -131,7 +131,7 @@ struct TermFullScreen: View {
                     ToolbarItem(placement: .principal) {
                         VStack(spacing: 1) {
                             Text(context.service.name)
-                                .font(.subheadline.weight(.semibold))
+                                .font(.ui.subheadline.weight(.semibold))
                                 .foregroundStyle(Theme.fg)
                                 .lineLimit(1)
                             TermStatus(session: session, mode: choice.mode, font: .caption2)

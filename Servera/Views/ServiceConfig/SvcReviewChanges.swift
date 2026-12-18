@@ -42,7 +42,7 @@ struct SvcReviewChangesSheet: View {
                         SvcFailure(text: reason)
                     case .loaded:
                         if services.isEmpty {
-                            Text("Nothing waits for a deploy.").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                            Text("Nothing waits for a deploy.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                         }
                         ForEach(services) { entry in group(entry) }
                     }
@@ -74,7 +74,7 @@ struct SvcReviewChangesSheet: View {
                 .accessibilityLabel("Note")
             Button { Task { await deploy() } } label: {
                 Text(deploying ? "Deploying…" : label)
-                    .font(.body.weight(.semibold))
+                    .font(.ui.body.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(Theme.change.opacity(chosen.isEmpty || deploying || entries.value == nil ? 0.45 : 1),
@@ -104,12 +104,12 @@ struct SvcReviewChangesSheet: View {
                     HStack(spacing: 10) {
                         if selectable {
                             Image(systemName: included ? "checkmark.circle.fill" : "circle")
-                                .font(.title3)
+                                .font(.ui.title3)
                                 .foregroundStyle(included ? Theme.accent : Theme.fgSubtle)
                         }
-                        Text(entry.service.name).font(.headline).foregroundStyle(Theme.fg).lineLimit(1)
+                        Text(entry.service.name).font(.ui.headline).foregroundStyle(Theme.fg).lineLimit(1)
                         Spacer()
-                        Text(SvcChangeWords.plural(SvcChangeWords.count(c), "change")).font(.caption).foregroundStyle(Theme.fgMuted)
+                        Text(SvcChangeWords.plural(SvcChangeWords.count(c), "change")).font(.ui.caption).foregroundStyle(Theme.fgMuted)
                     }
                     .contentShape(.rect)
                 }
@@ -129,12 +129,12 @@ struct SvcReviewChangesSheet: View {
                     row(title: Text(SvcChangeWords.sections[s] ?? s), change: Text("changed").foregroundStyle(Theme.fgMuted))
                 }
                 ForEach(c.ownList, id: \.key) { v in
-                    row(title: Text(v.key).font(.footnote.monospaced()), change: word(v), by: v.by, at: v.at,
+                    row(title: Text(v.key).font(.ui.footnote.monospaced()), change: word(v), by: v.by, at: v.at,
                         busy: undoing == "v:\(entry.id):\(v.key)",
                         putBack: c.restorable ? { Task { await putBack(entry, keys: [v.key], id: "v:\(entry.id):\(v.key)") } } : nil)
                 }
                 ForEach(c.sharedList, id: \.key) { v in
-                    row(title: Text(v.key).font(.footnote.monospaced()), change: Text("shared, \(word(v))").foregroundStyle(Theme.fgMuted),
+                    row(title: Text(v.key).font(.ui.footnote.monospaced()), change: Text("shared, \(word(v))").foregroundStyle(Theme.fgMuted),
                         by: v.by, at: v.at)
                 }
             }
@@ -147,19 +147,19 @@ struct SvcReviewChangesSheet: View {
                      putBack: (() -> Void)? = nil) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                title.font(.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
+                title.font(.ui.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
                 if let by {
-                    Text("\(by)\(at.map { " · \(relativeTime($0))" } ?? "")").font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
+                    Text("\(by)\(at.map { " · \(relativeTime($0))" } ?? "")").font(.ui.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
                 }
             }
             .layoutPriority(1)
             Spacer(minLength: 6)
-            change.font(.footnote).lineLimit(1).truncationMode(.middle)
+            change.font(.ui.footnote).lineLimit(1).truncationMode(.middle)
             Group {
                 if let putBack {
                     Button(action: putBack) {
                         Group {
-                            if busy { ProgressView().controlSize(.mini) } else { Image(systemName: "arrow.uturn.backward").font(.footnote) }
+                            if busy { ProgressView().controlSize(.mini) } else { Image(systemName: "arrow.uturn.backward").font(.ui.footnote) }
                         }
                         .foregroundStyle(Theme.fgMuted)
                         .frame(width: 32, height: 32)
@@ -185,8 +185,8 @@ struct SvcReviewChangesSheet: View {
     private func valueChange(_ f: SvcSettingChange) -> Text {
         func show(_ v: String?, now: Bool) -> Text {
             guard let v else { return Text("not set").italic().foregroundStyle(Theme.fgSubtle) }
-            return now ? Text(v).font(.caption.monospaced()).foregroundStyle(Theme.fg)
-                : Text(v).font(.caption.monospaced()).strikethrough().foregroundStyle(Theme.fgMuted)
+            return now ? Text(v).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg)
+                : Text(v).font(.ui.caption.monospaced()).strikethrough().foregroundStyle(Theme.fgMuted)
         }
         return Text("\(show(SvcChangeWords.value(f.path, f.from), now: false)) \(Text("→").foregroundStyle(Theme.fgSubtle)) \(show(SvcChangeWords.value(f.path, f.to), now: true))")
     }

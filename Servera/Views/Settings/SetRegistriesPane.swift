@@ -120,8 +120,8 @@ struct SetSteps: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("\(index + 1)").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle).monospacedDigit()
-                    Text(LocalizedStringKey(step)).font(.subheadline).foregroundStyle(Theme.fgMuted).tint(Theme.fg)
+                    Text("\(index + 1)").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle).monospacedDigit()
+                    Text(LocalizedStringKey(step)).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).tint(Theme.fg)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -188,7 +188,7 @@ private struct SetRegistrySheet: View {
                                 SetItemRow(title: k.label, detail: k.note) {
                                     SetRegistryMark(registry: k.host)
                                 } trailing: {
-                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                                    Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
                                 }
                             }
                             .buttonStyle(.plain)

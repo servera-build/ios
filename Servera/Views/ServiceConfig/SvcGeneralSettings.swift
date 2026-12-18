@@ -62,7 +62,7 @@ struct SvcDangerSettings: View {
                        : "Stops it in every environment and removes it with its deployments and variables.",
                    keywords: "remove destroy") {
             Button("Delete Service", role: .destructive) { confirming = true }
-                .font(.subheadline.weight(.semibold))
+                .font(.ui.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
                 .frame(height: 34)

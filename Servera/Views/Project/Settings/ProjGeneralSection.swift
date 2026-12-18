@@ -30,7 +30,7 @@ struct ProjGeneralSection: View {
                     }
                     FieldRow(label: "Name", text: $name)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Description").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                        Text("Description").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                         ProjInput(text: $description, axis: .vertical)
                             .lineLimit(2...5)
                     }
@@ -38,7 +38,7 @@ struct ProjGeneralSection: View {
                     .padding(.vertical, 12)
                     ValueRow(label: "Project ID", value: project.id.uuidString.lowercased(), mono: true, copyable: true)
                 }
-                if let failure { Text(failure).font(.footnote).foregroundStyle(Theme.danger) }
+                if let failure { Text(failure).font(.ui.footnote).foregroundStyle(Theme.danger) }
                 Button(action: save) {
                     HStack(spacing: 8) {
                         if saving { ProgressView().tint(Theme.accentFg) }
@@ -134,7 +134,7 @@ struct ProjLogoPicker: View {
                     RoundedRectangle(cornerRadius: Theme.card)
                         .strokeBorder(Theme.borderStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                         .frame(width: 56, height: 56)
-                        .overlay { Image(systemName: "photo.badge.plus").font(.title3).foregroundStyle(Theme.fgSubtle) }
+                        .overlay { Image(systemName: "photo.badge.plus").font(.ui.title3).foregroundStyle(Theme.fgSubtle) }
                 }
                 if busy {
                     RoundedRectangle(cornerRadius: Theme.control).fill(Theme.surface.opacity(0.8)).frame(width: 56, height: 56)
@@ -224,7 +224,7 @@ struct ProjMoveProject: View {
             let target = targets.first { $0.id == to }
             PaneSection("Workspace") {
                 Text("In \(Text(here?.name ?? "another workspace").fontWeight(.medium).foregroundStyle(Theme.fg)). Moving it changes who can see it; its services, domains and data stay as they are.")
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fgMuted)
                 CardList {
                     PickerRow(label: "Move to workspace", selection: $to,

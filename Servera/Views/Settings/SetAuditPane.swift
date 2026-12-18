@@ -84,13 +84,13 @@ struct SetAuditPane: View {
                 HStack(alignment: .top, spacing: 12) {
                     SetInitials(name: e.actor.kind == "system" ? "Servera" : (e.actor.name.flatMap { $0.isEmpty ? nil : $0 } ?? e.actor.email ?? "?"), size: 28)
                     Text("\(Text(SetAudit.actor(e)).fontWeight(.medium)) \(SetAudit.sentence(e))\(Text(e.project.map { " in \($0)" } ?? "").foregroundStyle(Theme.fgMuted))")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fg)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(setClock(e.at)).font(.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
+                    Text(setClock(e.at)).font(.ui.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
                     Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
+                        .font(.ui.caption2.weight(.semibold))
                         .foregroundStyle(Theme.fgSubtle)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                         .opacity(details == nil ? 0 : 1)
@@ -105,7 +105,7 @@ struct SetAuditPane: View {
             if expanded, let details {
                 ScrollView(.horizontal) {
                     Text(details)
-                        .font(.caption2.monospaced())
+                        .font(.ui.caption2.monospaced())
                         .foregroundStyle(Theme.fgMuted)
                         .textSelection(.enabled)
                         .padding(12)

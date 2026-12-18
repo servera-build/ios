@@ -25,8 +25,8 @@ struct SetSection<Content: View, Action: View>: View {
     private var iosBody: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 6) {
-                Text(title).font(.headline).foregroundStyle(Theme.fg)
-                if let count { Text("\(count)").font(.subheadline).foregroundStyle(Theme.fgSubtle).monospacedDigit() }
+                Text(title).font(.ui.headline).foregroundStyle(Theme.fg)
+                if let count { Text("\(count)").font(.ui.subheadline).foregroundStyle(Theme.fgSubtle).monospacedDigit() }
                 if let info { SetInfoButton(text: info) }
                 Spacer(minLength: 8)
                 action
@@ -63,13 +63,13 @@ struct SetInfoButton: View {
     @ViewBuilder
     private var iosBody: some View {
         Button { shown = true } label: {
-            Image(systemName: "info.circle").font(.subheadline).foregroundStyle(Theme.fgSubtle)
+            Image(systemName: "info.circle").font(.ui.subheadline).foregroundStyle(Theme.fgSubtle)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("About this")
         .popover(isPresented: $shown) {
             Text(text)
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(Theme.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 300, alignment: .leading)
@@ -161,7 +161,7 @@ struct SetCopyField: View {
     private var iosBody: some View {
         HStack(spacing: 10) {
             Text(value)
-                .font(.footnote.monospaced())
+                .font(.ui.footnote.monospaced())
                 .foregroundStyle(Theme.fg)
                 .textSelection(.enabled)
                 .lineLimit(3)
@@ -170,7 +170,7 @@ struct SetCopyField: View {
                 UIPasteboard.general.string = value
                 copied = true
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .foregroundStyle(copied ? Theme.success : Theme.fg)
             .accessibilityLabel(label)
             .sensoryFeedback(.success, trigger: copied) { _, new in new }
@@ -210,19 +210,19 @@ struct SetProblemNote: View {
     private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(summary.prefix(1).uppercased() + summary.dropFirst())
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.danger)
-            if let fix, !fix.isEmpty { Text(fix).font(.subheadline).foregroundStyle(Theme.fg) }
+            if let fix, !fix.isEmpty { Text(fix).font(.ui.subheadline).foregroundStyle(Theme.fg) }
             if let raw, !raw.isEmpty, raw != summary {
                 DisclosureGroup("What it answered", isExpanded: $open) {
                     Text(raw)
-                        .font(.caption.monospaced())
+                        .font(.ui.caption.monospaced())
                         .foregroundStyle(Theme.fgMuted)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 4)
                 }
-                .font(.caption.weight(.medium))
+                .font(.ui.caption.weight(.medium))
                 .tint(Theme.fgMuted)
             }
         }
@@ -258,7 +258,7 @@ struct SetField: View {
     @ViewBuilder
     private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Text(label).font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             Group {
                 if secure { SecureField(placeholder, text: $text) } else { TextField(placeholder, text: $text) }
             }
@@ -272,9 +272,9 @@ struct SetField: View {
             .background(Theme.field, in: .rect(cornerRadius: Theme.control))
             .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(error == nil ? Theme.border : Theme.danger, lineWidth: 1))
             if let error {
-                Text(error).font(.caption).foregroundStyle(Theme.danger)
+                Text(error).font(.ui.caption).foregroundStyle(Theme.danger)
             } else if let hint {
-                Text(hint).font(.caption).foregroundStyle(Theme.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                Text(hint).font(.ui.caption).foregroundStyle(Theme.fgSubtle).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -302,12 +302,12 @@ struct SetChoiceList<Value: Hashable>: View {
                 Button { selection = option.value } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(option.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
-                            Text(option.detail).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                            Text(option.title).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
+                            Text(option.detail).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 8)
                         Image(systemName: "checkmark")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.ui.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.fg)
                             .opacity(selection == option.value ? 1 : 0)
                     }
@@ -421,7 +421,7 @@ struct SetItemRow<Lead: View, Trailing: View>: View {
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 if let detail, !detail.isEmpty {
-                    Text(detail).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(3)
+                    Text(detail).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(3)
                 }
             }
             .opacity(dimmed ? 0.6 : 1)
@@ -451,7 +451,7 @@ struct SetStateLabel: View {
     @ViewBuilder
     private var iosBody: some View {
         HStack(spacing: 6) {
-            Text(text).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+            Text(text).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
             SetDot(tone: tone)
         }
     }
@@ -474,7 +474,7 @@ struct SetMoreMenu<Items: View>: View {
     private var iosBody: some View {
         Menu { items } label: {
             Image(systemName: "ellipsis")
-                .font(.subheadline.weight(.semibold))
+                .font(.ui.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.fgMuted)
                 .frame(width: 32, height: 32)
                 .contentShape(.rect)

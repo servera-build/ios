@@ -72,11 +72,11 @@ struct ProjWebhooksSection: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    Text(w.name.isEmpty ? w.url : w.name).font(.body.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                    Text(w.name.isEmpty ? w.url : w.name).font(.ui.body.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
                     ProjTag(text: Self.formatLabel[w.format] ?? "JSON")
                 }
                 Text("\(w.name.isEmpty ? "" : "\(w.url) · ")\(summary(w, catalog: catalog))")
-                    .font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                    .font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
                 HStack(spacing: 6) {
                     if let at = w.lastDeliveryAt {
                         Circle().fill(w.lastError.isEmpty ? Theme.success : Theme.danger).frame(width: 7, height: 7)
@@ -85,7 +85,7 @@ struct ProjWebhooksSection: View {
                         Text("Nothing sent yet")
                     }
                 }
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgMuted)
                 .accessibilityHint(w.lastError)
             }
@@ -201,7 +201,7 @@ struct ProjWebhookSheet: View {
             ProjField(label: "Name", text: $name, placeholder: "Ops channel")
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("URL").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                    Text("URL").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                     Spacer()
                     if !url.isEmpty || webhook == nil { ProjTag(text: Self.format(url).label) }
                 }
@@ -230,14 +230,14 @@ struct ProjWebhookSheet: View {
                                     Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.danger)
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(d.event).font(.caption.monospaced()).foregroundStyle(Theme.fg)
+                                    Text(d.event).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg)
                                     Text(d.error.isEmpty ? "\(d.statusCode) · \(d.durationMs) ms" : d.error)
                                         .foregroundStyle(d.error.isEmpty ? Theme.fgMuted : Theme.danger).lineLimit(2)
                                 }
                                 Spacer(minLength: 8)
                                 Text(projRelative(d.createdAt)).foregroundStyle(Theme.fgSubtle)
                             }
-                            .font(.caption)
+                            .font(.ui.caption)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 9)
                         }
@@ -277,8 +277,8 @@ struct ProjWebhookSheet: View {
             : events.count == problems.count && problems.allSatisfy(events.contains) ? "problems" : "custom"
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Events").font(.headline).foregroundStyle(Theme.fg)
-                Text("\(events.count) of \(catalog.count)").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                Text("Events").font(.ui.headline).foregroundStyle(Theme.fg)
+                Text("\(events.count) of \(catalog.count)").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                 Spacer()
             }
             Picker("Event presets", selection: Binding(get: { preset }, set: { p in
@@ -304,9 +304,9 @@ struct ProjWebhookSheet: View {
                         } label: {
                             HStack(spacing: 12) {
                                 ProjCheck(on: on == items.count, mixed: on > 0)
-                                Text(g).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
+                                Text(g).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
                                 Spacer()
-                                Text("\(on) of \(items.count)").font(.caption).foregroundStyle(Theme.fgSubtle)
+                                Text("\(on) of \(items.count)").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                             }
                             .padding(.horizontal, 14)
                             .frame(height: 44)
@@ -333,8 +333,8 @@ struct ProjWebhookSheet: View {
             HStack(alignment: .top, spacing: 12) {
                 ProjCheck(on: checked)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(e.label).font(.subheadline.weight(.medium)).foregroundStyle(checked ? Theme.fg : Theme.fgMuted)
-                    Text(e.description).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                    Text(e.label).font(.ui.subheadline.weight(.medium)).foregroundStyle(checked ? Theme.fg : Theme.fgMuted)
+                    Text(e.description).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 severity(e.severity)
@@ -354,7 +354,7 @@ struct ProjWebhookSheet: View {
         default: ("Info", "info.circle", nil)
         }
         return Label(label, systemImage: icon)
-            .font(.caption2.weight(.medium))
+            .font(.ui.caption2.weight(.medium))
             .foregroundStyle(tone?.color ?? Theme.fgMuted)
             .padding(.horizontal, 7)
             .frame(height: 22)
@@ -364,16 +364,16 @@ struct ProjWebhookSheet: View {
     private var headersSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Headers").font(.headline).foregroundStyle(Theme.fg)
+                Text("Headers").font(.ui.headline).foregroundStyle(Theme.fg)
                 Spacer()
                 Button {
                     headers.append(Header(name: "", value: "", existing: false))
                 } label: { Label("Add Header", systemImage: "plus") }
-                    .font(.subheadline.weight(.medium))
+                    .font(.ui.subheadline.weight(.medium))
                     .foregroundStyle(Theme.fg)
             }
             if headers.allSatisfy(\.removed) {
-                Text("None. Values are stored encrypted and never shown again.").font(.caption).foregroundStyle(Theme.fgSubtle)
+                Text("None. Values are stored encrypted and never shown again.").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
             } else {
                 ForEach($headers) { $h in
                     if !h.removed {

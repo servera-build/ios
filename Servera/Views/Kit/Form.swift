@@ -24,9 +24,9 @@ struct PaneSection<Content: View, Aside: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline).foregroundStyle(Theme.fg)
+                    Text(title).font(.ui.headline).foregroundStyle(Theme.fg)
                     if let detail {
-                        Text(detail).font(.footnote).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                        Text(detail).font(.ui.footnote).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 8)
@@ -93,9 +93,9 @@ struct FormRow<Trailing: View>: View {
     private var iosBody: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(.subheadline).foregroundStyle(Theme.fg)
+                Text(label).font(.ui.subheadline).foregroundStyle(Theme.fg)
                 if let detail {
-                    Text(detail).font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
@@ -134,7 +134,7 @@ struct ValueRow: View {
     @ViewBuilder
     private var iosBody: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted).frame(minWidth: 90, alignment: .leading)
+            Text(label).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).frame(minWidth: 90, alignment: .leading)
             Text(value)
                 .font(mono ? .footnote.monospaced() : .subheadline)
                 .foregroundStyle(Theme.fg)
@@ -145,7 +145,7 @@ struct ValueRow: View {
                     UIPasteboard.general.string = value
                     copied = true
                 } label: {
-                    Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.footnote)
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.ui.footnote)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(copied ? Theme.success : Theme.fgSubtle)
@@ -182,8 +182,8 @@ struct ToggleRow: View {
     private var iosBody: some View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(.subheadline).foregroundStyle(Theme.fg)
-                if let detail { Text(detail).font(.caption).foregroundStyle(Theme.fgMuted) }
+                Text(label).font(.ui.subheadline).foregroundStyle(Theme.fg)
+                if let detail { Text(detail).font(.ui.caption).foregroundStyle(Theme.fgMuted) }
             }
         }
         .tint(Theme.success)
@@ -214,7 +214,7 @@ struct FieldRow: View {
     @ViewBuilder
     private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Text(label).font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             Group {
                 if secure {
                     SecureField(placeholder, text: $text)
@@ -231,7 +231,7 @@ struct FieldRow: View {
             .frame(minHeight: 44)
             .background(Theme.field, in: .rect(cornerRadius: Theme.control))
             .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
-            if let detail { Text(detail).font(.caption).foregroundStyle(Theme.fgSubtle) }
+            if let detail { Text(detail).font(.ui.caption).foregroundStyle(Theme.fgSubtle) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -287,15 +287,15 @@ struct LinkRow: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 if let systemImage {
-                    Image(systemName: systemImage).font(.body).foregroundStyle(Theme.fgMuted).frame(width: 24)
+                    Image(systemName: systemImage).font(.ui.body).foregroundStyle(Theme.fgMuted).frame(width: 24)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(label).font(.subheadline).foregroundStyle(Theme.fg)
-                    if let detail { Text(detail).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(2) }
+                    Text(label).font(.ui.subheadline).foregroundStyle(Theme.fg)
+                    if let detail { Text(detail).font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(2) }
                 }
                 Spacer(minLength: 8)
-                if let value { Text(value).font(.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1) }
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                if let value { Text(value).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1) }
+                Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -325,8 +325,8 @@ struct StatusLine: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Circle().fill(tone).frame(width: 9, height: 9).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
-                if let detail { Text(detail).font(.subheadline).foregroundStyle(Theme.fgMuted) }
+                Text(title).font(.ui.title3.weight(.semibold)).foregroundStyle(Theme.fg)
+                if let detail { Text(detail).font(.ui.subheadline).foregroundStyle(Theme.fgMuted) }
             }
         }
     }
@@ -347,7 +347,7 @@ struct EmptyRow: View {
     @ViewBuilder
     private var iosBody: some View {
         Text(text)
-            .font(.subheadline)
+            .font(.ui.subheadline)
             .foregroundStyle(Theme.fgSubtle)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
@@ -412,8 +412,8 @@ struct LoadableView<Value, Content: View>: View {
             SkeletonRows(rows: skeletonRows)
         case .failed(let reason):
             VStack(alignment: .leading, spacing: 12) {
-                Text("Not loaded").font(.headline).foregroundStyle(Theme.fg)
-                Text(reason).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                Text("Not loaded").font(.ui.headline).foregroundStyle(Theme.fg)
+                Text(reason).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                 SmallButton(title: "Try Again", systemImage: "arrow.clockwise") { Task { await retry() } }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -449,19 +449,19 @@ struct TypeToConfirmSheet: View {
     private var iosBody: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
-                Text(message).font(.subheadline).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                Text(message).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Type \(name) to confirm").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                    Text("Type \(name) to confirm").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                     TextField(name, text: $typed)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .font(.body.monospaced())
+                        .font(.ui.body.monospaced())
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
                         .background(Theme.field, in: .rect(cornerRadius: Theme.control))
                         .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
                 }
-                if let failure { Text(failure).font(.footnote).foregroundStyle(Theme.danger) }
+                if let failure { Text(failure).font(.ui.footnote).foregroundStyle(Theme.danger) }
                 Spacer()
                 Button(role: .destructive) {
                     Task {
@@ -476,7 +476,7 @@ struct TypeToConfirmSheet: View {
                     }
                 } label: {
                     Text(busy ? "Working…" : action)
-                        .font(.body.weight(.semibold))
+                        .font(.ui.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .background(Theme.danger.opacity(typed == name ? 1 : 0.4), in: .rect(cornerRadius: Theme.card))
@@ -511,19 +511,19 @@ struct SecretOnceView: View {
     @ViewBuilder
     private var iosBody: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+            Text(title).font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             HStack {
-                Text(secret).font(.footnote.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled).lineLimit(3)
+                Text(secret).font(.ui.footnote.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled).lineLimit(3)
                 Spacer()
                 Button(copied ? "Copied" : "Copy") {
                     UIPasteboard.general.string = secret
                     copied = true
                 }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
             }
             .padding(12)
             .background(Theme.field, in: .rect(cornerRadius: Theme.control))
-            Text("It is shown once. Keep it somewhere safe.").font(.caption).foregroundStyle(Theme.fgSubtle)
+            Text("It is shown once. Keep it somewhere safe.").font(.ui.caption).foregroundStyle(Theme.fgSubtle)
         }
     }
 }

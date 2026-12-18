@@ -53,9 +53,9 @@ private struct SvcPrivateName: View {
                 .foregroundStyle(ready ? Theme.success : Theme.fgSubtle)
                 .accessibilityLabel(ready ? "Reachable" : "Reachable once it runs")
             VStack(alignment: .leading, spacing: 3) {
-                Text(host).font(.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
+                Text(host).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
                 Text("\(ready ? "Ready" : "Reachable once it runs") · also \(others.joined(separator: ", "))")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
             }
             Spacer(minLength: 6)
@@ -80,7 +80,7 @@ struct SvcCopyButton: View {
             copied = true
         } label: {
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(copied ? Theme.success : Theme.fgMuted)
                 .frame(width: 34, height: 34)
                 .contentShape(.rect)
@@ -279,13 +279,13 @@ private struct SvcEndpointRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(Theme.fgMuted)
-            Text(address).font(.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
-            Image(systemName: "arrow.right").font(.caption).foregroundStyle(Theme.fgSubtle).accessibilityLabel("to")
-            Text(":\(port)").font(.subheadline.monospaced()).foregroundStyle(Theme.fgMuted)
+            Text(address).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
+            Image(systemName: "arrow.right").font(.ui.caption).foregroundStyle(Theme.fgSubtle).accessibilityLabel("to")
+            Text(":\(port)").font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fgMuted)
             Spacer(minLength: 4)
             SvcCopyButton(value: address, label: "Copy \(address)")
             Button(action: remove) {
-                Image(systemName: "trash").font(.footnote).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34).contentShape(.rect)
+                Image(systemName: "trash").font(.ui.footnote).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(address)")
@@ -326,11 +326,11 @@ private struct SvcDatabaseProxy: View {
                                 .foregroundStyle(p.requireTls == true ? Theme.fgMuted : Theme.warning)
                             Toggle(isOn: Binding(get: { p.requireTls == true }, set: { on in Task { await requireTLS(p, on) } })) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Require TLS").font(.subheadline).foregroundStyle(Theme.fg)
+                                    Text("Require TLS").font(.ui.subheadline).foregroundStyle(Theme.fg)
                                     Text(p.requireTls == true
                                          ? "Every connection is encrypted, with a certificate for \(p.domain) that clients can verify."
                                          : "Unencrypted connections are let in too: their password and data cross the internet in plain text.")
-                                        .font(.caption)
+                                        .font(.ui.caption)
                                         .foregroundStyle(Theme.fgMuted)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }

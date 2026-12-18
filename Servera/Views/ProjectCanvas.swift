@@ -341,7 +341,7 @@ struct ProjectCanvas: View {
     private func controlButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.body.weight(.medium))
+                .font(.ui.body.weight(.medium))
                 .foregroundStyle(Theme.fg)
                 .frame(width: 44, height: 44)
         }

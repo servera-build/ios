@@ -31,7 +31,7 @@ struct LogsTab: View {
                         .help("Filter logs (/)")
                         #endif
                 }
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .padding(.horizontal, 10)
                 .frame(height: 36)
                 .background(Theme.surface2, in: .rect(cornerRadius: Theme.control))
@@ -40,7 +40,7 @@ struct LogsTab: View {
                     Circle().fill(connected ? Theme.success : lost ? Theme.danger : Theme.fgSubtle).frame(width: 7, height: 7)
                     Text(connected ? "Live" : lost ? "Reconnecting" : "Connecting")
                 }
-                .font(.caption.weight(.medium))
+                .font(.ui.caption.weight(.medium))
                 .foregroundStyle(Theme.fgMuted)
                 #if os(macOS)
                 macTools
@@ -51,7 +51,7 @@ struct LogsTab: View {
             #if os(macOS)
             if frozen != nil {
                 Text("Paused · new lines wait until you resume")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
@@ -124,7 +124,7 @@ struct LogsTab: View {
             .help("Open in the project's Logs")
         }
         .buttonStyle(.plain)
-        .font(.footnote.weight(.semibold))
+        .font(.ui.footnote.weight(.semibold))
         .foregroundStyle(Theme.fgMuted)
     }
     #endif
@@ -169,7 +169,7 @@ struct LogLines: View {
     var body: some View {
         if lines.isEmpty {
             Text(empty)
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgSubtle)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -229,7 +229,7 @@ struct LogLines: View {
                             withAnimation(.snappy) { proxy.scrollTo(0, anchor: .top) }
                         } label: {
                             Image(systemName: "arrow.up")
-                                .font(.caption.weight(.semibold))
+                                .font(.ui.caption.weight(.semibold))
                                 .foregroundStyle(Theme.fg)
                                 .frame(width: 28, height: 28)
                                 .background(.regularMaterial, in: .circle)
@@ -244,7 +244,7 @@ struct LogLines: View {
                             withAnimation(.snappy) { proxy.scrollTo(lines.count - 1, anchor: .bottom) }
                         } label: {
                             Label("Newest", systemImage: "arrow.down")
-                                .font(.caption.weight(.semibold))
+                                .font(.ui.caption.weight(.semibold))
                                 .foregroundStyle(Theme.fg)
                                 .padding(.horizontal, 10)
                                 .frame(height: 28)

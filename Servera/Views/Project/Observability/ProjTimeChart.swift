@@ -106,7 +106,7 @@ struct ProjTimeChart: View {
                 AxisMarks(position: .leading, values: hasData ? s.ticks : [0]) { value in
                     AxisGridLine().foregroundStyle(Theme.border)
                     AxisValueLabel {
-                        if let v = value.as(Double.self) { Text(format(v)).font(.caption2.monospacedDigit()).foregroundStyle(Theme.fgSubtle) }
+                        if let v = value.as(Double.self) { Text(format(v)).font(.ui.caption2.monospacedDigit()).foregroundStyle(Theme.fgSubtle) }
                     }
                 }
             }
@@ -116,7 +116,7 @@ struct ProjTimeChart: View {
                         if let d = value.as(Date.self) {
                             Text(span > 36 * 3600 ? d.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(Locale(identifier: "en_GB")))
                                  : Clock.time(d, seconds: false))
-                                .font(.caption2.monospacedDigit())
+                                .font(.ui.caption2.monospacedDigit())
                                 .foregroundStyle(Theme.fgSubtle)
                         }
                     }
@@ -143,7 +143,7 @@ struct ProjTimeChart: View {
             .frame(height: height)
             .overlay {
                 if !hasData {
-                    Text("No data in this range").font(.subheadline).foregroundStyle(Theme.fgSubtle).padding(.leading, 40)
+                    Text("No data in this range").font(.ui.subheadline).foregroundStyle(Theme.fgSubtle).padding(.leading, 40)
                 }
             }
             .overlay(alignment: .top) { readout }
@@ -160,7 +160,7 @@ struct ProjTimeChart: View {
                         }
                     }
                 }
-                .font(.caption)
+                .font(.ui.caption)
                 .foregroundStyle(Theme.fgMuted)
                 .padding(.leading, 2)
             }
@@ -172,7 +172,7 @@ struct ProjTimeChart: View {
     private var readout: some View {
         if let i = index, hasData {
             VStack(alignment: .leading, spacing: 4) {
-                Text(ProjLogFormat.absolute(times[i])).font(.caption2.monospacedDigit()).foregroundStyle(Theme.fgMuted)
+                Text(ProjLogFormat.absolute(times[i])).font(.ui.caption2.monospacedDigit()).foregroundStyle(Theme.fgMuted)
                 ForEach(series) { item in
                     HStack(spacing: 6) {
                         Circle().fill(ProjPalette.series(item.slot)).frame(width: 7, height: 7)
@@ -180,7 +180,7 @@ struct ProjTimeChart: View {
                         Spacer(minLength: 10)
                         Text(i < item.values.count ? item.values[i].map(format) ?? "–" : "–").fontWeight(.medium).monospacedDigit()
                     }
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fg)
                 }
             }

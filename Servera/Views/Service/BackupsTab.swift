@@ -102,7 +102,7 @@ struct BackupsTab: View {
                         DBInfoButton(text: "If this server is lost, you can lose \(lossIfServerLost(recovery))")
                     }
                 }
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
                 .padding(.top, -6)
                 switch backups {
@@ -112,7 +112,7 @@ struct BackupsTab: View {
                     DBErrorBox(message: reason) { nonce += 1 }
                 case .loaded:
                     if list.isEmpty {
-                        Text("No backups yet").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                        Text("No backups yet").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                     } else {
                         CardList { ForEach(list) { row($0) } }
                     }
@@ -127,10 +127,10 @@ struct BackupsTab: View {
                 .accessibilityLabel(statusLabel(b.status))
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(relativeTime(b.createdAt).capitalizedFirst)\(Text(detail(b)).foregroundStyle(Theme.fgSubtle))")
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fg)
                 if b.status == "failed" {
-                    Text(b.statusDetail.isEmpty ? "Failed" : b.statusDetail).font(.caption).foregroundStyle(Theme.danger).lineLimit(2)
+                    Text(b.statusDetail.isEmpty ? "Failed" : b.statusDetail).font(.ui.caption).foregroundStyle(Theme.danger).lineLimit(2)
                 }
             }
             Spacer(minLength: 4)
@@ -274,7 +274,7 @@ private struct DBOffsiteIcon: View {
     var body: some View {
         Button { shown = true } label: {
             Image(systemName: icon)
-                .font(.footnote)
+                .font(.ui.footnote)
                 .foregroundStyle(tone)
                 .symbolEffect(.pulse, isActive: pulsing)
                 .frame(width: 28, height: 28)
@@ -283,7 +283,7 @@ private struct DBOffsiteIcon: View {
         .buttonStyle(.plain)
         .accessibilityLabel(words)
         .popover(isPresented: $shown) {
-            Text(words).font(.footnote).padding(14).presentationCompactAdaptation(.popover)
+            Text(words).font(.ui.footnote).padding(14).presentationCompactAdaptation(.popover)
         }
     }
 }
@@ -305,16 +305,16 @@ private struct DBDrillsCard: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text("Restore drills").font(.headline).foregroundStyle(Theme.fg)
+                    Text("Restore drills").font(.ui.headline).foregroundStyle(Theme.fg)
                     DBInfoButton(text: "The latest backup is restored into a throwaway database, from the off-site copy when there is one, and checked. A failure is sent to the project’s webhooks.")
                 }
                 Text("\(Text(result).foregroundStyle(last.map { $0.status != "succeeded" && $0.status != "running" } == true ? Theme.danger : Theme.fgMuted))\(last.map { " \(relativeTime($0.startedAt))" } ?? "") · \(every)")
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fgMuted)
                 if last?.status == "failed", let detail = last?.detail, !detail.isEmpty {
-                    Text(detail).font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(2)
+                    Text(detail).font(.ui.caption).foregroundStyle(Theme.fgSubtle).lineLimit(2)
                 }
-                if let failure { Text(failure).font(.caption).foregroundStyle(Theme.danger) }
+                if let failure { Text(failure).font(.ui.caption).foregroundStyle(Theme.danger) }
             }
             Spacer(minLength: 8)
             SmallButton(title: "Run Drill", busy: starting) { Task { await run() } }
@@ -375,13 +375,13 @@ private struct DBImportSection: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text("Import data from URL").font(.headline).foregroundStyle(Theme.fg)
+                    Text("Import data from URL").font(.ui.headline).foregroundStyle(Theme.fg)
                     DBInfoButton(text: "Copies a whole \(engine) database into this one. The URL is used once and never stored.\(source.railway.map { " On Railway it is the source database’s \($0)." } ?? "")")
                 }
-                Text("Replaces this database’s data.").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                Text("Replaces this database’s data.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Connection URL").font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
+                Text("Connection URL").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
                 SecureField(source.placeholder, text: $url)
                     .textContentType(.none)
                     .keyboardType(.URL)
@@ -395,7 +395,7 @@ private struct DBImportSection: View {
                 .disabled(url.trimmingCharacters(in: .whitespaces).isEmpty)
                 .opacity(url.trimmingCharacters(in: .whitespaces).isEmpty ? 0.4 : 1)
             if importing {
-                Text("Importing… keep this panel open.").font(.caption).foregroundStyle(Theme.fgMuted)
+                Text("Importing… keep this panel open.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
         }
         .confirmationDialog("Replace this database's data?", isPresented: $confirming, titleVisibility: .visible) {

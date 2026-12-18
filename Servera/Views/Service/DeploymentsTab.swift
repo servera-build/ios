@@ -74,7 +74,7 @@ struct DeploymentsTab: View {
                 ForEach(days(Array(past.prefix(shown))), id: \.label) { day in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(day.label)
-                            .font(.caption.weight(.medium))
+                            .font(.ui.caption.weight(.medium))
                             .foregroundStyle(Theme.fgMuted)
                             .padding(.horizontal, 10)
                             .padding(.bottom, 2)
@@ -83,7 +83,7 @@ struct DeploymentsTab: View {
                 }
                 if past.count > shown {
                     Button("Show older") { shown += 30 }
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fgMuted)
                         .padding(.horizontal, 10)
                 }
@@ -187,24 +187,24 @@ struct DeploymentRow: View {
                         .lineLimit(1)
                     if d.status != .removed, d.status != .active {
                         Text(DeploymentTone.label(d.status))
-                            .font(.caption.weight(.medium))
+                            .font(.ui.caption.weight(.medium))
                             .foregroundStyle(DeploymentTone.of(d.status))
                     }
                 }
                 Text(meta)
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
                     .lineLimit(1)
                 if let message = d.changeMessage, !message.isEmpty {
-                    Text("“\(message)”").font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(2)
+                    Text("“\(message)”").font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(2)
                 }
                 if [.failed, .crashed].contains(d.status), let detail = d.statusDetail, !detail.isEmpty {
-                    Text(detail).font(.caption).foregroundStyle(Theme.danger).lineLimit(2)
+                    Text(detail).font(.ui.caption).foregroundStyle(Theme.danger).lineLimit(2)
                 }
             }
             Spacer(minLength: 8)
             Text(Clock.time(d.createdAt, seconds: false))
-                .font(.caption.monospacedDigit())
+                .font(.ui.caption.monospacedDigit())
                 .foregroundStyle(Theme.fgSubtle)
         }
         .padding(.horizontal, 10)

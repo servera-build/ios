@@ -57,7 +57,7 @@ struct ProjectSettingsScreen: View {
                         } label: {
                             Label(s.title, systemImage: s.icon)
                                 .labelStyle(.titleAndIcon)
-                                .font(.subheadline.weight(.medium))
+                                .font(.ui.subheadline.weight(.medium))
                                 .foregroundStyle(on ? (s == .danger ? Theme.danger : Theme.accentFg) : s == .danger ? Theme.danger.opacity(0.8) : Theme.fgMuted)
                                 .padding(.horizontal, 14)
                                 .frame(height: 34)
@@ -86,7 +86,7 @@ struct ProjectSettingsScreen: View {
         let on = section == s
         return Button { section = s } label: {
             Label(s.title, systemImage: s.icon)
-                .font(.subheadline.weight(on ? .medium : .regular))
+                .font(.ui.subheadline.weight(on ? .medium : .regular))
                 .foregroundStyle(s == .danger ? Theme.danger : on ? Theme.fg : Theme.fgMuted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
@@ -186,19 +186,19 @@ struct ProjSectionHeader<Action: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             // One line, never broken inside a word: the title has the room first, a long one gets smaller.
-            Text(title).font(.title2.weight(.bold)).foregroundStyle(Theme.fg)
+            Text(title).font(.ui.title2.weight(.bold)).foregroundStyle(Theme.fg)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .layoutPriority(1)
             if let info {
                 Button { showInfo = true } label: {
-                    Image(systemName: "info.circle").font(.body).foregroundStyle(Theme.fgSubtle)
+                    Image(systemName: "info.circle").font(.ui.body).foregroundStyle(Theme.fgSubtle)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("About \(title)")
                 .popover(isPresented: $showInfo) {
                     Text(info)
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fg)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(width: 280)

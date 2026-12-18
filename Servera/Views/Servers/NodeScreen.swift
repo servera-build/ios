@@ -69,7 +69,7 @@ struct NodeScreen: View {
     private func subtitle(_ n: NodeInfo) -> some View {
         Text([n.controlPlane == true ? "Runs Servera and your services" : "Runs your services",
               n.publicAddress.homeNonEmpty ?? n.meshAddress.homeNonEmpty].compactMap { $0 }.joined(separator: " · "))
-            .font(.subheadline)
+            .font(.ui.subheadline)
             .foregroundStyle(Theme.fgMuted)
     }
 
@@ -157,7 +157,7 @@ private struct NodeFacts: View {
     private func fact(_ label: String, _ value: String, mono: Bool = false, info: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 2) {
-                Text(label).font(.caption).foregroundStyle(Theme.fgSubtle)
+                Text(label).font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                 if let info { HomeInfoButton(text: info).padding(-4) }
             }
             Text(value)
@@ -225,11 +225,11 @@ private struct NodeUsage: View {
     private func now(_ label: String, _ pct: Double?, _ of: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted)
-                Text(nodePercent(pct)).font(.body.weight(.semibold)).monospacedDigit()
+                Text(label).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
+                Text(nodePercent(pct)).font(.ui.body.weight(.semibold)).monospacedDigit()
                     .foregroundStyle((pct ?? 0) > 90 ? Theme.danger : Theme.fg)
                 Spacer(minLength: 8)
-                Text(of).font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
+                Text(of).font(.ui.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
             }
             if let pct { HomeMeter(percent: pct, label: label) } else { Color.clear.frame(height: 6) }
         }
@@ -251,7 +251,7 @@ private struct NodeUsage: View {
             SkeletonBlock(radius: Theme.card).frame(height: 200)
         } else if samples.isEmpty {
             Text("No measurements in this time yet.")
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 40)
@@ -284,7 +284,7 @@ private struct NodeUsage: View {
                 .chartYAxis {
                     AxisMarks(position: .leading, values: [0, 50, 100]) { value in
                         AxisGridLine().foregroundStyle(Theme.border)
-                        AxisValueLabel { Text("\(value.as(Int.self) ?? 0)%").font(.caption2).foregroundStyle(Theme.fgSubtle) }
+                        AxisValueLabel { Text("\(value.as(Int.self) ?? 0)%").font(.ui.caption2).foregroundStyle(Theme.fgSubtle) }
                     }
                 }
                 .chartXAxis {
@@ -292,7 +292,7 @@ private struct NodeUsage: View {
                         AxisValueLabel {
                             if let date = value.as(Date.self) {
                                 Text(range == "168h" ? date.formatted(.dateTime.day().month(.abbreviated)) : Clock.time(date, seconds: false))
-                                    .font(.caption2).foregroundStyle(Theme.fgSubtle)
+                                    .font(.ui.caption2).foregroundStyle(Theme.fgSubtle)
                             }
                         }
                     }
@@ -337,7 +337,7 @@ private struct NodeUsage: View {
                     .monospacedDigit()
             }
         }
-        .font(.caption)
+        .font(.ui.caption)
         .animation(.snappy(duration: 0.15), value: point)
     }
 }
@@ -359,9 +359,9 @@ private struct NodeContentsSection: View {
                                 : "What ran here when the server last reported. Whether it still runs is unknown until the server is back.") {
                     if !d.reported {
                         Text(node.online ? "Waiting for the server to report what runs on it." : "Unknown while the server is offline.")
-                            .font(.subheadline).foregroundStyle(Theme.fgMuted)
+                            .font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                     } else if d.services.isEmpty {
-                        Text("No service runs here yet.").font(.subheadline).foregroundStyle(Theme.fgMuted)
+                        Text("No service runs here yet.").font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                     } else {
                         CardList {
                             ForEach(d.services) { s in serviceRow(s) }
@@ -369,7 +369,7 @@ private struct NodeContentsSection: View {
                     }
                     if !d.others.isEmpty {
                         Text("Also running: \(d.others.map(\.name).joined(separator: ", ")) (builds and jobs Servera runs here).")
-                            .font(.caption).foregroundStyle(Theme.fgSubtle)
+                            .font(.ui.caption).foregroundStyle(Theme.fgSubtle)
                     }
                 }
                 if !d.volumes.isEmpty {
@@ -418,11 +418,11 @@ private struct NodeContentsSection: View {
                 ServiceIcon(kind: s.serviceKind, template: s.serviceTemplate, icon: s.serviceIcon, sourceType: s.sourceType, repo: s.repo, image: nil, size: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(Text("\(s.projectName) / ").foregroundStyle(Theme.fgMuted))\(Text(s.serviceName).fontWeight(.medium))\(s.environmentName != "production" ? Text(" · \(s.environmentName)").foregroundStyle(Theme.fgSubtle) : Text(""))")
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fg)
                         .lineLimit(1)
                     if sizeClass != .regular {
-                        Text("CPU \(cpu) · \(homeBytes(s.memoryBytes))").font(.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
+                        Text("CPU \(cpu) · \(homeBytes(s.memoryBytes))").font(.ui.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
                     }
                 }
                 Spacer(minLength: 8)
@@ -435,9 +435,9 @@ private struct NodeContentsSection: View {
                     Circle().fill(tone).frame(width: 8, height: 8)
                 }
                 .accessibilityHint(s.restarts > 0 ? "Restarted \(s.restarts) \(s.restarts == 1 ? "time" : "times")" : "")
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
             }
-            .font(.caption)
+            .font(.ui.caption)
             .foregroundStyle(Theme.fgMuted)
             .monospacedDigit()
             .padding(.horizontal, 16)
@@ -451,14 +451,14 @@ private struct NodeContentsSection: View {
         Button { if v.serviceId != nil { open(project: v.projectId, environment: v.environmentId, service: v.serviceId) } } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(v.name).font(.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
-                    Text(v.mountPath).font(.caption.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                    Text(v.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                    Text(v.mountPath).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1)
                     Text("\(v.projectName)\(v.serviceName.map { " / \($0)" } ?? "")\(v.environmentName != "production" ? Text(" · \(v.environmentName)").foregroundStyle(Theme.fgSubtle) : Text(""))")
-                        .font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                        .font(.ui.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Text(homeBytes(v.usedBytes)).font(.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                Text(homeBytes(v.usedBytes)).font(.ui.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
+                Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
                     .opacity(v.serviceId == nil ? 0 : 1)
             }
             .padding(.horizontal, 16)
@@ -499,16 +499,16 @@ private struct NodeDisks: View {
     private func row(title: String, detail: String?, note: String?, state: String, tone: Color) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(Text(title).font(.subheadline.monospaced().weight(.medium)))\(detail.map { Text(" · \($0)").foregroundStyle(Theme.fgMuted) } ?? Text(""))")
-                    .font(.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
-                if let note { Text(note).font(.caption).foregroundStyle(Theme.fgMuted) }
+                Text("\(Text(title).font(.ui.subheadline.monospaced().weight(.medium)))\(detail.map { Text(" · \($0)").foregroundStyle(Theme.fgMuted) } ?? Text(""))")
+                    .font(.ui.subheadline).foregroundStyle(Theme.fg).lineLimit(1)
+                if let note { Text(note).font(.ui.caption).foregroundStyle(Theme.fgMuted) }
             }
             Spacer(minLength: 8)
             HStack(spacing: 6) {
                 Text(state).lineLimit(1)
                 Circle().fill(tone).frame(width: 8, height: 8)
             }
-            .font(.caption)
+            .font(.ui.caption)
             .foregroundStyle(Theme.fgMuted)
         }
         .padding(.horizontal, 16)
@@ -531,7 +531,7 @@ private struct NodeJoinSection: View {
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Run the join command as root on a fresh Ubuntu machine, and it joins as \(node.name).")
-                        .font(.subheadline).foregroundStyle(Theme.fgMuted)
+                        .font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                     SmallButton(title: "Show a New Join Command", busy: busy) {
                         Task {
                             busy = true

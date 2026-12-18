@@ -59,11 +59,11 @@ struct DBPitrCard: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text("Restore to a point in time").font(.headline).foregroundStyle(Theme.fg)
+                        Text("Restore to a point in time").font(.ui.headline).foregroundStyle(Theme.fg)
                         DBInfoButton(text: "The data as it was at the second you choose, in a new database next to this one. \(context.service.name) keeps running unchanged.")
                     }
                     summary(r, off: off)
-                        .font(.subheadline)
+                        .font(.ui.subheadline)
                         .foregroundStyle(Theme.fgMuted)
                 }
                 Spacer(minLength: 8)
@@ -92,7 +92,7 @@ struct DBPitrCard: View {
                             }
                             Button("Now") { target = Date() }
                         } label: {
-                            Image(systemName: "clock.arrow.circlepath").font(.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34)
+                            Image(systemName: "clock.arrow.circlepath").font(.ui.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34)
                         }
                         .accessibilityLabel("Moments")
                     }
@@ -104,7 +104,7 @@ struct DBPitrCard: View {
                 .onAppear { target = min(max(target, earliest), Date()) }
             }
             if restoring {
-                Text("Restoring… this can take a few minutes; keep this panel open.").font(.caption).foregroundStyle(Theme.fgMuted)
+                Text("Restoring… this can take a few minutes; keep this panel open.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
             if r.pitr, !off {
                 if mysql { mysqlFacts(r) } else { pgFacts(r) }
@@ -140,7 +140,7 @@ struct DBPitrCard: View {
             SmallButton(title: "Take One Now", busy: takingRestorePoint, action: takeRestorePoint)
         } else if !mysql, r.pitr {
             Button("Turn Off") { confirmOff = true }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.fgMuted)
                 .buttonStyle(.plain)
                 .padding(.horizontal, 8)
@@ -180,7 +180,7 @@ struct DBPitrCard: View {
             } label: {
                 HStack(spacing: 3) {
                     Text(days == 1 ? "Last day" : "Last \(days) days").foregroundStyle(Theme.fg)
-                    Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(Theme.fgSubtle)
+                    Image(systemName: "chevron.up.chevron.down").font(.ui.caption2).foregroundStyle(Theme.fgSubtle)
                 }
             }
             .disabled(saving)
@@ -267,7 +267,7 @@ private struct DBFactsFlow<Content: View>: View {
 
     var body: some View {
         DBWrap(spacing: 6, lineSpacing: 4) { content }
-            .font(.caption)
+            .font(.ui.caption)
             .foregroundStyle(Theme.fgMuted)
     }
 }
@@ -283,7 +283,7 @@ private struct DBTipText: View {
         Button { shown = true } label: { Text(text).foregroundStyle(tone) }
             .buttonStyle(.plain)
             .popover(isPresented: $shown) {
-                Text(tip).font(.footnote).padding(14).frame(idealWidth: 280).presentationCompactAdaptation(.popover)
+                Text(tip).font(.ui.footnote).padding(14).frame(idealWidth: 280).presentationCompactAdaptation(.popover)
             }
     }
 }

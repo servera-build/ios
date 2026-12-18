@@ -34,8 +34,8 @@ struct SetWorkspacePane: View {
         NavigationLink(value: SetPane.members) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Members").font(.subheadline).foregroundStyle(Theme.fg)
-                    Text(membersLine).font(.caption).foregroundStyle(Theme.fgMuted)
+                    Text("Members").font(.ui.subheadline).foregroundStyle(Theme.fg)
+                    Text(membersLine).font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: -8) {
@@ -44,7 +44,7 @@ struct SetWorkspacePane: View {
                             .overlay(Circle().strokeBorder(Theme.bg, lineWidth: 2))
                     }
                 }
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -93,15 +93,15 @@ private struct SetLogoRow: View {
                             .accessibilityLabel(workspace.logo == nil ? "Upload a logo" : "Replace the logo")
                     }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Workspace logo").font(.subheadline).foregroundStyle(Theme.fg)
+                    Text("Workspace logo").font(.ui.subheadline).foregroundStyle(Theme.fg)
                     Text("PNG, JPEG or WebP, cropped to a square. Shown next to the name in the bar.")
-                        .font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                        .font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack(spacing: 8) {
                 PhotosPicker(selection: $picked, matching: .images) {
                     Text(pick)
-                        .font(.subheadline.weight(.medium))
+                        .font(.ui.subheadline.weight(.medium))
                         .foregroundStyle(Theme.fg)
                         .padding(.horizontal, 12)
                         .frame(height: 34)
@@ -111,7 +111,7 @@ private struct SetLogoRow: View {
                 .disabled(uploading)
                 if workspace.logo != nil {
                     Button("Remove") { Task { await remove() } }
-                        .font(.subheadline.weight(.medium))
+                        .font(.ui.subheadline.weight(.medium))
                         .foregroundStyle(Theme.fgMuted)
                         .padding(.horizontal, 8)
                         .disabled(removing)
@@ -138,7 +138,7 @@ private struct SetLogoRow: View {
             } else {
                 RoundedRectangle(cornerRadius: Theme.card)
                     .strokeBorder(Theme.borderStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    .overlay { Image(systemName: "photo.badge.plus").font(.title3).foregroundStyle(Theme.fgSubtle) }
+                    .overlay { Image(systemName: "photo.badge.plus").font(.ui.title3).foregroundStyle(Theme.fgSubtle) }
             }
             if uploading {
                 Theme.surface.opacity(0.8)
@@ -215,8 +215,8 @@ private struct SetNameRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Workspace name").font(.subheadline).foregroundStyle(Theme.fg)
-                Text("Shown in the workspace switcher and to everyone in it.").font(.caption).foregroundStyle(Theme.fgMuted)
+                Text("Workspace name").font(.ui.subheadline).foregroundStyle(Theme.fg)
+                Text("Shown in the workspace switcher and to everyone in it.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
             HStack {
                 TextField("Workspace name", text: $name)
@@ -230,13 +230,13 @@ private struct SetNameRow: View {
                         .accessibilityLabel("Saved")
                 }
             }
-            .font(.body)
+            .font(.ui.body)
             .foregroundStyle(Theme.fg)
             .padding(.horizontal, 12)
             .frame(minHeight: 44)
             .background(Theme.field, in: .rect(cornerRadius: Theme.control))
             .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
-            if let failure { Text(failure).font(.caption).foregroundStyle(Theme.danger) }
+            if let failure { Text(failure).font(.ui.caption).foregroundStyle(Theme.danger) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -287,15 +287,15 @@ private struct SetDeleteWorkspaceRow: View {
                 Button { why = true } label: {
                     HStack(spacing: 3) {
                         Text("View requirements")
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold))
                     }
-                    .font(.subheadline.weight(.medium))
+                    .font(.ui.subheadline.weight(.medium))
                     .foregroundStyle(Theme.fg)
                 }
                 .buttonStyle(.plain)
             } else {
                 Button("Delete Workspace…", role: .destructive) { confirming = true }
-                    .font(.subheadline.weight(.medium))
+                    .font(.ui.subheadline.weight(.medium))
                     .disabled(projects == nil)
             }
         }
@@ -327,14 +327,14 @@ private struct SetDeleteWorkspaceRow: View {
             ZStack {
                 if done {
                     Circle().fill(Theme.success)
-                    Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Theme.bg)
+                    Image(systemName: "checkmark").font(.ui.caption2.weight(.heavy)).foregroundStyle(Theme.bg)
                 } else {
                     Circle().strokeBorder(Theme.borderStrong, lineWidth: 1.5)
                 }
             }
             .frame(width: 20, height: 20)
             .accessibilityLabel(done ? "Done" : "Not yet")
-            Text(text).font(.subheadline).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.ui.subheadline).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

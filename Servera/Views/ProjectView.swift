@@ -292,7 +292,7 @@ struct ProjectView: View {
                     .foregroundStyle(Theme.fg)
                     .underline()
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .background(Theme.surface2, in: .capsule)
@@ -360,14 +360,14 @@ struct ServiceNode: View {
         let changed = pendingChanges > 0 && !NodeStatus(item).busy
         return Button { openVolume?(volume) } label: {
             HStack(spacing: 10) {
-                Image(systemName: "externaldrive").font(.subheadline)
+                Image(systemName: "externaldrive").font(.ui.subheadline)
                 Text(volume.name).nodeFont(mac: (13, .regular, false), ios: .subheadline).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 if let used = volume.usedBytes, used > 0 {
                     #if os(macOS)
                     Text(DSFormat.bytes(Double(used), digits: 0)).ds(DS.Text.micro, design: .mono).monospacedDigit()
                     #else
-                    Text(formatBytes(Double(used))).font(.caption.monospaced()).monospacedDigit()
+                    Text(formatBytes(Double(used))).font(.ui.caption.monospaced()).monospacedDigit()
                     #endif
                 }
             }
@@ -424,7 +424,7 @@ struct ServiceNode: View {
             HStack(spacing: 10) {
                 if changed {
                     Image(systemName: "exclamationmark.circle")
-                        .font(.subheadline.weight(.medium))
+                        .font(.ui.subheadline.weight(.medium))
                         .foregroundStyle(Theme.change)
                     Text(changes == 1 ? "1 Change" : "\(changes) Changes")
                         .nodeFont(mac: (13, .medium, false), ios: .subheadline.weight(.medium))
@@ -449,7 +449,7 @@ struct ServiceNode: View {
                         #endif
                     }
                     #if os(iOS)
-                    .font(.footnote.weight(.semibold))
+                    .font(.ui.footnote.weight(.semibold))
                     #endif
                     .foregroundStyle(Theme.warning)
                     .accessibilityLabel(count == 1 ? "1 item needs attention" : "\(count) items need attention")
@@ -461,7 +461,7 @@ struct ServiceNode: View {
             .padding(.top, NodeCardMetrics.statusGap)
             if status.failing, let detail = (item.next ?? item.deployment)?.statusDetail, !detail.isEmpty {
                 Text(detail)
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.danger.opacity(0.9))
                     .lineLimit(2)
                     .padding(.top, 8)
@@ -478,7 +478,7 @@ struct ServiceNode: View {
         .overlay(alignment: .topTrailing) {
             if changed {
                 Text("Edited")
-                    .font(.caption2.weight(.semibold))
+                    .font(.ui.caption2.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)

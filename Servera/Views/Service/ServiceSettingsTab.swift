@@ -201,7 +201,7 @@ private struct SvcConfigEditor: View {
         HStack(spacing: 8) {
             Circle().fill(Theme.change).frame(width: 8, height: 8)
             Text("Unsaved changes \(Text("· \(windowOnly ? "apply when saved" : "apply on the next deploy")").foregroundStyle(Theme.fgMuted))")
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fg)
                 .lineLimit(1)
         }
@@ -274,7 +274,7 @@ struct SvcSettingsPage<Content: View, Footer: View>: View {
                     content
                     if !filter.isEmpty, visible == 0 {
                         Text("No settings match “\(filter)”.")
-                            .font(.subheadline)
+                            .font(.ui.subheadline)
                             .foregroundStyle(Theme.fgMuted)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 40)
@@ -329,7 +329,7 @@ struct SvcSettingsPage<Content: View, Footer: View>: View {
     private func bar(_ proxy: ScrollViewProxy) -> some View {
         VStack(spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.footnote).foregroundStyle(Theme.fgSubtle)
+                Image(systemName: "magnifyingglass").font(.ui.footnote).foregroundStyle(Theme.fgSubtle)
                 TextField("Filter settings", text: $filter)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -345,7 +345,7 @@ struct SvcSettingsPage<Content: View, Footer: View>: View {
                         .accessibilityLabel("Clear filter")
                 }
             }
-            .font(.subheadline)
+            .font(.ui.subheadline)
             .padding(.horizontal, 10)
             .frame(height: 36)
             .background(Theme.field, in: .rect(cornerRadius: Theme.control))
@@ -360,7 +360,7 @@ struct SvcSettingsPage<Content: View, Footer: View>: View {
                                     jump(to: section, proxy)
                                 } label: {
                                     Text(section.title)
-                                        .font(.footnote.weight(.medium))
+                                        .font(.ui.footnote.weight(.medium))
                                         .foregroundStyle(active == section ? Theme.fg : section == .danger ? Theme.danger.opacity(0.85) : Theme.fgMuted)
                                         .padding(.horizontal, 12)
                                         .frame(height: 28)
@@ -409,11 +409,11 @@ struct SvcSection<Content: View>: View {
             if count > 0 {
                 HStack(spacing: 10) {
                     Image(systemName: id.icon)
-                        .font(.title3)
+                        .font(.ui.title3)
                         .foregroundStyle(id == .danger ? Theme.danger : Theme.fgMuted)
                         .frame(width: 26)
                     Text(id.title)
-                        .font(.title3.weight(.semibold))
+                        .font(.ui.title3.weight(.semibold))
                         .foregroundStyle(id == .danger ? Theme.danger : Theme.fg)
                 }
                 .accessibilityAddTraits(.isHeader)

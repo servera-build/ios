@@ -12,7 +12,7 @@ struct PrimaryButtonStyle: ButtonStyle {
         DSButtonStyle(variant: .primary, size: .md).makeBody(configuration: configuration)
         #else
         configuration.label
-            .font(.body.weight(.semibold))
+            .font(.ui.body.weight(.semibold))
             .foregroundStyle(Theme.accentFg)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(Theme.accent.opacity(configuration.isPressed ? 0.85 : 1), in: .rect(cornerRadius: Theme.card))
@@ -29,7 +29,7 @@ struct SecondaryButtonStyle: ButtonStyle {
         DSButtonStyle(variant: .secondary, size: .md).makeBody(configuration: configuration)
         #else
         configuration.label
-            .font(.body.weight(.medium))
+            .font(.ui.body.weight(.medium))
             .foregroundStyle(Theme.fg)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(configuration.isPressed ? Theme.surface3 : Theme.surface2, in: .rect(cornerRadius: Theme.card))
@@ -105,10 +105,10 @@ struct ScreenMessage: View {
     var body: some View {
         VStack(spacing: 8) {
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(.ui.title3.weight(.semibold))
                 .foregroundStyle(Theme.fg)
             Text(detail)
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
                 .multilineTextAlignment(.center)
             if let action {

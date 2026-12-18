@@ -57,7 +57,7 @@ struct VariablesTab: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(warnings, id: \.self) { warning in
                         Label(warning, systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
+                            .font(.ui.footnote)
                             .foregroundStyle(Theme.warning)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -67,7 +67,7 @@ struct VariablesTab: View {
                 header(count: data.variables.count)
                 if data.variables.isEmpty {
                     Text("Configuration and secrets, encrypted at rest and injected at deploy.")
-                        .font(.footnote)
+                        .font(.ui.footnote)
                         .foregroundStyle(Theme.fgSubtle)
                 }
                 if !visible.isEmpty || !removed.isEmpty || (visible.isEmpty && !data.variables.isEmpty) {
@@ -80,7 +80,7 @@ struct VariablesTab: View {
                         }
                         ForEach(removed, id: \.self) { key in
                             HStack(spacing: 10) {
-                                Text(key).font(.subheadline.monospaced()).strikethrough().foregroundStyle(Theme.fgSubtle).lineLimit(1)
+                                Text(key).font(.ui.subheadline.monospaced()).strikethrough().foregroundStyle(Theme.fgSubtle).lineLimit(1)
                                 Spacer(minLength: 8)
                                 SvcChangeTag(change: "removed")
                             }
@@ -104,7 +104,7 @@ struct VariablesTab: View {
         HStack(spacing: 8) {
             if searching || !filter.isEmpty {
                 HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").font(.footnote).foregroundStyle(Theme.fgSubtle)
+                    Image(systemName: "magnifyingglass").font(.ui.footnote).foregroundStyle(Theme.fgSubtle)
                     TextField("Filter variables", text: $filter)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -118,15 +118,15 @@ struct VariablesTab: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear filter")
                 }
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .padding(.horizontal, 10)
                 .frame(height: 36)
                 .background(Theme.field, in: .rect(cornerRadius: Theme.control))
                 .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
             } else {
                 HStack(spacing: 6) {
-                    Text("Variables").font(.headline).foregroundStyle(Theme.fg)
-                    if count > 0 { Text("\(count)").font(.subheadline).foregroundStyle(Theme.fgSubtle) }
+                    Text("Variables").font(.ui.headline).foregroundStyle(Theme.fg)
+                    if count > 0 { Text("\(count)").font(.ui.subheadline).foregroundStyle(Theme.fgSubtle) }
                     SvcInfoButton(text: "Injected into the service at deploy time. Type $ in a value to reference another variable: its own as ${{NAME}}, another service's as ${{service.NAME}}, a shared one as ${{shared.NAME}}.")
                 }
                 Spacer(minLength: 8)
@@ -134,7 +134,7 @@ struct VariablesTab: View {
                     Button {
                         searching = true
                     } label: {
-                        Image(systemName: "magnifyingglass").font(.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34)
+                        Image(systemName: "magnifyingglass").font(.ui.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 34, height: 34)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Search variables")
@@ -143,7 +143,7 @@ struct VariablesTab: View {
             SmallButton(title: "Edit as Text", systemImage: "doc.plaintext") { raw = true }
             Button { adding = true } label: {
                 Image(systemName: "plus")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.ui.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.accentFg)
                     .frame(width: 36, height: 36)
                     .background(Theme.fg, in: .circle)

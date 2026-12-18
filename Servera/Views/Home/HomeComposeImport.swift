@@ -170,8 +170,8 @@ struct HomeComposeImport: View {
                 case .file:
                     Button { choosingFile = true } label: {
                         VStack(spacing: 6) {
-                            Image(systemName: "doc.badge.arrow.up").font(.title3)
-                            Text("Choose \(Text("docker-compose.yml").font(.footnote.monospaced()))").font(.subheadline)
+                            Image(systemName: "doc.badge.arrow.up").font(.ui.title3)
+                            Text("Choose \(Text("docker-compose.yml").font(.ui.footnote.monospaced()))").font(.ui.subheadline)
                         }
                         .foregroundStyle(Theme.fgMuted)
                         .frame(maxWidth: .infinity)
@@ -188,10 +188,10 @@ struct HomeComposeImport: View {
                         Image(systemName: "exclamationmark.circle")
                         Text(error).frame(maxWidth: .infinity, alignment: .leading)
                         if let line = errorLine {
-                            Button("Go to Line \(line)") { goTo(line: line) }.font(.caption.weight(.medium)).underline()
+                            Button("Go to Line \(line)") { goTo(line: line) }.font(.ui.caption.weight(.medium)).underline()
                         }
                     }
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.danger)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
@@ -217,7 +217,7 @@ struct HomeComposeImport: View {
     private var urlField: some View {
         HStack(spacing: 8) {
             TextField("https://github.com/owner/repo/blob/main/compose.yaml", text: $url)
-                .font(.footnote.monospaced())
+                .font(.ui.footnote.monospaced())
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -235,7 +235,7 @@ struct HomeComposeImport: View {
 
     private var editor: some View {
         TextEditor(text: $content, selection: $selection)
-            .font(.footnote.monospaced())
+            .font(.ui.footnote.monospaced())
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .scrollContentBackground(.hidden)
@@ -247,7 +247,7 @@ struct HomeComposeImport: View {
             .overlay(alignment: .topLeading) {
                 if content.isEmpty {
                     Text("services:\n  web:\n    image: nginx\n    ports: [\"80:80\"]")
-                        .font(.footnote.monospaced())
+                        .font(.ui.footnote.monospaced())
                         .foregroundStyle(Theme.fgSubtle)
                         .padding(.horizontal, 15)
                         .padding(.vertical, 16)
@@ -289,10 +289,10 @@ struct HomeComposeImport: View {
         } else {
             VStack(spacing: 10) {
                 Text(!content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && preview == nil && problem == nil ? "Reading the file…" : "Your services appear here")
-                    .font(.title3.weight(.semibold))
+                    .font(.ui.title3.weight(.semibold))
                     .foregroundStyle(Theme.fg)
                 Text("Paste a Compose file, drop one, or give its URL. Each service becomes a Servera service, and its databases become managed ones, with backups. Nothing is created until you import.")
-                    .font(.subheadline)
+                    .font(.ui.subheadline)
                     .foregroundStyle(Theme.fgMuted)
                     .multilineTextAlignment(.center)
                 if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -326,9 +326,9 @@ struct HomeComposeImport: View {
                 Text("\(parts.joined(separator: " · "))\(notes > 0 ? Text(" · \(homePlural(notes, "setting")) not carried over").foregroundStyle(Theme.warning) : Text(""))")
                     .foregroundStyle(Theme.fg)
             }
-            .font(.caption)
+            .font(.ui.caption)
             ForEach(extra, id: \.self) { line in
-                Label(line, systemImage: "info.circle").font(.caption).foregroundStyle(Theme.fgMuted).labelStyle(HomeTightLabel())
+                Label(line, systemImage: "info.circle").font(.ui.caption).foregroundStyle(Theme.fgMuted).labelStyle(HomeTightLabel())
             }
         }
     }
@@ -344,16 +344,16 @@ struct HomeComposeImport: View {
                 HStack(alignment: .top, spacing: 12) {
                     s.icon
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(s.name).font(.body.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
-                        Text(s.becomes).font(.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1)
+                        Text(s.name).font(.ui.body.weight(.semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                        Text(s.becomes).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1)
                     }
                     Spacer(minLength: 8)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle).padding(.top, 4)
+                    Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle).padding(.top, 4)
                 }
                 HStack(spacing: 8) {
                     Label(reach.1, systemImage: reach.0)
                         .foregroundStyle(s.build != nil ? Theme.warning : Theme.fgMuted)
-                    if s.public == "domain", let port = s.port { Text(":\(port)").font(.caption.monospaced()).foregroundStyle(Theme.fgSubtle) }
+                    if s.public == "domain", let port = s.port { Text(":\(port)").font(.ui.caption.monospaced()).foregroundStyle(Theme.fgSubtle) }
                     Spacer(minLength: 8)
                     if notes > 0 {
                         Label("\(notes)", systemImage: "exclamationmark.triangle.fill")
@@ -361,19 +361,19 @@ struct HomeComposeImport: View {
                             .accessibilityLabel(homePlural(notes, "setting") + " not carried over")
                     }
                 }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .labelStyle(HomeTightLabel())
                 if let uses = s.uses, !uses.isEmpty {
                     Label("Uses \(uses.joined(separator: ", "))", systemImage: "arrow.down.right")
-                        .font(.caption).foregroundStyle(Theme.fgSubtle).labelStyle(HomeTightLabel())
+                        .font(.ui.caption).foregroundStyle(Theme.fgSubtle).labelStyle(HomeTightLabel())
                 }
                 if let volume = s.volumes?.first {
                     HStack(spacing: 6) {
                         Image(systemName: "externaldrive")
-                        Text(volume.path).font(.caption.monospaced()).lineLimit(1)
+                        Text(volume.path).font(.ui.caption.monospaced()).lineLimit(1)
                         if (s.volumes?.count ?? 0) > 1 { Text("+\((s.volumes?.count ?? 1) - 1)") }
                     }
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.fgMuted)
                 }
             }
@@ -388,7 +388,7 @@ struct HomeComposeImport: View {
         let empty = plan.variables.filter { $0.secret == true && (values[$0.name] ?? "").isEmpty }
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Variables · \(plan.variables.count)").font(.headline).foregroundStyle(Theme.fg)
+                Text("Variables · \(plan.variables.count)").font(.ui.headline).foregroundStyle(Theme.fg)
                 Spacer()
                 if !empty.isEmpty {
                     SmallButton(title: empty.count == 1 ? "Generate Secret" : "Generate Secrets", systemImage: "wand.and.stars") {
@@ -400,17 +400,17 @@ struct HomeComposeImport: View {
                 ForEach(plan.variables) { v in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(v.name).font(.caption.monospaced().weight(.medium)).foregroundStyle(Theme.fg)
+                            Text(v.name).font(.ui.caption.monospaced().weight(.medium)).foregroundStyle(Theme.fg)
                             if v.required && (values[v.name] ?? "").isEmpty {
                                 Circle().fill(Theme.warning).frame(width: 6, height: 6).accessibilityLabel("needs a value")
                             }
                             Spacer(minLength: 8)
-                            Text(v.usedBy.joined(separator: ", ")).font(.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
+                            Text(v.usedBy.joined(separator: ", ")).font(.ui.caption).foregroundStyle(Theme.fgSubtle).lineLimit(1)
                         }
                         HStack(spacing: 6) {
                             TextField(v.default.map { "\($0) (default)" } ?? (v.required ? "needs a value" : ""),
                                       text: Binding(get: { values[v.name] ?? "" }, set: { values[v.name] = $0 }))
-                                .font(.footnote.monospaced())
+                                .font(.ui.footnote.monospaced())
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                                 .padding(.horizontal, 10)
@@ -420,7 +420,7 @@ struct HomeComposeImport: View {
                                 .accessibilityLabel(v.name)
                             if v.secret == true {
                                 Button { values[v.name] = Self.secret() } label: {
-                                    Image(systemName: "wand.and.stars").font(.footnote).frame(width: 36, height: 36)
+                                    Image(systemName: "wand.and.stars").font(.ui.footnote).frame(width: 36, height: 36)
                                 }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(Theme.fgMuted)
@@ -450,7 +450,7 @@ struct HomeComposeImport: View {
             }
             if !missing.isEmpty {
                 Text(missing.count == 1 ? "\(missing[0].name) needs a value." : "\(missing.count) variables need a value.")
-                    .font(.caption)
+                    .font(.ui.caption)
                     .foregroundStyle(Theme.warning)
             }
             Button { Task { await runImport() } } label: {
@@ -605,8 +605,8 @@ struct HomeComposeInspector: View {
                 HStack(alignment: .top, spacing: 14) {
                     s.icon
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(s.name).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
-                        Text(s.becomes).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                        Text(s.name).font(.ui.title3.weight(.semibold)).foregroundStyle(Theme.fg)
+                        Text(s.becomes).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                     }
                 }
                 if let database = s.database, s.build == nil {
@@ -629,7 +629,7 @@ struct HomeComposeInspector: View {
                     Text(s.public == "domain" ? "A generated domain with HTTPS, to port \(s.port.map(String.init) ?? "PORT")."
                          : s.public == "tcp" ? "A public port with TLS, and a *_PUBLIC_URL variable for databases."
                          : "Reached by other services as \(s.slug)\(s.port.map { ":\($0)" } ?? ""), and nothing outside.")
-                        .font(.caption)
+                        .font(.ui.caption)
                         .foregroundStyle(Theme.fgMuted)
                 }
                 group("Runs") {
@@ -654,12 +654,12 @@ struct HomeComposeInspector: View {
                         ForEach(volumes, id: \.path) { v in
                             HStack(spacing: 8) {
                                 Image(systemName: "externaldrive").foregroundStyle(Theme.fgMuted)
-                                Text(v.path).font(.caption.monospaced()).foregroundStyle(Theme.fg)
+                                Text(v.path).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg)
                                 if let source = v.source { Text("from \(source)").foregroundStyle(Theme.fgSubtle).lineLimit(1) }
                                 Spacer()
-                                if v.bind == true { Text("starts empty").font(.caption2).foregroundStyle(Theme.warning) }
+                                if v.bind == true { Text("starts empty").font(.ui.caption2).foregroundStyle(Theme.warning) }
                             }
-                            .font(.caption)
+                            .font(.ui.caption)
                         }
                     }
                 }
@@ -679,7 +679,7 @@ struct HomeComposeInspector: View {
                                 Text("\(Text(n.what).fontWeight(.medium).foregroundStyle(Theme.fg)): \(n.why)")
                                     .foregroundStyle(Theme.fgMuted)
                             }
-                            .font(.caption)
+                            .font(.ui.caption)
                         }
                     }
                 }
@@ -695,7 +695,7 @@ struct HomeComposeInspector: View {
 
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(Theme.fgSubtle)
+            Text(title.uppercased()).font(.ui.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(Theme.fgSubtle)
             content()
         }
     }
@@ -705,7 +705,7 @@ struct HomeComposeInspector: View {
             Text(label).foregroundStyle(Theme.fgMuted)
             Text(value).font(mono ? .caption.monospaced() : .caption).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.caption)
+        .font(.ui.caption)
     }
 }
 
@@ -725,15 +725,15 @@ private struct HomeComposeVariableRow: View {
         let missing = value.range(of: #"\$\{[A-Za-z_][A-Za-z0-9_]*\}"#, options: .regularExpression) != nil && !value.contains("${{")
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(name).font(.caption.monospaced().weight(.medium)).foregroundStyle(Theme.fg)
+                Text(name).font(.ui.caption.monospaced().weight(.medium)).foregroundStyle(Theme.fg)
                 if hidden {
                     Button("••••••") { shown = true }
-                        .font(.caption)
+                        .font(.ui.caption)
                         .foregroundStyle(Theme.fgSubtle)
                         .accessibilityLabel("Show \(name)")
                 } else {
                     Text(value.isEmpty ? "\"\"" : value)
-                        .font(.caption.monospaced())
+                        .font(.ui.caption.monospaced())
                         .foregroundStyle(missing ? Theme.warning : Theme.fgMuted)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -742,9 +742,9 @@ private struct HomeComposeVariableRow: View {
             }
             if let rewrite {
                 HStack(spacing: 6) {
-                    Text(isSecret ? "••••••" : rewrite.from).strikethrough().font(.caption2.monospaced()).lineLimit(1)
-                    Image(systemName: "arrow.right").font(.caption2)
-                    Text(rewrite.why).font(.caption2).lineLimit(2)
+                    Text(isSecret ? "••••••" : rewrite.from).strikethrough().font(.ui.caption2.monospaced()).lineLimit(1)
+                    Image(systemName: "arrow.right").font(.ui.caption2)
+                    Text(rewrite.why).font(.ui.caption2).lineLimit(2)
                 }
                 .foregroundStyle(Theme.fgMuted)
             }

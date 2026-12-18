@@ -132,7 +132,7 @@ struct SettingsScreen: View {
                 if !items.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(group == .workspace ? (session.workspace.map { "Workspace · \($0.name)" } ?? group.rawValue) : group.rawValue)
-                            .font(.footnote.weight(.semibold))
+                            .font(.ui.footnote.weight(.semibold))
                             .foregroundStyle(Theme.fgSubtle)
                             .padding(.horizontal, 4)
                         CardList {
@@ -149,11 +149,11 @@ struct SettingsScreen: View {
     @ViewBuilder
     private func row(_ pane: SetPane) -> some View {
         let label = HStack(spacing: 12) {
-            Image(systemName: pane.icon).font(.body).foregroundStyle(Theme.fgMuted).frame(width: 26)
-            Text(pane.title).font(.subheadline).foregroundStyle(Theme.fg)
+            Image(systemName: pane.icon).font(.ui.body).foregroundStyle(Theme.fgMuted).frame(width: 26)
+            Text(pane.title).font(.ui.subheadline).foregroundStyle(Theme.fg)
             Spacer(minLength: 8)
             if sizeClass != .regular {
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
+                Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
             }
         }
         .padding(.horizontal, 16)
@@ -249,7 +249,7 @@ struct SetPaneBody<Content: View>: View {
     private var iosBody: some View {
         PaneScroll {
             Text(pane.summary)
-                .font(.subheadline)
+                .font(.ui.subheadline)
                 .foregroundStyle(Theme.fgMuted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, -12)

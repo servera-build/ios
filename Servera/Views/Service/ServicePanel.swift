@@ -137,7 +137,7 @@ struct ServicePanel: View {
             ServiceIcon(context.item, size: 36)
             VStack(alignment: .leading, spacing: 3) {
                 Text(context.service.name)
-                    .font(.title2.weight(.bold))
+                    .font(.ui.title2.weight(.bold))
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                 HStack(spacing: 5) {
@@ -150,19 +150,19 @@ struct ServicePanel: View {
                         Link(destination: url) {
                             HStack(spacing: 3) {
                                 Text(domain.hostname).lineLimit(1)
-                                Image(systemName: "arrow.up.right.square").font(.caption)
+                                Image(systemName: "arrow.up.right.square").font(.ui.caption)
                             }
                             .foregroundStyle(Theme.fg)
                         }
                     }
                 }
-                .font(.subheadline)
+                .font(.ui.subheadline)
             }
             Spacer(minLength: 8)
             if let onClose {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.footnote.weight(.bold))
+                        .font(.ui.footnote.weight(.bold))
                         .foregroundStyle(Theme.fgMuted)
                         .frame(width: 30, height: 30)
                         .background(Theme.fg.opacity(0.08), in: .circle)
@@ -213,7 +213,7 @@ struct ServicePanel: View {
                                 }
                                 #endif
                             }
-                                .font(.subheadline.weight(.medium))
+                                .font(.ui.subheadline.weight(.medium))
                                 .foregroundStyle(tab == item ? Theme.accentFg : Theme.fgMuted)
                                 .padding(.horizontal, 14)
                                 .frame(height: 32)
@@ -248,7 +248,7 @@ struct SectionHeading<Aside: View>: View {
     var body: some View {
         HStack {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.ui.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.fg)
             Spacer()
             aside
@@ -287,11 +287,11 @@ struct SmallButton: View {
                 if busy {
                     ProgressView().controlSize(.mini).tint(primary ? Theme.accentFg : Theme.fg)
                 } else if let systemImage {
-                    Image(systemName: systemImage).font(.caption.weight(.semibold))
+                    Image(systemName: systemImage).font(.ui.caption.weight(.semibold))
                 }
                 Text(title)
             }
-            .font(.subheadline.weight(.medium))
+            .font(.ui.subheadline.weight(.medium))
             .foregroundStyle(primary ? Theme.accentFg : Theme.fg)
             .padding(.horizontal, 12)
             .frame(height: 34)
@@ -341,7 +341,7 @@ struct ToastOverlay: ViewModifier {
                         .foregroundStyle(toast.failed ? Theme.danger : Theme.success)
                     Text(toast.text).foregroundStyle(Theme.fg)
                 }
-                .font(.subheadline.weight(.medium))
+                .font(.ui.subheadline.weight(.medium))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(Theme.surface2, in: .capsule)

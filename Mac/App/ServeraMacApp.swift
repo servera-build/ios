@@ -176,7 +176,7 @@ extension View {
             .buttonStyle(.borderless)
             // The shared menus draw their own chevrons, as iOS shows none.
             .menuIndicator(.hidden)
-            .toggleStyle(.switch)
+            .toggleStyle(.ds)
             .tint(Theme.fg)
             .environment(\.horizontalSizeClass, .regular)
     }

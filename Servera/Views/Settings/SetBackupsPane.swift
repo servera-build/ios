@@ -61,12 +61,12 @@ struct SetBackupsPane: View {
             HStack(alignment: .top, spacing: 12) {
                 SetMark(name: current?.type == "sftp" ? "externaldrive" : "cloud", tone: Theme.fgMuted)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(current.map(SetBackupProvider.name) ?? "Destination").font(.subheadline).foregroundStyle(Theme.fg)
+                    Text(current.map(SetBackupProvider.name) ?? "Destination").font(.ui.subheadline).foregroundStyle(Theme.fg)
                     if let current {
-                        Text(SetBackupProvider.describe(current)).font(.caption.monospaced()).foregroundStyle(Theme.fgMuted)
+                        Text(SetBackupProvider.describe(current)).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted)
                     } else {
                         Text("None yet: backups stay on this server only. S3-compatible storage or an SFTP server takes encrypted copies.")
-                            .font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                            .font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -75,7 +75,7 @@ struct SetBackupsPane: View {
                     SmallButton(title: "Test") { dashboard = SetDashboardOnly(title: "Test", pane: "backups") }
                     SmallButton(title: "Change") { dashboard = SetDashboardOnly(title: "Change", pane: "backups") }
                     Button("Remove") { dashboard = SetDashboardOnly(title: "Remove Destination", pane: "backups") }
-                        .font(.subheadline.weight(.medium))
+                        .font(.ui.subheadline.weight(.medium))
                         .foregroundStyle(Theme.fgMuted)
                         .padding(.horizontal, 6)
                 } else {
@@ -94,13 +94,13 @@ struct SetBackupsPane: View {
             HStack(alignment: .top, spacing: 12) {
                 SetMark(name: "key", tone: Theme.fgMuted)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Recovery kit").font(.subheadline).foregroundStyle(Theme.fg)
+                    Text("Recovery kit").font(.ui.subheadline).foregroundStyle(Theme.fg)
                     if let savedAt {
                         Label("Saved \(setDate(savedAt)). It decrypts the off-site copies.", systemImage: "checkmark")
-                            .font(.caption).foregroundStyle(Theme.success)
+                            .font(.ui.caption).foregroundStyle(Theme.success)
                     } else {
                         Text("Not saved yet: without it, the off-site copies cannot be read.")
-                            .font(.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                            .font(.ui.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -131,7 +131,7 @@ struct SetBackupsPane: View {
                         ForEach(all ? list : Array(list.prefix(5))) { b in backupRow(b) }
                         if list.count > 5 {
                             Button(all ? "Show fewer" : "Show all \(list.count)") { withAnimation { all.toggle() } }
-                                .font(.caption.weight(.medium))
+                                .font(.ui.caption.weight(.medium))
                                 .foregroundStyle(Theme.fgMuted)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 10)
@@ -150,14 +150,14 @@ struct SetBackupsPane: View {
         }
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(setRelative(b.createdAt)).font(.subheadline).foregroundStyle(Theme.fg)
+                Text(setRelative(b.createdAt)).font(.ui.subheadline).foregroundStyle(Theme.fg)
                 if let error = b.error, !error.isEmpty {
-                    Text(error).font(.caption).foregroundStyle(Theme.danger).lineLimit(2)
+                    Text(error).font(.ui.caption).foregroundStyle(Theme.danger).lineLimit(2)
                 }
             }
             Spacer(minLength: 8)
-            Text(setBytes(b.sizeBytes)).font(.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
-            Image(systemName: symbol).font(.footnote).foregroundStyle(tone).frame(width: 22).accessibilityLabel(label)
+            Text(setBytes(b.sizeBytes)).font(.ui.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
+            Image(systemName: symbol).font(.ui.footnote).foregroundStyle(tone).frame(width: 22).accessibilityLabel(label)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
