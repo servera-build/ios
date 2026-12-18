@@ -20,6 +20,8 @@ struct MacDashboardLink: Equatable {
 
     let installationID: UUID
     let place: Place
+    /// A section of the service's Settings (`section` with a `service`).
+    var serviceSection: String?
 
     /// The link's place, when it is a dashboard address of one of these installations.
     init?(_ url: URL, installations: [Installation]) {
@@ -54,6 +56,10 @@ struct MacDashboardLink: Equatable {
                 destination.tab = value("tab").flatMap { PanelTab(slug: $0) }
                 destination.deploymentID = id("deployment")
                 if destination.deploymentID != nil, destination.tab == nil { destination.tab = .deployments }
+                if destination.serviceID != nil, let section = value("section") {
+                    serviceSection = section
+                    if destination.tab == nil { destination.tab = .settings }
+                }
             }
             place = .project(destination, section: section, settings: settings)
         case "nodes":

@@ -34,6 +34,9 @@ struct ServiceSettingsTab: View {
         .task(id: context.service.id) {
             if context.service.kind != "bucket" { await load() }
         }
+        #if os(macOS)
+        .environment(\.macServiceID, context.service.id)
+        #endif
     }
 
     private func load() async {
@@ -246,6 +249,23 @@ struct SvcSettingsPage<Content: View, Footer: View>: View {
     @State private var visible = 1
     @State private var jumping = false
     @State private var atBottom = false
+    #if os(macOS)
+    /// The service the page is for: a link or a "needs attention" fix can ask for one of its sections.
+    @Environment(\.macServiceID) private var serviceID
+    @FocusState private var filterFocused: Bool
+    @State private var links = MacLinks.shared
+    #endif
+
+    /// Brings a section into view, as its chip does.
+    private func jump(to section: SvcSectionID, _ proxy: ScrollViewProxy) {
+        jumping = true
+        active = section
+        withAnimation(.snappy(duration: 0.35)) { proxy.scrollTo(section, anchor: .top) }
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            jumping = false
+        }
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -289,6 +309,18 @@ struct SvcSettingsPage<Content: View, Footer: View>: View {
                 if dirty { footer }
             }
             .animation(.snappy(duration: 0.3), value: dirty)
+            #if os(macOS)
+            // "/" focuses the filter, as on the dashboard (Esc in it clears it).
+            .macKey(44, modifiers: []) { filterFocused = true }
+            .task(id: links.serviceSection?.section) {
+                guard let asked = links.serviceSection, asked.service == serviceID,
+                      let section = SvcSectionID(rawValue: asked.section), sections.contains(section) else { return }
+                links.serviceSection = nil
+                filter = ""
+                try? await Task.sleep(for: .milliseconds(400))
+                jump(to: section, proxy)
+            }
+            #endif
         }
         .environment(\.svcToast, $toast)
         .toast($toast)
@@ -303,6 +335,10 @@ struct SvcSettingsPage<Content: View, Footer: View>: View {
                     .autocorrectionDisabled()
                     .submitLabel(.search)
                     .accessibilityIdentifier("settings-filter")
+                    #if os(macOS)
+                    .focused($filterFocused)
+                    .onExitCommand { filter = ""; filterFocused = false }
+                    #endif
                 if !filter.isEmpty {
                     Button { filter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.fgSubtle) }
                         .buttonStyle(.plain)
@@ -321,13 +357,7 @@ struct SvcSettingsPage<Content: View, Footer: View>: View {
                         HStack(spacing: 4) {
                             ForEach(sections) { section in
                                 Button {
-                                    jumping = true
-                                    active = section
-                                    withAnimation(.snappy(duration: 0.35)) { proxy.scrollTo(section, anchor: .top) }
-                                    Task {
-                                        try? await Task.sleep(for: .milliseconds(600))
-                                        jumping = false
-                                    }
+                                    jump(to: section, proxy)
                                 } label: {
                                     Text(section.title)
                                         .font(.footnote.weight(.medium))

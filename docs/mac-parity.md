@@ -230,7 +230,7 @@ The tab set and order are identical:
   - Web: "Deploying <name>" toast, then a jump to Deployments.
   - iPhone: only hides the bar.
   - iPhone also hides the bar when the service has no deployment yet; the web shows it whenever anything is pending.
-- **Missing: settings-section deep link.** `PanelRequest` carries `tab` and `deploymentID`, but no `section`.
+- Settings-section deep link: at parity on the Mac (through `MacLinks.serviceSection`); the iPhone's `PanelRequest` has no `section`.
 
 ### 10.2 Overview (`OverviewTab.tsx`, `Attention.tsx`, `openAttention.ts`, `CronRuns.tsx`)
 
@@ -339,11 +339,11 @@ Web: `features/service/SettingsTab.tsx`, `features/service/settings/*`, `DomainR
 The structure, section list, shared draft with its Unsaved changes bar, filter box, jump chips and "No settings match" state are all present.
 
 - **Page shell:**
-  - **Missing: `?section=` deep link.** An attention item about a domain or a source opens Settings at the top instead of at Networking or Source (`Project/Bar/ProjBarPanels.swift` `ProjAttentionList.open` passes only `tab`).
+  - `?section=` deep link: at parity on the Mac (dashboard links and the Needs Attention fixes bring the section into view); the iPhone opens Settings at the top.
   - **Partial: filter granularity in Database.**
     - iPhone: the whole Database section is one filter block. "password" shows every database setting.
     - Web keywords that the iPhone never matches: pgbouncer, pool, rebuild, collation, locale, valkey, modules, upgrade, major, lts, replica, failover, ha, pgvector, postgis, timescaledb, pg_cron, pgcrypto, uuid, trigram, username, login, rotate, reset, and more.
-  - **Missing: `/` to focus the filter and Esc to clear it.**
+  - `/` to focus the filter and Esc to clear it: at parity on the Mac.
   - **Missing: wide-layout table of contents.** At 800 px and wider, the web shows a sticky section list beside the content. *Mac note.*
   - **Cosmetic:** in Database, Image and Update automatically come after Extensions on the iPhone, but before Pooling on the web.
 - **General:** no gaps.

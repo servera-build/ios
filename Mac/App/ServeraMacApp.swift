@@ -117,6 +117,9 @@ final class MacLinks {
     var section: (project: UUID, section: MacProjectSection, settings: ProjSettingsSection?, query: String?)?
     /// Why a link handed over could not be opened.
     var failure: String?
+    /// A section of a service's Settings to bring into view when it opens (a link's `section`, a
+    /// "needs attention" fix).
+    var serviceSection: (service: UUID, section: String)?
 
     /// Opens a link: a pairing link asks first; the app's own links and dashboard addresses of a
     /// paired installation go to their place. Returns whether the link was one of those.
@@ -176,4 +179,9 @@ extension View {
             .tint(Theme.fg)
             .environment(\.horizontalSizeClass, .regular)
     }
+}
+
+extension EnvironmentValues {
+    /// The service a Settings page is for, so it can take a section asked for it.
+    @Entry var macServiceID: UUID?
 }

@@ -286,6 +286,9 @@ struct MacMainView: View {
             if let project = destination.projectID, section != .architecture || settings != nil {
                 links.section = (project, section, settings, nil)
             }
+            if let service = destination.serviceID, let asked = link.serviceSection {
+                links.serviceSection = (service, asked)
+            }
             model.open(destination)
         }
     }

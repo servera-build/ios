@@ -55,6 +55,10 @@ struct ProjAttentionList: View {
     /// Opens the service's panel on the tab where the item is fixed.
     private func open(_ item: ProjCanvas.Item, _ a: ProjAttention) {
         dismiss()
+        #if os(macOS)
+        // The settings section where it is fixed comes into view (openAttention.ts).
+        if let section = a.section { MacLinks.shared.serviceSection = (item.id, section) }
+        #endif
         model.open(Destination(installationID: context.installation.id, projectID: context.project.id,
                                environmentID: context.environmentID, serviceID: item.id,
                                tab: PanelTab(slug: a.tab) ?? .overview))
