@@ -113,6 +113,7 @@ The palette (repository, database with earlier majors, template catalog with cat
 - **Partial: Compose editor.**
   - Web: the YAML is syntax-highlighted (`compose/yamlHighlight.tsx`) and Tab inserts two spaces.
   - iPhone: a plain text editor.
+  - Mac: Tab inserts two spaces (a tab would break the YAML); no highlighting.
 - **Partial: Compose preview.**
   - Web: the services are drawn as a canvas preview (`ComposePreviewCanvas.tsx`) and clicking one opens its inspector (`ComposeInspector.tsx`).
   - iPhone: shows a list and a sheet. *Mac note:* desktop layout only; the same data is shown.

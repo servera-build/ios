@@ -257,7 +257,24 @@ struct HomeComposeImport: View {
             .overlay(RoundedRectangle(cornerRadius: Theme.card)
                 .strokeBorder(error != nil ? Theme.danger.opacity(0.5) : editorFocused ? Theme.accent : Theme.border, lineWidth: editorFocused ? 1.5 : 1))
             .accessibilityLabel("Compose file")
+            #if os(macOS)
+            // YAML takes no tabs: Tab indents with two spaces, as the web's editor does.
+            .onKeyPress(.tab) {
+                indent()
+                return .handled
+            }
+            #endif
     }
+
+    #if os(macOS)
+    private func indent() {
+        var range = content.endIndex..<content.endIndex
+        if case .selection(let picked) = selection?.indices { range = picked }
+        let offset = content.distance(from: content.startIndex, to: range.lowerBound) + 2
+        content.replaceSubrange(range, with: "  ")
+        selection = TextSelection(insertionPoint: content.index(content.startIndex, offsetBy: min(offset, content.count)))
+    }
+    #endif
 
     @ViewBuilder
     private var previewSection: some View {
