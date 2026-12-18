@@ -46,7 +46,7 @@ struct SetWorkspacePane: View {
                 }
                 Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, KitInset.row)
             .padding(.vertical, 12)
             .frame(minHeight: 52)
             .contentShape(.rect)
@@ -84,6 +84,15 @@ private struct SetLogoRow: View {
     @State private var removing = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         let pick = workspace.logo == nil ? "Upload Logo" : "Replace Logo"
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
@@ -119,7 +128,7 @@ private struct SetLogoRow: View {
             }
             .padding(.leading, 78)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .padding(.vertical, 14)
         .task(id: workspace.logo) {
             guard let address = workspace.logo, !address.isEmpty else { image = nil; return }
@@ -213,6 +222,15 @@ private struct SetNameRow: View {
     }
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Workspace name").font(.ui.subheadline).foregroundStyle(Theme.fg)
@@ -238,7 +256,7 @@ private struct SetNameRow: View {
             .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
             if let failure { Text(failure).font(.ui.caption).foregroundStyle(Theme.danger) }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .padding(.vertical, 14)
         .onChange(of: focused) { if !focused { Task { await commit() } } }
         .sensoryFeedback(.success, trigger: saved) { _, new in new }
@@ -338,3 +356,72 @@ private struct SetDeleteWorkspaceRow: View {
         }
     }
 }
+
+#if os(macOS)
+// The dashboard's setting rows (Pane.tsx's SettingRow): what it is on the left, its control on the right.
+
+extension SetLogoRow {
+    var macBody: some View {
+        HStack(spacing: 24) {
+            logo
+                .overlay {
+                    PhotosPicker(selection: $picked, matching: .images) { Color.clear.contentShape(.rect) }
+                        .accessibilityLabel(workspace.logo == nil ? "Upload a logo" : "Replace the logo")
+                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Workspace logo").ds(DS.Text.lead, .semibold).foregroundStyle(DS.fg)
+                Text("PNG, JPEG or WebP, cropped to a square. Shown next to the name in the bar.")
+                    .ds(DS.Text.body).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 12) {
+                if workspace.logo != nil {
+                    DSButton("Remove", variant: .ghost, loading: removing) { Task { await remove() } }
+                }
+                PhotosPicker(selection: $picked, matching: .images) {
+                    Text(workspace.logo == nil ? "Upload Logo" : "Replace Logo")
+                }
+                .buttonStyle(.ds(.outline, loading: uploading))
+            }
+            .fixedSize()
+        }
+        .padding(.horizontal, KitInset.row)
+        .padding(.vertical, 24)
+        .task(id: workspace.logo) {
+            guard let address = workspace.logo, !address.isEmpty else { image = nil; return }
+            if let data = try? await session.client.data(at: address) { image = UIImage(data: data) }
+        }
+        .onChange(of: picked) {
+            guard let picked else { return }
+            Task { await upload(picked) }
+        }
+    }
+}
+
+extension SetNameRow {
+    var macBody: some View {
+        HStack(spacing: 24) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Workspace name").ds(DS.Text.lead, .semibold).foregroundStyle(DS.fg)
+                Text("Shown in the workspace switcher and to everyone in it.").ds(DS.Text.body).foregroundStyle(DS.fgMuted)
+                if let failure { Text(failure).ds(DS.Text.xs).foregroundStyle(DS.danger) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            DSTextField("Workspace name", text: $name, onSubmit: { Task { await commit() } })
+                .focused($focused)
+                .overlay(alignment: .trailing) {
+                    Group {
+                        if saving { DSSpinner(size: 14) }
+                        else if saved { DSIcon(.check, size: 16).foregroundStyle(DS.success).accessibilityLabel("Saved") }
+                    }
+                    .padding(.trailing, 12)
+                }
+                .frame(width: 320)
+                .onChange(of: name) { if name.count > 60 { name = String(name.prefix(60)) } }
+                .onChange(of: focused) { if !focused { Task { await commit() } } }
+        }
+        .padding(.horizontal, KitInset.row)
+        .padding(.vertical, 24)
+    }
+}
+#endif

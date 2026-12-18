@@ -311,7 +311,7 @@ struct SetChoiceList<Value: Hashable>: View {
                             .foregroundStyle(Theme.fg)
                             .opacity(selection == option.value ? 1 : 0)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 11)
                     .contentShape(.rect)
                 }
@@ -428,7 +428,7 @@ struct SetItemRow<Lead: View, Trailing: View>: View {
             Spacer(minLength: 8)
             trailing
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .padding(.vertical, 11)
         .frame(minHeight: 52)
         .contentShape(.rect)
@@ -490,6 +490,15 @@ struct SetMark: View {
     var tone: Color = Theme.fg
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Group {
             if name.hasPrefix("set-") || name.hasPrefix("logo-") {
                 Image(name).renderingMode(.template).resizable().scaledToFit()
@@ -808,6 +817,20 @@ extension SetMoreMenu {
         .menuIndicator(.hidden)
         .help(label)
         .accessibilityLabel(label)
+    }
+}
+#endif
+
+#if os(macOS)
+extension SetMark {
+    /// The dashboard's icon where it has one for the symbol; a brand's own mark otherwise.
+    @ViewBuilder
+    var macBody: some View {
+        if !(name.hasPrefix("set-") || name.hasPrefix("logo-")), let icon = DSIcons(symbol: name) {
+            DSIcon(icon, size: min(size, 20)).foregroundStyle(tone).frame(width: size, height: size)
+        } else {
+            iosBody
+        }
     }
 }
 #endif

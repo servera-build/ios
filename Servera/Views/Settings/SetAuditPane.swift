@@ -28,7 +28,30 @@ struct SetAuditPane: View {
         installation ? SetAudit.categories + SetAudit.installationCategories : SetAudit.categories
     }
 
+    @ViewBuilder
     private var filters: some View {
+        #if os(macOS)
+        // One row, as the dashboard's: what, who, and whose entries.
+        HStack(spacing: 8) {
+            DSSelect(selection: $category, options: categories.map { (value: $0.0, title: $0.1) }).frame(width: 180)
+            DSSelect(selection: $actor, options: [(value: "", title: "Everyone")] + actors.compactMap { a in
+                a.id.map { (value: $0.uuidString, title: a.name.flatMap { $0.isEmpty ? nil : $0 } ?? a.email ?? "") }
+            })
+            .frame(width: 180)
+            if session.isAdmin {
+                DSSegmented(selection: $installation, options: [(value: false, title: "This workspace"), (value: true, title: "With the installation")])
+                    .onChange(of: installation) {
+                        if !installation, SetAudit.installationCategories.contains(where: { $0.0 == category }) { category = "" }
+                    }
+            }
+            Spacer(minLength: 0)
+        }
+        #else
+        iosFilters
+        #endif
+    }
+
+    private var iosFilters: some View {
         VStack(alignment: .leading, spacing: 10) {
             if session.isAdmin {
                 Picker("Whose entries", selection: $installation) {
@@ -96,7 +119,7 @@ struct SetAuditPane: View {
                         .opacity(details == nil ? 0 : 1)
                         .padding(.top, 3)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, KitInset.row)
                 .padding(.vertical, 11)
                 .contentShape(.rect)
             }

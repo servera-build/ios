@@ -85,7 +85,7 @@ struct SetCloudflarePane: View {
                                 .padding(.vertical, 6)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 8)
                 }
             }
@@ -111,7 +111,7 @@ struct SetCloudflarePane: View {
                     Spacer(minLength: 8)
                     SetStateLabel(text: summary, tone: pending.isEmpty ? Theme.success : blocked > 0 ? Theme.warning : Theme.change)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, KitInset.row)
                 .padding(.vertical, 12)
                 .contentShape(.rect)
             }

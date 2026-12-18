@@ -41,7 +41,7 @@ struct SetAccountPane: View {
                 Spacer(minLength: 8)
                 SmallButton(title: "Change") { dashboard = SetDashboardOnly(title: "Change Your Name", pane: "account") }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, KitInset.row)
             .padding(.vertical, 14)
             FormRow(label: "Email", detail: "You sign in with it. Ask the installation's administrator to change it.") {
                 Text(user?.email ?? "").font(.ui.subheadline).foregroundStyle(Theme.fgMuted).lineLimit(1).minimumScaleFactor(0.8)
@@ -81,7 +81,7 @@ struct SetAccountPane: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, KitInset.row)
                 .padding(.vertical, 14)
                 FormRow(label: "Password", detail: "At least 12 characters. Changing it signs you out everywhere but here.") {
                     SmallButton(title: "Change Password") { dashboard = SetDashboardOnly(title: "Change Password", pane: "account") }

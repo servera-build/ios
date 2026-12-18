@@ -1,5 +1,36 @@
 import SwiftUI
 
+/// How far a list's rows keep their text from its edges: 16 on the iPhone; on the Mac 12, as the
+/// dashboard's px-3 rows in a -mx-3 list, so the text lines up with the section's title.
+enum KitInset {
+    #if os(macOS)
+    static let row: CGFloat = 12
+    #else
+    static let row: CGFloat = 16
+    #endif
+}
+
+/// A row that says what something is and holds its buttons: on the iPhone the buttons go under the
+/// words (indented past the mark); on the Mac they sit on the right, as the dashboard's SettingRow.
+struct KitActionRow<Info: View, Actions: View>: View {
+    @ViewBuilder var info: Info
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        #if os(macOS)
+        HStack(spacing: 24) {
+            info.frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) { actions }.fixedSize()
+        }
+        #else
+        VStack(alignment: .leading, spacing: 12) {
+            info
+            HStack(spacing: 8) { actions }.padding(.leading, 32)
+        }
+        #endif
+    }
+}
+
 // The pieces every settings-like screen is made of, in the dashboard's look and with the system's
 // controls: a titled section, one grouped container per list with hairlines between its rows (never
 // a box in a box), rows that hold a label and a native control, and the confirmations.
@@ -572,11 +603,6 @@ extension View {
 // hairline, a list is rows divided by hairlines without a box, text is 13–14 points, details live in
 // an (i) rather than a paragraph, controls are the dashboard's.
 
-/// How far a list's rows keep their text from the pane's edges (the dashboard's px-3 rows in a
-/// -mx-3 list): their hover runs to the edge, their text lines up with the section's title.
-enum KitInset {
-    static let row: CGFloat = 12
-}
 
 extension PaneSection {
     var macBody: some View {

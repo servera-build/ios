@@ -130,12 +130,12 @@ struct SvcMonitorsSection: View {
                 SvcLabeledField(label: Self.units[metric] ?? "Threshold", text: $threshold, placeholder: "", keyboard: .decimalPad)
                 SvcLabeledField(label: "For (min)", text: $minutes, placeholder: "5")
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, KitInset.row)
             .padding(.top, 6)
             if let description = metrics[metric] {
-                Text(description).font(.ui.caption).foregroundStyle(Theme.fgSubtle).padding(.horizontal, 16).padding(.top, 6)
+                Text(description).font(.ui.caption).foregroundStyle(Theme.fgSubtle).padding(.horizontal, KitInset.row).padding(.top, 6)
             }
-            if let failure { SvcFailure(text: failure).padding(.horizontal, 16).padding(.top, 6) }
+            if let failure { SvcFailure(text: failure).padding(.horizontal, KitInset.row).padding(.top, 6) }
             HStack(spacing: 8) {
                 Spacer()
                 SmallButton(title: "Cancel") { adding = false }

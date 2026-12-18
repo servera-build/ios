@@ -234,7 +234,7 @@ struct SetUpdatesPane: View {
                         Spacer(minLength: 8)
                         SetStateLabel(text: label, tone: tone)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 11)
                 }
             }
@@ -365,7 +365,7 @@ private struct SetLastUpgrade: View {
                                 .foregroundStyle(Theme.fg)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 12)
                 }
                 if shown, !st.log.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { SetLogText(text: st.log) }

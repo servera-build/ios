@@ -53,7 +53,7 @@ struct SetPhonePane: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, KitInset.row)
                 .padding(.vertical, 12)
             }
             if on {
@@ -69,7 +69,7 @@ struct SetPhonePane: View {
         Text(text)
             .font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, KitInset.row)
             .padding(.vertical, 12)
     }
 

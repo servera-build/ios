@@ -217,7 +217,7 @@ struct SetGitPane: View {
                                     }
                                     .tint(Theme.success)
                                     .disabled(busy == w.id.uuidString)
-                                    .padding(.horizontal, 16)
+                                    .padding(.horizontal, KitInset.row)
                                     .padding(.vertical, 10)
                                     .accessibilityLabel("\(w.name) may use \(a.label)")
                                 }

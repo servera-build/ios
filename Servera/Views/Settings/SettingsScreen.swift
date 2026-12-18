@@ -156,7 +156,7 @@ struct SettingsScreen: View {
                 Image(systemName: "chevron.right").font(.ui.caption.weight(.semibold)).foregroundStyle(Theme.fgSubtle)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .frame(minHeight: 48)
         .background(sizeClass == .regular && current == pane ? Theme.surface3 : .clear)
         .contentShape(.rect)
@@ -179,7 +179,7 @@ struct SettingsScreen: View {
 
     private var split: some View {
         HStack(spacing: 0) {
-            ScrollView { list.padding(.horizontal, 16).padding(.vertical, 20) }
+            ScrollView { list.padding(.horizontal, KitInset.row).padding(.vertical, 20) }
                 .frame(width: 300)
                 .background(Theme.bg)
             Rectangle().fill(Theme.border).frame(width: 1).ignoresSafeArea()

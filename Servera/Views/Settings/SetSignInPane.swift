@@ -43,7 +43,7 @@ struct SetSignInPane: View {
                             }
                         }
                         .tint(Theme.success)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, KitInset.row)
                         .padding(.vertical, 12)
                     }
                 }

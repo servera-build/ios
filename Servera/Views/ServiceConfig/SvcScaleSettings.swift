@@ -37,7 +37,7 @@ struct SvcScaleSettings: View {
                         .foregroundStyle(Theme.fg)
                 }
                 .disabled(hasVolume)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, KitInset.row)
                 .padding(.vertical, 8)
                 .svcCard(padding: 0)
                 .opacity(hasVolume ? 0.5 : 1)

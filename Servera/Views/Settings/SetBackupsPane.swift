@@ -57,7 +57,7 @@ struct SetBackupsPane: View {
 
     @ViewBuilder
     private func destination(_ current: SetBackupTarget?) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        KitActionRow {
             HStack(alignment: .top, spacing: 12) {
                 SetMark(name: current?.type == "sftp" ? "externaldrive" : "cloud", tone: Theme.fgMuted)
                 VStack(alignment: .leading, spacing: 2) {
@@ -70,7 +70,7 @@ struct SetBackupsPane: View {
                     }
                 }
             }
-            HStack(spacing: 8) {
+        } actions: {
                 if current != nil {
                     SmallButton(title: "Test") { dashboard = SetDashboardOnly(title: "Test", pane: "backups") }
                     SmallButton(title: "Change") { dashboard = SetDashboardOnly(title: "Change", pane: "backups") }
@@ -81,16 +81,14 @@ struct SetBackupsPane: View {
                 } else {
                     SmallButton(title: "Add Destination", primary: true) { dashboard = SetDashboardOnly(title: "Add Destination", pane: "backups") }
                 }
-            }
-            .padding(.leading, 32)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .padding(.vertical, 14)
     }
 
     private var recoveryKit: some View {
         let savedAt = overview.value?.kitSavedAt
-        return VStack(alignment: .leading, spacing: 12) {
+        return KitActionRow {
             HStack(alignment: .top, spacing: 12) {
                 SetMark(name: "key", tone: Theme.fgMuted)
                 VStack(alignment: .leading, spacing: 2) {
@@ -104,12 +102,12 @@ struct SetBackupsPane: View {
                     }
                 }
             }
+        } actions: {
             SmallButton(title: savedAt == nil ? "Download Kit" : "Download Again", systemImage: "arrow.down.to.line") {
                 dashboard = SetDashboardOnly(title: savedAt == nil ? "Download Kit" : "Download Again", pane: "backups")
             }
-            .padding(.leading, 32)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .padding(.vertical, 14)
     }
 
@@ -133,7 +131,7 @@ struct SetBackupsPane: View {
                             Button(all ? "Show fewer" : "Show all \(list.count)") { withAnimation { all.toggle() } }
                                 .font(.ui.caption.weight(.medium))
                                 .foregroundStyle(Theme.fgMuted)
-                                .padding(.horizontal, 16)
+                                .padding(.horizontal, KitInset.row)
                                 .padding(.vertical, 10)
                         }
                     }
@@ -159,7 +157,7 @@ struct SetBackupsPane: View {
             Text(setBytes(b.sizeBytes)).font(.ui.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
             Image(systemName: symbol).font(.ui.footnote).foregroundStyle(tone).frame(width: 22).accessibilityLabel(label)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .padding(.vertical, 12)
         .background(fresh == b.location ? Theme.success.opacity(0.08) : .clear)
         .contextMenu { Text(label) }

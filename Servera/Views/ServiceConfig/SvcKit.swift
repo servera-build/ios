@@ -112,7 +112,7 @@ struct SvcToggleSetting<Content: View>: View {
             }
             .tint(Theme.success)
             .disabled(disabled)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, KitInset.row)
             .padding(.vertical, 12)
             if isOn, Content.self != EmptyView.self {
                 VStack(alignment: .leading, spacing: 14) { content }
@@ -204,7 +204,7 @@ struct SvcChoiceList<Value: Hashable>: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 12)
                     .contentShape(.rect)
                 }
@@ -245,7 +245,7 @@ struct SvcTagList: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove \(value)")
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, KitInset.row)
                 .frame(minHeight: 44)
             }
             HStack {
@@ -260,7 +260,7 @@ struct SvcTagList: View {
                         .foregroundStyle(Theme.fg)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, KitInset.row)
             .frame(minHeight: 44)
         }
     }
@@ -529,10 +529,10 @@ extension SvcToggleSetting {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Toggle(title, isOn: $isOn).toggleStyle(.ds).labelsHidden().disabled(disabled)
             }
-            .padding(.horizontal, 16).padding(.vertical, 14)
+            .padding(.horizontal, KitInset.row).padding(.vertical, 14)
             if isOn, Content.self != EmptyView.self {
                 VStack(alignment: .leading, spacing: 14) { content }
-                    .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 16)
+                    .padding(.horizontal, KitInset.row).padding(.top, 14).padding(.bottom, 16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .dsHairline(.top)
             }
@@ -583,7 +583,7 @@ extension SvcChoiceList {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .padding(.horizontal, KitInset.row).padding(.vertical, 12)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)

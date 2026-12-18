@@ -132,7 +132,7 @@ struct SetMembersPane: View {
                             .foregroundStyle(Theme.fg)
                             .disabled(busy == i.id)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 10)
                     .opacity(busy == i.id ? 0.6 : 1)
                 }

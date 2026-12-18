@@ -78,7 +78,7 @@ struct ProjEnvironmentsSection: View {
             }
             .accessibilityLabel("\(e.name) actions")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .frame(minHeight: 60)
         .background(fresh == e.id ? Theme.success.opacity(0.08) : .clear)
         .animation(.easeOut(duration: 1.2), value: fresh)

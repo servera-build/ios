@@ -79,7 +79,7 @@ struct SetNotificationsPane: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KitInset.row)
                     .padding(.vertical, 12)
                 }
             }
@@ -176,7 +176,7 @@ struct SetNotificationsPane: View {
                     Spacer(minLength: 8)
                     SmallButton(title: smtp.configured ? "Change" : "Set Up") { smtpOpen = true }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, KitInset.row)
                 .padding(.vertical, 12)
             }
         }

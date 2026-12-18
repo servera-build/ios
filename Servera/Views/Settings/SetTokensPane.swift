@@ -51,7 +51,7 @@ struct SetTokensPane: View {
                     Button(showExpired ? "Hide expired" : "Show \(made.count - live.count) expired") { withAnimation { showExpired.toggle() } }
                         .font(.ui.caption.weight(.medium))
                         .foregroundStyle(Theme.fgMuted)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, KitInset.row)
                         .padding(.vertical, 10)
                 }
             }
@@ -245,7 +245,7 @@ private struct SetCreateTokenSheet: View {
                                 Spacer(minLength: 8)
                                 Text(setCount((p.preview ?? []).count, "service", "services")).font(.ui.caption2).foregroundStyle(Theme.fgSubtle)
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, KitInset.row)
                             .frame(minHeight: 44)
                             .contentShape(.rect)
                         }

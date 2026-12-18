@@ -84,7 +84,7 @@ struct ProjTokensSection: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Revoke \(t.name)")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .padding(.vertical, 12)
         .contextMenu {
             Button("Revoke…", systemImage: "trash", role: .destructive) { revoking = t }

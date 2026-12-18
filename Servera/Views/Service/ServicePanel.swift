@@ -382,6 +382,8 @@ extension DSIcons {
             "plus.square": .squarePlus, "paperplane": .send, "link": .link, "line.3.horizontal.decrease": .listFilter,
             "flask": .flaskConical, "doc.text": .fileText, "doc.plaintext": .fileText, "checkmark.shield": .shieldCheck,
             "checkmark": .check, "arrow.up": .arrowUp, "arrow.down.circle": .circleArrowDown,
+            "cloud": .cloud, "key": .keyRound, "externaldrive": .hardDrive, "arrow.down.to.line": .download,
+            "bell": .bell, "person": .userRound, "person.2": .users, "server.rack": .server, "lock": .lock,
         ]
         guard let icon = map[symbol] else { return nil }
         self = icon

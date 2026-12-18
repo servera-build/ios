@@ -38,7 +38,7 @@ struct ProjDangerSection: View {
                                     .foregroundStyle(Theme.danger)
                                     .accessibilityLabel("Delete \(s.service.name)")
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, KitInset.row)
                             .frame(minHeight: 60)
                         }
                         if list.isEmpty { EmptyRow(text: "No services") }
@@ -53,7 +53,7 @@ struct ProjDangerSection: View {
                     Button("Delete Project", role: .destructive) { deletingProject = true }
                         .font(.ui.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, KitInset.row)
                         .frame(height: 40)
                         .background(Theme.danger, in: .rect(cornerRadius: Theme.control))
                 }

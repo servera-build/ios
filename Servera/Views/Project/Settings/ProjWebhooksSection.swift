@@ -100,7 +100,7 @@ struct ProjWebhooksSection: View {
             }
             .accessibilityLabel("\(w.name.isEmpty ? w.url : w.name) options")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, KitInset.row)
         .padding(.vertical, 12)
         .frame(minHeight: 72)
         .background(fresh == w.id ? Theme.success.opacity(0.08) : .clear)
