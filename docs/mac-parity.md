@@ -351,7 +351,7 @@ The structure, section list, shared draft with its Unsaved changes bar, filter b
   - **Root directory folder suggestions** (`GET /git/tree`): equivalent on the Mac, as a "Folders in the repository" menu beside the field (the root's folders first, and the truncation note); the web's popover filters as you type. The iPhone has a plain field.
   - **Watch paths pattern suggestions** ("Patterns from the repository"): equivalent on the Mac, as a menu under the list. Missing on the iPhone.
   - **Watch paths description.** With a root directory set, the web explains that pushes changing `/<root>` deploy when no pattern is set: at parity on the Mac; the iPhone text never changes.
-  - **Partial: branch picker.** No "Find a branch" search; the iPhone uses a plain menu.
+  - **Branch picker:** "Find a branch" search at parity on the Mac (a popover, Return takes the first match); the iPhone uses a plain menu.
   - **Partial: repository picker:**
     - no "Git servers" link and no Refresh button;
     - "Connect GitHub, GitLab, Gitea or Forgejo" is not a link;

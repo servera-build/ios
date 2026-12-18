@@ -344,6 +344,10 @@ private struct SvcBranchSetting: View {
                 }
                 Spacer()
             } else {
+                #if os(macOS)
+                // Searchable, as the web's BranchPicker ("Find a branch").
+                MacBranchPicker(branches: sorted, defaultBranch: def, selection: shown) { draft["source.branch"] = .text($0) }
+                #else
                 Menu {
                     Picker("Branch", selection: Binding(get: { shown }, set: { draft["source.branch"] = .text($0) })) {
                         ForEach(sorted, id: \.self) { b in
@@ -362,6 +366,7 @@ private struct SvcBranchSetting: View {
                     .contentShape(.rect)
                 }
                 .accessibilityLabel("Branch")
+                #endif
             }
         }
         .padding(.horizontal, 14)
