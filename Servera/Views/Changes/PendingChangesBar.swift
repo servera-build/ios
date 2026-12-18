@@ -85,6 +85,11 @@ struct PendingChangesBar: View {
             .buttonStyle(PressableStyle())
             .disabled(deploying)
             .accessibilityIdentifier("pending-deploy")
+            #if os(macOS)
+            // ⇧↵ deploys everything waiting, from anywhere on the canvas (PendingChangesBar.tsx).
+            .help("Deploy all (⇧↵)")
+            .macKey(36, modifiers: .shift) { if !deploying { Task { await deployAll() } } }
+            #endif
             Menu {
                 Button("Discard All Changes…", systemImage: "arrow.uturn.backward", role: .destructive) { confirmDiscard = true }
             } label: {

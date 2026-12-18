@@ -15,8 +15,14 @@ struct DeploymentsTab: View {
         Group {
             if let deployments {
                 if deployments.isEmpty {
+                    #if os(macOS)
+                    ScreenMessage(title: "No deployments yet",
+                                  detail: context.item.config?.source?.type == nil ? "Connect a repository or an image in Settings first." : "It has not been deployed.",
+                                  action: context.item.config?.source?.type == nil ? nil : ("Deploy Now", { Task { await deployNow() } }))
+                    #else
                     ScreenMessage(title: "No deployments yet",
                                   detail: context.item.config?.source?.type == nil ? "Connect a repository or an image in Settings first." : "Deploy it from Overview.")
+                    #endif
                 } else {
                     list(deployments)
                 }
@@ -125,6 +131,22 @@ struct DeploymentsTab: View {
         }
         return days
     }
+
+    #if os(macOS)
+    /// The first deploy, from the empty list (DeploymentsTab.tsx).
+    private func deployNow() async {
+        do {
+            let started: Deployment = try await context.client.call("POST", "/services/\(context.service.id.uuidString)/deployments",
+                                                                    query: context.query)
+            DeployActivities.start(started, context: context)
+            toast = Toast(text: "Deploying \(context.service.name)")
+            await context.reload()
+            await load()
+        } catch {
+            toast = Toast(text: error.localizedDescription, failed: true)
+        }
+    }
+    #endif
 
     private func load() async {
         do {

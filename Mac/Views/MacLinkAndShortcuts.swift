@@ -71,6 +71,7 @@ struct MacShortcutsView: View {
             ("⌘1 – ⌘4", "Architecture, Observability, Logs, Settings"),
             ("⌘+  ⌘−  ⌘0  ⌘9", "Zoom in, zoom out, actual size, fit the canvas"),
             ("Scroll  ⌘ Scroll", "Move around the canvas, zoom"),
+            ("⇧↵", "Deploy the pending changes"),
         ]),
         ("Service panel", [
             ("⌥⌘1 – ⌥⌘9", "Switch sections"),
