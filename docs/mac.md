@@ -22,8 +22,9 @@ as a Developer ID–signed, notarized disk image.
   menu commands and keyboard shortcuts, links and notifications.
 - **`Mac/Design/`** is the dashboard's design system for the Mac: tokens and icons generated from
   the dashboard, and its components ([mac-design.md](mac-design.md)).
-- **`Mac/Shell/`** is the window as the dashboard lays it out: the top bar in the title bar with its
-  tabs (Projects, Servers, Agents, Settings), and inside a project its bar, icon rail and panel.
+- **`Mac/Shell/`** is the window: its sidebar (the workspace, Projects, Servers, Agents, Settings, the
+  projects, the account), its toolbar items and the project's pickers and popovers, all in the
+  dashboard's visual language.
 - **`Mac/Screens/`** holds the screens rebuilt on those components: Projects, Settings, the service
   panel and its Overview. **`Mac/Views/`** holds the rest of the Mac's own views: the sign-in screen,
   the project's detail, the command palette, This Mac and the menu bar's status.
@@ -61,8 +62,7 @@ The Mac pairs with an installation as a phone does (ADR 0075), in one step: the 
 email and password (and the two-step code) start a session; the session asks for a pairing code, as
 the dashboard's Account → Phones → Connect does; the code becomes the Mac's device token, kept in
 the Keychain; the session ends. The password is never stored. A pasted `servera://pair` link works
-too, as does Try the Demo. Unpair from the account menu (the initials at the right of the bar, or at
-the foot of a project's rail) or from Settings → This Mac.
+too, as does Try the Demo. Unpair from the account menu at the foot of the sidebar or from Settings → This Mac.
 
 ## Building and running
 

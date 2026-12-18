@@ -1,9 +1,12 @@
 # The Mac app's design
 
-The Mac app looks and behaves like the web dashboard (`web/` in servera-build/servera): the same
-layout, sizes, spacing, colours, type, states and motion, drawn natively in SwiftUI. Mac strengths
-stay: the menu bar and its shortcuts, windows, context menus, drag and hover. The iPhone app keeps
-its own sizes (`Shared/Theme.swift`) and never uses what is described here.
+**Native Mac structure and behaviour, the dashboard's visual language** (the owner, 2026-12-18).
+The Mac app is built as a Mac app: a sidebar, the unified toolbar, menu-bar menus, context menus,
+popovers, sheets and alerts, shortcuts, several windows, drag and hover. What it looks like comes
+from the web dashboard (`web/` in servera-build/servera): its colours, type scale and weights,
+spacing, radii, hairlines, control sizes and selected state. Where a native control's default
+clashes with that, it is customised rather than replaced. It does not copy the dashboard's layout.
+The iPhone app keeps its own sizes (`Shared/Theme.swift`) and never uses what is described here.
 
 ## One source for the tokens
 
@@ -58,35 +61,44 @@ Rules that hold everywhere:
 - No box inside a box: a list is one container with hairlines between its rows.
 - No icon tiles: icons stand bare (the dashboard's EmptyState and ProjectLogo are its only tiles).
 - No explanatory paragraphs on screens: details go in tooltips (`DSInfoTip`), dialogs or the docs.
-- No sheets with Done bars: dialogs, menus and popovers are the dashboard's.
+- No iPhone patterns: no Done bars, big pill tabs, 17-point text or full-width Save bars.
 
-### Floating things
+### How things are presented
 
-Dialogs, menus, popovers and tooltips float over the whole window as the dashboard's portals do.
-A view asks for one with a preference (`DSPresent`); the host at the window's root
-(`.macWindowRoot()`, which includes `.dsOverlayHost()`) draws it above everything, so nothing is
-clipped by the view that asked, and the content keeps reading that view's state. A dialog dims the
-page with `--overlay` and blurs it by 6 points; Escape and a click on the dim close it unless it is
-busy. Menus answer ↑ ↓ ⏎ and Escape. Context menus (right-click) stay the Mac's own.
+- **Forms and flows** (create, edit, rename, New Environment): a sheet attached to the window,
+  `.dsDialog(isPresented:)` with a `DSDialog` inside: the dashboard's header, body and footer, Cancel
+  and the main action at the bottom right, Return for the main action and Escape to cancel.
+- **Yes-or-no and destructive questions**: the Mac's alert, `.dsConfirm(...)`, with the dashboard's
+  words and a destructive role where the dashboard's button is red.
+- **Small choosers and details** (the project and environment pickers, Activity, the status):
+  native popovers on the dashboard's surface, `.dsPopover(isPresented:)`.
+- **Menus**: native menus (`Menu`, context menus); tooltips are the Mac's help tags.
+- **Toasts**: the dashboard's, bottom right, from the window's root (`.macWindowRoot()`).
 
 ## Layout
 
-The window has the dashboard's layout. Its title bar holds the top bar: the window's buttons sit
-centred in its 56-point height (`MacWindowChrome`), and the bar's empty parts move the window and
-zoom it on a double click. Home pages (Projects, Servers, Agents, Settings) have the bar and its tab
-row over a 1240-point column (`macPageColumn()`); the column also keeps clear of the window's buttons,
-so below about 1424 points of width it starts further right than the dashboard's. A project has the
-dashboard's bar (logo, project and environment pickers, Attention, Activity, Notifications), its icon
-rail and its framed panel. Settings is a page of the main window; ⌘, and the account menu open it.
+The main window is a `NavigationSplitView`. Its sidebar (`Mac/Shell/MacSidebar.swift`) has the
+workspace first, in the rows' own inset; the places (Projects, Servers for administrators, Agents,
+Settings); the favourite projects and the rest under All Projects, whose + lines up with the counts;
+and the account at its foot. Rows are the dashboard's side-list items: 32 points, a 16-point icon
+at 1.75 in one fixed frame, and the place in view raised as the dashboard's chosen segment is
+(`--segment`, a one-point shadow, a half-point ring). Settings is a page of the main window; ⌘, and
+the account menu open it.
+
+The toolbar is the Mac's unified toolbar, its items in the dashboard's look with no glass behind
+each (`sharedBackgroundVisibility(.hidden)`): on the home places Search with ⌘K, the installation's
+status and New Project; in a project the project and environment pickers, the sections as the
+dashboard's segmented control (⌘1–⌘4), Attention, Activity, Notifications, Find and Add. Home pages
+lay their content on the dashboard's 1240-point column (`macPageColumn()`).
 
 ## Checking against the dashboard
 
 Every screen is compared with the dashboard side by side, at the same window size, light and dark,
-in each of its states. A Debug build takes `-macStore <name>` (its own list of installations) and
+in each of its states, for its visual language: type, spacing, colour, states, content and
+behaviour, not the dashboard's layout. A Debug build takes `-macStore <name>` (its own list of installations) and
 `-macIgnoreMouse YES` (no hover from the real pointer) for this; `-openLink` with a dashboard address
 of the paired installation opens any place. Known, accepted differences:
 
-- The window's buttons and the column's clearance from them (above).
 - Text is drawn by Core Text, not Chrome: glyph edges differ by a pixel, and on a display without
   Retina SwiftUI rounds each text's width to a whole point.
 - Mac additions: the account menu's Settings, installations and Connect Another Installation; the
