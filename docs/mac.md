@@ -145,3 +145,17 @@ see the update from then on.
 The app icon is the iPhone's art set in the macOS icon grid: `swift tools/mac/make-icon.swift
 Servera/Assets.xcassets/AppIcon.appiconset/icon-1024.png Mac/Assets.xcassets/MacIcon.appiconset`
 makes every size again.
+
+## UI tests
+
+`ServeraMacUITests` drives the app through the demo: a project, a card dragged on the canvas, a
+service opened from ⌘K, ⌘1–4, Esc on the deployment sheet, a reference chip's hover, Settings from
+the account menu, and leaving the demo. `-macUITest YES` keeps the Mac's own pairing out of the run.
+They need Automation Mode, which macOS enables after the user authenticates (or once, for good, with
+`sudo automationmodetool enable-automationmode-without-authentication`):
+
+```
+xcodebuild test -project Servera.xcodeproj -scheme ServeraMac -destination 'platform=macOS,arch=arm64'
+```
+
+`APPEARANCE=dark` (`TEST_RUNNER_APPEARANCE` through xcodebuild) runs them in dark mode.

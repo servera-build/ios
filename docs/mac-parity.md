@@ -301,7 +301,7 @@ The tab set and order are identical:
 ### 10.5 Variables (`VariablesTab.tsx`, `variables/VariablesEditor.tsx`, `ReferenceInput.tsx` vs `VariablesTab.swift`, `ServiceConfig/SvcVariable*.swift`, `SvcReferenceField.swift`)
 
 - Near parity.
-- **Partial: reference chip tooltip.** On hover, the web shows the masked resolved value. The iPhone and the Mac show it under the chip instead, cut in the middle when long; no hover tooltip.
+- **Reference chip tooltip:** at parity on the Mac, where the masked resolved value shows while the pointer rests on the chip (`MacFlowsUITests.testReferenceChipHover`). The iPhone shows it under the chip, cut in the middle when long.
 - **Keyboard, reference field:** ↑/↓ move through the `$` completions, Enter or Tab inserts, Esc closes. Esc also cancels an inline edit (`VariablesEditor.tsx`). Missing on the iPhone (touch-only).
 - **Partial: paste of a multi-line `.env`.** On the web, pasting into the add row creates the variables at once (`onPasteEnv`). The iPhone has a separate `.env` paste flow. Verify that the Mac paste behaviour matches.
 

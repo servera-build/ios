@@ -13,7 +13,7 @@ final class MacFlowsUITests: XCTestCase {
     private func launchDemo() {
         app = XCUIApplication()
         // No window comes back from an earlier run (a Settings window left open, say).
-        app.launchArguments = ["-macUITest", "YES", "-macAppearance", "light", "-ApplePersistenceIgnoreState", "YES", "-macSize", "1320x860"]
+        app.launchArguments = ["-macUITest", "YES", "-macAppearance", ProcessInfo.processInfo.environment["APPEARANCE"] ?? "light", "-ApplePersistenceIgnoreState", "YES", "-macSize", "1320x860"]
         app.launch()
         let demo = app.buttons["try-demo"]
         XCTAssertTrue(demo.waitForExistence(timeout: 20), "no welcome screen")
@@ -112,5 +112,28 @@ final class MacFlowsUITests: XCTestCase {
         let confirm = app.buttons.matching(NSPredicate(format: "label == 'Leave Demo' OR title == 'Leave Demo'")).firstMatch
         if confirm.waitForExistence(timeout: 3) { confirm.click() }
         XCTAssertTrue(app.buttons["try-demo"].waitForExistence(timeout: 10), "leaving the demo did not go back to the welcome screen")
+    }
+}
+
+extension MacFlowsUITests {
+    /// A reference chip shows the masked value it resolves to while the pointer rests on it.
+    @MainActor
+    func testReferenceChipHover() throws {
+        launchDemo()
+        openStorefront()
+        element("api").click()
+        let tab = app.buttons["panel-tab-variables"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "the service panel did not open")
+        tab.click()
+        let chip = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'ref-chip-postgres.'")).firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 10), "no reference chip in api's variables")
+        chip.hover()
+        let value = app.descendants(matching: .any)["ref-chip-value"]
+        XCTAssertTrue(value.waitForExistence(timeout: 5), "hovering the chip showed no value")
+        XCTAssertFalse((value.value as? String ?? value.label).isEmpty, "the hover shows an empty value")
+        let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        shot.name = "reference-chip-hover"
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 }

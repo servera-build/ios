@@ -148,11 +148,22 @@ struct SvcVariableRow: View {
 }
 
 /// A reference as what it points at: the service's mark and name and the variable, or the shared
-/// or own variable; under it, the value it resolves to with its secret hidden.
+/// or own variable; under it, the value it resolves to with its secret hidden. On the Mac that value
+/// shows when the pointer rests on the chip, as the dashboard's tooltip does.
 struct SvcReferenceChip: View {
     let value: String
     let resolved: String?
     let references: SvcReferenceSet
+    @State private var hovering = false
+
+    /// The resolved value under the chip, where no pointer rests on it.
+    private static var valueUnder: Bool {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }
 
     var body: some View {
         if let ref = SvcRefs.whole(value) {
@@ -181,9 +192,26 @@ struct SvcReferenceChip: View {
                 .padding(.leading, 4)
                 .padding(.trailing, 8)
                 .background(broken ? Theme.warning.opacity(0.14) : Theme.fg.opacity(0.07), in: .rect(cornerRadius: 6))
+                #if os(macOS)
+                .accessibilityIdentifier("ref-chip-\(path)")
+                .onHover { inside in
+                    guard !broken, resolved != nil else { return }
+                    hovering = inside
+                }
+                .popover(isPresented: $hovering, arrowEdge: .bottom) {
+                    Text(SvcRefs.masked(resolved ?? ""))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(Theme.fg)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: 420, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(10)
+                        .accessibilityIdentifier("ref-chip-value")
+                }
+                #endif
                 if broken {
                     Text("Points at no variable in this environment").font(.caption2).foregroundStyle(Theme.warning)
-                } else if let resolved {
+                } else if let resolved, Self.valueUnder {
                     Text(SvcRefs.masked(resolved)).font(.caption2.monospaced()).foregroundStyle(Theme.fgSubtle).lineLimit(1).truncationMode(.middle)
                 }
             }
