@@ -31,22 +31,39 @@ struct ProjSharedVariablesSection: View {
 struct ProjVariablesEditor: View {
     let context: ProjectContext
     let environment: ProjEnvironment
-    @State private var variables: Loadable<[ProjVariable]> = .loading
+    @State var variables: Loadable<[ProjVariable]> = .loading
     @State private var filter = ""
     @State private var searching = false
     @State private var adding = false
-    @State private var saving = false
+    @State var saving = false
     @State private var revealed: Set<String> = []
     @State private var editing: ProjVariable?
     @State private var sealing: ProjVariable?
     @State private var deleting: ProjVariable?
-    @State private var asText = false
-    @State private var toast: Toast?
+    @State var asText = false
+    @State var toast: Toast?
 
-    private var path: String { "/projects/\(context.project.id.uuidString)/shared-variables" }
-    private var query: [String: String] { ["environment": environment.id.uuidString] }
+    #if os(macOS)
+    /// The Mac's add row and list, as the service's Variables (VariablesEditor.tsx).
+    @State var references = SvcReferenceSet()
+    @State var newKey = ""
+    @State var newValue = ""
+    @State var newError: String?
+    @State var listWidth: CGFloat = 640
+    #endif
+
+    var path: String { "/projects/\(context.project.id.uuidString)/shared-variables" }
+    var query: [String: String] { ["environment": environment.id.uuidString] }
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    private var iosBody: some View {
         LoadableView(state: variables, skeletonRows: 3, retry: load) { list in
             let sorted = list.sorted { $0.key < $1.key }
             let shown = filter.isEmpty ? sorted : sorted.filter { $0.key.localizedCaseInsensitiveContains(filter) }
@@ -189,7 +206,7 @@ struct ProjVariablesEditor: View {
         }
     }
 
-    private func load() async {
+    func load() async {
         struct Answer: Decodable, Sendable { let variables: [ProjVariable] }
         do {
             let answer: Answer = try await context.client.get(path, query: query)
@@ -199,7 +216,7 @@ struct ProjVariablesEditor: View {
         }
     }
 
-    private func patch(_ patch: ProjVariablesPatch) async throws {
+    func patch(_ patch: ProjVariablesPatch) async throws {
         saving = true
         defer { saving = false }
         do {
@@ -332,3 +349,101 @@ enum ProjDotenv {
         }.joined(separator: "\n")
     }
 }
+
+#if os(macOS)
+/// The Mac's shared variables, as the dashboard draws them: Edit as Text, the add row whose value
+/// lists every variable it can reference ({} or $), and the list with values hidden until asked,
+/// references as chips of what they point at. The rows are the service's own.
+extension ProjVariablesEditor {
+    var macBody: some View {
+        LoadableView(state: variables, skeletonRows: 3, retry: load) { list in
+            let sorted = list.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Spacer(minLength: 0)
+                    DSButton("Edit as Text", variant: .ghost, size: .sm, icon: .fileText) { asText = true }
+                }
+                .frame(minHeight: 32)
+                macAddRow(existing: Set(list.map(\.key)))
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(sorted) { v in
+                        SvcVariableRow(variable: SvcVariable(id: v.id, key: v.key, value: v.value, sealed: v.sealed),
+                                       resolved: nil, fromSealed: false, change: nil, references: references, saving: saving,
+                                       patch: { await apply($0) }, keyWidth: listWidth * 0.36)
+                    }
+                    if list.isEmpty {
+                        Text("No shared variables in \(environment.name) yet.").ds(DS.Text.body).foregroundStyle(DS.fgSubtle)
+                            .padding(.horizontal, 10).padding(.vertical, 12)
+                    }
+                }
+                .padding(.horizontal, -10)
+                .onGeometryChange(for: CGFloat.self, of: \.size.width) { listWidth = $0 - 20 }
+            }
+        }
+        .task { await load(); await loadReferences() }
+        .toast($toast)
+        .sheet(isPresented: $asText) {
+            SvcRawVariablesSheet(variables: (variables.value ?? []).map { SvcVariable(id: $0.id, key: $0.key, value: $0.value, sealed: $0.sealed) },
+                                 references: references) { await apply($0) }
+        }
+    }
+
+    /// A new variable in place: its name, its value, Add; Return adds, a pasted .env adds them all.
+    private func macAddRow(existing: Set<String>) -> some View {
+        let submit = {
+            let key = newKey.trimmingCharacters(in: .whitespaces)
+            guard !key.isEmpty else { return }
+            if key.range(of: #"^[A-Za-z_][A-Za-z0-9_]*$"#, options: .regularExpression) == nil {
+                newError = "Letters, digits and underscores, not starting with a digit."
+                return
+            }
+            if existing.contains(key) {
+                newError = "\(key) is already set. Edit it in the list."
+                return
+            }
+            newError = nil
+            Task {
+                if await add([key: newValue], existing: existing) {
+                    newKey = ""
+                    newValue = ""
+                }
+            }
+        }
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                DSTextField("NEW_VARIABLE", text: $newKey, mono: true, invalid: newError != nil, onSubmit: submit)
+                    .frame(width: max(120, listWidth * 0.36 - 8))
+                    .onChange(of: newKey) { newError = nil }
+                SvcValueField(placeholder: "Value", text: $newValue, references: references, onSubmit: submit) { pasted in
+                    Task { _ = await add(pasted, existing: existing) }
+                }
+                DSButton("Add", variant: .primary, icon: .plus, loading: saving, action: submit)
+                    .disabled(newKey.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if let newError { Text(newError).ds(DS.Text.micro).foregroundStyle(DS.danger) }
+        }
+        .padding(.bottom, 4)
+    }
+
+    private func add(_ set: [String: String], existing: Set<String>) async -> Bool {
+        let ok = await apply(SvcVariablesPatch(set: set))
+        if ok, set.count > 1 {
+            let updated = set.keys.filter { existing.contains($0) }.count
+            toast = Toast(text: "\(set.count - updated) added\(updated > 0 ? ", \(updated) updated" : "")")
+        }
+        return ok
+    }
+
+    /// The service rows' patch, sent as the shared variables' own.
+    private func apply(_ p: SvcVariablesPatch) async -> Bool {
+        (try? await patch(ProjVariablesPatch(set: p.set, remove: p.remove, seal: p.seal))) != nil
+    }
+
+    /// What a shared value can reference: every service's variables in this environment.
+    private func loadReferences() async {
+        if let refs: SvcReferences = try? await context.client.get("/projects/\(context.project.id.uuidString)/references", query: query) {
+            references = SvcReferenceSet(refs: refs)
+        }
+    }
+}
+#endif
