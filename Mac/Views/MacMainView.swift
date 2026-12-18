@@ -104,6 +104,8 @@ struct MacMainView: View {
     /// The installation's release, for the administrator: a newer one puts a dot on Settings.
     @State private var version: HomeVersionInfo?
 
+    @State private var projectBarHeld = true
+
     /// The project in view, shown without the sidebar: its rail is its menu (ProjectLayout.tsx).
     private var openProjectID: UUID? {
         if newProject == nil, case .project(let id) = selection { id } else { nil }
@@ -113,9 +115,17 @@ struct MacMainView: View {
         Group {
             if let id = openProjectID {
                 projectPage(id)
+                    .environment(\.macProjectBarHeld, projectBarHeld)
             } else {
                 split
             }
+        }
+        // The bar takes a moment to drop the split view's sidebar separator: the project's
+        // leading items show once it has, so they never jump across from the sidebar's edge.
+        .task(id: openProjectID != nil) {
+            guard openProjectID != nil else { projectBarHeld = true; return }
+            try? await Task.sleep(for: .milliseconds(250))
+            projectBarHeld = false
         }
         .navigationTitle(title)
         .onChange(of: MacSettingsState.shared.openRequest) { selection = .settings }

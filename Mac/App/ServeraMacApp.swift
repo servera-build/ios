@@ -203,6 +203,9 @@ extension MenuStyle where Self == MacChoicesMenuStyle {
 extension EnvironmentValues {
     /// The service a Settings page is for, so it can take a section asked for it.
     @Entry var macServiceID: UUID?
+    /// While the window's bar settles after the sidebar's split view gives way to a project, the
+    /// project's leading items wait unseen: the bar first lays them out where the sidebar ended.
+    @Entry var macProjectBarHeld = false
 }
 
 extension FocusedValues {

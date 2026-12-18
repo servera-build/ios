@@ -8,6 +8,7 @@ struct MacProjectDetail: View {
     /// The workspace's projects, for the bar's picker.
     var projects: [ProjectSummary] = []
     var actions = MacShellActions()
+    @Environment(\.macProjectBarHeld) private var barHeld
     var openProject: (UUID) -> Void = { _ in }
     @State private var project: ProjectSummary
     @State private var environmentList: [ProjEnvironment] = []
@@ -184,6 +185,7 @@ struct MacProjectDetail: View {
                               environmentID: $environmentID, environments: environmentList,
                               newProject: actions.newProject, openProject: openProject)
             }
+            .opacity(barHeld ? 0 : 1)
         }
         .sharedBackgroundVisibility(.hidden)
         // The project's buttons at the trailing edge, as the sections in the middle used to keep them.
