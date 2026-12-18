@@ -273,6 +273,15 @@ struct SmallButton: View {
     let action: () -> Void
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if busy {
@@ -353,3 +362,29 @@ struct ToastOverlay: ViewModifier {
 extension View {
     func toast(_ toast: Binding<Toast?>) -> some View { modifier(ToastOverlay(toast: toast)) }
 }
+
+#if os(macOS)
+extension SmallButton {
+    /// The dashboard's size="sm" button: primary, or secondary with its icon.
+    var macBody: some View {
+        DSButton(title, variant: primary ? .primary : .secondary, size: .sm, icon: systemImage.flatMap(DSIcons.init(symbol:)),
+                 loading: busy, action: action)
+    }
+}
+
+extension DSIcons {
+    /// The dashboard's icon for an SF Symbol name the shared views use.
+    init?(symbol: String) {
+        let map: [String: DSIcons] = [
+            "plus": .plus, "arrow.clockwise": .rotateCw, "arrow.counterclockwise": .rotateCcw, "arrow.up.right": .arrowUpRight,
+            "play.fill": .play, "arrow.uturn.backward": .undo2, "arrow.up.left.and.arrow.down.right": .expand,
+            "archivebox": .archive, "trash": .trash, "text.alignleft": .scrollText, "sparkles": .sparkles,
+            "plus.square": .squarePlus, "paperplane": .send, "link": .link, "line.3.horizontal.decrease": .listFilter,
+            "flask": .flaskConical, "doc.text": .fileText, "doc.plaintext": .fileText, "checkmark.shield": .shieldCheck,
+            "checkmark": .check, "arrow.up": .arrowUp, "arrow.down.circle": .circleArrowDown,
+        ]
+        guard let icon = map[symbol] else { return nil }
+        self = icon
+    }
+}
+#endif

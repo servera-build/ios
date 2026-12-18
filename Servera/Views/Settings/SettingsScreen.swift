@@ -238,6 +238,15 @@ struct SetPaneBody<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         PaneScroll {
             Text(pane.summary)
                 .font(.subheadline)
@@ -248,3 +257,13 @@ struct SetPaneBody<Content: View>: View {
         }
     }
 }
+
+#if os(macOS)
+extension SetPaneBody {
+    /// The Settings page gives the pane its header and its scrolling: the body is its sections only.
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 40) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+#endif

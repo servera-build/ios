@@ -14,6 +14,15 @@ struct SetSection<Content: View, Action: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 6) {
                 Text(title).font(.headline).foregroundStyle(Theme.fg)
@@ -44,6 +53,15 @@ struct SetInfoButton: View {
     @State private var shown = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Button { shown = true } label: {
             Image(systemName: "info.circle").font(.subheadline).foregroundStyle(Theme.fgSubtle)
         }
@@ -132,6 +150,15 @@ struct SetCopyField: View {
     @State private var copied = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         HStack(spacing: 10) {
             Text(value)
                 .font(.footnote.monospaced())
@@ -172,6 +199,15 @@ struct SetProblemNote: View {
     @State private var open = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(summary.prefix(1).uppercased() + summary.dropFirst())
                 .font(.subheadline.weight(.medium))
@@ -212,6 +248,15 @@ struct SetField: View {
     var error: String?
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             Group {
@@ -243,6 +288,15 @@ struct SetChoiceList<Value: Hashable>: View {
     var disabled: (Value) -> Bool = { _ in false }
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         CardList {
             ForEach(options, id: \.value) { option in
                 Button { selection = option.value } label: {
@@ -285,6 +339,15 @@ struct SetSheet<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -341,6 +404,15 @@ struct SetItemRow<Lead: View, Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         HStack(spacing: 12) {
             lead
             VStack(alignment: .leading, spacing: 2) {
@@ -369,6 +441,15 @@ struct SetStateLabel: View {
     let tone: Color
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         HStack(spacing: 6) {
             Text(text).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
             SetDot(tone: tone)
@@ -382,6 +463,15 @@ struct SetMoreMenu<Items: View>: View {
     @ViewBuilder var items: Items
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Menu { items } label: {
             Image(systemName: "ellipsis")
                 .font(.subheadline.weight(.semibold))
@@ -585,3 +675,139 @@ extension View {
         }
     }
 }
+
+#if os(macOS)
+// MARK: - The Mac's look (docs/mac-design.md)
+
+extension SetSection {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                (Text(title) + Text(count.map { "  \($0)" } ?? "").fontWeight(.regular).foregroundStyle(DS.fgSubtle))
+                    .ds(DS.Text.title, .semibold, design: .display, tracking: -0.01)
+                    .foregroundStyle(DS.fg)
+                    .monospacedDigit()
+                    .accessibilityAddTraits(.isHeader)
+                if let info { DSInfoTip(info) }
+                Spacer(minLength: 8)
+                action
+            }
+            .frame(minHeight: 36)
+            .padding(.bottom, 12)
+            .dsHairline(.bottom)
+            VStack(alignment: .leading, spacing: 12) { content }
+                .padding(.top, 12)
+        }
+    }
+}
+
+extension SetInfoButton {
+    var macBody: some View { DSInfoTip(text) }
+}
+
+extension SetCopyField {
+    var macBody: some View { DSCopyField(value, label: label) }
+}
+
+extension SetProblemNote {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(summary.prefix(1).uppercased() + summary.dropFirst()).ds(DS.Text.body, .medium).foregroundStyle(DS.danger)
+            if let fix, !fix.isEmpty { Text(fix).ds(DS.Text.body).foregroundStyle(DS.fg) }
+            if let raw, !raw.isEmpty, raw != summary {
+                DisclosureGroup(isExpanded: $open) {
+                    Text(raw).ds(DS.Text.caption, design: .mono).foregroundStyle(DS.fgMuted).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+                } label: {
+                    Text("What it answered").ds(DS.Text.caption, .medium).foregroundStyle(DS.fgMuted)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(DS.dangerSoft, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+        .id(Self.anchor)
+    }
+}
+
+extension SetField {
+    var macBody: some View {
+        DSField(label: label, hint: hint, error: error) {
+            DSTextField(placeholder, text: $text, secure: secure, mono: mono, invalid: error != nil)
+        }
+    }
+}
+
+extension SetChoiceList {
+    var macBody: some View {
+        VStack(spacing: 8) {
+            ForEach(options, id: \.value) { option in
+                DSChoice(on: selection == option.value, title: option.title, text: option.detail) { selection = option.value }
+                    .disabled(disabled(option.value))
+            }
+        }
+    }
+}
+
+extension SetSheet {
+    var macBody: some View {
+        DSDialog(title: title, size: .lg) {
+            VStack(alignment: .leading, spacing: 20) { content }
+        } footer: {
+            DSButton(cancel, variant: .ghost) { if let onCancel { onCancel() } else { dismiss() } }
+                .keyboardShortcut(.cancelAction)
+            if let action, let run {
+                DSButton(action, variant: .primary, loading: busy) {
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                    run()
+                }
+                .disabled(!actionEnabled)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+}
+
+extension SetItemRow {
+    var macBody: some View {
+        HStack(spacing: 12) {
+            lead
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).ds(DS.Text.body, .medium, design: mono ? .mono : .sans).foregroundStyle(DS.fg).lineLimit(1)
+                if let detail, !detail.isEmpty {
+                    Text(detail).ds(DS.Text.caption).foregroundStyle(DS.fgMuted).lineLimit(3)
+                }
+            }
+            .opacity(dimmed ? 0.6 : 1)
+            Spacer(minLength: 8)
+            trailing
+        }
+        .padding(.horizontal, KitInset.row)
+        .padding(.vertical, 12)
+        .frame(minHeight: 56)
+        .contentShape(.rect)
+    }
+}
+
+extension SetStateLabel {
+    var macBody: some View {
+        HStack(spacing: 6) {
+            Text(text).ds(DS.Text.caption).foregroundStyle(DS.fgMuted).lineLimit(1)
+            Circle().fill(tone).frame(width: 8, height: 8)
+        }
+    }
+}
+
+extension SetMoreMenu {
+    var macBody: some View {
+        Menu { items } label: {
+            DSIcon(.ellipsis, size: 16).foregroundStyle(DS.fgMuted).frame(width: 32, height: 32).contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+#endif

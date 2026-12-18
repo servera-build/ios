@@ -12,6 +12,15 @@ struct PaneSection<Content: View, Aside: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -42,6 +51,15 @@ struct CardList<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             Group(subviews: content) { subviews in
                 ForEach(Array(subviews.enumerated()), id: \.offset) { index, subview in
@@ -64,6 +82,15 @@ struct FormRow<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(.subheadline).foregroundStyle(Theme.fg)
@@ -97,6 +124,15 @@ struct ValueRow: View {
     @State private var copied = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted).frame(minWidth: 90, alignment: .leading)
             Text(value)
@@ -135,6 +171,15 @@ struct ToggleRow: View {
     var disabled = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(.subheadline).foregroundStyle(Theme.fg)
@@ -159,6 +204,15 @@ struct FieldRow: View {
     var secure = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             Group {
@@ -192,6 +246,15 @@ struct PickerRow<Value: Hashable>: View {
     let options: [(Value, String)]
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         FormRow(label: label, detail: detail) {
             Picker(label, selection: $selection) {
                 ForEach(options, id: \.0) { value, title in Text(title).tag(value) }
@@ -212,6 +275,15 @@ struct LinkRow: View {
     let action: () -> Void
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 if let systemImage {
@@ -241,6 +313,15 @@ struct StatusLine: View {
     var detail: String?
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Circle().fill(tone).frame(width: 9, height: 9).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             VStack(alignment: .leading, spacing: 3) {
@@ -256,6 +337,15 @@ struct EmptyRow: View {
     let text: String
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         Text(text)
             .font(.subheadline)
             .foregroundStyle(Theme.fgSubtle)
@@ -269,6 +359,15 @@ struct SkeletonRows: View {
     var rows = 4
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         CardList {
             ForEach(0..<rows, id: \.self) { _ in
                 HStack(spacing: 12) {
@@ -299,6 +398,15 @@ struct LoadableView<Value, Content: View>: View {
     @ViewBuilder let content: (Value) -> Content
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         switch state {
         case .loading:
             SkeletonRows(rows: skeletonRows)
@@ -330,6 +438,15 @@ struct TypeToConfirmSheet: View {
     @State private var failure: String?
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text(message).font(.subheadline).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
@@ -384,6 +501,15 @@ struct SecretOnceView: View {
     @State private var copied = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.footnote.weight(.medium)).foregroundStyle(Theme.fgMuted)
             HStack {
@@ -408,6 +534,15 @@ struct PaneScroll<Content: View>: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    @ViewBuilder
+    private var iosBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) { content }
                 .padding(.horizontal, sizeClass == .regular ? 32 : 16)
@@ -431,3 +566,229 @@ extension View {
         #endif
     }
 }
+
+#if os(macOS)
+// MARK: - The Mac's look (docs/mac-design.md): the dashboard's panes. A section is a title over a
+// hairline, a list is rows divided by hairlines without a box, text is 13–14 points, details live in
+// an (i) rather than a paragraph, controls are the dashboard's.
+
+/// How far a list's rows keep their text from the pane's edges (the dashboard's px-3 rows in a
+/// -mx-3 list): their hover runs to the edge, their text lines up with the section's title.
+enum KitInset {
+    static let row: CGFloat = 12
+}
+
+extension PaneSection {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text(title).ds(DS.Text.title, .semibold, design: .display, tracking: -0.01).foregroundStyle(DS.fg)
+                    .accessibilityAddTraits(.isHeader)
+                if let detail { DSInfoTip(detail) }
+                Spacer(minLength: 8)
+                aside
+            }
+            .frame(minHeight: 36)
+            .padding(.bottom, 12)
+            .dsHairline(.bottom)
+            VStack(alignment: .leading, spacing: 12) { content }
+                .padding(.top, 12)
+        }
+    }
+}
+
+extension CardList {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Group(subviews: content) { subviews in
+                ForEach(Array(subviews.enumerated()), id: \.offset) { index, subview in
+                    subview.overlay(alignment: .top) { if index > 0 { DS.border.frame(height: 1) } }
+                }
+            }
+        }
+        .padding(.horizontal, -KitInset.row)
+    }
+}
+
+extension FormRow {
+    var macBody: some View {
+        HStack(alignment: .center, spacing: 24) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).ds(DS.Text.lead, .medium).foregroundStyle(DS.fg)
+                if let detail {
+                    Text(detail).ds(DS.Text.body).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .padding(.horizontal, KitInset.row)
+        .padding(.vertical, 14)
+        .frame(minHeight: 52)
+    }
+}
+
+extension ValueRow {
+    var macBody: some View {
+        HStack(spacing: 16) {
+            Text(label).ds(DS.Text.body).foregroundStyle(DS.fgMuted).frame(width: 112, alignment: .leading)
+            Text(value)
+                .ds(mono ? DS.Text.caption : DS.Text.body, design: mono ? .mono : .sans)
+                .foregroundStyle(DS.fg)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if copyable { DSCopyButton(value: value, label: "Copy \(label)") }
+        }
+        .padding(.horizontal, KitInset.row)
+        .frame(minHeight: 40)
+    }
+}
+
+extension ToggleRow {
+    var macBody: some View {
+        HStack(spacing: 24) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).ds(DS.Text.lead, .medium).foregroundStyle(DS.fg)
+                if let detail {
+                    Text(detail).ds(DS.Text.body).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            Toggle(label, isOn: $isOn).toggleStyle(.ds).labelsHidden().disabled(disabled)
+        }
+        .padding(.horizontal, KitInset.row)
+        .padding(.vertical, 14)
+        .frame(minHeight: 52)
+    }
+}
+
+extension FieldRow {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label).ds(DS.Text.body, .medium).foregroundStyle(DS.fg)
+            DSTextField(placeholder, text: $text, secure: secure, mono: mono)
+            if let detail { Text(detail).ds(DS.Text.xs).foregroundStyle(DS.fgSubtle) }
+        }
+        .padding(.horizontal, KitInset.row)
+        .padding(.vertical, 12)
+    }
+}
+
+extension PickerRow {
+    var macBody: some View {
+        FormRow(label: label, detail: detail) {
+            DSSelect(selection: $selection, options: options.map { (value: $0.0, title: $0.1) })
+                .frame(width: 240)
+        }
+    }
+}
+
+extension LinkRow {
+    var macBody: some View {
+        DSRow(action: action) {
+            if let systemImage {
+                Image(systemName: systemImage).font(.system(size: 14)).foregroundStyle(DS.fgMuted).frame(width: 16, height: 16)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).ds(DS.Text.body, .medium).foregroundStyle(DS.fg)
+                if let detail { Text(detail).ds(DS.Text.caption).foregroundStyle(DS.fgMuted).lineLimit(2) }
+            }
+            Spacer(minLength: 8)
+            if let value { Text(value).ds(DS.Text.body).foregroundStyle(DS.fgMuted).lineLimit(1) }
+            DSIcon(.chevronRight, size: 16).foregroundStyle(DS.fgSubtle)
+        }
+    }
+}
+
+extension StatusLine {
+    var macBody: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Circle().fill(tone).frame(width: 10, height: 10)
+                Text(title).ds(DS.Text.title, .semibold, tracking: -0.01).foregroundStyle(DS.fg)
+            }
+            if let detail {
+                Text(detail).ds(DS.Text.body).foregroundStyle(DS.fgMuted).padding(.leading, 20)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+extension EmptyRow {
+    var macBody: some View {
+        Text(text)
+            .ds(DS.Text.body)
+            .foregroundStyle(DS.fgMuted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, KitInset.row)
+            .padding(.vertical, 14)
+    }
+}
+
+extension SkeletonRows {
+    var macBody: some View { DSSkeletonRows(rows: rows) }
+}
+
+extension LoadableView {
+    @ViewBuilder
+    var macBody: some View {
+        switch state {
+        case .loading: DSSkeletonRows(rows: skeletonRows)
+        case .failed(let reason): DSErrorState(message: reason, retry: { Task { await retry() } })
+        case .loaded(let value): content(value)
+        }
+    }
+}
+
+extension TypeToConfirmSheet {
+    var macBody: some View {
+        DSDialog(title: title, description: message) {
+            VStack(alignment: .leading, spacing: 6) {
+                (Text("Type ") + Text(name).font(.system(size: DS.Text.caption, weight: .medium, design: .monospaced)).foregroundStyle(DS.fg)
+                    + Text(" to confirm"))
+                    .ds(DS.Text.caption).foregroundStyle(DS.fgMuted)
+                DSTextField("", text: $typed)
+                if let failure { DSErrorState(message: failure).padding(.top, 8) }
+            }
+        } footer: {
+            DSButton("Cancel", variant: .ghost) { dismiss() }.keyboardShortcut(.cancelAction)
+            DSButton(action, variant: .danger, loading: busy) {
+                Task {
+                    busy = true
+                    defer { busy = false }
+                    do {
+                        try await run()
+                        dismiss()
+                    } catch {
+                        failure = error.localizedDescription
+                    }
+                }
+            }
+            .disabled(typed != name)
+            .keyboardShortcut(.defaultAction)
+        }
+    }
+}
+
+extension SecretOnceView {
+    var macBody: some View {
+        DSField(label: title, hint: "It is shown once. Keep it somewhere safe.") {
+            DSCopyField(secret)
+        }
+    }
+}
+
+extension PaneScroll {
+    var macBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 40) { content }
+                .padding(.horizontal, 32)
+                .padding(.top, 24).padding(.bottom, 64)
+                .frame(maxWidth: 844, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(DS.bg)
+    }
+}
+#endif
