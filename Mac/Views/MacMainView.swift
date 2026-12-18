@@ -284,7 +284,7 @@ struct MacMainView: View {
             openSettings()
         case .project(let destination, let section, let settings):
             if let project = destination.projectID, section != .architecture || settings != nil {
-                links.section = (project, section, settings, nil)
+                links.section = (project, section, settings, link.logsQuery)
             }
             if let service = destination.serviceID, let asked = link.serviceSection {
                 links.serviceSection = (service, asked)

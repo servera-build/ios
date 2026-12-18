@@ -22,6 +22,8 @@ struct MacDashboardLink: Equatable {
     let place: Place
     /// A section of the service's Settings (`section` with a `service`).
     var serviceSection: String?
+    /// The project Logs' search (`/projects/:id/logs?q=`).
+    var logsQuery: String?
 
     /// The link's place, when it is a dashboard address of one of these installations.
     init?(_ url: URL, installations: [Installation]) {
@@ -49,7 +51,9 @@ struct MacDashboardLink: Equatable {
             case "settings":
                 section = .settings
                 settings = value("section").flatMap(ProjSettingsSection.init(rawValue:))
-            case "logs": section = .logs
+            case "logs":
+                section = .logs
+                logsQuery = value("q")
             case "observability": section = .observability
             default:
                 destination.serviceID = id("service")
