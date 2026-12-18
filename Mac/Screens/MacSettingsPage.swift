@@ -16,6 +16,11 @@ final class MacSettingsState {
     var openRequest = 0
 
     /// Shows Settings in the main window in front, on a pane if one is given.
+    /// The pane in view: the one chosen, else the first the session may see.
+    func current(in session: Session) -> MacSettingsItem {
+        pane ?? SetPane.onWeb(in: session).first.map(MacSettingsItem.pane) ?? .thisMac
+    }
+
     func open(_ item: MacSettingsItem? = nil) {
         if let item { pane = item }
         NSApp.activate()
@@ -52,49 +57,24 @@ extension SetPane {
     }
 }
 
-/// SettingsPage.tsx, as a page in the main window: a side list grouped by whose settings they are,
-/// and the selected pane under its header. This Mac's own settings come last.
+/// SettingsPage.tsx, as a page in the main window: the selected pane under its header. Its list
+/// is the window's sidebar while Settings shows (MacSettingsNav).
 struct MacSettingsPage: View {
     @Environment(Session.self) private var session
     @State private var state = MacSettingsState.shared
 
-    private var panes: [SetPane] { SetPane.onWeb(in: session) }
-    private var current: MacSettingsItem { state.pane ?? panes.first.map(MacSettingsItem.pane) ?? .thisMac }
+    private var current: MacSettingsItem { state.current(in: session) }
 
     var body: some View {
         ScrollView {
-            HStack(alignment: .top, spacing: 56) {
-                nav.frame(width: 210)
-                pane.frame(maxWidth: 780, alignment: .leading).dsPageLeading()
-            }
-            .padding(.top, 32).padding(.bottom, 96)
-            .macPageColumn()
+            pane.frame(maxWidth: 780, alignment: .leading).dsPageLeading()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 32).padding(.bottom, 96)
+                .macPageColumn()
         }
         .background(DS.bg)
         // The panes name themselves in their header; the window's title is the place.
         .navigationTitle("Settings")
-    }
-
-    private var nav: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            ForEach(SetPane.Group.allCases, id: \.self) { group in
-                let items = panes.filter { $0.group == group }
-                if !items.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        DSSideNavHeading(group.rawValue)
-                        ForEach(items) { p in
-                            DSSideNavItem(title: p.title, icon: p.dsIcon, selected: current == .pane(p)) {
-                                state.pane = .pane(p)
-                            }
-                        }
-                    }
-                }
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                DSSideNavHeading("This Mac")
-                DSSideNavItem(title: "Notifications", icon: .bell, selected: current == .thisMac) { state.pane = .thisMac }
-            }
-        }
     }
 
     @ViewBuilder
@@ -114,5 +94,42 @@ struct MacSettingsPage: View {
                 MacThisMacPane()
             }
         }
+    }
+}
+
+/// Settings' list, as the window's sidebar shows it while Settings is in view: grouped by whose
+/// settings they are, this Mac's own last, in the sidebar's own rows.
+struct MacSettingsNav: View {
+    @Environment(Session.self) private var session
+    @State private var state = MacSettingsState.shared
+
+    var body: some View {
+        let panes = SetPane.onWeb(in: session)
+        let current = state.current(in: session)
+        VStack(alignment: .leading, spacing: 24) {
+            ForEach(SetPane.Group.allCases, id: \.self) { group in
+                let items = panes.filter { $0.group == group }
+                if !items.isEmpty {
+                    VStack(spacing: 2) {
+                        DSSideNavHeading(group.rawValue)
+                        ForEach(items) { p in row(p.title, p.dsIcon, .pane(p), current: current) }
+                    }
+                }
+            }
+            VStack(spacing: 2) {
+                DSSideNavHeading("This Mac")
+                row("Notifications", .bell, .thisMac, current: current)
+            }
+        }
+    }
+
+    private func row(_ title: String, _ icon: DSIcons, _ item: MacSettingsItem, current: MacSettingsItem) -> some View {
+        let on = current == item
+        return MacSidebarRow(selected: on, action: { state.pane = item }) {
+            DSIcon(icon, size: 16, stroke: 1.75).foregroundStyle(on ? DS.fg : DS.fgSubtle)
+            Text(title).ds(DS.Text.body, on ? .medium : .regular, leading: .none).foregroundStyle(on ? DS.fg : DS.fgMuted)
+            Spacer(minLength: 4)
+        }
+        .accessibilityLabel(title)
     }
 }

@@ -38,43 +38,16 @@ struct MacSidebar: View {
         (projects ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    /// Where Back in Settings returns to: the place in view before Settings.
+    @State private var back: MacNav = .projects
+
     var body: some View {
         VStack(spacing: 0) {
-            MacWorkspaceRow(installation: installation, counts: counts, actions: actions)
-                .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 12)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    VStack(spacing: 2) {
-                        place(.projects, "Projects", .layoutGrid, trailing: projects.map { "\($0.count)" })
-                        if session.isAdmin {
-                            place(.servers, "Servers", .server, also: { if case .node = $0 { true } else { false } })
-                        }
-                        place(.agents, "Agents", .bot, ai: true)
-                        place(.settings, "Settings", .settings, dot: updateAvailable)
-                    }
-                    let favorites = sorted.filter { $0.favorite == true }
-                    if !favorites.isEmpty {
-                        VStack(spacing: 2) {
-                            DSSideNavHeading("Favorites")
-                            ForEach(favorites) { projectRow($0) }
-                        }
-                    }
-                    let rest = sorted.filter { $0.favorite != true }
-                    VStack(spacing: 2) {
-                        HStack(spacing: 0) {
-                            DSSideNavHeading("All Projects")
-                            MacSidebarAdd(action: actions.newProject)
-                        }
-                        ForEach(rest) { projectRow($0) }
-                        if projects != nil && rest.isEmpty && favorites.isEmpty {
-                            Text("No projects yet").ds(DS.Text.body).foregroundStyle(DS.fgSubtle)
-                                .padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 32)
-                        }
-                    }
-                }
-                .padding(.horizontal, 10).padding(.bottom, 16)
+            if selection == .settings {
+                settings
+            } else {
+                places
             }
-            .scrollIndicators(.never)
             MacAccountRow(installation: installation, actions: actions)
                 .padding(.horizontal, 10).padding(.vertical, 10)
                 .dsHairline(.top)
@@ -83,6 +56,66 @@ struct MacSidebar: View {
         // The dashboard's chrome colour (bg-subtle), solid: not the system's material, which
         // shifts with the wallpaper.
         .background(DS.bgSubtle.ignoresSafeArea())
+        .onChange(of: selection) { old, new in
+            if new == .settings, let old, old != .settings { back = old }
+        }
+    }
+
+    /// In Settings the sidebar is Settings' own list, under a row back to where you were.
+    @ViewBuilder
+    private var settings: some View {
+        MacSidebarRow(selected: false, action: { selection = back }) {
+            DSIcon(.chevronLeft, size: 16, stroke: 1.75).foregroundStyle(DS.fgSubtle)
+            Text("Back").ds(DS.Text.body, .medium, leading: .none).foregroundStyle(DS.fg)
+            Spacer(minLength: 4)
+        }
+        .keyboardShortcut("[", modifiers: .command)
+        .help("Back (⌘[)")
+        .accessibilityIdentifier("settings-back")
+        .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 12)
+        ScrollView {
+            MacSettingsNav().padding(.horizontal, 10).padding(.bottom, 16)
+        }
+        .scrollIndicators(.never)
+    }
+
+    @ViewBuilder
+    private var places: some View {
+        MacWorkspaceRow(installation: installation, counts: counts, actions: actions)
+            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 12)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(spacing: 2) {
+                    place(.projects, "Projects", .layoutGrid, trailing: projects.map { "\($0.count)" })
+                    if session.isAdmin {
+                        place(.servers, "Servers", .server, also: { if case .node = $0 { true } else { false } })
+                    }
+                    place(.agents, "Agents", .bot, ai: true)
+                    place(.settings, "Settings", .settings, dot: updateAvailable)
+                }
+                let favorites = sorted.filter { $0.favorite == true }
+                if !favorites.isEmpty {
+                    VStack(spacing: 2) {
+                        DSSideNavHeading("Favorites")
+                        ForEach(favorites) { projectRow($0) }
+                    }
+                }
+                let rest = sorted.filter { $0.favorite != true }
+                VStack(spacing: 2) {
+                    HStack(spacing: 0) {
+                        DSSideNavHeading("All Projects")
+                        MacSidebarAdd(action: actions.newProject)
+                    }
+                    ForEach(rest) { projectRow($0) }
+                    if projects != nil && rest.isEmpty && favorites.isEmpty {
+                        Text("No projects yet").ds(DS.Text.body).foregroundStyle(DS.fgSubtle)
+                            .padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 32)
+                    }
+                }
+            }
+            .padding(.horizontal, 10).padding(.bottom, 16)
+        }
+        .scrollIndicators(.never)
     }
 
     private func place(_ nav: MacNav, _ title: String, _ icon: DSIcons, trailing: String? = nil, ai: Bool = false,
