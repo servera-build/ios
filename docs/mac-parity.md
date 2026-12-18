@@ -35,6 +35,9 @@ Nothing on this page is half built in the app: a feature is either complete or l
   changed dots on the tabs, filter marks and level bars in logs, the deployment sheet's filter and
   Download, restore to the second, Arrange by connections, environment search in ⌘K, folder and
   branch pickers in Source settings, and the function editor's bracket pairs and highlights.
+- Every Settings pane works in the app, on the Mac and the iPhone alike: Profile & security
+  (two-step sign-in, password, sessions, Apps and Connect an App), Backups' destination and
+  recovery kit, Sign-in providers and SCIM, and upgrades, behind a password check (ADR 0079).
 - Things the iPhone 1.0 does not do yet are built for both and switched on for the Mac only: when
   the iPhone gets them, its own entries below close too.
 
@@ -56,17 +59,13 @@ Nothing on this page is half built in the app: a feature is either complete or l
 | Area | Web endpoints never called by the iPhone app | Web caller |
 |---|---|---|
 | Sign-in | `GET /auth/providers` (the Mac now calls `POST /auth/login`, `/auth/login/two-step` and `/auth/logout` to pair itself) | `features/auth/LoginPage.tsx`, `SignInButtons.tsx`, `app/AppShell.tsx` (Sign Out) |
-| Account security | `GET /me/security`, `PATCH /me` (rename), `POST /me/password`, `POST /me/two-step/{setup,enable,disable,recovery-codes}`, `DELETE /me/sessions/:id` | `features/settings/AccountSection.tsx` |
-| Device pairing | `POST /account/devices/pairing` is called by the Mac's sign-in only; there is still no Connect a Phone screen | `features/settings/DevicesCard.tsx` |
-| Sign-in providers | `PUT /settings/sign-in/policy`, `POST/PATCH/DELETE /settings/sign-in/providers[/:id]`, `POST/DELETE /settings/sign-in/providers/:id/scim-token` | `features/settings/SignInSection.tsx` |
+| Sign-in providers | none: Settings → Sign-in now calls them all, after the password check (ADR 0079) | `features/settings/SignInSection.tsx` |
 | Invites | `GET /invites/:token`, `POST /invites/:token/accept` | `features/auth/InvitePage.tsx` |
 | First-run setup | `POST /setup` (the iPhone only reads `GET /setup`/checklist) | `features/auth/SetupPage.tsx` |
 | Canvas | `POST /projects/:id/arrange` | `features/project/ProjectCanvas.tsx` `ArrangeButton` |
 | Cron, buckets, HTTP log | Called by the Mac only: `GET /services/:id/cron-runs`, `/bucket` and its actions, `/http-logs` | (iPhone gap) |
-| Backups (installation) | `GET /settings/recovery-key`, `POST /settings/recovery-key/saved`, `POST /settings/backup-target/host-key`; `PUT`/`DELETE /settings/backup-target` are reachable only read-only | `features/settings/backups/Destination.tsx`, `RecoveryKit.tsx` |
 | GitHub App | `POST /github/manifest` (create the GitHub App) | `features/settings/GitHubSection.tsx` |
 | Git tree | `GET /git/tree` (folder and watch-pattern suggestions) | `features/service/settings/pathSuggestions.ts`, `SettingsTab.tsx` |
-| Upgrades | `POST /system/upgrade` and `POST /system/upgrade/nodes` are dashboard-only on the iPhone: it needs a password re-check it cannot do | `features/settings/UpdatesSection.tsx`, `UpgradeFlow.tsx` |
 | Live updates | `GET /changes` (SSE stream of what changed). The iPhone polls every 10–15 s instead | `lib/liveChanges.ts` (`useLiveChanges` in `AppShell`) |
 
 ---
@@ -410,25 +409,12 @@ Web: `features/settings/*`. iPhone: `Settings/*`.
 
 The pane list and order match. The iPhone adds two panes of its own: Phone notifications (iOS-specific) and CLI Sign-in (a separate `/cli-login` page on the web).
 
-Many iPhone controls are "dashboard-only": they open an alert with Open Dashboard (`Settings/SetKit.swift` `.dashboardOnly`). On the Mac each of these is a gap.
+The one control left that opens the dashboard is **Create GitHub App** (Git providers), which needs a browser hand-off.
 
-**Decision needed:** most of Profile & security cannot be built in the apps as the server stands. Name, password, two-step sign-in and sessions (`updateMe`, `changePassword`, `setupTwoStep`… in `internal/server/account.go`) call `sessionPrincipal`, and pairing a phone (`createDevicePairing`) calls `requireSession`: both refuse the device token the iPhone and the Mac sign in with. The same holds for Backups (destination and recovery kit) and Sign-in providers, which call `requireSession` ("this setting can only be used from the dashboard"). Closing these gaps needs the server to accept a device token there (perhaps with the password asked again), or they stay in the dashboard.
+Since ADR 0079 (servera, December 2026) a paired app reaches the settings that were dashboard-only. Settings that check the password themselves take the device token as they are; the rest answer `403 confirm_identity` until the app confirms the password (and a code with two-step sign-in on) at `POST /me/confirm`, which holds for ten minutes. The apps handle that in one place: `Settings/SetIdentity.swift` (`IdentityGate`, applied to every pane and to each sheet that saves) asks, confirms and sends the request again. An account with no password (identity provider only) gets `409` there and is sent to the dashboard.
 
-- **Profile & security** (`AccountSection.tsx`, `DevicesCard.tsx` vs `SetAccountPane.swift`):
-  - **Name:** dashboard-only. The web edits it inline (`PATCH /me`).
-  - **Partial: two-step status.** Missing "On since …" and "N of 10 recovery codes left", in warning colour at 3 or fewer.
-  - **Missing: two-step setup.** The QR code, "Cannot scan? Enter the key instead" (with copy), the six-digit code field, and Turn On.
-  - **Missing: the recovery codes shown once**, with Copy, **Download** (.txt) and "I Saved Them".
-  - **Missing: Turn Off and New Recovery Codes.** Both need the password plus a code.
-  - **Missing: Change Password** (current, new, again; at least 12 characters).
-  - **Missing: identity-provider rows** ("Connected", or **Connect**), and the `sso_error` toast.
-  - **Missing: Sessions.**
-    - The list: device, IP address, signed-in time, "This browser" / "Active …"; the first five, then Show more.
-    - Per-row **Sign Out**, and **Sign Out Everywhere Else** with confirmation.
-  - **Missing: Connect a Phone.**
-    - A QR code valid for 2 minutes, with a countdown and New Code. It polls every 2 s and closes when the phone arrives (`POST /account/devices/pairing`).
-    - *Mac note:* this is how a Mac app would pair a phone.
-  - **Partial: phone rows** lack the "notifications on" tag.
+- **Profile & security** (`AccountSection.tsx`, `DevicesCard.tsx` vs `SetAccountPane.swift`, `SetAccountSheets.swift`): at parity. Name edited inline; two-step sign-in set up (a QR code drawn on the device from the `otpauth` address, the key with Copy, the six-digit code; the iPhone also opens the address in an authenticator app), turned off, and new recovery codes, each with the password and a code; the codes shown once with Copy, Download (Mac) or Share (iPhone) and I Saved Them; Change Password; the identity providers the account is connected to; Sessions with Sign Out and Sign Out Everywhere Else; Apps with Unpair and Connect an App (QR code, Copy Link, the two-minute countdown, New Code, closing when the app pairs).
+  - **Differs:** an identity provider's **Connect** opens the dashboard, since connecting signs in at the provider from a browser. From an app, Sign Out Everywhere Else ends every browser session (no session is the app's own).
 - **Workspace (General):** no gaps. **Nit:** the workspace switcher menu lacks each workspace's logo.
 - **Members:** no gaps. **Nit:** no exact invite expiry on hover.
 - **Project access** (in Create Token):
@@ -442,34 +428,13 @@ Many iPhone controls are "dashboard-only": they open an alert with Open Dashboar
 - **Registries:** no gaps.
 - **Cloudflare:** no gaps.
 - **Notifications:** no gaps. **Nits:** absolute-time tooltips.
-- **Backups** (`backups/BackupsPane.tsx`, `Destination.tsx`, `RecoveryKit.tsx` vs `SetBackupsPane.swift`). Read-only on the iPhone; missing:
-  - **Destination Test**: write, read back, delete, then "Works".
-  - **Remove**, with confirmation.
-  - **Add / Change Destination dialog:**
-    - Provider picker with 7 entries: Hetzner Storage Box, Backblaze B2, Cloudflare R2, Amazon S3, Wasabi, Other SFTP, Other S3-compatible.
-    - SFTP fields: host, port, user, password or private key.
-    - S3 fields: region, account ID, endpoint, bucket, keys.
-    - More options: prefix, path-style addressing, skip host check, plain HTTP.
-    - **SFTP host-key trust step** (`POST /settings/backup-target/host-key`): the fingerprint, then Trust and Save.
-    - **Test and Save.**
-  - **Recovery kit:**
-    - **Download Kit / Download Again** (`GET /settings/recovery-key`, saved as a .txt file).
-    - **I've Saved It** (`POST /settings/recovery-key/saved`).
-    - *Mac note:* this becomes a file save panel.
-- **Sign-in** (`SignInSection.tsx` vs `SetSignInPane.swift`). Read-only on the iPhone; missing:
-  - **Add / Edit Provider dialog:**
-    - The provider list: Google, Microsoft Entra ID, Okta, Keycloak, other OIDC, SAML 2.0, GitHub.
-    - Per-provider setup steps and fields: tenant, domain, realm, issuer, SAML metadata URL or XML, client ID and secret, button name with a live preview, e-mail domains.
-    - "Without an invitation, join" (workspace and role).
-    - "Trust its e-mail addresses".
-  - **Groups editor:** group → workspace → role rows, the groups claim, and "Only people in these groups".
-  - **SCIM:** Turn On / New Token, shown once with the base URL; Turn Off.
-  - **Remove provider**, with confirmation.
-  - **The "Only through identity providers" switch** (`PUT /settings/sign-in/policy`).
+- **Backups** (`backups/BackupsPane.tsx`, `Destination.tsx`, `RecoveryKit.tsx` vs `SetBackupsPane.swift`, `SetBackupDestination.swift`): at parity. Test ("Works"), Remove with confirmation, the Add / Change dialog with its seven providers, every field and More options, the SFTP host-key trust step, Test and Save; the recovery kit saved to a file on the Mac (save panel) or shared on the iPhone, then I've Saved It.
+- **Sign-in** (`SignInSection.tsx` vs `SetSignInPane.swift`, `SetSignInModels.swift`): at parity. Add and Edit for every provider kind with its setup steps, groups editor, SCIM token (shown once with its URL; Turn Off), Remove with confirmation, and the "Only through identity providers" switch.
+  - **Differs:** the provider is picked on a first step rather than a menu at the top of the form; on the iPhone a row's Edit and Remove are in its "…" menu (the Mac shows the dashboard's two buttons).
 - **API tokens:** near parity. Missing the selected-project chips (see above).
 - **Audit log:** no gaps. **Nit:** no absolute-time tooltip.
 - **Updates** (`UpdatesSection.tsx`, `UpgradeFlow.tsx` vs `SetUpdatesPane.swift`):
-  - **Missing: Upgrade / Try Again and Upgrade N Servers.** Both are dashboard-only, because the web asks for the password (and a two-step or recovery code) first.
+  - Upgrade / Try Again and Upgrade N Servers ask for the password, and a code with two-step sign-in on, as the dashboard's dialogs do.
   - **Partial: the celebration.** No confetti, and no **What's New** button that scrolls to the notes.
 
 ## 15. Servers / nodes
@@ -494,7 +459,7 @@ Web: `features/auth/*`, `features/welcome/*`. iPhone: `WelcomeView.swift`, `Conn
 The iPhone never signs in with credentials. It pairs through a `servera://pair` link taken from the dashboard's QR code.
 
 - **Partial: sign-in** (`LoginPage.tsx`, `SignInButtons.tsx`). The Mac signs in with the installation's address, email and password, and the two-step code or a recovery code; the session asks for a pairing code and pairs the Mac, then ends (`Mac/Views/MacWelcomeView.swift`). Still missing:
-  - "Continue with <provider>" buttons (OIDC, SAML, GitHub), auto-redirect to the last provider used, the `sso_error` message; an account that signs in only through a provider can pair the Mac only with a pasted pairing link, and the dashboard's Connect a Phone dialog shows that link only as a QR code. **Decision needed:** such accounts cannot pair a Mac today; the dashboard would need to offer the link as text (Copy Link) too;
+  - "Continue with <provider>" buttons (OIDC, SAML, GitHub), auto-redirect to the last provider used, the `sso_error` message. An account that signs in only through a provider pairs the Mac with the dashboard's **Connect an App**: **Open on This Mac** opens the link in the app, and **Copy Link** gives it to paste on the welcome screen (Paste Pairing Link);
   - providers-only mode;
   - the six-digit field submitting on its own.
 - **Missing: first-run setup** (`SetupPage.tsx`):

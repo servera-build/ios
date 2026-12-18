@@ -90,7 +90,7 @@ final class SettingsUITests: XCTestCase {
             back(app)
         }
 
-        // Backups, and the dashboard's way for the destination.
+        // Backups: where the copies go (the providers, or the saved one's form).
         if open(app, "backups") {
             sleep(1)
             shot(app, "05-backups")
@@ -98,8 +98,8 @@ final class SettingsUITests: XCTestCase {
             if let destination {
                 destination.tap()
                 sleep(1)
-                shot(app, "05-backups-dashboard-only")
-                cancelDialog(app)
+                shot(app, "05-backups-destination")
+                dismissSheet(app)
             }
             app.swipeUp()
             sleep(1)
@@ -112,8 +112,8 @@ final class SettingsUITests: XCTestCase {
             if app.buttons["Add Provider"].exists {
                 app.buttons["Add Provider"].tap()
                 sleep(1)
-                shot(app, "06-signin-dashboard-only")
-                cancelDialog(app)
+                shot(app, "06-signin-add")
+                dismissSheet(app)
             }
             back(app)
         }
@@ -165,15 +165,15 @@ final class SettingsUITests: XCTestCase {
             back(app)
         }
 
-        // Profile & security, its dashboard-only actions, and the phones.
+        // Profile & security: the password sheet, sessions and the paired apps.
         if open(app, "account") {
             sleep(1)
             shot(app, "11-account")
             if app.buttons["Change Password"].exists {
                 app.buttons["Change Password"].tap()
                 sleep(1)
-                shot(app, "11-account-dashboard-only")
-                cancelDialog(app)
+                shot(app, "11-account-password")
+                dismissSheet(app)
             }
             app.swipeUp()
             sleep(1)
@@ -299,7 +299,19 @@ final class SettingsUITests: XCTestCase {
     private func open(_ app: XCUIApplication, _ pane: String) -> Bool {
         let row = app.buttons["settings-\(pane)"]
         guard row.waitForExistence(timeout: 5) else { return false }
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        // A swipe leaves the list gliding: tapping a row that is still moving fails ("no longer
+        // valid after interruption handling"), so each swipe is a short one, and the tap waits
+        // until the row stays put.
+        for _ in 0..<6 where !row.isHittable {
+            app.swipeUp(velocity: .slow)
+            sleep(1)
+        }
+        var frame = row.frame
+        for _ in 0..<10 {
+            usleep(300_000)
+            if row.frame == frame { break }
+            frame = row.frame
+        }
         row.tap()
         sleep(2)
         return true
@@ -320,12 +332,6 @@ final class SettingsUITests: XCTestCase {
             return
         }
         app.swipeDown(velocity: .fast)
-        sleep(1)
-    }
-
-    @MainActor
-    private func cancelDialog(_ app: XCUIApplication) {
-        if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() } else { app.tap() }
         sleep(1)
     }
 

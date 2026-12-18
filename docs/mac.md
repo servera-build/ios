@@ -83,6 +83,10 @@ which asks for an administrator's password: `wait:2`, `click:x,y` and `drag:x1,y
 main window's content, top left origin, delivered to whichever of the app's windows is on top
 there), `scroll:x,y,dx,dy[,1 for ⌘]`, `key:cmd+k`, `key:shift+return`, `type:text`, and the posted
 `move:x,y`, `hidclick:x,y` and `hidreturn`, which go through the window server (hover needs them).
+`size:w,h` resizes the window in front (the Settings window, say), and `typeurl:http://127.0.0.1:…`
+waits until the address answers and types its text: a value known only mid-run, such as a one-time
+code worked out from the two-step QR code on screen. The save panel runs outside the app, so no
+step reaches it.
 
 ## Sandbox and hardened runtime
 

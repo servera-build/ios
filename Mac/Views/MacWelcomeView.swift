@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The first screen on the Mac, until an installation is connected: sign in to it, as on the
 /// dashboard, and the Mac pairs itself with the code the dashboard would show; or paste a pairing
-/// link (Account → Phones → Connect); or open the demo.
+/// link (Profile & security → Apps → Connect an App → Copy Link); or open the demo.
 struct WelcomeView: View {
     let onLink: (PairingLink) -> Void
     let onDemo: () -> Void
@@ -43,7 +43,7 @@ struct WelcomeView: View {
                     .shadow(color: .black.opacity(0.08), radius: 24, y: 8)
                 HStack(spacing: 18) {
                     Button("Paste Pairing Link", action: paste)
-                        .help("Account → Phones → Connect on your dashboard copies one.")
+                        .help("Connect an App in your dashboard’s Profile & security copies one with Copy Link.")
                     Text("·").foregroundStyle(Theme.fgSubtle)
                     Button("Try the Demo", action: onDemo)
                         .accessibilityIdentifier("try-demo")
@@ -61,7 +61,7 @@ struct WelcomeView: View {
         .alert("No link to paste", isPresented: $pasteFailed) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Copy the link under the QR code in your dashboard, then paste it here.")
+            Text("In your dashboard, open Profile & security → Connect an App, choose Copy Link, then paste it here.")
         }
         .onAppear { focus = address.isEmpty ? .address : .email }
     }
