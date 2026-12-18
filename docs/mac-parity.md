@@ -81,8 +81,8 @@ Nothing on this page is half built in the app: a feature is either complete or l
   (File → Open Link…, ⇧⌘O, filled from the clipboard; a URL dropped on the window; `open -a Servera
   <url>`): `/projects/:id?env&service&tab&deployment`, `/projects/:id/settings?section=`,
   `/projects/:id/logs`, `/projects/:id/observability`, `/nodes`, `/nodes/:id`, `/agents`,
-  `/settings#pane`. Still missing: a `volume`, a log line (`log=`; the search `q=` works) and
-  query (`q=`), `/invite/:token`, `/cli-login?code=`. A browser keeps opening dashboard links itself
+  `/settings#pane`. Still missing: a `volume`, a log line (`log=`; the search `q=` works),
+  `/invite/:token`, `/cli-login?code=`. A browser keeps opening dashboard links itself
   (macOS gives no app a web site's links without the site's own association file).
 - **Partial: update dot on the Settings place.** The web HomeBar puts a dot on "Settings" when a newer release exists (`app/HomeBar.tsx`). The iPhone tab bar has no badge; it shows the Update notice on Projects instead (`Home/HomeNotices.swift`).
 - **Partial: keyboard shortcuts.** See section 18 for what the Mac has and what is still missing.
