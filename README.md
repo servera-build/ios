@@ -9,9 +9,19 @@ It looks like the dashboard on purpose: the same tokens, cards and canvas, in li
 
 ## Pairing
 
-On the dashboard, open **Account → Phones → Connect a Phone** and scan the code with the camera
-or with the app. The phone gets a device token of its own; unpair it from the same list or from the
-app. See [ADR 0075](https://github.com/servera-build/servera/blob/main/docs/adr/0075-iphone-app-and-push-relay.md).
+On the dashboard, open **Profile & security → Apps → Connect an App** and scan the code with the
+camera or with the app (a Mac opens or pastes the link instead). The device gets a token of its own;
+unpair it from the same list or from the app. An app already paired connects another the same way,
+from its own Settings. See [ADR 0075](https://github.com/servera-build/servera/blob/main/docs/adr/0075-iphone-app-and-push-relay.md).
+
+## Settings that ask for the password
+
+The account's sign-in, the backup destination and recovery kit, sign-in providers and pairing
+another app ask a paired app to confirm the password (and a code with two-step sign-in on) first;
+the confirmation holds for ten minutes ([ADR 0079](https://github.com/servera-build/servera/blob/main/docs/adr/0079-paired-apps-confirm-the-password.md)).
+One place handles it, `Servera/Views/Settings/SetIdentity.swift`: a pane or sheet with
+`.identityGate()` runs such requests through `IdentityGate.run`, which asks and sends the request
+again. An account with no password is sent to the dashboard.
 
 ## Links
 
