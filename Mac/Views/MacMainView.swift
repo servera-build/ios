@@ -56,7 +56,7 @@ struct MacMainView: View {
         }
         .navigationTitle(title)
         .toast($toast)
-        .focusedSceneValue(\.macMain, MacMainFocus(
+        .macMenus(main: MacMainFocus(
             showProjects: { selection = .projects },
             showServers: session.isAdmin ? { selection = .servers } : nil,
             showAgents: { selection = .agents },

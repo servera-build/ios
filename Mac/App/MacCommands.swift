@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// What the window in front offers the menus: its main view's places, its project, its service.
@@ -7,6 +8,8 @@ struct MacMainFocus {
     let showAgents: () -> Void
     let newProject: () -> Void
     let refresh: () -> Void
+    /// The global palette: projects, services, places (⌘K outside a project).
+    var search: () -> Void = {}
 }
 
 /// The service open in the panel, for the Service menu.
@@ -17,11 +20,6 @@ struct MacServiceFocus {
     let close: (() -> Void)?
 }
 
-extension FocusedValues {
-    @Entry var macMain: MacMainFocus?
-    @Entry var macProject: MacProjectCommands?
-    @Entry var macService: MacServiceFocus?
-}
 
 /// A project's commands, which the menus and the command palette ask of the project in front:
 /// adding to it (the dashboard's ⌘K), its sections, and the palette itself.
@@ -37,6 +35,17 @@ final class MacProjectCommands {
     enum Kind: Equatable { case repo, image, function, cron, database, template, bucket }
 
     var addRequest: AddRequest?
+    /// A zoom asked of the canvas from the View menu.
+    var zoomRequest: ZoomRequest?
+
+    enum Zoom: Equatable { case zoomIn, zoomOut, actualSize, fit }
+
+    struct ZoomRequest: Equatable {
+        let kind: Zoom
+        let nonce = UUID()
+    }
+
+    func zoom(_ kind: Zoom) { zoomRequest = ZoomRequest(kind: kind) }
     var section: MacProjectSection = .architecture
     var palette = false
     var paletteAddOnly = false
@@ -76,70 +85,182 @@ enum MacProjectSection: String, CaseIterable, Identifiable, Hashable {
 /// close button, so a sheet or the palette in front keeps Esc for itself.
 struct MacCommands: Commands {
     let model: AppModel
-    @FocusedValue(\.macMain) private var main
-    @FocusedValue(\.macProject) private var project
-    @FocusedValue(\.macService) private var service
     @Environment(\.openWindow) private var openWindow
+
+    // Read when a command runs, from the window in front: SwiftUI keeps a menu item's action from
+    // the render it was made in, so a focused value captured there can be stale.
+    private var main: MacMainFocus? { MacActive.shared.front?.main }
+    private var project: MacProjectCommands? { MacActive.shared.front?.project }
+    private var service: MacServiceFocus? { MacActive.shared.front?.service }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Service…") { project?.showPalette(addOnly: true) }
                 .keyboardShortcut("n")
-                .disabled(project == nil)
             Button("New Project…") { main?.newProject() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-                .disabled(main == nil)
             Button("New Window") { openWindow(id: "main") }
                 .keyboardShortcut("n", modifiers: [.command, .option])
         }
         CommandGroup(after: .sidebar) {
-            Button("Command Palette…") { project?.showPalette(addOnly: false) }
-                .keyboardShortcut("k")
-                .disabled(project == nil)
+            Button("Command Palette…") {
+                if let project { project.showPalette(addOnly: false) } else { main?.search() }
+            }
+            .keyboardShortcut("k")
             Divider()
             ForEach(Array(MacProjectSection.allCases.enumerated()), id: \.element) { index, section in
                 Button(section.rawValue) { project?.section = section }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
-                    .disabled(project == nil)
             }
+            Divider()
+            Button("Zoom In") { project?.zoom(.zoomIn) }
+                .keyboardShortcut("+")
+            Button("Zoom Out") { project?.zoom(.zoomOut) }
+                .keyboardShortcut("-")
+            Button("Actual Size") { project?.zoom(.actualSize) }
+                .keyboardShortcut("0")
+            Button("Fit the Canvas") { project?.zoom(.fit) }
+                .keyboardShortcut("9")
             Divider()
             Button("Refresh") { main?.refresh() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(main == nil)
         }
         CommandMenu("Service") {
             Button("Redeploy") { if let service { Task { await MacServiceActions.redeploy(service.context) } } }
                 .keyboardShortcut("r")
-                .disabled(service == nil)
             Button("Restart") { if let service { Task { await MacServiceActions.restart(service.context) } } }
                 .keyboardShortcut("r", modifiers: [.command, .control])
-                .disabled(service == nil)
             Divider()
-            ForEach(Array((service?.tabs ?? PanelTab.allCases).enumerated()), id: \.element) { index, tab in
-                Button(tab.rawValue) { service?.select(tab) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .option])
-                    .disabled(service == nil)
+            ForEach(1...9, id: \.self) { n in
+                Button("Tab \(n)") {
+                    if let service, service.tabs.indices.contains(n - 1) { service.select(service.tabs[n - 1]) }
+                }
+                .keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: [.command, .option])
             }
             Divider()
             Button("Close Panel") { service?.close?() }
-                .disabled(service?.close == nil)
         }
         CommandMenu("Go") {
             Button("Projects") { main?.showProjects() }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
-                .disabled(main == nil)
             Button("Servers") { main?.showServers?() }
                 .keyboardShortcut("s", modifiers: [.command, .option])
-                .disabled(main?.showServers == nil)
             Button("Agents") { main?.showAgents() }
                 .keyboardShortcut("a", modifiers: [.command, .option])
-                .disabled(main == nil)
         }
         CommandGroup(replacing: .help) {
             Link("Servera Documentation", destination: URL(string: "https://servera.build/docs")!)
             Link("Help & Support", destination: AppLinks.support)
             Link("Privacy Policy", destination: AppLinks.privacy)
         }
+    }
+}
+
+/// What each window offers the menus, by window: its main view, its project, the service in its
+/// panel. The menus ask for the key window's when a command runs.
+@MainActor
+final class MacActive {
+    static let shared = MacActive()
+
+    final class Entry {
+        var main: MacMainFocus?
+        weak var project: MacProjectCommands?
+        var service: MacServiceFocus?
+    }
+
+    private var entries: [Int: Entry] = [:]
+
+    var front: Entry? {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return nil }
+        // A sheet's commands are its parent's.
+        return entries[(window.sheetParent ?? window).windowNumber]
+    }
+
+    func entry(_ window: NSWindow) -> Entry {
+        if let entry = entries[window.windowNumber] { return entry }
+        let entry = Entry()
+        entries[window.windowNumber] = entry
+        return entry
+    }
+}
+
+/// Finds the window a view is in.
+struct MacWindowReader: NSViewRepresentable {
+    let found: (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.found = found
+        return view
+    }
+
+    func updateNSView(_ view: ReaderView, context: Context) {
+        view.found = found
+        // What the view offers may have changed (a role loaded): offer it again, after the update.
+        if let window = view.window { DispatchQueue.main.async { found(window) } }
+    }
+
+    final class ReaderView: NSView {
+        var found: ((NSWindow) -> Void)?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window, let found { DispatchQueue.main.async { found(window) } }
+        }
+    }
+}
+
+extension View {
+    /// Offers the window's main view to the menus.
+    func macMenus(main: MacMainFocus) -> some View {
+        background(MacWindowReader { MacActive.shared.entry($0).main = main })
+    }
+
+    /// Offers the window's project to the menus, while it shows.
+    func macMenus(project: MacProjectCommands) -> some View {
+        modifier(MacProjectRegistration(project: project))
+    }
+
+    /// Offers the service in the panel to the menus, while it shows; `token` changes whenever what
+    /// the menus would act on does (the service, its deployment, its tabs).
+    func macMenus(service: MacServiceFocus, token: String) -> some View {
+        modifier(MacServiceRegistration(service: service, token: token))
+    }
+}
+
+private struct MacProjectRegistration: ViewModifier {
+    let project: MacProjectCommands
+    @State private var window: NSWindow?
+
+    func body(content: Content) -> some View {
+        content
+            .background(MacWindowReader { found in
+                window = found
+                MacActive.shared.entry(found).project = project
+            })
+            .onDisappear {
+                if let window, MacActive.shared.entry(window).project === project { MacActive.shared.entry(window).project = nil }
+            }
+    }
+}
+
+private struct MacServiceRegistration: ViewModifier {
+    let service: MacServiceFocus
+    let token: String
+    @State private var window: NSWindow?
+
+    func body(content: Content) -> some View {
+        content
+            .background(MacWindowReader { found in
+                window = found
+                MacActive.shared.entry(found).service = service
+            })
+            .onChange(of: token) { if let window { MacActive.shared.entry(window).service = service } }
+            .onDisappear {
+                if let window, MacActive.shared.entry(window).service?.context.service.id == service.context.service.id {
+                    MacActive.shared.entry(window).service = nil
+                }
+            }
     }
 }
 

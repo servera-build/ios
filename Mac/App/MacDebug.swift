@@ -43,6 +43,9 @@ enum MacDebug {
                 MacLinks.shared.handle(url, model: model)
             }
         }
+        if let script = UserDefaults.standard.string(forKey: "macDrive") {
+            Task { await MacDriver.run(script) }
+        }
         if let size = UserDefaults.standard.string(forKey: "macSize") {
             let parts = size.split(separator: "x").compactMap { Double($0) }
             if parts.count == 2 {
@@ -53,6 +56,120 @@ enum MacDebug {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Drives the front window with synthetic events, as a person would, for checks without a pointer:
+/// `-macDrive "wait:3;drag:400,300,600,420;scroll:500,400,0,-120;key:cmd+k;click:300,200;type:abc"`.
+/// Points are in the window's content, from its top left, in points. Events go through
+/// `NSApp.sendEvent`, so they reach gestures, menus and event monitors as real ones do.
+@MainActor
+enum MacDriver {
+    static func run(_ script: String) async {
+        NSApp.activate(ignoringOtherApps: true)
+        for step in script.split(separator: ";").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+            let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
+            guard let verb = parts.first else { continue }
+            let args = parts.count > 1 ? parts[1] : ""
+            let numbers = args.split(separator: ",").compactMap { Double($0) }
+            switch verb {
+            case "wait":
+                try? await Task.sleep(for: .seconds(numbers.first ?? 1))
+                window?.makeKeyAndOrderFront(nil)
+            case "click" where numbers.count >= 2: await click(CGPoint(x: numbers[0], y: numbers[1]))
+            case "drag" where numbers.count >= 4:
+                await drag(from: CGPoint(x: numbers[0], y: numbers[1]), to: CGPoint(x: numbers[2], y: numbers[3]))
+            case "scroll" where numbers.count >= 4:
+                scroll(at: CGPoint(x: numbers[0], y: numbers[1]), dx: numbers[2], dy: numbers[3], command: numbers.count > 4 && numbers[4] == 1)
+            case "key": key(args)
+            case "type": for character in args { key(String(character)) }
+            default: NSLog("macDrive: unknown step \(step)")
+            }
+            NSLog("macDrive: \(step) active=\(NSApp.isActive) key=\(NSApp.keyWindow?.title ?? "-")")
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+    }
+
+    private static var window: NSWindow? {
+        NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
+    }
+
+    /// A point from the content's top left to the window's own coordinates.
+    private static func windowPoint(_ p: CGPoint, in window: NSWindow) -> NSPoint {
+        let height = window.contentView?.frame.height ?? window.frame.height
+        return NSPoint(x: p.x, y: height - p.y)
+    }
+
+    private static func mouse(_ type: NSEvent.EventType, _ p: CGPoint, in window: NSWindow) {
+        guard let event = NSEvent.mouseEvent(with: type, location: windowPoint(p, in: window), modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                             context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
+        else { return }
+        NSApp.sendEvent(event)
+    }
+
+    static func click(_ p: CGPoint) async {
+        guard let window else { return }
+        mouse(.leftMouseDown, p, in: window)
+        try? await Task.sleep(for: .milliseconds(60))
+        mouse(.leftMouseUp, p, in: window)
+    }
+
+    static func drag(from a: CGPoint, to b: CGPoint) async {
+        guard let window else { return }
+        mouse(.leftMouseDown, a, in: window)
+        for i in 1...20 {
+            try? await Task.sleep(for: .milliseconds(16))
+            let t = CGFloat(i) / 20
+            mouse(.leftMouseDragged, CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t), in: window)
+        }
+        try? await Task.sleep(for: .milliseconds(60))
+        mouse(.leftMouseUp, b, in: window)
+    }
+
+    static func scroll(at p: CGPoint, dx: Double, dy: Double, command: Bool) {
+        guard let window,
+              let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(dy), wheel2: Int32(dx), wheel3: 0)
+        else { return }
+        let local = windowPoint(p, in: window)
+        let screen = window.convertPoint(toScreen: local)
+        let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+        cg.location = CGPoint(x: screen.x, y: mainHeight - screen.y)
+        cg.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
+        cg.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowNumber))
+        cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        if command { cg.flags = .maskCommand }
+        guard let event = NSEvent(cgEvent: cg) else { return }
+        NSApp.sendEvent(event)
+    }
+
+    /// "cmd+k", "escape", "return", "a"…
+    static func key(_ text: String) {
+        guard let window else { return }
+        var flags: NSEvent.ModifierFlags = []
+        var name = text
+        let prefixes: [(String, NSEvent.ModifierFlags)] = [("cmd+", .command), ("shift+", .shift), ("opt+", .option), ("ctrl+", .control)]
+        while let (prefix, flag) = prefixes.first(where: { name.hasPrefix($0.0) }) {
+            flags.insert(flag)
+            name.removeFirst(prefix.count)
+        }
+        let special: [String: (String, UInt16)] = ["escape": ("\u{1b}", 53), "return": ("\r", 36), "down": ("\u{F701}", 125),
+                                                   "up": ("\u{F700}", 126), "tab": ("\t", 48)]
+        // US key codes: menus match a shortcut by its key.
+        let codes: [Character: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
+                                          "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19,
+                                          "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27, "8": 28,
+                                          "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45,
+                                          "m": 46, ".": 47, " ": 49, "/": 44, ",": 43, "+": 24]
+        let (characters, code) = special[name] ?? (name, name.first.flatMap { codes[Character($0.lowercased())] } ?? 0)
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+                                               timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                               context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                                               isARepeat: false, keyCode: code)
+            else { continue }
+            NSApp.sendEvent(event)
         }
     }
 }

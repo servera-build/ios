@@ -45,7 +45,7 @@ struct MacProjectDetail: View {
         .navigationTitle(project.name)
         .toolbar(removing: .title)
         .environment(commands)
-        .focusedSceneValue(\.macProject, commands)
+        .macMenus(project: commands)
         .toolbar {
             ToolbarItem(placement: .navigation) { breadcrumb }
             ToolbarItem(placement: .principal) {

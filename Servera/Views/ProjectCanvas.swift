@@ -64,6 +64,10 @@ struct ProjectCanvas: View {
     /// stays after a pinch, starts afresh, so nothing is left half-done.
     @State private var panStart: (camera: Camera, translation: CGSize, location: CGPoint)?
     @State private var pinchStart: Camera?
+    #if os(macOS)
+    /// The project window's commands: ⌘+, ⌘− and ⌘0 zoom the canvas from the View menu.
+    @Environment(MacProjectCommands.self) private var macCommands: MacProjectCommands?
+    #endif
 
     var body: some View {
         let boxes = boxes(layout())
@@ -113,7 +117,47 @@ struct ProjectCanvas: View {
             .sensoryFeedback(.selection, trigger: selectedID)
             .sensoryFeedback(.impact(weight: .medium), trigger: lifted) { _, new in new != nil }
             .sensoryFeedback(.selection, trigger: liftedAt)
+            #if os(macOS)
+            // A mouse wheel or two fingers on a trackpad move the view; with ⌘ they zoom. Not over
+            // the service's panel, which scrolls itself.
+            .background(MacScrollCatcher { event, point in
+                if let visibleWidth, point.x > visibleWidth + 16 { return false }
+                scrolled(event, at: point)
+                return true
+            })
+            .onChange(of: macCommands?.zoomRequest) {
+                guard let request = macCommands?.zoomRequest else { return }
+                macCommands?.zoomRequest = nil
+                zoom(request.kind)
+            }
+            #endif
     }
+
+    #if os(macOS)
+    private func scrolled(_ event: NSEvent, at point: CGPoint) {
+        if event.modifierFlags.contains(.command) {
+            let factor = exp(-event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 0.01 : 0.1))
+            camera = camera.zoomed(to: min(max(camera.scale * factor, Self.minScale), Self.maxScale), about: point)
+            return
+        }
+        let step: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12
+        camera.offset.x += event.scrollingDeltaX * step
+        camera.offset.y += event.scrollingDeltaY * step
+    }
+
+    private func zoom(_ kind: MacProjectCommands.Zoom) {
+        let width = visibleWidth ?? size.width
+        let anchor = CGPoint(x: width / 2, y: (visibleHeight ?? size.height) / 2)
+        withAnimation(.smooth(duration: 0.3)) {
+            switch kind {
+            case .zoomIn: camera = camera.zoomed(to: min(camera.scale * 1.25, Self.maxScale), about: anchor)
+            case .zoomOut: camera = camera.zoomed(to: max(camera.scale / 1.25, Self.minScale), about: anchor)
+            case .actualSize: camera = camera.zoomed(to: 1, about: anchor)
+            case .fit: fit(animated: false)
+            }
+        }
+    }
+    #endif
 
     // MARK: Cards
 
@@ -148,6 +192,19 @@ struct ProjectCanvas: View {
     /// that a drag across the canvas still moves the view. The card is lifted the moment the hold
     /// is recognised, before it moves, and from then this gesture carries it along the dots.
     private func liftGesture(for id: UUID, origin: CGPoint) -> some Gesture {
+        #if os(macOS)
+        // A mouse moves a card at once, as on the dashboard: a click still opens it.
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .onChanged { drag in
+                lift(id, at: origin)
+                let start = liftOrigin ?? origin
+                let x = start.x + drag.translation.width / camera.scale
+                let y = start.y + drag.translation.height / camera.scale
+                let snapped = CGPoint(x: (x / Self.grid).rounded() * Self.grid, y: (y / Self.grid).rounded() * Self.grid)
+                if snapped != liftedAt { liftedAt = snapped }
+            }
+            .onEnded { _ in drop() }
+        #else
         LongPressGesture(minimumDuration: 0.2, maximumDistance: 6)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
             .onChanged { value in
@@ -167,6 +224,7 @@ struct ProjectCanvas: View {
                 }
             }
             .onEnded { _ in drop() }
+        #endif
     }
 
     private func lift(_ id: UUID, at origin: CGPoint) {
@@ -233,18 +291,29 @@ struct ProjectCanvas: View {
     }
 
     private var controls: some View {
-        Button {
-            fit(animated: true)
-        } label: {
-            Image(systemName: "arrow.up.left.and.arrow.down.right")
+        HStack(spacing: 10) {
+            #if os(macOS)
+            // The dashboard's canvas controls: zoom out, in, and fit.
+            controlButton("minus", "Zoom Out (⌘−)") { zoom(.zoomOut) }
+            controlButton("plus", "Zoom In (⌘+)") { zoom(.zoomIn) }
+            #endif
+            controlButton("arrow.up.left.and.arrow.down.right", "Fit the canvas") { fit(animated: true) }
+        }
+        .padding(16)
+        .padding(.bottom, bottomInset)
+    }
+
+    private func controlButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
                 .font(.body.weight(.medium))
                 .foregroundStyle(Theme.fg)
                 .frame(width: 44, height: 44)
         }
+        .buttonStyle(.plain)
         .modifier(GlassCircle())
-        .padding(16)
-        .padding(.bottom, bottomInset)
-        .accessibilityLabel("Fit the canvas")
+        .accessibilityLabel(label)
+        .help(label)
     }
 
     // MARK: Layout
