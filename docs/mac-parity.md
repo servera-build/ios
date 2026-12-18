@@ -30,6 +30,11 @@ Nothing on this page is half built in the app: a feature is either complete or l
   the canvas, values on hover, the log line beside the list, the global ⌘K palette, Projects sort,
   list view and failing filter, Appearance, Keyboard Shortcuts, dashboard links, the bucket
   Overview, cron runs, the HTTP log, Compose import into a project, ⇧↵, 1–7 and `/`.
+- From the web's service panel: the service's own Needs Attention list and the failure fixes
+  (Memory Limit, Build Settings), Replicas, limits on the Activity charts, the serverless heading,
+  changed dots on the tabs, filter marks and level bars in logs, the deployment sheet's filter and
+  Download, restore to the second, Arrange by connections, environment search in ⌘K, folder and
+  branch pickers in Source settings, and the function editor's bracket pairs and highlights.
 - Things the iPhone 1.0 does not do yet are built for both and switched on for the Mac only: when
   the iPhone gets them, its own entries below close too.
 
