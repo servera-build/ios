@@ -6,6 +6,8 @@ struct ProjectCard: View {
     let project: ProjectSummary
     let installation: Installation
     let onStar: () -> Void
+    /// Opens a service from its tile (the Mac, as the dashboard's tiles do); nil, the whole card is one button.
+    var openService: ((UUID) -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,7 +32,7 @@ struct ProjectCard: View {
             .padding(.top, 10)
             .padding(.bottom, 12)
 
-            PreviewGround(services: project.preview ?? [])
+            PreviewGround(services: project.preview ?? [], openService: openService)
 
             HStack(spacing: 12) {
                 EnvLine(environments: project.environments ?? [])
@@ -56,6 +58,7 @@ struct ProjectCard: View {
 /// The dotted ground with a tile for each service, as many as fit, the rest as "+N".
 private struct PreviewGround: View {
     let services: [ServicePreview]
+    var openService: ((UUID) -> Void)?
 
     var body: some View {
         let fit = fitPreview(services, slots: 8)
@@ -71,7 +74,16 @@ private struct PreviewGround: View {
                     .background(Theme.surface2, in: .capsule)
             } else {
                 CenteredFlow(spacing: 12) {
-                    ForEach(fit.shown) { ServiceTile(service: $0) }
+                    ForEach(fit.shown) { service in
+                        if let openService {
+                            ServiceTile(service: service)
+                                .contentShape(.rect(cornerRadius: Theme.card))
+                                .onTapGesture { openService(service.id) }
+                                .help("\(service.name) · \(ServiceTile.state(service.status))")
+                        } else {
+                            ServiceTile(service: service)
+                        }
+                    }
                     if fit.more > 0 { MoreTile(count: fit.more) }
                 }
                 .frame(maxWidth: 260)

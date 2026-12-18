@@ -29,6 +29,11 @@ struct MacMainView: View {
     @State private var confirmUnpair = false
     @State private var toast: Toast?
     @State private var columns: NavigationSplitViewVisibility = .all
+    /// The global palette (⌘K outside a project).
+    @State private var searching = false
+    /// When each project was made, for the sort by date.
+    @State private var createdAt: [UUID: Date] = [:]
+    @Environment(\.openSettings) private var openSettings
 
     struct InstallationNewRequest: Identifiable {
         let id = UUID()
@@ -62,7 +67,14 @@ struct MacMainView: View {
             showServers: session.isAdmin ? { selection = .servers } : nil,
             showAgents: { selection = .agents },
             newProject: { newProject = InstallationNewRequest() },
-            refresh: { Task { await load() } }))
+            refresh: { Task { await load() } },
+            search: { searching = true }))
+        .sheet(isPresented: $searching) {
+            MacGlobalPalette(installation: installation, projects: visible ?? [], isAdmin: session.isAdmin,
+                             go: { selection = $0 },
+                             newProject: { newProject = InstallationNewRequest(start: $0) },
+                             openSettings: { openSettings() })
+        }
         .task {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "macNewProject") { newProject = InstallationNewRequest() }
@@ -161,14 +173,15 @@ struct MacMainView: View {
         case .agents:
             NavigationStack { AgentsScreen() }
         case .projects, .none:
-            MacProjectsView(installation: installation, projects: visible, all: projects, failure: failure, loads: loads,
+            MacProjectsView(installation: installation, projects: visible, all: projects, createdAt: createdAt, failure: failure, loads: loads,
                             open: { selection = .project($0.id) },
                             openWindow: { openWindow(id: "project", value: MacProjectRef(installationID: installation.id, projectID: $0.id)) },
                             newProject: { newProject = InstallationNewRequest() },
                             openStep: { welcome = $0 },
                             toggleStar: toggleStar,
                             retry: { Task { await load() } },
-                            openNode: { _ in selection = .servers })
+                            openNode: { _ in selection = .servers },
+                            search: { searching = true })
         }
     }
 
@@ -177,6 +190,7 @@ struct MacMainView: View {
             let loaded: [HomeProjectRow] = try await installation.client().get("/projects")
             workspaceOf = Dictionary(loaded.compactMap { row in row.workspaceId.map { (row.summary.id, $0) } }, uniquingKeysWith: { a, _ in a })
             projects = loaded.map(\.summary)
+            createdAt = Dictionary(loaded.compactMap { row in row.createdAt.map { (row.summary.id, $0) } }, uniquingKeysWith: { a, _ in a })
             failure = nil
             loads += 1
         } catch let error as APIError where error.signedOut {

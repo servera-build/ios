@@ -86,24 +86,11 @@ Nothing on this page is half built in the app: a feature is either complete or l
 
 Web: `features/projects/ProjectsPage.tsx`, `app/HomeBar.tsx`. iPhone: `InstallationView.swift`, `Home/HomeBar.swift`, `ProjectCard.swift`.
 
-- **Missing: global search palette, ⌘K outside a project** (`app/HomeBar.tsx` `GlobalSearch`). The Mac's ⌘K works inside a project only; the web's global palette offers:
-  - **Projects**: every project, with its logo and service count.
-  - **Services**: every service of every project, opening the project with that service selected.
-  - **Go to**: Projects, Servers (admin), Agents, Settings.
-  - **Create**: New Project…, Import from Railway….
-  - A "Search ⌘K" button in the bar opens it.
-- **Missing: sort menu.** Recent Activity / Name / Date Created, remembered in `localStorage` (`servera.projects.sort`). The iPhone always sorts by last activity.
-- **Missing: grid / list view switch.** The list view is a table with Project · Services · Status · Activity columns, remembered as `servera.projects.view`. The iPhone has the grid only.
-- **Partial: "N failing" filter.**
-  - Web: a toggle button that shows only failing projects.
-  - iPhone: the same "N failing" text, but it cannot be tapped.
-- **Partial: project filter.**
-  - Web: matches service names inside each project too, and is always shown.
-  - iPhone: matches name and description only, and appears only above 4 projects.
-  - Web: `/` focuses the filter, Esc clears it and leaves it.
-- **Missing: open a service straight from a card.**
-  - Web: each service tile on a card is a link to that service (`ServiceTile`), with a hover tooltip "name · state".
-  - iPhone: the whole card is one button that opens the project.
+- At parity on the Mac: the global ⌘K palette (projects, services across projects, Go to, Create
+  with New Project and Import from Railway), the sort menu (Recent Activity, Name, Date Created,
+  remembered), the grid / list switch (remembered), the "N failing" filter, the filter matching
+  service names too, and service tiles on cards that open that service with a "name · state" tooltip.
+- **Partial: project filter keys.** `/` does not focus the filter (⌘F does, the toolbar's own).
 - **Missing: `#import` / `#new` hash entry points.** The web's last welcome step opens these dialogs. The iPhone reaches them only through New Project.
 
 ## 3. New project flows
@@ -592,7 +579,7 @@ The dialog opens with `?` (outside text fields) or from the account menu's "Keyb
 
 | Keys | Action |
 |---|---|
-| ⌘K | Command palette of the project in front (Add, Go to Service, sections) |
+| ⌘K | Command palette of the project in front (Add, Go to Service, sections); outside a project, the global palette |
 | ⌘N | The palette's Add group: a new service |
 | ⇧⌘N | New Project |
 | ⌥⌘N | New window |
@@ -607,7 +594,7 @@ The dialog opens with `?` (outside text fields) or from the account menu's "Keyb
 | ⌘↵ | Run a database query |
 | ⌘+ / ⌘− / ⌘0 | Terminal type size |
 
-Missing from 18.1 and 18.2: `?` (the shortcuts dialog), ⌘K outside a project, ⇧↵ (deploy pending changes), bare 1–7 in the panel, every `/` focus shortcut, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits, the volume panel and deployment sheet (they close with the sheet's own Cancel/Done), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
+Missing from 18.1 and 18.2: `?` (the shortcuts dialog), ⇧↵ (deploy pending changes), bare 1–7 in the panel, every `/` focus shortcut, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits, the volume panel and deployment sheet (they close with the sheet's own Cancel/Done), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
 
 ### 18.3 Command palettes
 
@@ -632,7 +619,7 @@ Mac gaps against it:
 - No fuzzy matching or keyword aliases: a plain substring match on the title and the line under it.
 - No Backspace-to-go-back sub-forms: each Add row opens the same form sheet as the + menu.
 
-**B. Global search** (`app/HomeBar.tsx` `GlobalSearch`, ⌘K outside a project). The placeholder reads "Go to a project or service". Groups: Projects, Services (across all projects), Go to (Projects, Servers for admins, Agents, Settings), Create (New Project…, Import from Railway…). Mac: missing; the sidebar and the Go menu cover the places only.
+**B. Global search** (`app/HomeBar.tsx` `GlobalSearch`, ⌘K outside a project): at parity on the Mac (`MacGlobalPalette`).
 
 **C. Pickers built on the same palette**:
 - the project picker: "Find a project…", plus New Project. Missing on the iPhone.
