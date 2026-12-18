@@ -460,11 +460,94 @@ struct SvcRawVariablesSheet: View {
     }
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// The Mac's: a large editor that colours the file and lists references at the caret, what the
+    /// save will do under it in words, and Cancel and Save Changes (⌘↩).
+    private var macBody: some View {
+        let parsed = SvcDotenv.parse(text)
+        let set = parsed.values.filter { current[$0.key] != $0.value }
+        let remove = current.keys.filter { parsed.values[$0] == nil }.sorted()
+        let added = set.keys.filter { current[$0] == nil }.count
+        let changes = set.count + remove.count
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Edit as Text").ds(DS.Text.title, .semibold).foregroundStyle(DS.fg)
+                Text("Every variable as a .env file. Paste one in to add many; a line taken out deletes its variable. Type $ to reference another.")
+                    .ds(DS.Text.body).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 16)
+            MacEnvEditor(text: $text, references: references)
+                .background(DS.field, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
+                .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+                .padding(.horizontal, 24)
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(parsed.errors, id: \.self) { error in
+                    HStack(spacing: 6) {
+                        DSIcon(.triangleExclamationPoint, size: 13)
+                        Text(error)
+                    }
+                    .ds(DS.Text.caption).foregroundStyle(DS.danger)
+                }
+                if !sealedKeys.isEmpty {
+                    HStack(spacing: 6) {
+                        DSIcon(.lock, size: 13)
+                        Text("\(sealedKeys.count == 1 ? "\(sealedKeys[0]) is sealed: it is not listed and stays as it is." : "\(sealedKeys.count) sealed variables are not listed and stay as they are.") A line with a sealed name replaces its value.")
+                    }
+                    .ds(DS.Text.caption).foregroundStyle(DS.fgMuted)
+                }
+            }
+            .padding(.horizontal, 24).padding(.top, 10)
+            HStack(spacing: 8) {
+                if changes == 0 {
+                    Text("No changes").ds(DS.Text.caption).foregroundStyle(DS.fgSubtle)
+                } else {
+                    HStack(spacing: 12) {
+                        if added > 0 { Text("+\(added) new").foregroundStyle(DS.success) }
+                        if set.count - added > 0 { Text("\(set.count - added) changed").foregroundStyle(DS.fg) }
+                        if !remove.isEmpty { Text("−\(remove.count) deleted").foregroundStyle(DS.danger) }
+                    }
+                    .ds(DS.Text.caption, .medium).monospacedDigit()
+                }
+                Spacer(minLength: 8)
+                DSButton("Cancel", variant: .ghost) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                DSButton("Save Changes", variant: .primary, loading: saving) {
+                    Task {
+                        saving = true
+                        let ok = await save(SvcVariablesPatch(set: set, remove: remove))
+                        saving = false
+                        if ok { dismiss() }
+                    }
+                }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(changes == 0 || !parsed.errors.isEmpty || saving)
+            }
+            .padding(.horizontal, 24).padding(.vertical, 18)
+        }
+        .frame(minWidth: 760, idealWidth: 860, minHeight: 560, idealHeight: 660)
+        .background(DS.surface)
+        .onAppear {
+            guard !started else { return }
+            started = true
+            text = SvcDotenv.serialize(current)
+        }
+    }
+    #endif
+
+    private var iosBody: some View {
         let parsed = SvcDotenv.parse(text)
         let set = parsed.values.filter { current[$0.key] != $0.value }
         let remove = current.keys.filter { parsed.values[$0] == nil }.sorted()
         let changes = set.count + remove.count
-        NavigationStack {
+        return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Edit all variables as a .env file. Paste one in to bulk import. Lines removed here are deleted.")
