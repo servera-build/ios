@@ -14,6 +14,14 @@ struct PendingChangesBar: View {
     @State private var discarding = false
     @State private var toast: Toast?
     @State private var refresh = 0
+    /// The shared variables that changed, and the services with changes of their own: when only
+    /// shared ones wait, the bar says so, as discarding a service's changes leaves them as they are.
+    @State private var sharedKeys: [String] = []
+    @State private var ownChanged: Set<UUID> = []
+
+    private var onlyShared: Bool {
+        !sharedKeys.isEmpty && !waiting.isEmpty && waiting.allSatisfy { !ownChanged.contains($0.id) }
+    }
 
     /// What waits, without what is deploying now (that deploy takes the change with it).
     private var waiting: [SvcPendingCanvas.Node] {
@@ -58,21 +66,43 @@ struct PendingChangesBar: View {
         let total = waiting.reduce(0) { $0 + svcPendingCount($1) }
         let names = waiting.map(\.service.name)
         let shown = names.count > 3 ? names.prefix(3).joined(separator: ", ") + " +\(names.count - 3)" : names.joined(separator: ", ")
+        let keys = sharedKeys.count > 3 ? sharedKeys.prefix(3).joined(separator: ", ") + " +\(sharedKeys.count - 3)" : sharedKeys.joined(separator: ", ")
         return HStack(spacing: 4) {
-            // Blue is the state, as on the cards: a dot and the button.
-            Circle().fill(Theme.change).frame(width: 8, height: 8).padding(.trailing, 6)
+            // Blue is the state, as on the cards: a dot and the button. Shared variables have the
+            // globe they have in a reference.
+            if onlyShared {
+                Image(systemName: "globe").font(.ui.subheadline).foregroundStyle(Theme.change).padding(.trailing, 4)
+            } else {
+                Circle().fill(Theme.change).frame(width: 8, height: 8).padding(.trailing, 6)
+            }
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(SvcChangeWords.plural(total, "change")) to deploy").font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
-                Text(shown).font(.ui.caption).foregroundStyle(Theme.fgMuted)
+                Text(onlyShared ? "\(SvcChangeWords.plural(sharedKeys.count, "shared variable")) to deploy"
+                                : "\(SvcChangeWords.plural(total, "change")) to deploy")
+                    .font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg)
+                Text(onlyShared ? "\(keys) · every service gets \(sharedKeys.count == 1 ? "it" : "them") on its next deploy" : shown)
+                    .font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
             .lineLimit(1)
+            .hoverTip(onlyShared ? "Shared variables changed since these services were deployed. Discarding a service's changes leaves them as they are: deploy them, or change them back in Shared Variables." : nil)
             Spacer(minLength: 4)
+            #if os(macOS)
+            if onlyShared {
+                Button("Shared Variables") { MacLinks.shared.section = (context.project.id, .settings, .variables, nil) }
+                    .font(.ui.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.fgMuted)
+                    .padding(.horizontal, 8)
+                    .frame(height: 34)
+                    .fixedSize()
+            }
+            #endif
+            if !onlyShared {
             Button("Review") { reviewing = true }
                 .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.fgMuted)
                 .padding(.horizontal, 8)
                 .frame(height: 34)
                 .fixedSize()
+            }
             Button { Task { await deployAll() } } label: {
                 Text(deploying ? "Deploying…" : "Deploy")
                     .font(.ui.subheadline.weight(.semibold))
@@ -90,6 +120,8 @@ struct PendingChangesBar: View {
             .help("Deploy all (⇧↵)")
             .macKey(36, modifiers: .shift) { if !deploying { Task { await deployAll() } } }
             #endif
+            // Nothing of the services' own to discard when only shared variables changed.
+            if !onlyShared {
             Menu {
                 Button("Discard All Changes…", systemImage: "arrow.uturn.backward", role: .destructive) { confirmDiscard = true }
             } label: {
@@ -101,6 +133,7 @@ struct PendingChangesBar: View {
             }
             .accessibilityLabel("More")
             .disabled(discarding)
+            }
         }
         .padding(.leading, 14)
         .padding(.trailing, 6)
@@ -116,6 +149,13 @@ struct PendingChangesBar: View {
     private func load() async {
         if let canvas: SvcPendingCanvas = try? await context.client.get("/projects/\(context.project.id.uuidString)/canvas", query: context.query) {
             pending = canvas.services
+        }
+        if let changes: SvcEnvironmentChanges = try? await context.client.get("/projects/\(context.project.id.uuidString)/changes", query: context.query) {
+            let entries = changes.services ?? []
+            sharedKeys = Array(Set(entries.flatMap { $0.changes.sharedList.map(\.key) })).sorted()
+            ownChanged = Set(entries.filter { c in
+                !c.changes.ownList.isEmpty || !c.changes.sections.isEmpty || !c.changes.fieldList.isEmpty
+            }.map(\.service.id))
         }
     }
 
@@ -147,7 +187,15 @@ struct PendingChangesBar: View {
                 failed.append("\(node.service.name): \(error.localizedDescription)")
             }
         }
-        toast = failed.isEmpty ? Toast(text: "Changes discarded") : Toast(text: failed.joined(separator: "\n"), failed: true)
+        await load()
+        if !failed.isEmpty {
+            toast = Toast(text: failed.joined(separator: "\n"), failed: true)
+        } else if !sharedKeys.isEmpty {
+            // What stays is said, so the bar still there is no surprise.
+            toast = Toast(text: "Service changes discarded. \(SvcChangeWords.plural(sharedKeys.count, "shared variable change")) stay: deploy them, or change them back in Shared Variables.")
+        } else {
+            toast = Toast(text: "Changes discarded")
+        }
         await reload()
         refresh += 1
         SvcEvents.post()
