@@ -137,7 +137,7 @@ Web: `features/project/ProjectPage.tsx`, `ProjectCanvas.tsx`, `ConnectionEdge.ts
 - **Partial: migration panel placement.**
   - Web: the Railway move panel sits on the canvas, under the pending-changes bar, and can be folded (`MigrationPanel.tsx`, "Fold").
   - iPhone: a bar button opens it in a sheet, and only while the current environment is moving.
-- **Keyboard:** Esc closes the inspector and ⌘K opens the palette on the Mac; ⇧↵ (deploy the pending changes) is missing (section 18).
+- **Keyboard:** at parity on the Mac: Esc closes the inspector, ⌘K opens the palette, ⇧↵ deploys the pending changes (not while typing).
 
 ## 5. Project bar and its panels
 
@@ -150,7 +150,7 @@ Present on the iPhone: the attention popover, activity feed, notifications note 
   - iPhone: the name is plain text. To change project you go back to the list.
 - **Partial: environment picker.** The menu has the same items (environments, Pull Requests, Sync From…, New Environment, PR link), but no "Find an environment…" search field. This matters with many preview environments.
 - **Partial: Logo in the bar.** The web's left logo links to all projects. The iPhone has a "Projects" back button. *Mac note:* this is equivalent.
-- **Keyboard:** ⇧↵ (`aria-keyshortcuts="Shift+Enter"` on Deploy in `PendingChangesBar.tsx`) deploys everything waiting, from anywhere on the canvas. Missing on the iPhone.
+- **Keyboard:** ⇧↵ deploys everything waiting: at parity on the Mac, missing on the iPhone.
 
 ## 6. Environments
 
@@ -258,7 +258,7 @@ The tab set and order are identical:
 
 ### 10.3 Deployments (`DeploymentsTab.tsx`, `LogViewer.tsx` vs `DeploymentsTab.swift`, `DeploymentSheet.swift`)
 
-- **Missing: Deploy Now** in the "No deployments yet" empty state.
+- Deploy Now in the "No deployments yet" empty state: at parity on the Mac.
 - **Missing: progress steps** under an in-progress row: Queued › Building › Deploying, or "Waiting for CI" › …
 - **Partial: row details.**
   - No "started in X" on the live row.
@@ -574,9 +574,10 @@ The dialog opens with `?` (outside text fields) or from the account menu's "Keyb
 | ⌘, | Settings window |
 | ⌘S, ⌘F | Deploy a function's code; find in it |
 | ⌘↵ | Run a database query |
+| ⇧↵ | Deploy the pending changes (on the canvas, not while typing) |
 | ⌘+ / ⌘− / ⌘0 | Terminal type size |
 
-Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), ⇧↵ (deploy pending changes), bare 1–7 in the panel, every `/` focus shortcut, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits, the volume panel and deployment sheet (they close with the sheet's own Cancel/Done), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
+Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), bare 1–7 in the panel, every `/` focus shortcut, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits, the volume panel and deployment sheet (they close with the sheet's own Cancel/Done), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
 
 ### 18.3 Command palettes
 
