@@ -106,7 +106,10 @@ The app updates itself with [Sparkle](https://sparkle-project.org) 2. It checks
 `appcast/mac.xml` on this repository's `main` (`SUFeedURL`) once a day, and **Servera → Check for
 Updates…** checks at once. An update is installed only when its EdDSA signature matches
 `SUPublicEDKey` in the app's Info.plist; the DMG is also notarized, so it passes Gatekeeper. Debug
-builds never check, unless launched with `-macUpdates YES`.
+builds never check, unless launched with `-macUpdates YES`; `-macCheckUpdates now` then checks as the
+menu does, and `-macCheckUpdates background` as the daily check does, downloading the update and
+installing it when the app quits. A Debug build with `CURRENT_PROJECT_VERSION=2` updated itself to
+the published 1.0 (3) that way, through the sandboxed installer.
 
 The private key signs every update. It lives in the release Mac's login Keychain (account
 `servera-mac`) and, exported, in `~/.servera-sparkle/servera-mac.ed25519`; keep a copy in the team's
