@@ -720,8 +720,9 @@ struct DSMoreRow: View {
 
 // MARK: - Side navigation
 
-/// The settings' side list (SettingsPage.tsx): 32-point items with a 16-point icon at 1.75, the
-/// chosen one on surface-2 in the text colour, the rest muted with a softer hover.
+/// The settings' side list (SettingsPage.tsx): 32-point items with a 16-point icon at 1.75, the rest
+/// muted with a soft hover. The chosen one is raised as the window's sidebar shows the place in view
+/// (the dashboard's chosen segment), so the app has one selected style.
 struct DSSideNavItem: View {
     let title: String
     let icon: DSIcons
@@ -746,8 +747,16 @@ struct DSSideNavItem: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 32)
-            .background(selected ? DS.surface2 : hovering ? DS.surface2.opacity(0.6) : .clear,
-                        in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+                        .fill(DS.segment)
+                        .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(DS.border, lineWidth: 0.5))
+                } else if hovering {
+                    RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).fill(DS.fg.opacity(0.05))
+                }
+            }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

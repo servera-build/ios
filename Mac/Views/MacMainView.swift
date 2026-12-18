@@ -97,11 +97,13 @@ struct MacMainView: View {
     }
 
     @State private var showingStatus = false
+    /// The installation's release, for the administrator: a newer one puts a dot on Settings.
+    @State private var version: HomeVersionInfo?
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
             MacSidebar(installation: installation, projects: visible, counts: counts, selection: $selection,
-                       actions: actions, toggleStar: toggleStar)
+                       updateAvailable: version?.updateAvailable == true, actions: actions, toggleStar: toggleStar)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 248, max: 320)
                 .toolbar(removing: .sidebarToggle)
         } detail: {
@@ -112,6 +114,13 @@ struct MacMainView: View {
         }
         .navigationTitle(title)
         .onChange(of: MacSettingsState.shared.openRequest) { selection = .settings }
+        .task(id: session.isAdmin) {
+            guard session.isAdmin else { version = nil; return }
+            while !Task.isCancelled {
+                version = try? await installation.client().get("/system/version")
+                try? await Task.sleep(for: .seconds(600))
+            }
+        }
         .toast($toast)
         .macMenus(main: MacMainFocus(
             showProjects: { selection = .projects },
@@ -253,8 +262,10 @@ struct MacMainView: View {
                 HStack(spacing: 8) {
                     MacSearchButton(action: { searching = true })
                     MacHealthButton(installation: installation, projects: visible, openProject: actions.openProject, openNode: actions.openNode)
-                    DSButton("New Project", variant: .primary, size: .sm, icon: .plus) { newProject = InstallationNewRequest() }
-                        .help("New Project (⇧⌘N)")
+                    if selection == .projects || selection == nil {
+                        DSButton("New Project", variant: .primary, size: .sm, icon: .plus) { newProject = InstallationNewRequest() }
+                            .help("New Project (⇧⌘N)")
+                    }
                 }
                 .fixedSize()
                 .padding(.trailing, 6)

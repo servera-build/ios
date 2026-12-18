@@ -90,7 +90,7 @@ Nothing on this page is half built in the app: a feature is either complete or l
   `/settings#pane`. Still missing: a `volume`, a log line (`log=`; the search `q=` works),
   `/invite/:token`, `/cli-login?code=`. A browser keeps opening dashboard links itself
   (macOS gives no app a web site's links without the site's own association file).
-- **Partial: update dot on the Settings place.** The web HomeBar puts a dot on "Settings" when a newer release exists (`app/HomeBar.tsx`). The Mac's tab row can show it (`MacHomeBar`'s `updateNote`) but does not read the version yet; the iPhone shows the Update notice on Projects instead (`Home/HomeNotices.swift`).
+- **Update dot on the Settings place: at parity on the Mac.** The sidebar's Settings shows the dashboard's dot when a newer release exists (`/system/version`, for administrators); the iPhone shows the Update notice on Projects instead (`Home/HomeNotices.swift`).
 - **Decision: CLI Sign-in and the phone's notifications are not Settings panes on the Mac**, as they
   are not on the web (the CLI's sign-in is its own page there).
 - **Partial: keyboard shortcuts.** See section 18 for what the Mac has and what is still missing.
