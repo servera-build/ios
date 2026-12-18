@@ -33,6 +33,12 @@ struct SvcVariableRow: View {
     @State private var confirmSeal = false
     @State private var confirmDelete = false
     @State private var copied = false
+    #if os(macOS)
+    /// The dashboard edits a value in its row: the field, × and Save in place of the value.
+    @State private var inline = false
+    @State private var draft = ""
+    @State private var savingInline = false
+    #endif
 
     private var sealed: Bool { variable.isSealed }
     private var whole: Bool { !sealed && SvcRefs.whole(variable.value) != nil }
@@ -119,7 +125,47 @@ struct SvcVariableRow: View {
     #if os(macOS)
     /// The dashboard's row: the name in its column, the value (shown on request), and on hover
     /// show-or-hide and the menu.
+    @ViewBuilder
     private var macRow: some View {
+        if inline { macEditRow } else { macViewRow }
+    }
+
+    /// The row while its value is edited (VariablesEditor.tsx): the name, the value's field with its
+    /// references, × to leave it as it was, Save; Return saves, Escape cancels.
+    private var macEditRow: some View {
+        HStack(spacing: 16) {
+            Text(variable.key)
+                .font(.system(size: DS.Text.body, design: .monospaced))
+                .foregroundStyle(DS.fg)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(width: keyWidth ?? 220, alignment: .leading)
+            HStack(spacing: 8) {
+                SvcValueField(placeholder: sealed ? "New value" : "Value", text: $draft, references: references,
+                              autofocus: true, onSubmit: saveInline)
+                DSIconButton(.x, label: "Cancel", size: .md, iconSize: 18) { inline = false }
+                DSButton("Save", variant: .primary, loading: savingInline, action: saveInline)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(minHeight: 40)
+        .background(DS.surface2, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+        .onExitCommand { inline = false }
+    }
+
+    private func saveInline() {
+        guard !savingInline else { return }
+        if !sealed, draft == variable.value { inline = false; return }
+        savingInline = true
+        Task {
+            let ok = await patch(SvcVariablesPatch(set: [variable.key: draft]))
+            savingInline = false
+            if ok { inline = false }
+        }
+    }
+
+    private var macViewRow: some View {
         HStack(spacing: 16) {
             HStack(spacing: 6) {
                 Text(variable.key)
@@ -215,7 +261,13 @@ struct SvcVariableRow: View {
     }
 
     private func startEditing() {
+        #if os(macOS)
+        // A sealed value is replaced, never shown: its field starts empty.
+        draft = sealed ? "" : variable.value
+        inline = true
+        #else
         editing = true
+        #endif
     }
 }
 

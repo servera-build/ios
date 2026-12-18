@@ -38,6 +38,9 @@ struct SvcValueField: View {
     @FocusState private var focused: Bool
     #if os(macOS)
     @State private var active = 0
+    /// The reference just inserted: its list stays closed until the text is typed in again.
+    @State private var pickedAt: Int?
+    @State private var picking = false
     @State private var fieldWidth: CGFloat = 320
     #endif
 
@@ -97,6 +100,13 @@ struct SvcValueField: View {
                 .ds(DS.Text.body, design: .mono, leading: .none)
                 .foregroundStyle(DS.fg)
                 .focused($focused)
+                // The references marked behind the text, as the dashboard's field marks them: the
+                // same mono text, clear, with a tint behind each ${{…}}.
+                .background(alignment: .leading) {
+                    Text(highlights).ds(DS.Text.body, design: .mono, leading: .none).lineLimit(1).fixedSize()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 .onSubmit { if !insertActive() { onSubmit() } }
                 .onKeyPress(.downArrow) { move(1) }
                 .onKeyPress(.upArrow) { move(-1) }
@@ -126,14 +136,26 @@ struct SvcValueField: View {
         }
         .onChange(of: text) { old, new in
             active = 0
+            if picking { picking = false } else { pickedAt = nil }
             received(old: old, new: new)
         }
         .onAppear { if autofocus { focused = true } }
     }
 
+    private var highlights: AttributedString {
+        var out = AttributedString()
+        for part in SvcRefs.split(text, known: references.refs == nil ? nil : references.known) {
+            var piece = AttributedString(part.text)
+            piece.foregroundColor = .clear
+            if part.ref { piece.backgroundColor = part.known ? DS.fg.opacity(0.12) : DS.warning.opacity(0.22) }
+            out += piece
+        }
+        return out
+    }
+
     private var listOpen: Bool {
         guard focused, let typing, !matches.isEmpty else { return false }
-        return dismissed != offset(typing.start)
+        return dismissed != offset(typing.start) && pickedAt != offset(typing.start)
     }
 
     private var shownMatches: [SvcMatch] { expanded ? matches : Array(matches.prefix(Self.shown)) }
@@ -252,9 +274,26 @@ struct SvcValueField: View {
     private func pick(_ candidate: SvcCandidate) {
         guard let typing, let caret else { return }
         let r = SvcRefs.insert(text, start: typing.start, caret: caret, path: candidate.path)
+        #if os(macOS)
+        picking = r.text != text
+        #endif
         text = r.text
-        selection = TextSelection(insertionPoint: text.index(text.startIndex, offsetBy: min(r.caret, text.count)))
+        let at = text.index(text.startIndex, offsetBy: min(r.caret, text.count))
+        selection = TextSelection(insertionPoint: at)
         expanded = false
+        #if os(macOS)
+        // The inserted reference is done: its list closes, and the caret goes after it. The field
+        // editor keeps its own selection, so it is set there too, once the new text has reached
+        // it; the binding alone left the reference's head selected.
+        pickedAt = offset(typing.start)
+        focused = true
+        let caretOffset = at.utf16Offset(in: text)
+        DispatchQueue.main.async {
+            if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.string == text {
+                editor.setSelectedRange(NSRange(location: caretOffset, length: 0))
+            }
+        }
+        #endif
     }
 
     /// A Return saves the field; a pasted .env file of several variables adds them all instead.
