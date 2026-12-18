@@ -107,7 +107,8 @@ struct MacMainView: View {
                 // The narrowest still fits a project's name; the widest leaves the page its room.
                 .navigationSplitViewColumnWidth(min: 230, ideal: 248, max: 376)
                 // The system's toggle stretches into a tall capsule in this bar: the sidebar's own
-                // button instead, at its top right, beside the window's buttons.
+                // button instead, beside the window's buttons. The bar keeps it there while the
+                // sidebar is hidden.
                 .toolbar(removing: .sidebarToggle)
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) { MacSidebarToggle(columns: $columns) }
@@ -116,13 +117,6 @@ struct MacMainView: View {
         } detail: {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .toolbar {
-                    // With the sidebar hidden, the button to bring it back leads the page's bar.
-                    if columns == .detailOnly {
-                        ToolbarItem(placement: .navigation) { MacSidebarToggle(columns: $columns) }
-                            .sharedBackgroundVisibility(.hidden)
-                    }
-                }
                 .toolbar { homeToolbar }
                 .macToolbarGround()
         }

@@ -174,6 +174,8 @@ struct MacSidebarToggle: View {
 
     var body: some View {
         Button {
+            // The button moves with the sidebar, out from under the pointer: no hover is left on it.
+            hovering = false
             withAnimation(.snappy(duration: 0.25)) { columns = hidden ? .all : .detailOnly }
         } label: {
             DSIcon(.panelLeft, size: 16, stroke: 1.75)
