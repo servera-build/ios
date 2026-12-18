@@ -233,10 +233,7 @@ extension ServersScreen {
                 } else {
                     switch nodes {
                     case .loading:
-                        VStack(alignment: .leading, spacing: 24) {
-                            DSSkeleton().frame(width: 320, height: 56)
-                            DSSkeleton().frame(height: 192)
-                        }
+                        DSMarkLoader(minHeight: 320)
                     case .failed(let reason):
                         DSErrorState(message: reason) { Task { await load() } }
                     case .loaded(let all):

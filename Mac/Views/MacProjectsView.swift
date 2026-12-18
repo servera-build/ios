@@ -101,7 +101,7 @@ struct MacProjectsView: View {
                 .padding(.top, 80)
         } else {
             header(count: nil, failing: 0)
-            columns { ForEach(0..<6, id: \.self) { _ in ProjectCardSkeleton() } }
+            DSMarkLoader(minHeight: 420)
         }
     }
 

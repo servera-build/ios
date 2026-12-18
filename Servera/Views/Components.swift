@@ -130,6 +130,16 @@ struct SkeletonBlock: View {
     @State private var dim = false
 
     var body: some View {
+        #if os(macOS)
+        // The Mac shows the mark loader instead of grey blocks, which flashed on quick loads: in a
+        // block the size of a card, a small one; in a line of text, nothing.
+        GeometryReader { geo in
+            if geo.size.height >= 40 {
+                DSMarkLoader(size: 20, minHeight: 0)
+            }
+        }
+        .accessibilityHidden(true)
+        #else
         RoundedRectangle(cornerRadius: radius)
             .fill(Theme.surface3)
             .opacity(dim ? 0.5 : 1)
@@ -137,5 +147,6 @@ struct SkeletonBlock: View {
                 withAnimation(.easeInOut(duration: 0.9).repeatForever()) { dim = true }
             }
             .accessibilityHidden(true)
+        #endif
     }
 }

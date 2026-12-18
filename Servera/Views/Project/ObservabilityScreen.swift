@@ -48,9 +48,13 @@ struct ObservabilityScreen: View {
                 bar
                 switch blocks {
                 case .loading:
+                    #if os(macOS)
+                    DSMarkLoader(minHeight: 480)
+                    #else
                     VStack(spacing: 16) {
                         ForEach(0..<3, id: \.self) { _ in SkeletonBlock(radius: Theme.card).frame(height: 220) }
                     }
+                    #endif
                 case .failed(let reason):
                     LoadableView(state: Loadable<Int>.failed(reason), retry: load) { _ in EmptyView() }
                 case .loaded(let list):

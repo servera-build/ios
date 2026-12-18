@@ -481,14 +481,39 @@ struct DSSkeleton: View {
     }
 }
 
-struct DSSkeletonRows: View {
-    var rows = 4
+/// The loader: the Servera mark, its road opening and closing, in the middle of where the content
+/// will be. It shows only after a moment, so content that comes quickly never flashes it; the
+/// shimmering rows it replaced flashed on every quick load.
+struct DSMarkLoader: View {
+    var size: CGFloat = 44
+    var minHeight: CGFloat = 200
+    @State private var shown = false
+
     var body: some View {
-        VStack(spacing: 8) {
-            ForEach(0..<rows, id: \.self) { _ in DSSkeleton(height: 44) }
+        ZStack {
+            if shown {
+                Mark(motion: .loop)
+                    .foregroundStyle(DS.fgMuted)
+                    .frame(width: size, height: size)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(minHeight: minHeight)
+        .task {
+            try? await Task.sleep(for: .milliseconds(200))
+            withAnimation(.easeOut(duration: DS.Motion.fadeIn)) { shown = true }
         }
         .accessibilityElement()
         .accessibilityLabel("Loading")
+    }
+}
+
+/// A list on its way: the mark loader, in the room the rows will take.
+struct DSSkeletonRows: View {
+    var rows = 4
+    var body: some View {
+        DSMarkLoader(size: 36, minHeight: CGFloat(max(rows, 2)) * 52)
     }
 }
 

@@ -352,7 +352,7 @@ struct MacActivityFeed: View {
             } else if let failure {
                 DSErrorState(message: failure, retry: { Task { await load() } }).padding(12)
             } else {
-                VStack(spacing: 8) { ForEach(0..<4, id: \.self) { _ in DSSkeleton(height: 40) } }.padding(12)
+                DSMarkLoader(size: 28, minHeight: 176)
             }
         }
         .task { await load() }

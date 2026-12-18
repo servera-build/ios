@@ -132,10 +132,14 @@ struct ProjectView: View {
         } else if let failure {
             ScreenMessage(title: "Not loaded", detail: failure, action: ("Try Again", { Task { await load() } }))
         } else {
+            #if os(macOS)
+            DSMarkLoader()
+            #else
             VStack(spacing: 14) {
                 ForEach(0..<3, id: \.self) { _ in ServiceNodeSkeleton().frame(width: 292) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            #endif
         }
     }
 

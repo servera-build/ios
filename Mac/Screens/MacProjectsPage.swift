@@ -133,11 +133,9 @@ struct MacProjectsPage: View {
         if projects == nil, let failure {
             DSErrorState(message: failure, retry: retry)
         } else if projects == nil {
-            LazyVGrid(columns: columns, spacing: 20) {
-                ForEach(0..<6, id: \.self) { _ in DSSkeleton(height: 268, radius: DS.Radius.panel) }
-            }
-            .padding(.top, 68)
-            .accessibilityLabel("Loading projects")
+            DSMarkLoader(minHeight: 420)
+                .padding(.top, 68)
+                .accessibilityLabel("Loading projects")
         } else if all.isEmpty {
             MacFirstRun(workspace: elsewhere ? session.workspace?.name : nil, newProject: newProject)
         } else if list.isEmpty {
