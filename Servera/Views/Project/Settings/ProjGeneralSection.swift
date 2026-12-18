@@ -175,12 +175,16 @@ struct ProjLogoPicker: View {
         .fixedSize()
         #endif
         .accessibilityLabel(logo == nil ? "Upload a logo for \(label)" : "Change the logo of \(label)")
+        #if os(macOS)
+        .imageFileImporter(isPresented: $choosing) { data in Task { await upload(data) } }
+        #else
         .photosPicker(isPresented: $choosing, selection: $item, matching: .images)
         .onChange(of: item) {
             guard let item else { return }
             self.item = nil
-            Task { await upload(item) }
+            Task { await upload(try? await item.loadTransferable(type: Data.self)) }
         }
+        #endif
         .alert("Logo not changed", isPresented: Binding(present: $failure)) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -188,11 +192,11 @@ struct ProjLogoPicker: View {
         }
     }
 
-    private func upload(_ item: PhotosPickerItem) async {
+    private func upload(_ data: Data?) async {
         busy = true
         defer { busy = false }
         do {
-            guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
+            guard let data, let image = UIImage(data: data),
                   let png = Self.square(image)
             else { throw APIError(status: 0, message: "The image could not be read.") }
             try await context.client.upload("PUT", "/projects/\(context.project.id.uuidString)/logo", data: png, type: "image/png")

@@ -95,6 +95,8 @@ private struct SetLogoRow: View {
     @Binding var toast: Toast?
     @Environment(Session.self) private var session
     @State private var picked: PhotosPickerItem?
+    /// The Mac's open panel for the logo file.
+    @State private var choosing = false
     @State private var image: UIImage?
     @State private var uploading = false
     @State private var removing = false
@@ -151,7 +153,7 @@ private struct SetLogoRow: View {
         }
         .onChange(of: picked) {
             guard let picked else { return }
-            Task { await upload(picked) }
+            Task { await upload(try? await picked.loadTransferable(type: Data.self)) }
         }
     }
 
@@ -181,10 +183,10 @@ private struct SetLogoRow: View {
     }
 
     /// The picture's centre as a 256-pixel square PNG: what the server keeps as the logo.
-    private func upload(_ item: PhotosPickerItem) async {
+    private func upload(_ data: Data?) async {
         uploading = true
         defer { uploading = false; picked = nil }
-        guard let data = try? await item.loadTransferable(type: Data.self), let source = UIImage(data: data),
+        guard let data, let source = UIImage(data: data),
               let png = Self.square(source) else {
             toast = Toast(text: "This image cannot be read. Choose a PNG, JPEG or WebP file.", failed: true)
             return
@@ -384,11 +386,9 @@ private struct SetDeleteWorkspaceRow: View {
 extension SetLogoRow {
     var macBody: some View {
         HStack(spacing: 24) {
-            logo
-                .overlay {
-                    PhotosPicker(selection: $picked, matching: .images) { Color.clear.contentShape(.rect) }
-                        .accessibilityLabel(workspace.logo == nil ? "Upload a logo" : "Replace the logo")
-                }
+            Button { choosing = true } label: { logo.contentShape(.rect) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(workspace.logo == nil ? "Upload a logo" : "Replace the logo")
             VStack(alignment: .leading, spacing: 4) {
                 Text("Workspace logo").ds(DS.Text.lead, .semibold).foregroundStyle(DS.fg)
                 Text("PNG, JPEG or WebP, cropped to a square. Shown next to the name in the bar.")
@@ -399,10 +399,8 @@ extension SetLogoRow {
                 if workspace.logo != nil {
                     DSButton("Remove", variant: .ghost, loading: removing) { Task { await remove() } }
                 }
-                PhotosPicker(selection: $picked, matching: .images) {
-                    Text(workspace.logo == nil ? "Upload Logo" : "Replace Logo")
-                }
-                .buttonStyle(.ds(.outline, loading: uploading))
+                Button(workspace.logo == nil ? "Upload Logo" : "Replace Logo") { choosing = true }
+                    .buttonStyle(.ds(.outline, loading: uploading))
             }
             .fixedSize()
         }
@@ -412,10 +410,7 @@ extension SetLogoRow {
             guard let address = workspace.logo, !address.isEmpty else { image = nil; return }
             if let data = try? await session.client.data(at: address) { image = UIImage(data: data) }
         }
-        .onChange(of: picked) {
-            guard let picked else { return }
-            Task { await upload(picked) }
-        }
+        .imageFileImporter(isPresented: $choosing) { data in Task { await upload(data) } }
     }
 }
 
