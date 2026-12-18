@@ -253,11 +253,11 @@ The tab set and order are identical:
 - **Partial: serverless function heading.**
   - Web: "N running" / idle (`activitySummary`).
   - iPhone: always "Online".
-- **Partial: Activity charts:**
-  - no "No activity in this range" empty state;
-  - no "of N vCPU" or "of X MB" limit notes;
-  - no dashed limit lines;
-  - no info tips for Requests (5xx share) and Response time (p95).
+- **Activity charts:** at parity on the Mac. The iPhone lacks:
+  - the "No activity in this range" empty state;
+  - the "of N vCPU" or "of X MB" limit notes;
+  - the dashed limit lines;
+  - the info tips for Requests (5xx share) and Response time (p95).
 - Bucket Overview: at parity on the Mac (10.10).
 
 ### 10.3 Deployments (`DeploymentsTab.tsx`, `LogViewer.tsx` vs `DeploymentsTab.swift`, `DeploymentSheet.swift`)

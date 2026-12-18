@@ -551,6 +551,13 @@ private struct Activity: View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeading(title: "Activity") { rangePicker }
             let points = resources?.points ?? []
+            #if os(macOS)
+            if quiet(points) {
+                Text("No activity in this range").font(.subheadline).foregroundStyle(Theme.fgMuted).padding(.vertical, 8)
+            } else {
+                macCharts(points)
+            }
+            #else
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 28, alignment: .top)], alignment: .leading, spacing: 18) {
                 TrendChart(label: "CPU",
                       value: running ? formatPercent(item.cpuPercent ?? 0) : "—",
@@ -578,6 +585,7 @@ private struct Activity: View {
                           tone: Theme.series7)
                 }
             }
+            #endif
         }
         .task(id: "\(item.service.id)-\(range)") {
             while !Task.isCancelled {
@@ -586,6 +594,52 @@ private struct Activity: View {
             }
         }
     }
+
+    #if os(macOS)
+    /// Nothing ran and nothing was asked of it in the range (OverviewTab.tsx's `quiet`).
+    private func quiet(_ points: [ResourceMetrics.Point]) -> Bool {
+        !running && resources != nil && points.isEmpty && (http?.summary?.requests ?? 0) == 0
+    }
+
+    /// The web's charts: CPU and memory against their limits, and what Requests and Response time mean.
+    private func macCharts(_ points: [ResourceMetrics.Point]) -> some View {
+        let cpus = item.config?.deploy?.resources?.cpus.flatMap { $0 > 0 ? $0 : nil }
+        let memory = item.config?.deploy?.resources?.memoryMB.flatMap { $0 > 0 ? $0 : nil }
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 28, alignment: .top)], alignment: .leading, spacing: 18) {
+            TrendChart(label: "CPU",
+                       value: running ? formatPercent(item.cpuPercent ?? 0) : "—",
+                       note: cpus.map { "of \($0.formatted()) vCPU" },
+                       values: points.map { ($0.ts, $0.cpuPercent) },
+                       format: formatPercent,
+                       tone: Theme.series1,
+                       limit: cpus.map { $0 * 100 })
+            TrendChart(label: "Memory",
+                       value: running ? formatMegabytes(item.memoryMB ?? 0) : "—",
+                       note: memory.map { "of \(formatMegabytes($0))" },
+                       values: points.map { ($0.ts, $0.memoryBytes / 1_048_576) },
+                       format: formatMegabytes,
+                       tone: Theme.series2,
+                       limit: memory)
+            if hasHTTP {
+                let hp = http?.points ?? []
+                let requests = http?.summary?.requests ?? 0
+                TrendChart(label: "Requests",
+                           value: Int(requests).formatted(),
+                           note: requests > 0 ? String(format: "%.1f%% errors", (http?.summary?.errorRate ?? 0) * 100) : nil,
+                           values: hp.map { ($0.ts, $0.requests) },
+                           format: { Int($0.rounded()).formatted() },
+                           tone: Theme.series3,
+                           about: "Requests answered over the range, and the share that failed with a server error (5xx).")
+                TrendChart(label: "Response time",
+                           value: requests > 0 ? milliseconds(http?.summary?.p95Ms ?? 0) : "—",
+                           values: hp.map { ($0.ts, $0.requests > 0 ? ($0.p95Ms ?? 0) : 0) },
+                           format: milliseconds,
+                           tone: Theme.series7,
+                           about: "95 of every 100 requests were answered in this time or less (the 95th percentile): a slow few do not hide behind a fast average.")
+            }
+        }
+    }
+    #endif
 
     private var rangePicker: some View {
         HStack(spacing: 2) {

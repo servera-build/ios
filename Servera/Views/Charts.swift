@@ -12,6 +12,10 @@ struct TrendChart: View {
     let format: (Double) -> String
     let tone: Color
     var height: CGFloat = 52
+    /// The service's limit in the values' unit: a dashed line, and the scale reaches it (the Mac).
+    var limit: Double?
+    /// What the figure means, behind an info button beside the label (the Mac).
+    var about: String?
 
     @State private var selected: Date?
 
@@ -23,7 +27,14 @@ struct TrendChart: View {
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                if let about {
+                    HStack(spacing: 4) {
+                        Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                        HomeInfoButton(text: about)
+                    }
+                } else {
+                    Text(label).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                }
                 Text(point.map { format($0.1) } ?? value)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(point == nil ? Theme.fg : tone)
@@ -46,6 +57,11 @@ struct TrendChart: View {
                         .lineStyle(StrokeStyle(lineWidth: 1.5))
                         .interpolationMethod(.monotone)
                 }
+                if let limit {
+                    RuleMark(y: .value("Limit", limit))
+                        .foregroundStyle(Theme.fgSubtle.opacity(0.7))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                }
                 if let point {
                     RuleMark(x: .value("Time", point.0))
                         .foregroundStyle(Theme.fgSubtle)
@@ -57,7 +73,7 @@ struct TrendChart: View {
             }
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
-            .chartYScale(domain: 0...max(values.map(\.1).max() ?? 1, 0.0001) * 1.15)
+            .chartYScale(domain: 0...max(values.map(\.1).max() ?? 1, limit ?? 0, 0.0001) * 1.15)
             .chartXSelection(value: $selected)
             #if os(macOS)
             .macHoverSelection($selected, range: values.first.flatMap { first in values.last.map { first.0...max($0.0, first.0) } })
