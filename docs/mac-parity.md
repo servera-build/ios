@@ -35,7 +35,7 @@ Nothing on this page is half built in the app: a feature is either complete or l
 - **Widgets.** The iPhone's Status widget has no Mac build.
 - **Phone notifications pane.** Hidden on the Mac (it is the phone's); the Mac's own pane is
   Settings → This Mac.
-- **Drag and drop of files.** Compose files dropped on the canvas or the New Project sheet, and logo
+- **Drag and drop of files.** Compose files dropped on the New Project sheet, and logo
   files dropped on the logo fields, are missing. (Canvas cards move with a plain drag.)
 - **The service Settings table of contents** beside the sections.
 - **Mac App Store build.** The app is distributed as a Developer ID disk image for now.
@@ -98,9 +98,8 @@ Web: `features/new/NewProjectPage.tsx`, `features/compose/*`, `features/projects
 
 The palette (repository, database with earlier majors, template catalog with categories, image with examples, bucket, Compose, Railway, empty project, "let your AI agent build it") is at parity. Gaps:
 
-- **Missing: Compose import into an existing project.**
-  - Web: `/import/compose?project=<id>` imports into that project. It is reached from the project palette and from a file dropped on the canvas.
-  - iPhone: `HomeComposeImport` always creates a new project. In the project's + menu (`Project/Add/ProjAddMenu.swift`), "From a Docker Compose File" is wired to an empty action (`Button {}`).
+- Compose import into an existing project: at parity on the Mac (the project's + menu and palette,
+  and a `.yml`/`.yaml` dropped on the canvas). The iPhone's + menu item still does nothing.
 - **Missing: drag and drop of the Compose file.**
   - Web: a drop zone on the File tab (`ComposeImportPage.tsx` `onDrop`).
   - iPhone: uses `fileImporter` only.
@@ -126,11 +125,8 @@ Web: `features/project/ProjectPage.tsx`, `ProjectCanvas.tsx`, `ConnectionEdge.ts
   buttons, ⌘+/⌘−/⌘0/⌘9, scroll-wheel and trackpad panning, ⌘-scroll zoom, pinch, and a plain drag
   moves a card (saved on drop).
 - Hover highlighting: at parity on the Mac (a card's lines light up under the pointer). Was: Hovering a card on the web highlights its connections (`onNodeMouseEnter` → `hoveredId`). Touch has no hover. *Mac note.*
-- **Missing: drop a Compose file on the canvas.**
-  - Web: dropping a `.yml`/`.yaml` file shows a "Drop a Compose file" overlay, then opens the import preview for this project.
-  - Web: dropping any other file shows a toast: "Drop a Compose file (.yml or .yaml) to import its services".
-  - iPhone: none.
-- **Partial: empty project.** The Mac shows "This project is empty" with **Add to Project** (the palette's Add group); the pending-changes bar stays hidden while the canvas is empty, as on the iPhone.
+- **Partial: drop a Compose file on the canvas.** The Mac imports a dropped `.yml`/`.yaml` into the
+  project and says so for any other file; the web's "Drop a Compose file" overlay while dragging is missing.
 - **Partial: floating toolbar.**
   - Web: **Find ⌘K** and **Add** buttons over the canvas, both opening the command palette.
   - Mac: the "+" menu and a ⌘ palette button in the window toolbar; no buttons over the canvas itself.
@@ -597,7 +593,7 @@ It is searchable with fuzzy matching (`lib/paletteFilter.ts`) and keyword aliase
 
 Mac gaps against it:
 - Databases and Templates are one row each that opens the catalog sheet, rather than every database and template in the palette.
-- **"From a Docker Compose File" is missing** (and does nothing in the iPhone's + menu).
+- From a Docker Compose File: present on the Mac (it does nothing in the iPhone's + menu).
 - No fuzzy matching or keyword aliases: a plain substring match on the title and the line under it.
 - No Backspace-to-go-back sub-forms: each Add row opens the same form sheet as the + menu.
 
