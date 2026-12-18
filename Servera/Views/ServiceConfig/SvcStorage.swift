@@ -95,6 +95,8 @@ struct SvcVolumeSettings: View {
 struct SvcVolumeSheet: View {
     let context: ServiceContext
     let volume: SvcVolume
+    /// Opens the service the volume belongs to; the Mac's canvas passes it.
+    var openService: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(Session.self) private var session: Session?
     @State private var tab = "metrics"
@@ -108,6 +110,13 @@ struct SvcVolumeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    #if os(macOS)
+                    // A Mac sheet shows no principal toolbar item: the title sits on the page.
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(volume.name).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
+                        heading
+                    }
+                    #endif
                     Picker("Volume sections", selection: $tab) {
                         Text("Metrics").tag("metrics")
                         if !isDatabase { Text("Backups").tag("backups") }
@@ -127,20 +136,39 @@ struct SvcVolumeSheet: View {
             .environment(\.svcToast, $toast)
             .toast($toast)
             .toolbar {
+                #if !os(macOS)
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 1) {
                         Text(volume.name).font(.headline).foregroundStyle(Theme.fg)
-                        Text("Volume of \(context.service.name)\(nodes.count > 1 && server != nil ? " · on \(server!.name)" : "")")
-                            .font(.caption)
-                            .foregroundStyle(Theme.fgMuted)
+                        heading
                     }
                 }
+                #endif
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .navigationBarTitleDisplayMode(.inline)
         }
+        #if os(macOS)
+        .onExitCommand { dismiss() }
+        #endif
         .presentationDetents([.large])
         .task { nodes = (try? await context.client.get("/nodes")) ?? [] }
+    }
+
+    @ViewBuilder private var heading: some View {
+        if let openService {
+            Button { openService() } label: { subtitle.underline() }
+                .buttonStyle(.plain)
+                .help("Open \(context.service.name)")
+        } else {
+            subtitle
+        }
+    }
+
+    private var subtitle: some View {
+        Text("Volume of \(context.service.name)\(nodes.count > 1 && server != nil ? " · on \(server!.name)" : "")")
+            .font(.caption)
+            .foregroundStyle(Theme.fgMuted)
     }
 
     private var settings: some View {

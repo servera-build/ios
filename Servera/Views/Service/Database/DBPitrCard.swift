@@ -73,10 +73,17 @@ struct DBPitrCard: View {
                 let upper = max(earliest, Date())
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
+                        #if os(macOS)
+                        // The Mac's field steps through each part, seconds included, and keeps to the window.
+                        MacDateTimeField(selection: $target, range: earliest...upper)
+                            .fixedSize()
+                            .disabled(restoring)
+                        #else
                         DatePicker("Point in time", selection: $target, in: earliest...upper)
                             .labelsHidden()
                             .datePickerStyle(.compact)
                             .disabled(restoring)
+                        #endif
                         Menu {
                             ForEach([("5 minutes ago", 300.0), ("1 hour ago", 3600.0), ("1 day ago", 86_400.0)], id: \.0) { label, seconds in
                                 if Date().addingTimeInterval(-seconds) >= earliest {

@@ -70,7 +70,12 @@ struct ProjectView: View {
         }
         .sheet(item: $openVolume, onDismiss: { Task { await load() } }) { request in
             if let context = context(for: request.serviceID) {
+                #if os(macOS)
+                SvcVolumeSheet(context: context, volume: request.volume,
+                               openService: { openVolume = nil; selectedID = request.serviceID })
+                #else
                 SvcVolumeSheet(context: context, volume: request.volume)
+                #endif
             }
         }
         .alert("Not moved", isPresented: Binding(get: { moveFailed != nil }, set: { if !$0 { moveFailed = nil } })) {

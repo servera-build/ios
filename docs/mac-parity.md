@@ -316,9 +316,8 @@ The tab set and order are identical:
 ### 10.8 Backups (`BackupsTab.tsx`, `PitrCard.tsx`, `PointInTimePicker.tsx`, `DrillsCard.tsx` vs `Service/BackupsTab.swift`, `Service/Database/DBPitrCard.swift`)
 
 - Near parity.
-- **Partial: point-in-time restore precision.**
-  - Web: picks down to the second, with hour, minute and second lists, and greys out times outside the recovery window.
-  - iPhone: a compact `DatePicker` with minutes only.
+- **Point-in-time restore precision:** at parity on the Mac, which picks down to the second and keeps to the recovery window (`Mac/Compat/MacDateTimeField.swift`).
+  - iPhone: still a compact `DatePicker` with minutes only.
 
 ### 10.9 Cron runs (`CronRuns.tsx`): at parity on the Mac
 
@@ -393,8 +392,8 @@ Gaps:
 
 - **Volume panel** (`features/volume/VolumePanel.tsx`, `VolumeBackups.tsx` vs `ServiceConfig/SvcStorage.swift` `SvcVolumeSheet`):
   - Metrics, backups and settings are at parity.
-  - **Missing: open the owning service.** On the web, both the header's service name and the "in <service>" link open it. On the iPhone the subtitle is plain text.
-  - **Keyboard:** Esc closes the panel. Missing.
+  - **Open the owning service:** at parity on the Mac, where "Volume of <service>" under the title opens it. On the iPhone the subtitle is plain text.
+  - **Keyboard:** Esc closes the panel: at parity on the Mac, missing on the iPhone.
 - **Buckets:** at parity on the Mac (10.10).
 - **Functions:**
   - Creating one (`functions/NewFunctionForm.tsx` vs `ProjFunctionForm`) is at parity.
@@ -580,7 +579,7 @@ The dialog opens with `?` (outside text fields) or from the account menu's "Keyb
 | ⇧↵ | Deploy the pending changes (on the canvas, not while typing) |
 | ⌘+ / ⌘− / ⌘0 | Terminal type size |
 
-Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), every `/` focus shortcut except the Projects filter, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits, the volume panel and deployment sheet (they close with the sheet's own Cancel/Done), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
+Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), every `/` focus shortcut except the Projects filter, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits and the deployment sheet (it closes with the sheet's own Done; the Mac's volume panel takes Esc), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
 
 ### 18.3 Command palettes
 
