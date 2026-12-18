@@ -133,6 +133,13 @@ struct ProjTimeChart: View {
                         })
                 }
             }
+            #if os(macOS)
+            .macPlotHover { fraction in
+                selected = xDomain.lowerBound.addingTimeInterval(xDomain.upperBound.timeIntervalSince(xDomain.lowerBound) * fraction)
+            } ended: {
+                selected = nil
+            }
+            #endif
             .frame(height: height)
             .overlay {
                 if !hasData {
@@ -196,6 +203,10 @@ struct ProjHoldToRead: ViewModifier {
     let ended: () -> Void
 
     func body(content: Content) -> some View {
+        #if os(macOS)
+        // The Mac reads on hover, at the chart itself (macPlotHover): an overlay gets no hover.
+        content
+        #else
         content.gesture(
             LongPressGesture(minimumDuration: 0.2)
                 .sequenced(before: DragGesture(minimumDistance: 0))
@@ -204,5 +215,6 @@ struct ProjHoldToRead: ViewModifier {
                 }
                 .onEnded { _ in ended() }
         )
+        #endif
     }
 }

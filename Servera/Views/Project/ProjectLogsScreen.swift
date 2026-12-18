@@ -57,7 +57,23 @@ struct ProjLogsView: View {
                 .background(Theme.surface2.opacity(0.5))
                 .id(around.focus)
             }
+            #if os(macOS)
+            // The line opens beside the list, as on the dashboard (list 42%, detail 58%).
+            GeometryReader { geo in
+                HStack(spacing: 0) {
+                    list.frame(width: selected == nil ? geo.size.width : geo.size.width * 0.42)
+                    if let line = selected {
+                        Rectangle().fill(Theme.border).frame(width: 1)
+                        ProjLogDetail(context: context, lines: stream?.shown ?? [line], current: line, openContext: openContext,
+                                      onClose: { selected = nil })
+                            .id(line.id)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            #else
             list
+            #endif
         }
         .background(Theme.bg)
         // The keyboard covers the lines rather than squeezing the page.
@@ -85,22 +101,26 @@ struct ProjLogsView: View {
             }
         }
         .task(id: context.environmentID) { await loadNames() }
+        #if os(iOS)
         .sheet(item: $selected) { line in
-            ProjLogDetail(context: context, lines: stream?.shown ?? [line], current: line) { id in
-                Task {
-                    do {
-                        try await stream?.openContext(id)
-                        selected = nil
-                    } catch {
-                        toast = Toast(text: error.localizedDescription, failed: true)
-                    }
-                }
-            }
+            ProjLogDetail(context: context, lines: stream?.shown ?? [line], current: line, openContext: openContext)
         }
+        #endif
         .sheet(isPresented: $customRange) {
             ProjRangeSheet(from: range, until: until) { a, b in
                 from = a
                 until = b
+            }
+        }
+    }
+
+    private func openContext(_ id: Int) {
+        Task {
+            do {
+                try await stream?.openContext(id)
+                selected = nil
+            } catch {
+                toast = Toast(text: error.localizedDescription, failed: true)
             }
         }
     }

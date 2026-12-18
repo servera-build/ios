@@ -59,6 +59,9 @@ struct TrendChart: View {
             .chartYAxis(.hidden)
             .chartYScale(domain: 0...max(values.map(\.1).max() ?? 1, 0.0001) * 1.15)
             .chartXSelection(value: $selected)
+            #if os(macOS)
+            .macHoverSelection($selected, range: values.first.flatMap { first in values.last.map { first.0...max($0.0, first.0) } })
+            #endif
             .frame(height: height)
             .sensoryFeedback(.selection, trigger: point?.0)
         }

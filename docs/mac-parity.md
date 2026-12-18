@@ -36,13 +36,9 @@ Nothing on this page is half built in the app: a feature is either complete or l
 - **Widgets.** The iPhone's Status widget has no Mac build.
 - **Phone notifications pane.** Hidden on the Mac (it is the phone's); the Mac's own pane is
   Settings → This Mac.
-- **Drag and drop.** A canvas card moves with press-and-hold then drag (the iPhone's gesture);
-  a plain drag, Compose files dropped on the canvas or the New Project sheet, and logo files dropped
-  on the logo fields are missing.
-- **Canvas navigation.** Pinch and the Fit button work; scroll-wheel panning and ⌘+/⌘− zoom on the
-  canvas are missing.
-- **Charts and histograms on hover.** Reading a chart value needs press-and-hold, as on the phone.
-- **Logs detail beside the list** rather than in a sheet; the service Settings table of contents.
+- **Drag and drop of files.** Compose files dropped on the canvas or the New Project sheet, and logo
+  files dropped on the logo fields, are missing. (Canvas cards move with a plain drag.)
+- **The service Settings table of contents** beside the sections.
 - **Settings pane deep links** (`?section=`) and dashboard `https://` links handed to the app.
 - **Mac App Store build.** The app is distributed as a Developer ID disk image for now.
 
@@ -140,14 +136,9 @@ Web: `features/project/ProjectPage.tsx`, `ProjectCanvas.tsx`, `ConnectionEdge.ts
 - **Missing: Arrange by connections.**
   - Web: a canvas control (`ArrangeButton`, shown with 2+ services) calls `POST /projects/:id/arrange`, glides the cards to their new places, refits, and shows an "Arranged by connections" toast with **Undo**. Undo patches each service's previous `canvasX`/`canvasY`.
   - iPhone: none.
-- **Partial: canvas controls.**
-  - Web: React Flow `Controls` has zoom in, zoom out and fit view.
-  - iPhone: has a single "Fit the canvas" button. Zoom is by pinch or double-tap only.
-  - *Mac note:* the Mac also needs scroll-wheel and trackpad panning, and ⌘+/⌘− zoom.
-- **Partial: moving a card.**
-  - Web: drag a card at once; the move is saved on drop.
-  - iPhone: a 0.2 s touch-and-hold lifts the card first.
-  - *Mac note:* a plain mouse drag should move a card.
+- Canvas controls, panning and moving cards are at parity on the Mac: zoom out, zoom in and fit
+  buttons, ⌘+/⌘−/⌘0/⌘9, scroll-wheel and trackpad panning, ⌘-scroll zoom, pinch, and a plain drag
+  moves a card (saved on drop).
 - **Missing: hover highlighting.** Hovering a card on the web highlights its connections (`onNodeMouseEnter` → `hoveredId`). Touch has no hover. *Mac note.*
 - **Missing: drop a Compose file on the canvas.**
   - Web: dropping a `.yml`/`.yaml` file shows a "Drop a Compose file" overlay, then opens the import preview for this project.
@@ -205,10 +196,7 @@ Web: `features/project/settings/*` (General, Shared Variables, Environments, Pre
 Web: `features/observability/*`. iPhone: `Project/ObservabilityScreen.swift`, `Project/Observability/*`.
 
 - At parity: range menu, Live/Paused, Add Block (with a live preview), Edit…, Full/Half Width, Move Up/Down, Remove, "Start with a Simple Dashboard", and logs/HTTP block filters.
-- **Partial: chart reading.** *Mac note:*
-  - Web: a crosshair tooltip on mouse hover (`TimeChart.tsx` `onMouseMove`).
-  - iPhone: needs a touch-and-hold followed by a drag (`ProjTimeChart.swift` `LongPressGesture` → `DragGesture`).
-  - A Mac needs hover (`onContinuousHover`).
+- Chart reading is at parity on the Mac: the values under the pointer on hover.
 - **Missing: drag to reorder blocks.** Neither app has it; both use Move Up/Down. Not a gap, noted for completeness.
 
 ## 9. Logs (project)
@@ -226,14 +214,13 @@ Present on the iPhone:
 
 Gaps:
 
-- **Partial: detail layout.**
-  - Web: the detail opens beside the list (list 42%, detail 58%), with a **Full width** toggle (`LogDetail.tsx` `onExpand`) and Close.
-  - iPhone: opens the detail in a sheet. *Mac note:* this should be a split view or inspector.
+- **Partial: detail layout.** The Mac opens the detail beside the list (42% / 58%) with Previous,
+  Next, View in Context, copy and Close; the web's **Full width** toggle is missing.
 - **Keyboard:**
   - `/` focuses the search (`SearchBox.tsx`).
   - In the suggestions, ↑/↓ move, Tab or Enter completes a tag, and Esc closes the list.
   - None of this exists on the iPhone.
-- **Partial: histogram reading.** The web shows a step's counts on hover. The iPhone needs a finger held on the step. *Mac note.*
+- Histogram reading is at parity on the Mac (a step's counts on hover).
 
 ## 10. Service panel tabs, one by one
 

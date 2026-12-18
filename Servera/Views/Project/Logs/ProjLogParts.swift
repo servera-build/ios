@@ -237,6 +237,14 @@ struct ProjLogHistogram: View {
                     })
             }
         }
+        #if os(macOS)
+        .macPlotHover { fraction in
+            let i = Int((fraction * CGFloat(buckets.count)).rounded(.down))
+            selected = buckets.indices.contains(i) ? i : buckets.indices.last
+        } ended: {
+            selected = nil
+        }
+        #endif
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Lines over the range")
         .accessibilityValue("\(buckets.map(\.total).reduce(0, +)) lines")
@@ -257,6 +265,9 @@ struct ProjLogDetail: View {
     let lines: [ProjLogRecord]
     @State var current: ProjLogRecord
     let openContext: (Int) -> Void
+    /// Beside the list rather than in a sheet (the Mac's logs, as the dashboard's): its own bar
+    /// with Close in place of a navigation bar.
+    var onClose: (() -> Void)?
     @State private var tab = "attributes"
     @State private var showMeta = false
     @State private var toast: Toast?
@@ -270,53 +281,91 @@ struct ProjLogDetail: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(current.service).font(.subheadline).foregroundStyle(Theme.fgMuted)
-                        HStack(spacing: 10) {
-                            Text(ProjLogFormat.absolute(current.ts)).font(.title3.monospaced().weight(.semibold)).foregroundStyle(Theme.fg)
-                            Text(ProjLogFormat.label(current.level))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(ProjLogFormat.color(current.level))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 2)
-                                .background(ProjLogFormat.color(current.level).opacity(0.16), in: .rect(cornerRadius: 5))
-                        }
-                    }
-                    Picker("View", selection: $tab) {
-                        Text("Attributes").tag("attributes")
-                        Text("Raw Data").tag("raw")
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    if tab == "attributes" { attributesView } else { raw(json) }
-                }
-                .padding(20)
-            }
-            .background(Theme.bg)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarLeading) {
+        if let onClose {
+            VStack(spacing: 0) {
+                HStack(spacing: 14) {
                     Button { step(-1) } label: { Image(systemName: "chevron.up") }
                         .disabled((index ?? 0) <= 0)
-                        .accessibilityLabel("Previous line")
+                        .help("Previous line")
                     Button { step(1) } label: { Image(systemName: "chevron.down") }
                         .disabled((index ?? lines.count) >= lines.count - 1)
-                        .accessibilityLabel("Next line")
-                }
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                        .help("Next line")
+                    Spacer()
                     Button("View in Context") { openContext(current.id) }
                     Menu {
                         Button("Copy Log as JSON", systemImage: "doc.on.doc") { copy(json, "Log") }
                         Button("Copy Permalink", systemImage: "link") { copy(permalink, "Permalink") }
-                        ShareLink(item: json) { Label("Share", systemImage: "square.and.arrow.up") }
                     } label: { Image(systemName: "ellipsis.circle") }
-                        .accessibilityLabel("More")
+                        .fixedSize()
+                    Button(action: onClose) { Image(systemName: "xmark") }
+                        .help("Close")
                 }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Theme.fg)
+                .padding(.horizontal, 16)
+                .frame(height: 44)
+                Rectangle().fill(Theme.border).frame(height: 1)
+                content
             }
-            .tint(Theme.fg)
+            .background(Theme.bg)
+            .toast($toast)
+        } else {
+            sheet
+        }
+    }
+
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(current.service).font(.subheadline).foregroundStyle(Theme.fgMuted)
+                    HStack(spacing: 10) {
+                        Text(ProjLogFormat.absolute(current.ts)).font(.title3.monospaced().weight(.semibold)).foregroundStyle(Theme.fg)
+                        Text(ProjLogFormat.label(current.level))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ProjLogFormat.color(current.level))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(ProjLogFormat.color(current.level).opacity(0.16), in: .rect(cornerRadius: 5))
+                    }
+                }
+                Picker("View", selection: $tab) {
+                    Text("Attributes").tag("attributes")
+                    Text("Raw Data").tag("raw")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                if tab == "attributes" { attributesView } else { raw(json) }
+            }
+            .padding(20)
+        }
+        .background(Theme.bg)
+    }
+
+    private var sheet: some View {
+        NavigationStack {
+            content
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItemGroup(placement: .topBarLeading) {
+                        Button { step(-1) } label: { Image(systemName: "chevron.up") }
+                            .disabled((index ?? 0) <= 0)
+                            .accessibilityLabel("Previous line")
+                        Button { step(1) } label: { Image(systemName: "chevron.down") }
+                            .disabled((index ?? lines.count) >= lines.count - 1)
+                            .accessibilityLabel("Next line")
+                    }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button("View in Context") { openContext(current.id) }
+                        Menu {
+                            Button("Copy Log as JSON", systemImage: "doc.on.doc") { copy(json, "Log") }
+                            Button("Copy Permalink", systemImage: "link") { copy(permalink, "Permalink") }
+                            ShareLink(item: json) { Label("Share", systemImage: "square.and.arrow.up") }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                            .accessibilityLabel("More")
+                    }
+                }
+                .tint(Theme.fg)
         }
         .toast($toast)
         .presentationDetents([.medium, .large])

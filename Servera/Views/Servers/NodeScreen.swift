@@ -283,6 +283,9 @@ private struct NodeUsage: View {
                         }
                         .onEnded { _ in selected = nil }
                 }
+                #if os(macOS)
+                .macHoverSelection($selected, range: all.map(\.ts).min().flatMap { lo in all.map(\.ts).max().map { lo...max($0, lo) } })
+                #endif
                 .frame(height: 200)
                 .sensoryFeedback(.selection, trigger: point)
                 .accessibilityLabel("CPU, memory and disk over \(range == "1h" ? "1 hour" : range == "24h" ? "24 hours" : "7 days")")

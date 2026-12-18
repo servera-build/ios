@@ -78,6 +78,25 @@ enum MacDriver {
                 try? await Task.sleep(for: .seconds(numbers.first ?? 1))
                 window?.makeKeyAndOrderFront(nil)
             case "click" where numbers.count >= 2: await click(CGPoint(x: numbers[0], y: numbers[1]))
+            case "hidclick" where numbers.count >= 2:
+                if let window {
+                    let screen = window.convertPoint(toScreen: windowPoint(CGPoint(x: numbers[0], y: numbers[1]), in: window))
+                    let p = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
+                    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+                        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
+                        try? await Task.sleep(for: .milliseconds(80))
+                    }
+                }
+            case "move" where numbers.count >= 2:
+                // The pointer itself goes there (hover follows the real cursor), then a move event.
+                if let window {
+                    let screen = window.convertPoint(toScreen: windowPoint(CGPoint(x: numbers[0], y: numbers[1]), in: window))
+                    let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+                    let target = CGPoint(x: screen.x, y: mainHeight - screen.y)
+                    NSLog("macDrive: move to \(target) window=\(window.frame) content=\(window.contentView?.frame ?? .zero) cursor=\(NSEvent.mouseLocation)")
+                    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left)?
+                        .post(tap: .cghidEventTap)
+                }
             case "drag" where numbers.count >= 4:
                 await drag(from: CGPoint(x: numbers[0], y: numbers[1]), to: CGPoint(x: numbers[2], y: numbers[3]))
             case "scroll" where numbers.count >= 4:
