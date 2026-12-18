@@ -1028,7 +1028,7 @@ struct DSCodeBlock: View {
             .frame(height: 40)
             .dsHairline(.bottom)
             ScrollView(wrap ? [] : .horizontal, showsIndicators: false) {
-                Text(code)
+                Text(DSCodeHighlight.highlight(code))
                     .ds(DS.Text.caption, design: .mono, leading: .relaxed)
                     .foregroundStyle(DS.fg)
                     .textSelection(.enabled)
@@ -1095,8 +1095,11 @@ struct DSSuccessBurst: View {
                     .rotationEffect(.degrees(shown ? p.angle * 2 : 0))
                     .scaleEffect(shown ? 1 : 0.4)
                     .offset(x: shown ? cos(rad) * p.distance : 0, y: shown ? sin(rad) * p.distance + 10 : 0)
-                    .opacity(shown ? 0 : 1)
                     .animation(.timingCurve(0.16, 0.8, 0.3, 1, duration: 0.9).delay(Double(i % 4) * 0.025), value: shown)
+                    // Whole for most of the flight, as the dashboard's keyframes hold it to 70 %,
+                    // then gone: fading all the way left the burst faint.
+                    .opacity(shown ? 0 : 1)
+                    .animation(.easeIn(duration: 0.3).delay(0.6 + Double(i % 4) * 0.025), value: shown)
                 }
             }
             Circle().fill(DS.success)
