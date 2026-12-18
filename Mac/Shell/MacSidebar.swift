@@ -164,6 +164,33 @@ struct MacSidebar: View {
     }
 }
 
+/// Shows or hides the sidebar: the panel mark, bare, as the dashboard's icon buttons are, with a
+/// soft surface under the pointer. ⌃⌘S does the same from the View menu.
+struct MacSidebarToggle: View {
+    @Binding var columns: NavigationSplitViewVisibility
+    @State private var hovering = false
+
+    private var hidden: Bool { columns == .detailOnly }
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) { columns = hidden ? .all : .detailOnly }
+        } label: {
+            DSIcon(.panelLeft, size: 16, stroke: 1.75)
+                .foregroundStyle(hovering ? DS.fg : DS.fgSubtle)
+                .frame(width: 28, height: 28)
+                .background(hovering ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.dsHover, value: hovering)
+        .help(hidden ? "Show Sidebar (⌃⌘S)" : "Hide Sidebar (⌃⌘S)")
+        .accessibilityLabel(hidden ? "Show Sidebar" : "Hide Sidebar")
+        .accessibilityIdentifier("sidebar-toggle")
+    }
+}
+
 /// A sidebar row: the dashboard's side-list item (h-8, px-2.5, gap 2.5, rounded-control). The place
 /// in view is raised as the dashboard's chosen segment is (--segment, a one-point shadow and a
 /// half-point ring), which reads on the sidebar's glass in both appearances; the pointer brings a

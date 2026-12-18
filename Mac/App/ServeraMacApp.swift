@@ -26,7 +26,11 @@ struct ServeraMacApp: App {
         .windowToolbarStyle(.unified)
         // Links go to the app delegate, and on to the window in front: none opens a window of its own.
         .handlesExternalEvents(matching: [])
-        .commands { MacCommands(model: delegate.model) }
+        .commands {
+            MacCommands(model: delegate.model)
+            // View → Show/Hide Sidebar, ⌃⌘S.
+            SidebarCommands()
+        }
 
         WindowGroup("Project", id: "project", for: MacProjectRef.self) { $ref in
             if let ref {
