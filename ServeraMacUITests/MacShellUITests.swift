@@ -137,6 +137,8 @@ final class MacShellUITests: XCTestCase {
         // The panel's tabs by identifier: the project's sections have some of the same names.
         let deployments = app.buttons["tab-deployments"]
         XCTAssertTrue(deployments.waitForExistence(timeout: 10), "the palette did not open the service")
+        // The palette fades out over the window first; clicks land once it is gone.
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "the palette stayed open")
         for (tab, shows) in [("logs", "Message"), ("variables", "Edit as Text"), ("deployments", "View Logs")] {
             app.buttons["tab-\(tab)"].click()
             XCTAssertTrue(text(shows).waitForExistence(timeout: 10), "\(tab) did not show its page")
