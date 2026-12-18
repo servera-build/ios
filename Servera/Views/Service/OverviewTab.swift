@@ -324,13 +324,54 @@ private struct Facts: View {
     @Binding var toast: Toast?
     @State private var showAll = false
     @State private var nodes: [NodeSummary] = []
+    #if os(macOS)
+    /// Its TCP proxies, and a domain being generated (the Mac's Facts, as the dashboard's).
+    @State private var proxies: [SvcTCPProxy] = []
+    @State private var proxiesLoaded = false
+    @State private var generating = false
+    #endif
 
     private var item: CanvasService { context.item }
+
+    #if os(macOS)
+    /// An app with no public address yet: one click gives it a generated domain. A cron job needs none.
+    private var unexposed: Bool {
+        let failed = item.deployment?.status == .failed || item.deployment?.status == .crashed
+        return context.service.kind == "app" && !failed && (item.domains ?? []).isEmpty && proxiesLoaded && proxies.isEmpty
+            && (item.config?.deploy?.cronSchedule ?? "").isEmpty
+    }
+
+    private struct DomainBody: Encodable, Sendable { let hostname: String? }
+
+    private func generateDomain() async {
+        generating = true
+        defer { generating = false }
+        do {
+            let d: SvcDomain = try await context.client.call("POST", "/services/\(context.service.id.uuidString)/domains", query: context.query,
+                                                            body: DomainBody(hostname: nil))
+            toast = Toast(text: "\(d.hostname) added")
+            await context.reload()
+        } catch {
+            toast = Toast(text: error.localizedDescription, failed: true)
+        }
+    }
+    #endif
 
     var body: some View {
         let domains = (item.domains ?? []).ordered
         let shown = showAll ? domains : Array(domains.prefix(3))
         VStack(alignment: .leading, spacing: 0) {
+            #if os(macOS)
+            if unexposed {
+                row("Public") {
+                    HStack(spacing: 12) {
+                        Text("None").foregroundStyle(Theme.fgMuted)
+                        Spacer(minLength: 8)
+                        SmallButton(title: "Generate Domain", busy: generating) { Task { await generateDomain() } }
+                    }
+                }
+            }
+            #endif
             ForEach(Array(shown.enumerated()), id: \.element.hostname) { index, domain in
                 row(index == 0 ? "Public" : "", copy: domain.hostname) {
                     HStack(spacing: 8) {
@@ -351,6 +392,18 @@ private struct Facts: View {
                     Button("\(domains.count - 3) more") { showAll = true }.foregroundStyle(Theme.fgMuted)
                 }
             }
+            #if os(macOS)
+            ForEach(proxies) { p in
+                row("TCP", copy: "\(p.domain):\(p.publicPort)") {
+                    HStack(spacing: 6) {
+                        Text(verbatim: "\(p.domain):\(p.publicPort)").lineLimit(1)
+                        Image(systemName: "arrow.right").font(.caption2).foregroundStyle(Theme.fgSubtle).accessibilityLabel("to")
+                        Text(verbatim: ":\(p.applicationPort)").foregroundStyle(Theme.fgMuted)
+                    }
+                    .font(.footnote.monospaced())
+                }
+            }
+            #endif
             row("Private", copy: privateHost) {
                 HStack(spacing: 8) {
                     Text(privateHost).font(.footnote.monospaced())
@@ -373,6 +426,14 @@ private struct Facts: View {
         .font(.subheadline)
         .foregroundStyle(Theme.fg)
         .task { nodes = (try? await context.client.get("/nodes")) ?? [] }
+        #if os(macOS)
+        .task(id: "\(context.service.id)-\((item.domains ?? []).count)") {
+            if let list: [SvcTCPProxy] = try? await context.client.get("/services/\(context.service.id.uuidString)/tcp-proxies", query: context.query) {
+                proxies = list
+            }
+            proxiesLoaded = true
+        }
+        #endif
     }
 
     private var replicaNote: Text {

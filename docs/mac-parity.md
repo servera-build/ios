@@ -237,8 +237,7 @@ The tab set and order are identical:
   - "Memory Limit" when the service was killed for running out of memory; it opens Settings → Scale.
   - "Build Settings" when the error names the Dockerfile or the build or start command; it opens Settings → Build.
   - The iPhone shows only Redeploy and View Logs.
-- **Missing: "Public: None" row with Generate Domain.** It appears for an app with no domain and no TCP proxy.
-- **Missing: TCP proxy rows** (`domain:port → :appPort` with copy).
+- "Public: None" with Generate Domain, and the TCP proxy rows (`domain:port → :appPort`, copy): at parity on the Mac.
 - **Partial: cron schedule.**
   - Web: in words ("every 5 minutes (UTC)", `describeSchedule`).
   - iPhone: shows the raw cron string. A `describeSchedule` exists, but it is private to `BackupsTab.swift`.
