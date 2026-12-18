@@ -10,6 +10,7 @@ import SwiftUI
 /// - `-openLink servera://open?…` opens a place, as a notification would.
 /// - `-macAppearance dark|light` sets the app's appearance.
 /// - `-macSize 900x600` sets the main window's size.
+/// - `-macOpenPanel activity|attention|notifications|status` opens a toolbar popover at launch.
 /// - `-macStore <name>` keeps a list of installations of its own; `-macIgnoreMouse YES` lets the
 ///   real pointer pass, so captures show no hover.
 /// - `-macSettings <pane>|thisMac` opens Settings on a pane.

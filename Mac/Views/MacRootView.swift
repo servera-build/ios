@@ -14,8 +14,12 @@ struct MacRootView: View {
                 }
                 .id(installation.id)
             } else {
+                // The entrance runs under a clear title bar: no title strip over its two halves.
                 WelcomeView(onLink: { links.offered = $0 }, onDemo: { model.startDemo() })
                     .navigationTitle("Servera")
+                    .toolbar(removing: .title)
+                    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                    .ignoresSafeArea(.container, edges: .top)
             }
         }
         .macWindowRoot()

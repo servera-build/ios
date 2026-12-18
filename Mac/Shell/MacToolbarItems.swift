@@ -106,6 +106,12 @@ struct MacHealthButton: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .task {
+            #if DEBUG
+            try? await Task.sleep(for: .seconds(2))
+            if UserDefaults.standard.string(forKey: "macOpenPanel") == "status" { open = true }
+            #endif
+        }
         .task(id: session.isAdmin) {
             guard session.isAdmin else { nodes = []; return }
             while !Task.isCancelled {

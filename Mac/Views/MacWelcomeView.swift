@@ -31,7 +31,7 @@ struct WelcomeView: View {
                             Mark(motion: .still).foregroundStyle(DS.fg).frame(width: 28, height: 28)
                             Text("Servera").ds(DS.Text.subtitle, .semibold, tracking: -0.01).foregroundStyle(DS.fg)
                         }
-                        .padding(.leading, 36).padding(.top, 32)
+                        .padding(.leading, 36).padding(.top, 52)
                         (Text("Your apps,\n").foregroundStyle(DS.fg) + Text("on your servers.").foregroundStyle(DS.fgMuted))
                             .ds(DS.Text.hero, .semibold, leading: .none, tracking: -0.03)
                             .lineHeight(.exact(points: DS.Text.hero * 1.05))

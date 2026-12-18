@@ -205,6 +205,18 @@ struct MacProjectBarButtons: View {
                 .padding(.horizontal, 16).padding(.vertical, 24)
             }
         }
+        .task {
+            #if DEBUG
+            // -macOpenPanel opens one of these at launch, for captures.
+            try? await Task.sleep(for: .seconds(2))
+            switch UserDefaults.standard.string(forKey: "macOpenPanel") {
+            case "activity": showActivity = true
+            case "attention": showAttention = true
+            case "notifications": showNotifications = true
+            default: break
+            }
+            #endif
+        }
         .task(id: context.environmentID) {
             while !Task.isCancelled {
                 if let fresh = try? await context.client.projCanvas(context) { canvas = fresh }
