@@ -137,12 +137,29 @@ struct DomainSummary: Decodable, Sendable, Identifiable {
     struct DNS: Decodable, Sendable { let state: String? }
     let id: UUID?
     let hostname: String
+    /// generated or custom.
+    let kind: String?
     let dns: DNS?
     var identity: String { hostname }
     var openable: Bool { !hostname.hasPrefix("*.") }
     var url: URL? {
         URL(string: "\(hostname.hasSuffix(".localhost") ? "http" : "https")://\(hostname)")
     }
+    /// Whether requests to it reach the service: its DNS points here, or it is a local address.
+    var serves: Bool { ["live", "local", "proxied"].contains(dns?.state ?? "") }
+}
+
+extension [DomainSummary] {
+    /// In the order to show them, as the dashboard does: custom domains that work, then generated
+    /// ones that work, then custom domains still waiting for their DNS, then the rest; the order
+    /// they were added otherwise.
+    var ordered: [DomainSummary] {
+        func rank(_ d: DomainSummary) -> Int { (d.kind == "custom" ? 0 : 1) + (d.serves ? 0 : 2) }
+        return enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
+    /// The service's address on its card and in its panel: the first in show order that is not a wildcard.
+    var primary: DomainSummary? { ordered.first(where: \.openable) }
 }
 
 /// A service's volume as the canvas has it: shown in a strip under its card, opened in its own sheet.

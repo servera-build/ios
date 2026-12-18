@@ -241,9 +241,7 @@ private struct StatusHero: View {
     }
 
     private var openURL: URL? {
-        let domains = (item.domains ?? []).filter(\.openable)
-        let best = domains.first { $0.dns?.state == "live" } ?? domains.first { $0.dns?.state == "local" } ?? domains.first
-        return best?.url
+        (item.domains ?? []).primary?.url
     }
 
     private func heading(_ status: NodeStatus, _ d: Deployment?) -> String {
@@ -322,7 +320,7 @@ private struct Facts: View {
     private var item: CanvasService { context.item }
 
     var body: some View {
-        let domains = item.domains ?? []
+        let domains = (item.domains ?? []).ordered
         let shown = showAll ? domains : Array(domains.prefix(3))
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(shown.enumerated()), id: \.element.hostname) { index, domain in
