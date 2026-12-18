@@ -270,6 +270,22 @@ final class FnMacTextView: NSTextView {
         let caret = min(selectedRange().location, source.length)
         let caretLine = source.substring(to: caret).reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
         let origin = textContainerOrigin
+        // The caret's line, faintly lit while typing (CodeMirror's active line).
+        if window?.firstResponder === self, selectedRange().length == 0 {
+            var band: NSRect?
+            if caret == source.length, source.length == 0 || source.character(at: source.length - 1) == 10 {
+                let extra = layout.extraLineFragmentRect
+                if extra.height > 0 { band = extra }
+            } else {
+                let line = source.lineRange(for: NSRange(location: caret, length: 0))
+                let glyphRange = layout.glyphRange(forCharacterRange: line, actualCharacterRange: nil)
+                band = layout.boundingRect(forGlyphRange: glyphRange, in: container)
+            }
+            if let band {
+                FnSyntax.text.withAlphaComponent(0.06).setFill()
+                NSRect(x: gutter - 4, y: origin.y + band.minY, width: bounds.width - gutter + 4, height: band.height).fill()
+            }
+        }
         let visible = NSRect(x: 0, y: rect.minY - origin.y, width: container.size.width, height: rect.height)
         let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
         let firstChar = glyphs.length > 0 ? layout.characterIndexForGlyph(at: glyphs.location) : source.length
