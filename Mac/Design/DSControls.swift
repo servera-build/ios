@@ -427,7 +427,7 @@ struct DSSelect<Value: Hashable>: View {
             .frame(height: height)
             .contentShape(.rect)
         }
-        .menuStyle(.button)
+        .menuStyle(.button).toggleStyle(.automatic)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .dsFieldChrome(focused: false)

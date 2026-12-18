@@ -271,7 +271,7 @@ private struct MacWorkspaceRow: View {
             .background(hovering ? DS.surface2.opacity(0.6) : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
             .contentShape(.rect)
         }
-        .menuStyle(.button)
+        .menuStyle(.button).toggleStyle(.automatic)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .onHover { hovering = $0 }
@@ -357,7 +357,7 @@ private struct MacAccountRow: View {
             .background(hovering ? DS.surface2.opacity(0.6) : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
             .contentShape(.rect)
         }
-        .menuStyle(.button)
+        .menuStyle(.button).toggleStyle(.automatic)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .onHover { hovering = $0 }

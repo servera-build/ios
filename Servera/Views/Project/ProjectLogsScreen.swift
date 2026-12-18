@@ -267,7 +267,7 @@ struct ProjLogsView: View {
             #endif
         }
         #if os(macOS)
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).toggleStyle(.automatic).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         #endif
         .accessibilityIdentifier("proj-logs-range")
     }
@@ -311,7 +311,7 @@ struct ProjLogsView: View {
             #endif
         }
         #if os(macOS)
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).toggleStyle(.automatic).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .dsTooltip("Download or copy", side: .bottom)
         #endif
         .accessibilityLabel("Download or copy logs")

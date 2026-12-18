@@ -85,7 +85,7 @@ struct MacProjectsPage: View {
                     DSIcon(.chevronDown, size: 14)
                 }
             }
-            .menuStyle(.button)
+            .menuStyle(.button).toggleStyle(.automatic)
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()

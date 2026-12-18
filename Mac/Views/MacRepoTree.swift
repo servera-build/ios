@@ -49,7 +49,7 @@ struct MacRepoTreeMenu: View {
             }
             .contentShape(.rect)
         }
-        .menuStyle(.button)
+        .menuStyle(.button).toggleStyle(.automatic)
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .foregroundStyle(Theme.fgMuted)

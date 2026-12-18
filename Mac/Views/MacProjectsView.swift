@@ -182,7 +182,7 @@ struct MacProjectsView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Theme.fgMuted)
             }
-            .menuStyle(.button)
+            .menuStyle(.button).toggleStyle(.automatic)
             .buttonStyle(.plain)
             .fixedSize()
             .help("Sort projects")

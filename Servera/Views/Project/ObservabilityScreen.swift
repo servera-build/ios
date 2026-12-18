@@ -126,7 +126,7 @@ struct ObservabilityScreen: View {
                 .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 1))
                 .contentShape(.rect)
             }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .menuStyle(.button).toggleStyle(.automatic).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             Button { live.toggle() } label: {
                 HStack(spacing: 8) {
                     DSStatusDot(tone: live ? .success : .neutral, busy: live)
@@ -170,7 +170,7 @@ struct ObservabilityScreen: View {
             }
             #if os(macOS)
             // A menu draws its own label without the outline: keep the button's look.
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .menuStyle(.button).toggleStyle(.automatic).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             #endif
             Button { live.toggle() } label: {
                 HStack(spacing: 7) {

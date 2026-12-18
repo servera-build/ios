@@ -243,7 +243,7 @@ struct MacNewProjectPage: View {
                         .padding(.horizontal, 10).frame(height: 28)
                         .background(DS.surface2, in: .rect(cornerRadius: DS.Radius.lg, style: .continuous))
                     }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                    .menuStyle(.button).toggleStyle(.automatic).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                     Spacer()
                 }
                 .padding(.horizontal, 12).padding(.top, 8)

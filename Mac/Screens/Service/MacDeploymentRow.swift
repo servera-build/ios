@@ -47,7 +47,7 @@ struct MacDeploymentRow<Menu: View>: View {
                     SwiftUI.Menu { menu() } label: {
                         DSIcon(.ellipsis, size: 16).foregroundStyle(DS.fgMuted).frame(width: 28, height: 28).contentShape(.rect)
                     }
-                    .menuStyle(.button)
+                    .menuStyle(.button).toggleStyle(.automatic)
                     .buttonStyle(.plain)
                     .menuIndicator(.hidden)
                     .fixedSize()

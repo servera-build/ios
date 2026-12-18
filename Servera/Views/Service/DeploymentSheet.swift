@@ -178,7 +178,7 @@ struct DeploymentSheet: View {
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(.rect)
                 }
-                .menuStyle(.button)
+                .menuStyle(.button).toggleStyle(.automatic)
                 .menuIndicator(.hidden)
                 .buttonStyle(.plain)
                 .fixedSize()

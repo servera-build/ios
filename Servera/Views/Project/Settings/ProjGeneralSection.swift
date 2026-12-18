@@ -169,7 +169,7 @@ struct ProjLogoPicker: View {
         }
         #if os(macOS)
         // The label drawn as it is (a dashed square, or the logo), not as a menu button.
-        .menuStyle(.button)
+        .menuStyle(.button).toggleStyle(.automatic)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()

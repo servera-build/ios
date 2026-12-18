@@ -211,4 +211,23 @@ final class MacShellUITests: XCTestCase {
             XCTAssertTrue(selected.waitForExistence(timeout: 5), "⌘\(key) did not select \(section)")
         }
     }
+
+    /// The sidebar's menus name their choices: the workspaces, and Light, Dark and Automatic. A
+    /// toggle in a menu once took the dashboard's switch style and showed only its checkmark.
+    @MainActor
+    func testSidebarMenusNameTheirChoices() throws {
+        launchDemo()
+        let switcher = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Workspace: '")).firstMatch
+        XCTAssertTrue(switcher.waitForExistence(timeout: 5), "no workspace switcher")
+        let name = String(switcher.label.dropFirst("Workspace: ".count))
+        switcher.click()
+        XCTAssertTrue(app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@", name)).firstMatch.waitForExistence(timeout: 5),
+                      "the workspace menu does not name \(name)")
+        app.typeKey(.escape, modifierFlags: [])
+        element("Account and appearance").click()
+        for choice in ["Light", "Dark", "Automatic"] {
+            XCTAssertTrue(app.menuItems[choice].waitForExistence(timeout: 5), "the appearance menu does not name \(choice)")
+        }
+        app.typeKey(.escape, modifierFlags: [])
+    }
 }

@@ -98,7 +98,7 @@ struct DBPitrCard: View {
                         } label: {
                             DSIcon(.rotateCcwClock, size: 16).foregroundStyle(DS.fgMuted)
                         }
-                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                        .menuStyle(.button).toggleStyle(.automatic).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                         .accessibilityLabel("Moments")
                         .help("Moments")
                     }
@@ -276,7 +276,7 @@ struct DBPitrCard: View {
                 #endif
             }
             #if os(macOS)
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .menuStyle(.button).toggleStyle(.automatic).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             #endif
             .disabled(saving)
             .accessibilityLabel("Recovery window")

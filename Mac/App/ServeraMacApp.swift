@@ -177,9 +177,23 @@ extension View {
             // The shared menus draw their own chevrons, as iOS shows none.
             .menuIndicator(.hidden)
             .toggleStyle(.ds)
+            // A menu's toggles and pickers are the Mac's own checkmarked items: the switch style
+            // above draws nothing there, and they showed only their checkmark.
+            .menuStyle(.macChoices)
             .tint(Theme.fg)
             .environment(\.horizontalSizeClass, .regular)
     }
+}
+
+/// Every menu as it is styled already, with its toggles and pickers in the menu's own form.
+struct MacChoicesMenuStyle: MenuStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Menu(configuration).toggleStyle(.automatic)
+    }
+}
+
+extension MenuStyle where Self == MacChoicesMenuStyle {
+    static var macChoices: MacChoicesMenuStyle { MacChoicesMenuStyle() }
 }
 
 extension EnvironmentValues {
