@@ -75,7 +75,7 @@ release read the same Keychain items. A development installation answers on
 A Debug build takes launch arguments to open a place without a pointer, for screenshots and checks
 (`Mac/App/MacDebug.swift`): `-macSignIn "url|email|password"`, `-macNav projects|servers|agents|project:<name>`,
 `-macSection`, `-openLink servera://open?…`, `-macAppearance dark|light`, `-macSize 900x600`,
-`-macSettings <pane>|thisMac`, `-macPalette add|all`, `-macNewProject YES`, `-macEnvSheet new|sync`,
+`-macSettings <pane>|thisMac`, `-macPalette add|all`, `-macNewProject YES|compose`, `-macEnvSheet new|sync`,
 `-macCompose "<yaml with \n>"`, `-demo YES`.
 
 `-macDrive "<steps>"` drives the window with events, since macOS UI tests need Automation Mode,

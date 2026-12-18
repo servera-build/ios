@@ -116,7 +116,11 @@ struct MacMainView: View {
         }
         .task {
             #if DEBUG
-            if UserDefaults.standard.bool(forKey: "macNewProject") { newProject = InstallationNewRequest() }
+            if UserDefaults.standard.string(forKey: "macNewProject") == "compose" {
+                newProject = InstallationNewRequest(start: .compose)
+            } else if UserDefaults.standard.bool(forKey: "macNewProject") {
+                newProject = InstallationNewRequest()
+            }
             #endif
             while !Task.isCancelled {
                 await load()
