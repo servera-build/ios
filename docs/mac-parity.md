@@ -272,9 +272,8 @@ The tab set and order are identical:
 - **Partial: the deployment sheet's build and deploy logs.** The iPhone uses a plain `LogLines` view. It lacks the following; the Mac has the filter with match highlighting, Download, and the newest line with follow mode:
   - the filter field and match highlighting;
   - **Download** (`<service>-<sha>-build.txt` / `-deploy.txt`);
-  - jump to the first and newest line, and follow mode (the Mac lacks the jump to the first line);
-  - the level bar;
-  - a date column when the lines span several days;
+  - jump to the first and newest line, and follow mode;
+  - the level bar and a date column when the lines span several days (both on the Mac);
   - the stream state: Connecting…, Reconnecting…, "unavailable".
 - **Keyboard:** Esc closes the deployment sheet (first clearing a filter); `/` focuses the log filter. At parity on the Mac, where the sheet also carries its actions and Close in its header (a Mac sheet shows no toolbar); missing on the iPhone.
 
@@ -284,14 +283,14 @@ The tab set and order are identical:
   user agent on hover, every 5 s); the iPhone still has Output only.
 - Pause / Resume, Download of the shown lines (a save panel) and "Open in the project's Logs"
   (pre-filtered with `@service:<name>`): at parity on the Mac; missing on the iPhone.
-- **Partial: follow mode.** The Mac follows the newest line only while at the bottom, with a "Newest"
-  button when it is not (also in a deployment's logs); the jump to the first line is missing. The
-  iPhone always scrolls to the bottom.
+- **Follow mode:** at parity on the Mac, which follows the newest line only while at the bottom,
+  with a "Newest" button when it is not and a button to the first line (also in a deployment's
+  logs). The iPhone always scrolls to the bottom.
 - **Filter match highlighting**, `/` to focus the filter, and Esc to clear it: at parity on the Mac; missing on the iPhone.
-- **Partial: per-line details.**
-  - The warn level is not coloured.
-  - No `#n` replica prefix.
-  - No date column across days.
+- **Per-line details:** at parity on the Mac (a level bar with warnings in amber, the `#n` replica prefix with several replicas, the day when lines span several). The iPhone lacks:
+  - the warn level's colour;
+  - the `#n` replica prefix;
+  - the date column across days.
 - **Missing: error state with Retry.** The iPhone reconnects silently.
 
 ### 10.5 Variables (`VariablesTab.tsx`, `variables/VariablesEditor.tsx`, `ReferenceInput.tsx` vs `VariablesTab.swift`, `ServiceConfig/SvcVariable*.swift`, `SvcReferenceField.swift`)

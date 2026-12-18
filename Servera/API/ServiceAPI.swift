@@ -30,6 +30,8 @@ struct RuntimeLogLine: Decodable, Sendable {
     let stream: String?
     let level: String?
     let line: String
+    /// The container that wrote it, srv-<slug>-<deployment>-<replica>: the Mac marks the replica.
+    var source: String?
 }
 
 /// A line of a deployment's build or start, from GET /deployments/{id}/logs.

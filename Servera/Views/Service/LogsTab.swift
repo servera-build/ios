@@ -59,7 +59,7 @@ struct LogsTab: View {
             }
             #endif
             #if os(macOS)
-            LogLines(lines: filtered.map { ($0.ts, $0.level == "error" ? "stderr" : $0.stream ?? "stdout", $0.line) },
+            LogLines(lines: filtered.map { ($0.ts, macStream($0), macText($0)) },
                      empty: connected ? (query.isEmpty ? "No output yet" : "No line matches") : "Connecting…",
                      highlight: query.trimmingCharacters(in: .whitespaces))
                 // Another filter is another list: it starts at its newest line, following.
@@ -84,6 +84,20 @@ struct LogsTab: View {
     }
 
     #if os(macOS)
+    /// The line's kind for its colour: errors as stderr, warnings apart (LogViewer.tsx's level bar).
+    private func macStream(_ line: RuntimeLogLine) -> String {
+        if line.level == "error" { return "stderr" }
+        if line.level == "warn", line.stream != "system" { return "warn" }
+        return line.stream ?? "stdout"
+    }
+
+    /// With several replicas, which one wrote it: "#1 …" (LogsTab.tsx).
+    private func macText(_ line: RuntimeLogLine) -> String {
+        guard (context.item.replicas?.count ?? 0) > 1, let source = line.source,
+              let range = source.range(of: #"^srv-[^-]+-[0-9a-f]+-"#, options: .regularExpression) else { return line.line }
+        return "#\(source[range.upperBound...]) \(line.line)"
+    }
+
     /// The Mac's tools beside the filter (LogViewer.tsx): pause, download what is shown, and the
     /// project's Logs searching this service.
     private var macTools: some View {
@@ -149,6 +163,7 @@ struct LogLines: View {
     var highlight = ""
     /// Following the newest line: true while the view is at its bottom (LogViewer.tsx's follow mode).
     @State private var following = true
+    @State private var atTop = true
     #endif
 
     var body: some View {
@@ -160,22 +175,25 @@ struct LogLines: View {
         } else {
             ScrollViewReader { proxy in
                 ScrollView([.vertical]) {
+                    #if os(macOS)
+                    let multiDay = lines.first.map { first in !Calendar.current.isDate(first.0, inSameDayAs: lines.last?.0 ?? first.0) } ?? false
+                    LazyVStack(alignment: .leading, spacing: 1) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                            macRow(line, multiDay: multiDay).id(index)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    #else
                     LazyVStack(alignment: .leading, spacing: 1) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
                                 Text(Clock.time(line.0))
                                     .foregroundStyle(Theme.fgSubtle)
-                                #if os(macOS)
-                                Text(Self.marked(Self.plain(line.2), highlight))
-                                    .foregroundStyle(tone(line.1))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .textSelection(.enabled)
-                                #else
                                 Text(Self.plain(line.2))
                                     .foregroundStyle(tone(line.1))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .textSelection(.enabled)
-                                #endif
                             }
                             .font(.system(size: 11.5, design: .monospaced))
                             .id(index)
@@ -183,6 +201,7 @@ struct LogLines: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
+                    #endif
                 }
                 .background(Theme.bgSubtle)
                 .onAppear { proxy.scrollTo(lines.count - 1, anchor: .bottom) }
@@ -194,6 +213,7 @@ struct LogLines: View {
                 } action: { _, atBottom in
                     following = atBottom
                 }
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y <= 24 } action: { _, top in atTop = top }
                 .onChange(of: lines.count) { if following { proxy.scrollTo(lines.count - 1, anchor: .bottom) } }
                 // The lazy rows' heights are guessed until drawn: once they are, land on the newest again.
                 .task {
@@ -202,6 +222,22 @@ struct LogLines: View {
                     following = true
                 }
                 .overlay(alignment: .bottomTrailing) {
+                    VStack(alignment: .trailing, spacing: 6) {
+                    if !atTop {
+                        Button {
+                            following = false
+                            withAnimation(.snappy) { proxy.scrollTo(0, anchor: .top) }
+                        } label: {
+                            Image(systemName: "arrow.up")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.fg)
+                                .frame(width: 28, height: 28)
+                                .background(.regularMaterial, in: .circle)
+                                .overlay(Circle().strokeBorder(Theme.border, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Jump to the first line")
+                    }
                     if !following {
                         Button {
                             following = true
@@ -216,9 +252,10 @@ struct LogLines: View {
                                 .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
-                        .padding(12)
                         .help("Go to the newest line and follow")
                     }
+                    }
+                    .padding(12)
                 }
                 #else
                 .onChange(of: lines.count) { proxy.scrollTo(lines.count - 1, anchor: .bottom) }
@@ -236,6 +273,30 @@ struct LogLines: View {
     }
 
     #if os(macOS)
+    /// One line as the web's log viewer draws it: a bar in its level's colour (errors and warnings
+    /// stand out), the day when the lines span several, the time, and the text.
+    private func macRow(_ line: (Date, String, String), multiDay: Bool) -> some View {
+        let bar: Color = switch line.1 {
+        case "stderr": Theme.danger
+        case "warn": Theme.warning
+        default: Theme.borderStrong
+        }
+        return HStack(alignment: .top, spacing: 10) {
+            RoundedRectangle(cornerRadius: 1.5).fill(bar).frame(width: 3).padding(.vertical, 2)
+            Text(multiDay ? "\(line.0.formatted(.dateTime.day().month(.abbreviated))) \(Clock.time(line.0))" : Clock.time(line.0))
+                .foregroundStyle(Theme.fgSubtle)
+                .help(line.0.formatted(date: .abbreviated, time: .standard))
+            Text(Self.marked(Self.plain(line.2), highlight))
+                .foregroundStyle(tone(line.1))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .font(.system(size: 11.5, design: .monospaced))
+        .padding(.vertical, 1)
+        .background(line.1 == "stderr" ? Theme.danger.opacity(0.06) : .clear)
+    }
+
     /// The line with each match of the filter on a warning-coloured ground, case ignored.
     static func marked(_ line: String, _ query: String) -> AttributedString {
         var text = AttributedString(line)
