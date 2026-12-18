@@ -87,7 +87,11 @@ struct ServicePanel: View {
                 case .deployments:
                     DeploymentsTab(context: context, open: { openDeployment = $0 })
                 case .logs:
+                    #if os(macOS)
+                    MacServiceLogs(context: context)
+                    #else
                     LogsTab(context: context)
+                    #endif
                 case .code:
                     CodeTab(context: context)
                 case .database:

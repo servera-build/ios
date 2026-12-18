@@ -51,9 +51,7 @@ Nothing on this page is half built in the app: a feature is either complete or l
 | Invites | `GET /invites/:token`, `POST /invites/:token/accept` | `features/auth/InvitePage.tsx` |
 | First-run setup | `POST /setup` (the iPhone only reads `GET /setup`/checklist) | `features/auth/SetupPage.tsx` |
 | Canvas | `POST /projects/:id/arrange` | `features/project/ProjectCanvas.tsx` `ArrangeButton` |
-| Cron | `GET /services/:id/cron-runs` | `features/service/CronRuns.tsx` |
-| Buckets | `GET /services/:id/bucket`, `POST /services/:id/bucket/credentials`, `POST /services/:id/bucket/mirror`, `POST /services/:id/bucket/restore` | `features/service/BucketTab.tsx` |
-| Service HTTP log | `GET /services/:id/http-logs` | `features/service/LogsTab.tsx` (HTTP view) |
+| Cron, buckets, HTTP log | Called by the Mac only: `GET /services/:id/cron-runs`, `/bucket` and its actions, `/http-logs` | (iPhone gap) |
 | Backups (installation) | `GET /settings/recovery-key`, `POST /settings/recovery-key/saved`, `POST /settings/backup-target/host-key`; `PUT`/`DELETE /settings/backup-target` are reachable only read-only | `features/settings/backups/Destination.tsx`, `RecoveryKit.tsx` |
 | GitHub App | `POST /github/manifest` (create the GitHub App) | `features/settings/GitHubSection.tsx` |
 | Git tree | `GET /git/tree` (folder and watch-pattern suggestions) | `features/service/settings/pathSuggestions.ts`, `SettingsTab.tsx` |
@@ -244,7 +242,7 @@ The tab set and order are identical:
 - **Partial: cron schedule.**
   - Web: in words ("every 5 minutes (UTC)", `describeSchedule`).
   - iPhone: shows the raw cron string. A `describeSchedule` exists, but it is private to `BackupsTab.swift`.
-- **Missing: Cron Runs section.** See 10.9.
+- Cron Runs: at parity on the Mac (10.9).
 - **Missing: Replicas section.**
   - Web: each replica with its state, "Out of memory", its server, CPU, memory, and restarts or uptime.
   - iPhone: shows "· N replicas · restarted N times" only.
@@ -256,7 +254,7 @@ The tab set and order are identical:
   - no "of N vCPU" or "of X MB" limit notes;
   - no dashed limit lines;
   - no info tips for Requests (5xx share) and Response time (p95).
-- **Bucket Overview:** see 10.10.
+- Bucket Overview: at parity on the Mac (10.10).
 
 ### 10.3 Deployments (`DeploymentsTab.tsx`, `LogViewer.tsx` vs `DeploymentsTab.swift`, `DeploymentSheet.swift`)
 
@@ -279,9 +277,8 @@ The tab set and order are identical:
 
 ### 10.4 Logs tab (`LogsTab.tsx`, `LogViewer.tsx` vs `LogsTab.swift`)
 
-- **Missing: HTTP view.**
-  - Web: an Output | HTTP switch, for apps with a domain. HTTP lists the last 200 requests (time, method, path, status, duration, user agent), with a filter, refreshing every 5 s.
-  - Endpoint: `GET /services/:id/http-logs`, never called by the iPhone.
+- The HTTP view is at parity on the Mac (Output | HTTP, the last 200 requests with a filter, the
+  user agent on hover, every 5 s); the iPhone still has Output only.
 - **Missing: Pause / Resume**, with "Paused · new lines wait until you resume".
 - **Missing: Download** of the shown lines (`<service>-logs.txt`).
 - **Missing: "Open in the project's Logs"** (pre-filtered with `@service:<name>`).
@@ -321,34 +318,17 @@ The tab set and order are identical:
   - Web: picks down to the second, with hour, minute and second lists, and greys out times outside the recovery window.
   - iPhone: a compact `DatePicker` with minutes only.
 
-### 10.9 Cron runs (`CronRuns.tsx`): missing entirely
+### 10.9 Cron runs (`CronRuns.tsx`): at parity on the Mac
 
-- **Runs** heading with "Next in …".
-- The run list:
-  - status dot: succeeded, failed, running or skipped;
-  - "Scheduled" or "Run by <name>";
-  - exit 0, the failure detail, or "skipped: the previous run was still running";
-  - duration and start time.
-- Tapping a run folds out the end of its output.
-- **Show older** (10, then 20 more at a time).
-- Polling: every 3 s while a run is going, otherwise every 30 s, plus a refresh just after Run Now.
-- Endpoint: `GET /services/:id/cron-runs`.
+- The Mac shows the Runs section on a cron job's Overview (`Mac/Views/MacCronRuns.swift`); the
+  iPhone does not yet. Not on the Mac: the schedule in words ("every hour (UTC)").
 
-### 10.10 Bucket "tab", the bucket's Overview (`BucketTab.tsx`): missing entirely
+### 10.10 Bucket "tab", the bucket's Overview (`BucketTab.tsx`): at parity on the Mac
 
-- **Bug:** on the iPhone, a bucket opens the generic app Overview, with:
-  - a status hero and Deploy Now / Redeploy;
-  - a meaningless private internal-hostname row.
-- **Missing pieces:**
-  - "This bucket is not created in <env> yet" with **Create Bucket**.
-  - **Objects** and **Size** stats.
-  - **Connection**, each row with copy: Bucket, Endpoint, Region, "URL style: path", Access key ID, and Secret access key (Show/Hide, copy). Also "Created … in <env>".
-  - **Use it from a service**: a code block with a References / `.env` values switch, the secret masked, and Copy.
-  - **Off-site copy:**
-    - last copy time and object count, the mirror error, the restore state;
-    - **Copy Now** (`POST /bucket/mirror`);
-    - **Restore from copy** (`POST /bucket/restore`), with confirmation and polling.
-  - **Reset credentials** (`POST /bucket/credentials`), with confirmation. It reports which services were redeployed.
+- The Mac shows a bucket's own Overview (`Mac/Views/MacBucketOverview.swift`): objects and size,
+  the connection with the keys, references and `.env` values, the off-site copy with Copy Now and
+  Restore, Reset Credentials, and Create Bucket where it is not created yet. The iPhone still opens
+  the app Overview for a bucket.
 
 ## 11. Service settings, section by section
 
@@ -413,7 +393,7 @@ Gaps:
   - Metrics, backups and settings are at parity.
   - **Missing: open the owning service.** On the web, both the header's service name and the "in <service>" link open it. On the iPhone the subtitle is plain text.
   - **Keyboard:** Esc closes the panel. Missing.
-- **Buckets:** see 10.10. The whole Overview is missing, and creating a bucket from the project's + menu works.
+- **Buckets:** at parity on the Mac (10.10).
 - **Functions:**
   - Creating one (`functions/NewFunctionForm.tsx` vs `ProjFunctionForm`) is at parity.
   - Code editor gaps: see 10.7.
