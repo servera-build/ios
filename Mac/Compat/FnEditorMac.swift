@@ -139,6 +139,37 @@ struct FnEditor: NSViewRepresentable {
             parent.bridge.suggestions = []
         }
 
+        private static let pairs: [String: String] = ["(": ")", "[": "]", "{": "}", "\"": "\"", "'": "'", "`": "`"]
+        private static let closers: Set<String> = [")", "]", "}", "\"", "'", "`"]
+
+        /// Brackets and quotes close themselves, and typing the closer that is already next steps
+        /// over it (CodeMirror's closeBrackets).
+        func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
+            guard let text, (text as NSString).length == 1, !parent.readOnly,
+                  textView.window?.firstResponder === textView else { return true }
+            let source = textView.string as NSString
+            let next = range.location + range.length < source.length
+                ? source.substring(with: NSRange(location: range.location + range.length, length: 1)) : ""
+            let previous = range.location > 0 ? source.substring(with: NSRange(location: range.location - 1, length: 1)) : ""
+            if range.length == 0, Self.closers.contains(text), next == text {
+                textView.setSelectedRange(NSRange(location: range.location + 1, length: 0))
+                return false
+            }
+            guard let close = Self.pairs[text] else { return true }
+            let isQuote = close == text
+            let word = CharacterSet.alphanumerics
+            // A quote inside a word is an apostrophe; nothing pairs before a word character.
+            if let scalar = next.unicodeScalars.first, word.contains(scalar) { return true }
+            if isQuote, let scalar = previous.unicodeScalars.first, word.contains(scalar) { return true }
+            let selected = source.substring(with: range)
+            let replacement = text + selected + close
+            guard textView.shouldChangeText(in: range, replacementString: replacement) else { return false }
+            textView.textStorage?.replaceCharacters(in: range, with: replacement)
+            textView.didChangeText()
+            textView.setSelectedRange(NSRange(location: range.location + 1, length: (selected as NSString).length))
+            return false
+        }
+
         /// A new line keeps the indent of the one it breaks; tab types the file's indent.
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             if selector == #selector(NSResponder.insertTab(_:)) {

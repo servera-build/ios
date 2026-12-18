@@ -311,7 +311,7 @@ The tab set and order are identical:
 
 - Near parity: files, add and remove, Test, ⌘S Deploy, read-only repository mode, variable completion, requests. On the Mac the editor is in the panel, with the system's find bar (⌘F), undo and Tab for the file's indent.
 - **Partial: editor features (CodeMirror):**
-  - auto-closing brackets and quotes;
+  - auto-closing brackets and quotes (on the Mac: they close, a typed closer steps over the one already there, and a quote after a letter stays an apostrophe; missing on the iPhone);
   - active-line, matching-bracket and selection-match highlights;
   - HTML and XML/SVG syntax colouring (`FnSyntax` has neither).
 
@@ -324,7 +324,7 @@ The tab set and order are identical:
 ### 10.9 Cron runs (`CronRuns.tsx`): at parity on the Mac
 
 - The Mac shows the Runs section on a cron job's Overview (`Mac/Views/MacCronRuns.swift`); the
-  iPhone does not yet. Not on the Mac: the schedule in words ("every hour (UTC)").
+  iPhone does not yet. The schedule reads in words there too ("runs hourly (UTC)", 10.2).
 
 ### 10.10 Bucket "tab", the bucket's Overview (`BucketTab.tsx`): at parity on the Mac
 
