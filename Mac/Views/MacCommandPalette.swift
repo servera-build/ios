@@ -138,7 +138,7 @@ struct MacPalette: View {
         let entry = shown[highlighted]
         dismiss()
         // The palette's sheet closes first: a form it opens is a sheet of its own.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { entry.run() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { entry.run() }
     }
 }
 
@@ -161,6 +161,8 @@ struct MacCommandPalette: View {
                             keywords: "serverless code") { commands.add(.function) },
             MacPaletteEntry(id: "cron", section: "Add", title: "A Cron Job", detail: "A repository or image on a schedule", icon: "clock",
                             keywords: "schedule") { commands.add(.cron) },
+            MacPaletteEntry(id: "compose", section: "Add", title: "From a Docker Compose File", detail: "Every service at once", icon: "doc.text",
+                            keywords: "docker compose yaml yml") { commands.add(.compose) },
             MacPaletteEntry(id: "database", section: "Add", title: "Database", detail: "PostgreSQL, MySQL, Redis, MongoDB…", icon: "cylinder",
                             keywords: "postgres mysql mariadb redis valkey mongo") { commands.add(.database) },
             MacPaletteEntry(id: "template", section: "Add", title: "Template", detail: "Apps with their databases, ready to run",

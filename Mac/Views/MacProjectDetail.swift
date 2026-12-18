@@ -18,6 +18,7 @@ struct MacProjectDetail: View {
     @State private var settingsStart: ProjSettingsSection?
     /// The search the project's Logs opens with (a service's "Open in the project's Logs").
     @State private var logsQuery: String?
+    @State private var composeNote: Toast?
     @State private var links = MacLinks.shared
 
     init(installation: Installation, project: ProjectSummary) {
@@ -39,7 +40,6 @@ struct MacProjectDetail: View {
         // The breadcrumb names the project: the window keeps its title for the Window menu only.
         .navigationTitle(project.name)
         .toolbar(removing: .title)
-        .environment(commands)
         .macMenus(project: commands)
         .toolbar {
             ToolbarItem(placement: .navigation) { breadcrumb }
@@ -65,6 +65,28 @@ struct MacProjectDetail: View {
                 }
             }
         }
+        // The add menu's forms (repository, image, function, cron, database, template), shown from
+        // the content: a sheet on a toolbar item does not show on the Mac.
+        .background {
+            if let context {
+                ProjAddMenu(context: context, canvas: nil, reload: {}, presents: true)
+                    .hidden()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        // Its own presenter: the palette's sheet may still be closing when it asks for this one.
+        .background {
+            Color.clear.sheet(isPresented: Binding(get: { commands.composeContent != nil }, set: { if !$0 { commands.composeContent = nil } })) {
+                if let context {
+                    MacComposeSheet(context: context, content: commands.composeContent ?? "") { created in
+                        commands.composeContent = nil
+                        if let note = created.note { composeNote = Toast(text: note, failed: created.failed) }
+                    }
+                }
+            }
+        }
+        .toast($composeNote)
         .sheet(isPresented: $commands.palette) {
             if let context {
                 MacCommandPalette(context: context, commands: commands, addOnly: commands.paletteAddOnly)
@@ -87,10 +109,16 @@ struct MacProjectDetail: View {
                 await reloadProject()
             }
         }
+        // Outermost, so the toolbar's add menu reads it too.
+        .environment(commands)
         .task {
             #if DEBUG
             if let s = MacDebug.section, let section = MacProjectSection.allCases.first(where: { $0.rawValue.lowercased() == s }) {
                 commands.section = section
+            }
+            if let compose = UserDefaults.standard.string(forKey: "macCompose") {
+                try? await Task.sleep(for: .seconds(1.5))
+                commands.composeContent = compose.replacingOccurrences(of: "\\n", with: "\n")
             }
             if let p = MacDebug.palette {
                 try? await Task.sleep(for: .seconds(1.5))
@@ -109,6 +137,22 @@ struct MacProjectDetail: View {
         switch commands.section {
         case .architecture:
             ProjectView(installation: installation, project: project, environmentID: $environmentID)
+                // A Compose file dropped on the canvas imports its services here (ProjectCanvas.tsx).
+                .dropDestination(for: URL.self) { urls, _ in
+                    guard let url = urls.first else { return false }
+                    guard ["yml", "yaml"].contains(url.pathExtension.lowercased()) else {
+                        composeNote = Toast(text: "Drop a Compose file (.yml or .yaml) to import its services", failed: true)
+                        return false
+                    }
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    guard let data = try? Data(contentsOf: url), data.count <= 256 * 1024, let text = String(data: data, encoding: .utf8) else {
+                        composeNote = Toast(text: "The file could not be read, or is larger than 256 KiB", failed: true)
+                        return false
+                    }
+                    commands.composeContent = text
+                    return true
+                }
         case .observability:
             if let context { NavigationStack { ObservabilityScreen(context: context) } }
         case .logs:

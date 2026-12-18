@@ -5,7 +5,7 @@ import SwiftUI
 /// a bucket; and the way to any service already here.
 struct ProjAddMenu: View {
     let context: ProjectContext
-    let canvas: ProjCanvas?
+    let canvasGiven: ProjCanvas?
     let reload: () async -> Void
     @Environment(AppModel.self) private var model
     @State private var form: Form?
@@ -14,6 +14,46 @@ struct ProjAddMenu: View {
     @State private var creating = false
     @State private var failure: String?
     @State private var done = 0
+    /// The canvas as this menu last loaded it, where none was given (the Mac's form host).
+    @State private var loadedCanvas: ProjCanvas?
+    #if os(macOS)
+    /// The Mac shows its forms from a host in the window's content: a sheet on a toolbar item never
+    /// shows there. The toolbar's menu asks the host (`presents` false); the host shows the forms.
+    var presents = true
+    #endif
+
+    private var canvas: ProjCanvas? { canvasGiven ?? loadedCanvas }
+
+    init(context: ProjectContext, canvas: ProjCanvas?, reload: @escaping () async -> Void) {
+        self.context = context
+        self.canvasGiven = canvas
+        self.reload = reload
+    }
+
+    #if os(macOS)
+    init(context: ProjectContext, canvas: ProjCanvas?, reload: @escaping () async -> Void, presents: Bool) {
+        self.init(context: context, canvas: canvas, reload: reload)
+        self.presents = presents
+    }
+    #endif
+
+    /// Opens a form: here, or on the Mac through the host when this is the toolbar's menu.
+    private func choose(_ f: Form) {
+        #if os(macOS)
+        if !presents, let commands {
+            switch f {
+            case .repo: commands.add(.repo)
+            case .image: commands.add(.image)
+            case .function: commands.add(.function)
+            case .cron: commands.add(.cron)
+            case .database: commands.add(.database)
+            case .template: commands.add(.template)
+            }
+            return
+        }
+        #endif
+        form = f
+    }
     #if os(macOS)
     /// The Mac's palette and New Service command ask for a form through here.
     @Environment(MacProjectCommands.self) private var commands: MacProjectCommands?
@@ -27,34 +67,39 @@ struct ProjAddMenu: View {
     var body: some View {
         Menu {
             Section("Apps") {
-                Button { form = .repo } label: {
+                Button { choose(.repo) } label: {
                     Label("From a Git Repository", systemImage: "arrow.triangle.branch")
                     Text("Builds every push")
                 }
-                Button { form = .image } label: {
+                Button { choose(.image) } label: {
                     Label("From a Container Image", systemImage: "shippingbox")
                     Text("Any registry")
                 }
-                Button { form = .function } label: {
+                Button { choose(.function) } label: {
                     Label("A Function", systemImage: "curlybraces")
                     Text("Code written here, no repository")
                 }
-                Button { form = .cron } label: {
+                Button { choose(.cron) } label: {
                     Label("A Cron Job", systemImage: "clock")
                     Text("A repository or image on a schedule")
                 }
-                // The Compose import is its own screen, wired in where the app's screens meet.
-                Button {} label: {
+                // The Compose import is its own screen, wired in where the app's screens meet: the
+                // Mac's project window; the iPhone imports into a new project from Home.
+                Button {
+                    #if os(macOS)
+                    commands?.composeContent = ""
+                    #endif
+                } label: {
                     Label("From a Docker Compose File", systemImage: "doc.text")
                     Text("Every service at once")
                 }
             }
             Section {
-                Button { form = .database } label: {
+                Button { choose(.database) } label: {
                     Label("Database…", systemImage: "cylinder")
                     Text(templates.map(\.name).joined(separator: ", "))
                 }
-                Button { form = .template } label: {
+                Button { choose(.template) } label: {
                     Label("Template…", systemImage: "square.stack.3d.up")
                     Text(stacks.isEmpty ? "Apps with their databases, ready to run" : "Search all \(stacks.count) templates")
                 }
@@ -85,7 +130,7 @@ struct ProjAddMenu: View {
         .task { await loadCatalog() }
         #if os(macOS)
         .onChange(of: commands?.addRequest) {
-            guard let request = commands?.addRequest else { return }
+            guard presents, let request = commands?.addRequest else { return }
             commands?.addRequest = nil
             switch request.kind {
             case .repo: form = .repo
@@ -95,7 +140,9 @@ struct ProjAddMenu: View {
             case .database: form = .database
             case .template: form = .template
             case .bucket: Task { await createBucket() }
+            case .compose: commands?.composeContent = ""
             }
+            if canvasGiven == nil { Task { loadedCanvas = try? await context.client.projCanvas(context) } }
         }
         #endif
         .sheet(item: $form) { form in

@@ -86,8 +86,14 @@ struct ProjectActions: View {
                             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { showWebhooks = false } } }
                     }
                 }
+            #if os(macOS)
+            // The Mac's forms open from the project window's own host (MacProjectDetail).
+            ProjAddMenu(context: context, canvas: canvas, reload: load, presents: false)
+                .foregroundStyle(Theme.fgMuted)
+            #else
             ProjAddMenu(context: context, canvas: canvas, reload: load)
                 .foregroundStyle(Theme.fgMuted)
+            #endif
     }
 
     private func load() async {

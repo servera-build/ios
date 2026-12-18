@@ -115,8 +115,10 @@ enum MacDriver {
         }
     }
 
+    /// The main window: points are given in its content, whatever sheet is in front of it.
     private static var window: NSWindow? {
-        NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
+        let key = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
+        return key?.sheetParent ?? key
     }
 
     /// A point from the content's top left to the window's own coordinates.
@@ -126,8 +128,12 @@ enum MacDriver {
     }
 
     private static func mouse(_ type: NSEvent.EventType, _ p: CGPoint, in window: NSWindow) {
-        guard let event = NSEvent.mouseEvent(with: type, location: windowPoint(p, in: window), modifierFlags: [],
-                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+        // The app's window on top at that point takes it: a sheet over the main window, say.
+        let screen = window.convertPoint(toScreen: windowPoint(p, in: window))
+        let number = NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0)
+        let target = NSApp.window(withWindowNumber: number) ?? window
+        guard let event = NSEvent.mouseEvent(with: type, location: target.convertPoint(fromScreen: screen), modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber,
                                              context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
         else { return }
         NSApp.sendEvent(event)

@@ -87,6 +87,11 @@ private struct HomeComposeRequest: Encodable, Sendable, Hashable {
 
 struct HomeComposeImport: View {
     let model: HomeNewProjectModel
+    /// The project the services join (the Mac's project palette and a file dropped on its canvas);
+    /// nil, the import makes a new project.
+    var into: (project: UUID, environment: UUID, name: String)?
+    /// A file already read (dropped on the canvas).
+    var initialContent: String?
 
     enum Source: String, CaseIterable { case paste = "Paste", file = "File", url = "URL" }
 
@@ -204,6 +209,7 @@ struct HomeComposeImport: View {
             HomeComposeInspector(service: shown(service), choose: { choose(service, $0) })
         }
         .task(id: request) { await readPreview() }
+        .onAppear { if let initialContent, content.isEmpty { content = initialContent } }
     }
 
     // MARK: Pieces
@@ -415,7 +421,7 @@ struct HomeComposeImport: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let plan, !plan.services.isEmpty {
+            if let plan, !plan.services.isEmpty, into == nil {
                 TextField(defaultName, text: $name)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -534,6 +540,18 @@ struct HomeComposeImport: View {
     private func runImport() async {
         importing = true
         defer { importing = false }
+        if let into {
+            do {
+                struct Body: Encodable, Sendable { let content: String; let values: [String: String]; let choices: [String: HomeComposeChoice] }
+                let _: [HomeServiceRef] = try await model.client.post("/projects/\(into.project.uuidString)/compose",
+                                                                      body: Body(content: content, values: values, choices: choices))
+                model.onCreated(HomeCreated(projectID: into.project, environmentID: into.environment,
+                                            note: "Imported \(homePlural(plan?.services.count ?? 0, "service")) into \(into.name)"))
+            } catch {
+                model.toast = Toast(text: homeMessage(error), failed: true)
+            }
+            return
+        }
         do {
             let created = try await model.createProject(name: name.trimmingCharacters(in: .whitespaces).homeNonEmpty ?? defaultName)
             struct Body: Encodable, Sendable { let content: String; let values: [String: String]; let choices: [String: HomeComposeChoice] }

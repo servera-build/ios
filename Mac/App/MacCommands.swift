@@ -36,9 +36,11 @@ final class MacProjectCommands {
         let nonce = UUID()
     }
 
-    enum Kind: Equatable { case repo, image, function, cron, database, template, bucket }
+    enum Kind: Equatable { case repo, image, function, cron, database, template, bucket, compose }
 
     var addRequest: AddRequest?
+    /// A Compose file to import into the project, open in its sheet ("" opens it empty).
+    var composeContent: String?
     /// A zoom asked of the canvas from the View menu.
     var zoomRequest: ZoomRequest?
 
