@@ -91,6 +91,11 @@ struct MacMainView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
             if let window, (note.object as? NSWindow) === window { MacActive.shared.frontMain = window.windowNumber }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            if let window, (note.object as? NSWindow) === window, MacActive.shared.frontMain == window.windowNumber {
+                MacActive.shared.frontMain = nil
+            }
+        }
         .sheet(isPresented: $showingShortcuts) { MacShortcutsView() }
         // A dashboard address dropped on the window opens its place.
         .dropDestination(for: URL.self) { urls, _ in

@@ -74,6 +74,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        MacActive.shared.ensureMain()
         for url in urls { MacLinks.shared.handle(url, model: model) }
     }
 
@@ -84,7 +85,10 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 NSApp.activate()
-                if let link, let url = URL(string: link), let destination = Destination(url) { self.model.open(destination) }
+                if let link, let url = URL(string: link), let destination = Destination(url) {
+                    MacActive.shared.ensureMain()
+                    self.model.open(destination)
+                }
             }
             done.value()
         }

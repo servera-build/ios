@@ -23,6 +23,7 @@ struct MacProjectsView: View {
     @Environment(AppRouter.self) private var router
     @Environment(Session.self) private var session
     @State private var query = ""
+    @FocusState private var filterFocused: Bool
     @State private var failingOnly = false
     @AppStorage("projects.sort") private var sort: Sort = .activity
     @AppStorage("projects.view") private var layout: Layout = .grid
@@ -51,6 +52,9 @@ struct MacProjectsView: View {
         }
         .background(Theme.bg)
         .searchable(text: $query, placement: .toolbar, prompt: "Filter projects")
+        .searchFocused($filterFocused)
+        // "/" focuses the filter, as on the dashboard; Esc in it clears and leaves it (the field's own).
+        .macKey(44, modifiers: []) { filterFocused = true }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("New Project", systemImage: "plus", action: newProject)

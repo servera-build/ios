@@ -64,6 +64,8 @@ struct ProjectCanvas: View {
     /// stays after a pinch, starts afresh, so nothing is left half-done.
     @State private var panStart: (camera: Camera, translation: CGSize, location: CGPoint)?
     @State private var pinchStart: Camera?
+    /// The card under the pointer (the Mac): its lines light up, as on the dashboard.
+    @State private var hovered: UUID?
     #if os(macOS)
     /// The project window's commands: ⌘+, ⌘− and ⌘0 zoom the canvas from the View menu.
     @Environment(MacProjectCommands.self) private var macCommands: MacProjectCommands?
@@ -80,7 +82,7 @@ struct ProjectCanvas: View {
             }
             .overlay(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
-                    EdgeLayer(connections: connections, boxes: boxes, origin: world.origin, focus: selectedID ?? lifted,
+                    EdgeLayer(connections: connections, boxes: boxes, origin: world.origin, focus: selectedID ?? lifted ?? hovered,
                               fadeOthers: selectedID != nil && lifted == nil)
                     ForEach(services) { item in
                         if let box = boxes[item.id] {
@@ -176,6 +178,11 @@ struct ProjectCanvas: View {
             .offset(x: box.minX - origin.x, y: box.minY - origin.y)
             .zIndex(isLifted ? 2 : selected ? 1 : 0)
             .onTapGesture { selectedID = item.id }
+            #if os(macOS)
+            .onHover { inside in
+                if inside { hovered = item.id } else if hovered == item.id { hovered = nil }
+            }
+            #endif
             .gesture(liftGesture(for: item.id, origin: box.origin))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(named: "Open") { selectedID = item.id }

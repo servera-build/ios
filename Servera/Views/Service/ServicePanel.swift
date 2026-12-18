@@ -114,6 +114,7 @@ struct ServicePanel: View {
         .task(id: request) { await apply(request) }
         #if os(macOS)
         // The Service menu works on the service open here: redeploy, restart, its tabs (⌥⌘1…).
+        .modifier(MacPanelDigits(tabs: PanelTab.tabs(for: context.item), select: { tab = $0 }))
         .macMenus(service: MacServiceFocus(context: context, tabs: PanelTab.tabs(for: context.item), select: { tab = $0 }, close: onClose),
                   token: "\(context.service.id)-\(context.item.deployment?.id.uuidString ?? "")-\(PanelTab.tabs(for: context.item).count)")
         #endif

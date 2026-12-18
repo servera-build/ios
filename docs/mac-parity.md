@@ -89,7 +89,7 @@ Web: `features/projects/ProjectsPage.tsx`, `app/HomeBar.tsx`. iPhone: `Installat
   with New Project and Import from Railway), the sort menu (Recent Activity, Name, Date Created,
   remembered), the grid / list switch (remembered), the "N failing" filter, the filter matching
   service names too, and service tiles on cards that open that service with a "name · state" tooltip.
-- **Partial: project filter keys.** `/` does not focus the filter (⌘F does, the toolbar's own).
+- Project filter keys: at parity on the Mac (`/` focuses the filter, Esc clears it).
 - **Missing: `#import` / `#new` hash entry points.** The web's last welcome step opens these dialogs. The iPhone reaches them only through New Project.
 
 ## 3. New project flows
@@ -125,7 +125,7 @@ Web: `features/project/ProjectPage.tsx`, `ProjectCanvas.tsx`, `ConnectionEdge.ts
 - Canvas controls, panning and moving cards are at parity on the Mac: zoom out, zoom in and fit
   buttons, ⌘+/⌘−/⌘0/⌘9, scroll-wheel and trackpad panning, ⌘-scroll zoom, pinch, and a plain drag
   moves a card (saved on drop).
-- **Missing: hover highlighting.** Hovering a card on the web highlights its connections (`onNodeMouseEnter` → `hoveredId`). Touch has no hover. *Mac note.*
+- Hover highlighting: at parity on the Mac (a card's lines light up under the pointer). Was: Hovering a card on the web highlights its connections (`onNodeMouseEnter` → `hoveredId`). Touch has no hover. *Mac note.*
 - **Missing: drop a Compose file on the canvas.**
   - Web: dropping a `.yml`/`.yaml` file shows a "Drop a Compose file" overlay, then opens the import preview for this project.
   - Web: dropping any other file shows a toast: "Drop a Compose file (.yml or .yaml) to import its services".
@@ -219,8 +219,8 @@ The tab set and order are identical:
 
 ### 10.1 Panel shell (`ServicePanel.tsx` vs `Service/ServicePanel.swift`)
 
-- **Partial: keyboard.**
-  - Web: bare `1`–`N` switch tabs; the Mac uses ⌥⌘1… from the Service menu (bare digits would reach the menu before a text field). Tab pills do not show their number.
+- **Keyboard: at parity on the Mac.**
+  - Bare `1`–`7` switch tabs (not while typing in a field, an editor or the terminal), and ⌥⌘1… from the Service menu. Tab pills do not show their number.
   - Esc closes the panel on the Mac too ("Close (Esc)").
 - **Bug / partial: Terminal tab shown to non-admins on databases.** The iPhone always calls `PanelTab.tabs(for:)` with the default `projectAdmin: true`. The server then refuses the session.
 - **Missing: "changed" dot** on the Variables and Settings tab labels when they hold undeployed changes.
@@ -577,7 +577,7 @@ The dialog opens with `?` (outside text fields) or from the account menu's "Keyb
 | ⇧↵ | Deploy the pending changes (on the canvas, not while typing) |
 | ⌘+ / ⌘− / ⌘0 | Terminal type size |
 
-Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), bare 1–7 in the panel, every `/` focus shortcut, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits, the volume panel and deployment sheet (they close with the sheet's own Cancel/Done), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
+Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), every `/` focus shortcut except the Projects filter, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits, the volume panel and deployment sheet (they close with the sheet's own Cancel/Done), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
 
 ### 18.3 Command palettes
 

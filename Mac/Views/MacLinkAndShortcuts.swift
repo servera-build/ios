@@ -65,6 +65,7 @@ struct MacShortcutsView: View {
             ("⇧⌘P  ⌥⌘S  ⌥⌘A", "Projects, Servers, Agents"),
             ("⇧⌘R", "Reload"),
             ("⌘,", "Settings"),
+            ("/", "Filter the projects"),
         ]),
         ("Project", [
             ("⌘N", "Add a service"),
@@ -74,7 +75,7 @@ struct MacShortcutsView: View {
             ("⇧↵", "Deploy the pending changes"),
         ]),
         ("Service panel", [
-            ("⌥⌘1 – ⌥⌘9", "Switch sections"),
+            ("1 – 7  ⌥⌘1 – ⌥⌘9", "Switch sections"),
             ("⌘R  ⌃⌘R", "Redeploy, restart"),
             ("Esc", "Close the panel"),
             ("⌘S", "Deploy a function's code"),

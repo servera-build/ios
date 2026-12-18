@@ -47,7 +47,7 @@ private struct MacKeyCatcher: NSViewRepresentable {
                 guard let self, let window = self.window, event.window === window, window.attachedSheet == nil,
                       event.keyCode == self.keyCode,
                       event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function]) == self.modifiers,
-                      !(window.firstResponder is NSText)
+                      !Self.typing(in: window)
                 else { return event }
                 self.action?()
                 return nil
@@ -57,6 +57,36 @@ private struct MacKeyCatcher: NSViewRepresentable {
         func stop() {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
+        }
+
+        /// A field, an editor or the terminal has the keyboard.
+        static func typing(in window: NSWindow) -> Bool {
+            guard let responder = window.firstResponder else { return false }
+            if responder is NSText { return true }
+            // The terminal and other text views take keys as text; SwiftUI's own hosting view does not count.
+            if let view = responder as? NSView, view is NSTextInputClient, !String(describing: type(of: view)).contains("Hosting") {
+                return true
+            }
+            return false
+        }
+    }
+}
+#endif
+
+#if os(macOS)
+/// 1 to 7 switch the service panel's sections, as on the dashboard (not while typing).
+struct MacPanelDigits: ViewModifier {
+    let tabs: [PanelTab]
+    let select: (PanelTab) -> Void
+    private static let codes: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
+
+    func body(content: Content) -> some View {
+        content.background {
+            ZStack {
+                ForEach(Array(tabs.prefix(9).enumerated()), id: \.offset) { index, tab in
+                    Color.clear.macKey(Self.codes[index], modifiers: []) { select(tab) }
+                }
+            }
         }
     }
 }

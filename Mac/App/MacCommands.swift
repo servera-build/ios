@@ -98,6 +98,9 @@ struct MacCommands: Commands {
     private var service: MacServiceFocus? { MacActive.shared.front?.service }
 
     var body: some Commands {
+        // The app delegate opens a main window through this when a notification or a link
+        // arrives with none open.
+        let _ = MacActive.shared.openMain = { [openWindow] in openWindow(id: "main") }
         CommandGroup(replacing: .newItem) {
             Button("New Service…") { project?.showPalette(addOnly: true) }
                 .keyboardShortcut("n")
@@ -181,6 +184,16 @@ final class MacActive {
     private var entries: [Int: Entry] = [:]
     /// The main window last in front: links and notifications open their place there.
     var frontMain: Int?
+    var openMain: (() -> Void)?
+
+    /// A main window to follow a link in: the one there is, or a new one.
+    func ensureMain() {
+        let open = NSApp.windows.contains { $0.isVisible && $0.windowNumber == frontMain }
+        if !open {
+            frontMain = nil
+            openMain?()
+        }
+    }
 
     var front: Entry? {
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return nil }
