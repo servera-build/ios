@@ -71,15 +71,13 @@ struct DSTextStyle: ViewModifier {
         let font: Font = design == .mono
             ? .system(size: size, weight: weight, design: .monospaced)
             : .system(size: size, weight: weight)
-        let natural = Self.naturalLineHeight(size: size, mono: design == .mono)
-        let box = (size * leading.rawValue).rounded(.toNearestOrAwayFromZero)
-        let extra = max(0, box - natural)
+        // Each line takes the CSS line box (size × line-height), above or below the font's own.
+        let box = size * leading.rawValue
         let em = tracking ?? (design == .display ? DS.Text.headingTracking : design == .mono ? 0 : DS.Text.tracking)
         return content
             .font(font)
             .tracking(size * em)
-            .lineSpacing(extra)
-            .padding(.vertical, extra / 2)
+            .lineHeight(.exact(points: box))
     }
 
     /// The height AppKit gives one line of the system font at this size.
