@@ -80,6 +80,9 @@ struct MacSidebar: View {
                 .dsHairline(.top)
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        // The dashboard's chrome colour (bg-subtle), solid: not the system's material, which
+        // shifts with the wallpaper.
+        .background(DS.bgSubtle)
     }
 
     private func place(_ nav: MacNav, _ title: String, _ icon: DSIcons, trailing: String? = nil, ai: Bool = false,

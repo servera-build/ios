@@ -19,8 +19,7 @@ extension View {
     func macPageColumn() -> some View { modifier(MacPageColumn()) }
 }
 
-/// ProjectLogo.tsx: a project's logo, or until it has one the Servera mark as an outline, standing
-/// bare (the Mac uses no icon tiles).
+/// ProjectLogo.tsx: a project's logo, or the mark as an outline on a quiet square until it has one.
 struct MacProjectLogo: View {
     enum Size {
         case xs, sm, md, lg, xl
@@ -57,10 +56,14 @@ struct MacProjectLogo: View {
                     .clipShape(shape)
                     .overlay(shape.strokeBorder(DS.border, lineWidth: 1))
             } else {
-                MarkOutline()
-                    .stroke(DS.fgSubtle, style: StrokeStyle(lineWidth: (size == .xl ? 0.9 : 1.6) * size.side * 0.86 / 26, lineJoin: .round))
-                    .frame(width: size.side * 0.86, height: size.side * 0.86)
+                // The dashboard's avatar for a project without a logo (the sidebar draws its marks bare).
+                shape.fill(DS.surface3)
                     .frame(width: size.side, height: size.side)
+                    .overlay {
+                        MarkOutline()
+                            .stroke(DS.fgSubtle, style: StrokeStyle(lineWidth: (size == .xl ? 0.9 : 1.6) * size.side * 0.72 / 26, lineJoin: .round))
+                            .frame(width: size.side * 0.72, height: size.side * 0.72)
+                    }
             }
         }
         .accessibilityHidden(true)

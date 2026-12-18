@@ -82,7 +82,19 @@ extension View {
         return popover(isPresented: isPresented, arrowEdge: edge) {
             VStack(alignment: .leading, spacing: 0) { body }
                 .frame(width: width)
-                .presentationBackground(DS.surface)
+                .dsPopoverBackground()
+        }
+    }
+}
+
+extension View {
+    /// A popover's ground: the dashboard's material over the page colour (bg-material on a page).
+    func dsPopoverBackground() -> some View {
+        presentationBackground {
+            ZStack {
+                DS.bg
+                DS.material
+            }
         }
     }
 }

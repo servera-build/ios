@@ -149,7 +149,7 @@ extension View {
     func macPanelFrame() -> some View {
         self
             .clipShape(.rect(cornerRadius: DS.Radius.panel, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 0.5))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 1))
             .dsShadow(MacPanelShadow.shadow, radius: DS.Radius.panel)
     }
 }

@@ -333,7 +333,7 @@ struct MacProjectCard: View {
             HStack(spacing: 12) {
                 MacEnvLine(environments: project.environments ?? [])
                 Spacer(minLength: 0)
-                Text(relativeTime(project.lastActivity)).ds(DS.Text.caption).foregroundStyle(DS.fgSubtle).fixedSize()
+                Text(DSFormat.relative(project.lastActivity)).ds(DS.Text.caption).foregroundStyle(DS.fgSubtle).fixedSize()
             }
             .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 6)
         }
@@ -649,7 +649,7 @@ private struct MacProjectTableRow: View {
                 if services.isEmpty { Text("None").ds(DS.Text.caption).foregroundStyle(DS.fgSubtle) }
             }
             MacEnvLine(environments: project.environments ?? [])
-            Text(relativeTime(project.lastActivity)).ds(DS.Text.caption).foregroundStyle(DS.fgSubtle)
+            Text(DSFormat.relative(project.lastActivity)).ds(DS.Text.caption).foregroundStyle(DS.fgSubtle)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             MacStarButton(on: project.favorite == true, visible: hovering, name: project.name, action: star)
         }

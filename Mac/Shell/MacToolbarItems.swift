@@ -20,7 +20,7 @@ struct MacSearchButton: View {
             }
             .foregroundStyle(hovering ? DS.fgMuted : DS.fgSubtle)
             .padding(.leading, 12).padding(.trailing, 6)
-            .frame(width: 240, height: 32)
+            .frame(width: 240, height: 28)
             .background(hovering ? DS.surface2 : DS.surface2.opacity(0.7), in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
             .contentShape(.rect)
@@ -62,7 +62,7 @@ struct MacHealthButton: View {
             }
             .foregroundStyle(hovering || open ? DS.fg : DS.fgMuted)
             .padding(.horizontal, 12)
-            .frame(height: 32)
+            .frame(height: 28)
             .background(hovering || open ? DS.surface2 : .clear, in: .capsule)
             .contentShape(.capsule)
         }

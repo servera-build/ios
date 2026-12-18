@@ -46,6 +46,7 @@ struct MacProjectDetail: View {
             .navigationTitle(project.name)
             .toolbar(removing: .title)
             .toolbar { projectToolbar }
+            .macToolbarGround()
         .macMenus(project: commands)
         // The add menu's forms (repository, image, function, cron, database, template), shown from
         // the content: a sheet on a toolbar item does not show on the Mac.

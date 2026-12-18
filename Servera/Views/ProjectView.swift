@@ -399,7 +399,7 @@ struct ServiceNode: View {
         let changes = pendingChanges
         let changed = changes > 0 && !status.busy
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: NodeCardMetrics.iconGap) {
                 ServiceIcon(item, size: 28)
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 4) {
@@ -436,10 +436,18 @@ struct ServiceNode: View {
                 if let count = item.attention?.count, count > 0 {
                     Spacer(minLength: 8)
                     HStack(spacing: 4) {
+                        #if os(macOS)
+                        // AttentionMark: a 15-point triangle and the count in caption semibold.
+                        DSIcon(.triangleExclamationPoint, size: 15)
+                        Text("\(count)").ds(DS.Text.caption, .semibold, leading: .none).monospacedDigit()
+                        #else
                         Image(systemName: "exclamationmark.triangle")
                         Text("\(count)").monospacedDigit()
+                        #endif
                     }
+                    #if os(iOS)
                     .font(.footnote.weight(.semibold))
+                    #endif
                     .foregroundStyle(Theme.warning)
                     .accessibilityLabel(count == 1 ? "1 item needs attention" : "\(count) items need attention")
                 }
@@ -501,8 +509,10 @@ struct ServiceNode: View {
 private enum NodeCardMetrics {
     #if os(macOS)
     static let statusGap: CGFloat = 28
+    static let iconGap: CGFloat = 18
     #else
     static let statusGap: CGFloat = 24
+    static let iconGap: CGFloat = 14
     #endif
 }
 

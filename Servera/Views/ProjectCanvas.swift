@@ -459,7 +459,13 @@ private struct DotsShape: Shape {
         while y < rect.height + gap {
             var x = x0
             while x < rect.width + gap {
+                #if os(macOS)
+                // On a pixel's centre, as the dashboard's dots land: one crisp dot, not four faint ones.
+                let cx = x.rounded(.down) + 0.5, cy = y.rounded(.down) + 0.5
+                path.addEllipse(in: CGRect(x: cx - radius, y: cy - radius, width: radius * 2, height: radius * 2))
+                #else
                 path.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+                #endif
                 x += gap
             }
             y += gap
@@ -607,14 +613,13 @@ private struct MacCanvasControl: View {
                 DSIcon(icon, size: 12, stroke: 3)
             }
             .frame(width: 12, height: 12)
-                .foregroundStyle(hovering ? DS.fg : DS.fgMuted)
+                .foregroundStyle(DS.fg.opacity(hovering ? 1 : 0.8))
                 .frame(width: 26, height: 26)
                 .background(hovering ? DS.surface2 : DS.surface)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .overlay(alignment: .bottom) { DS.border.frame(height: 1) }
         .dsTooltip(label, side: .trailing)
         .accessibilityLabel(label)
     }

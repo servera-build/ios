@@ -396,7 +396,7 @@ struct MacActivityFeed: View {
             VStack(alignment: .leading, spacing: 2) {
                 (Text(name).fontWeight(.medium).foregroundStyle(DS.fg) + Text(" ") + Text(status.label.lowercased()).foregroundStyle(DS.fgMuted))
                     .ds(DS.Text.body).lineLimit(1)
-                Text([trigger.prefix(1).uppercased() + trigger.dropFirst(), projRelative(d.createdAt)].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([trigger, DSFormat.relative(d.createdAt)].filter { !$0.isEmpty }.joined(separator: " · "))
                     .ds(DS.Text.caption).foregroundStyle(DS.fgSubtle)
             }
             Spacer(minLength: 0)
@@ -411,7 +411,7 @@ struct MacActivityFeed: View {
         let count = set.summary.reduce(0) { $0 + $1.settings.count + $1.variables.count + $1.shared.count }
         let title = set.message.isEmpty ? "Changes to \(services.joined(separator: ", "))" : set.message
         let line = [set.author ?? "", set.message.isEmpty ? "" : services.joined(separator: ", "),
-                    count > 0 ? projPlural(count, "change") : "", projRelative(set.createdAt)].filter { !$0.isEmpty }.joined(separator: " · ")
+                    count > 0 ? projPlural(count, "change") : "", DSFormat.relative(set.createdAt)].filter { !$0.isEmpty }.joined(separator: " · ")
         let expanded = open.contains(set.id)
         let (t, busy) = tone(status)
         return VStack(alignment: .leading, spacing: 0) {
@@ -551,7 +551,7 @@ struct MacProjectPickers: View {
                     Text("New Project")
                 }), select: { pickingProject = false; newProject() })], close: { pickingProject = false })
                 .frame(width: 320)
-                .presentationBackground(DS.surface)
+                .dsPopoverBackground()
             }
             if let current {
                 Text("/").ds(DS.Text.title, .light, leading: .none).foregroundStyle(DS.fgSubtle)
@@ -565,7 +565,7 @@ struct MacProjectPickers: View {
                 }
                 .accessibilityLabel("Environment: \(current.name). Switch environment")
                 .popover(isPresented: $pickingEnvironment, arrowEdge: .bottom) {
-                    environmentPicker(current).frame(width: 320).presentationBackground(DS.surface)
+                    environmentPicker(current).frame(width: 320).dsPopoverBackground()
                 }
             }
         }

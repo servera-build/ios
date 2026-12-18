@@ -71,6 +71,8 @@ struct MacSettingsPage: View {
             .macPageColumn()
         }
         .background(DS.bg)
+        // The panes name themselves in their header; the window's title is the place.
+        .navigationTitle("Settings")
     }
 
     private var nav: some View {

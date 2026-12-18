@@ -258,9 +258,11 @@ struct DSFieldChrome: ViewModifier {
     var radius: CGFloat = DS.Radius.control
     @Environment(\.isEnabled) private var enabled
 
+    @Environment(\.dsFieldOpacity) private var fieldOpacity
+
     func body(content: Content) -> some View {
         content
-            .background(DS.field, in: .rect(cornerRadius: radius, style: .continuous))
+            .background(DS.field.opacity(fieldOpacity), in: .rect(cornerRadius: radius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(invalid ? DS.danger : focused ? DS.fgSubtle : DS.borderStrong, lineWidth: 1)
@@ -275,6 +277,11 @@ struct DSFieldChrome: ViewModifier {
             .opacity(enabled ? 1 : 0.6)
             .animation(.dsHover, value: focused)
     }
+}
+
+extension EnvironmentValues {
+    /// How opaque fields are: 1, or less where a page shows through them (the entrance).
+    @Entry var dsFieldOpacity: Double = 1
 }
 
 extension View {

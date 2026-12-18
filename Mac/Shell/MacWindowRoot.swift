@@ -15,3 +15,12 @@ struct MacWindowRoot: ViewModifier {
 extension View {
     func macWindowRoot() -> some View { modifier(MacWindowRoot()) }
 }
+
+extension View {
+    /// The window toolbar on every page: the page's own colour under it and the dashboard's
+    /// hairline below, so a page with a canvas and one with a list look the same.
+    func macToolbarGround() -> some View {
+        toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+            .toolbarBackground(DS.bg, for: .windowToolbar)
+    }
+}

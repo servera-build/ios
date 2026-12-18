@@ -111,6 +111,7 @@ struct MacMainView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(DS.bg)
                 .toolbar { homeToolbar }
+                .macToolbarGround()
         }
         .navigationTitle(title)
         .onChange(of: MacSettingsState.shared.openRequest) { selection = .settings }

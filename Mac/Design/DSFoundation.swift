@@ -233,6 +233,33 @@ enum DSFormat {
 
     static func megabytes(_ mb: Double) -> String { bytes(mb * 1024 * 1024) }
 
+    /// relativeTime(): en-GB short, rounded to the nearest unit ("7 min ago", "yesterday",
+    /// "2 days ago"), a date after 30 days ("4 Mar 2026").
+    static func relative(_ date: Date?, now: Date = .now) -> String {
+        guard let date else { return "—" }
+        let diff = (date.timeIntervalSince(now)).rounded()
+        let a = abs(diff)
+        func say(_ n: Double, _ unit: String, _ plural: String? = nil) -> String {
+            let v = Int(n.rounded())
+            let word = abs(v) == 1 ? unit : (plural ?? unit)
+            return v < 0 ? "\(-v) \(word) ago" : "in \(v) \(word)"
+        }
+        if a < 10 { return "just now" }
+        if a < 60 { return say(diff, "sec") }
+        if a < 3600 { return say(diff / 60, "min") }
+        if a < 86_400 { return say(diff / 3600, "hr") }
+        if a < 86_400 * 30 {
+            let days = Int((diff / 86_400).rounded())
+            switch days {
+            case 0: return "today"
+            case -1: return "yesterday"
+            case 1: return "tomorrow"
+            default: return say(Double(days), "day", "days")
+            }
+        }
+        return date.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "en_GB")))
+    }
+
     /// percent(): "<0.1%" for a sliver, else `digits` decimals.
     static func percent(_ n: Double, digits: Int = 1) -> String {
         guard n.isFinite else { return "—" }

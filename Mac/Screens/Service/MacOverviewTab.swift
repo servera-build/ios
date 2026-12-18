@@ -113,7 +113,7 @@ struct MacDeployRow: View {
                 DSStatusDot(tone: d.status == .active ? .success : MacTone.of(d.status), busy: d.inProgress)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(d.title).ds(DS.Text.body).foregroundStyle(DS.fg).lineLimit(1)
-                    Text(reason ?? "\(relativeTime(d.createdAt)) \(triggerName(d.trigger))")
+                    Text(reason ?? "\(DSFormat.relative(d.createdAt)) \(triggerName(d.trigger))")
                         .ds(DS.Text.caption).foregroundStyle(reason != nil && danger ? DS.danger : DS.fgSubtle).lineLimit(1)
                 }
                 Spacer(minLength: 8)
@@ -174,7 +174,7 @@ private struct MacStatusHero: View {
                 Circle().fill(DS.danger).frame(width: 10, height: 10)
                 Text(DeploymentTone.label(d.status)).ds(DS.Text.heading, .bold, design: .display, leading: .none, tracking: -0.025)
                     .foregroundStyle(DS.danger)
-                Text(relativeTime(d.finishedAt ?? d.updatedAt ?? d.createdAt)).ds(DS.Text.body).foregroundStyle(DS.fgMuted).padding(.leading, 4)
+                Text(DSFormat.relative(d.finishedAt ?? d.updatedAt ?? d.createdAt)).ds(DS.Text.body).foregroundStyle(DS.fgMuted).padding(.leading, 4)
             }
             Text(oom ? "It ran out of memory. Raise its memory limit or find what holds on to memory."
                      : (d.statusDetail.flatMap { $0.isEmpty ? nil : $0 } ?? "It stopped without a message."))
@@ -217,7 +217,14 @@ private struct MacStatusHero: View {
                         .foregroundStyle(DS.fg)
                 }
                 if let summary = summary(d) {
-                    Text(summary).ds(DS.Text.body).foregroundStyle(DS.fgMuted).lineLimit(1)
+                    // The message gives way; when it was stays in view.
+                    let parts = summary.components(separatedBy: " · ")
+                    HStack(spacing: 0) {
+                        Text(parts.dropLast().joined(separator: " · ")).lineLimit(1).truncationMode(.tail)
+                        if parts.count > 1 { Text(" · \(parts.last!)").fixedSize() }
+                        if parts.count == 1 { Text(summary).lineLimit(1) }
+                    }
+                    .ds(DS.Text.body).foregroundStyle(DS.fgMuted)
                 }
             }
             Spacer(minLength: 8)
@@ -260,10 +267,10 @@ private struct MacStatusHero: View {
         }
         if d.status == .active {
             if let schedule { return "\(d.title) · runs \(MacCron.describe(schedule)) (UTC)" }
-            return "\(d.title) · \(relativeTime(d.liveAt ?? d.startedAt ?? d.updatedAt ?? d.createdAt))"
+            return "\(d.title) · \(DSFormat.relative(d.liveAt ?? d.startedAt ?? d.updatedAt ?? d.createdAt))"
         }
-        if d.inProgress { return "Started \(relativeTime(d.createdAt))" }
-        if d.status == .removed { return "Stopped \(relativeTime(d.finishedAt ?? d.updatedAt ?? d.createdAt))" }
+        if d.inProgress { return "Started \(DSFormat.relative(d.createdAt))" }
+        if d.status == .removed { return "Stopped \(DSFormat.relative(d.finishedAt ?? d.updatedAt ?? d.createdAt))" }
         return nil
     }
 

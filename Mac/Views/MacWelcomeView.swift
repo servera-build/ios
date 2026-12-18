@@ -32,9 +32,15 @@ struct WelcomeView: View {
                             Text("Servera").ds(DS.Text.subtitle, .semibold, tracking: -0.01).foregroundStyle(DS.fg)
                         }
                         .padding(.leading, 36).padding(.top, 52)
-                        (Text("Your apps,\n").foregroundStyle(DS.fg) + Text("on your servers.").foregroundStyle(DS.fgMuted))
-                            .ds(DS.Text.hero, .semibold, leading: .none, tracking: -0.03)
-                            .lineHeight(.exact(points: DS.Text.hero * 1.05))
+                        // Two lines of leading-[1.05], each in its own 42-point line box.
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("Your apps,").foregroundStyle(DS.fg)
+                                .frame(height: DS.Text.hero * 1.05)
+                            Text("on your servers.").foregroundStyle(DS.fgMuted)
+                                .frame(height: DS.Text.hero * 1.05)
+                        }
+                        .font(.system(size: DS.Text.hero, weight: .semibold))
+                        .tracking(DS.Text.hero * -0.03)
                             .frame(maxWidth: 420, alignment: .leading)
                             .padding(.leading, 36)
                             .padding(.top, proxy.size.height * 0.28)
@@ -81,6 +87,8 @@ struct WelcomeView: View {
             }
         }
         .background(DS.bg)
+        // The entrance's fields let the dots show through (field at 55%), as the dashboard's do.
+        .environment(\.dsFieldOpacity, 0.55)
         .frame(minWidth: 560, minHeight: 620)
         .dsDialog(isPresented: $pasteFailed) {
             DSDialog(title: "No link to paste", description: "Copy the link under the QR code in your dashboard, then paste it here.") {
