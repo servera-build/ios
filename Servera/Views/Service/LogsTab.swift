@@ -7,6 +7,10 @@ struct LogsTab: View {
     @State private var query = ""
     @State private var connected = false
     @State private var lost = false
+    #if os(macOS)
+    /// Paused: the lines on screen stay; new ones wait until Resume.
+    @State private var frozen: [RuntimeLogLine]?
+    #endif
 
     private static let limit = 2000
 
@@ -31,9 +35,22 @@ struct LogsTab: View {
                 }
                 .font(.caption.weight(.medium))
                 .foregroundStyle(Theme.fgMuted)
+                #if os(macOS)
+                macTools
+                #endif
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
+            #if os(macOS)
+            if frozen != nil {
+                Text("Paused · new lines wait until you resume")
+                    .font(.caption)
+                    .foregroundStyle(Theme.fgMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
+            #endif
             LogLines(lines: filtered.map { ($0.ts, $0.level == "error" ? "stderr" : $0.stream ?? "stdout", $0.line) },
                      empty: connected ? (query.isEmpty ? "No output yet" : "No line matches") : "Connecting…")
         }
@@ -42,8 +59,43 @@ struct LogsTab: View {
 
     private var filtered: [RuntimeLogLine] {
         let q = query.trimmingCharacters(in: .whitespaces)
+        #if os(macOS)
+        let lines = frozen ?? self.lines
+        #endif
         return q.isEmpty ? lines : lines.filter { $0.line.localizedCaseInsensitiveContains(q) }
     }
+
+    #if os(macOS)
+    /// The Mac's tools beside the filter (LogViewer.tsx): pause, download what is shown, and the
+    /// project's Logs searching this service.
+    private var macTools: some View {
+        HStack(spacing: 2) {
+            Button { frozen = frozen == nil ? lines : nil } label: {
+                Image(systemName: frozen == nil ? "pause" : "play").frame(width: 28, height: 28).contentShape(.rect)
+            }
+            .help(frozen == nil ? "Pause" : "Resume")
+            Button {
+                let text = filtered.map { "\(ISO8601DateFormatter.withFraction.string(from: $0.ts)) \($0.line)" }.joined(separator: "\n")
+                MacSave.text(text, name: "\(context.service.name)-logs.txt")
+            } label: {
+                Image(systemName: "arrow.down.to.line").frame(width: 28, height: 28).contentShape(.rect)
+            }
+            .help("Download the lines shown")
+            .disabled(filtered.isEmpty)
+            Button {
+                let name = context.service.name
+                let query = "@service:" + (name.contains(" ") ? "\"\(name)\"" : name)
+                MacLinks.shared.section = (context.projectID, .logs, nil, query)
+            } label: {
+                Image(systemName: "arrow.up.right").frame(width: 28, height: 28).contentShape(.rect)
+            }
+            .help("Open in the project's Logs")
+        }
+        .buttonStyle(.plain)
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(Theme.fgMuted)
+    }
+    #endif
 
     /// Follows the stream; on a dropped connection, waits a moment and follows again, starting over
     /// from the lines the server replays.

@@ -102,6 +102,11 @@ enum MacDriver {
             case "scroll" where numbers.count >= 4:
                 scroll(at: CGPoint(x: numbers[0], y: numbers[1]), dx: numbers[2], dy: numbers[3], command: numbers.count > 4 && numbers[4] == 1)
             case "key": key(args)
+            case "hidreturn":
+                // A real Return, for windows outside the app (the sandbox's save panel).
+                for down in [true, false] {
+                    CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)?.post(tap: .cghidEventTap)
+                }
             case "type": for character in args { key(String(character)) }
             default: NSLog("macDrive: unknown step \(step)")
             }

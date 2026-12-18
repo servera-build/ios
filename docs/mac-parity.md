@@ -279,9 +279,8 @@ The tab set and order are identical:
 
 - The HTTP view is at parity on the Mac (Output | HTTP, the last 200 requests with a filter, the
   user agent on hover, every 5 s); the iPhone still has Output only.
-- **Missing: Pause / Resume**, with "Paused · new lines wait until you resume".
-- **Missing: Download** of the shown lines (`<service>-logs.txt`).
-- **Missing: "Open in the project's Logs"** (pre-filtered with `@service:<name>`).
+- Pause / Resume, Download of the shown lines (a save panel) and "Open in the project's Logs"
+  (pre-filtered with `@service:<name>`): at parity on the Mac; missing on the iPhone.
 - **Missing: follow mode and the jump buttons.** The iPhone always scrolls to the bottom, even while the user reads older lines.
 - **Missing: filter match highlighting**, `/` to focus the filter, and Esc to clear it.
 - **Partial: per-line details.**

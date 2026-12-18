@@ -16,6 +16,8 @@ struct MacProjectDetail: View {
     @State private var narrow = false
     /// The settings section a dashboard address asked for.
     @State private var settingsStart: ProjSettingsSection?
+    /// The search the project's Logs opens with (a service's "Open in the project's Logs").
+    @State private var logsQuery: String?
     @State private var links = MacLinks.shared
 
     init(installation: Installation, project: ProjectSummary) {
@@ -30,18 +32,7 @@ struct MacProjectDetail: View {
     }
 
     var body: some View {
-        Group {
-            switch commands.section {
-            case .architecture:
-                ProjectView(installation: installation, project: project, environmentID: $environmentID)
-            case .observability:
-                if let context { NavigationStack { ObservabilityScreen(context: context) } }
-            case .logs:
-                if let context { NavigationStack { ProjectLogsScreen(context: context) } }
-            case .settings:
-                if let context { NavigationStack { ProjectSettingsScreen(context: context, start: settingsStart).id(settingsStart) } }
-            }
-        }
+        sectionContent
         .frame(minWidth: 640, minHeight: 480)
         .background(Theme.bg)
         .onGeometryChange(for: Bool.self) { $0.size.width < 1000 } action: { narrow = $0 }
@@ -86,6 +77,7 @@ struct MacProjectDetail: View {
             guard let asked = links.section, asked.project == project.id else { return }
             links.section = nil
             settingsStart = asked.settings
+            logsQuery = asked.query
             commands.section = asked.section
         }
         .onDisappear { terminals.closeAll() }
@@ -109,6 +101,20 @@ struct MacProjectDetail: View {
                 let wanted = model.destination?.projectID == project.id ? model.destination?.environmentID : nil
                 environmentID = wanted ?? environments.first { $0.name == "production" }?.id ?? environments.first?.id
             }
+        }
+    }
+
+    @ViewBuilder
+    private var sectionContent: some View {
+        switch commands.section {
+        case .architecture:
+            ProjectView(installation: installation, project: project, environmentID: $environmentID)
+        case .observability:
+            if let context { NavigationStack { ObservabilityScreen(context: context) } }
+        case .logs:
+            if let context { NavigationStack { ProjLogsView(context: context, initialQuery: logsQuery ?? "").id(logsQuery) } }
+        case .settings:
+            if let context { NavigationStack { ProjectSettingsScreen(context: context, start: settingsStart).id(settingsStart) } }
         }
     }
 

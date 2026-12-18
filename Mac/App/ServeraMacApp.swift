@@ -110,7 +110,7 @@ final class MacLinks {
     /// A dashboard address to follow, for the main window of its installation.
     var dashboard: MacDashboardLink?
     /// A project's section a dashboard address asked for, for its project's window.
-    var section: (project: UUID, section: MacProjectSection, settings: ProjSettingsSection?)?
+    var section: (project: UUID, section: MacProjectSection, settings: ProjSettingsSection?, query: String?)?
     /// Why a link handed over could not be opened.
     var failure: String?
 

@@ -202,8 +202,12 @@ struct ProjLogsView: View {
         return Menu {
             Section("Download \(lines.count) lines as…") {
                 ForEach(ProjLogFormat.Export.allCases, id: \.self) { f in
+                    #if os(macOS)
+                    Button(f.title) { MacSave.text(ProjLogFormat.export(lines, f), name: "\(name).\(f.fileExtension)") }
+                    #else
                     ShareLink(item: ProjLogExport(lines: lines, format: f, name: name),
                               preview: SharePreview("\(name).\(f.fileExtension)")) { Text(f.title) }
+                    #endif
                 }
             }
             Section("Copy as…") {

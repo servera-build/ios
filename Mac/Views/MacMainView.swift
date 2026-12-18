@@ -279,7 +279,7 @@ struct MacMainView: View {
             openSettings()
         case .project(let destination, let section, let settings):
             if let project = destination.projectID, section != .architecture || settings != nil {
-                links.section = (project, section, settings)
+                links.section = (project, section, settings, nil)
             }
             model.open(destination)
         }

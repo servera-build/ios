@@ -102,8 +102,8 @@ targets:
         com.apple.security.app-sandbox: true
         # The installation's API, its event streams and the terminal's web socket.
         com.apple.security.network.client: true
-        # A project or workspace logo picked from a file.
-        com.apple.security.files.user-selected.read-only: true
+        # A logo picked from a file, logs and keys saved to a file the person picks.
+        com.apple.security.files.user-selected.read-write: true
     info:
       path: Mac/Info.plist
       properties:
