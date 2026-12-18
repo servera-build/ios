@@ -15,8 +15,8 @@ struct ServeraMacApp: App {
                 .macStyle()
                 .environment(delegate.model)
         }
-        .defaultSize(width: 1320, height: 860)
-        .windowToolbarStyle(.unified)
+        .defaultSize(width: 1440, height: 900)
+        .windowStyle(.hiddenTitleBar)
         // Links go to the app delegate, and on to the window in front: none opens a window of its own.
         .handlesExternalEvents(matching: [])
         .commands { MacCommands(model: delegate.model) }
@@ -28,20 +28,8 @@ struct ServeraMacApp: App {
                     .environment(delegate.model)
             }
         }
-        .defaultSize(width: 1240, height: 820)
-        .windowToolbarStyle(.unified)
-        .handlesExternalEvents(matching: [])
-
-        // Settings is a window like the others, not SwiftUI's Settings scene: that one's title bar
-        // left the split view's sidebar button below the window's buttons instead of beside them.
-        // ⌘, and Servera → Settings… open it (MacCommands).
-        Window("Settings", id: MacSettingsWindow.id) {
-            MacSettingsWindow()
-                .macStyle()
-                .environment(delegate.model)
-        }
-        .defaultSize(width: 920, height: 680)
-        .windowToolbarStyle(.unified(showsTitle: false))
+        .defaultSize(width: 1320, height: 860)
+        .windowStyle(.hiddenTitleBar)
         .handlesExternalEvents(matching: [])
 
         MenuBarExtra {

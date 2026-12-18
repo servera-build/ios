@@ -18,6 +18,8 @@ struct MacRootView: View {
                     .navigationTitle("Servera")
             }
         }
+        // The entrance has no bar: the window's buttons keep to a strip above its logo.
+        .macWindowRoot(barHeight: model.current == nil ? 32 : 56)
         #if DEBUG
         .background(MacDebugSettingsOpener())
         #endif
@@ -66,12 +68,12 @@ struct MacInstallationScope<Content: View>: View {
             .task { await live.run() }
             // A deploy that ends, a service that fails: the menu bar and notifications hear at once.
             .onChange(of: live.revision) { LiveNotifier.shared.poke() }
-            // Settings is a window of its own on the Mac: a screen that asks for a pane opens it there.
+            // Settings is a page of the main window: a screen that asks for a pane opens it there.
             .onChange(of: router.tab) {
                 guard router.tab == .settings else { return }
-                MacSettingsState.shared.pane = router.settingsPane.map { .pane($0) }
+                let pane = router.settingsPane.map { MacSettingsItem.pane($0) }
                 router.tab = .projects
-                openWindow.settings()
+                MacSettingsState.shared.open(pane)
             }
     }
 }

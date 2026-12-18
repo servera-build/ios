@@ -31,8 +31,15 @@ final class AppModel {
     /// Notifications on this phone, per installation.
     let push = PushRegistry()
 
-    private static let storeKey = "installations"
-    private static let currentKey = "currentInstallation"
+    #if DEBUG && os(macOS)
+    /// A development build launched with `-macStore <name>` keeps its own list of installations, so
+    /// checks run beside other development builds without signing them in or out.
+    private static let storeSuffix = UserDefaults.standard.string(forKey: "macStore").map { "-\($0)" } ?? ""
+    #else
+    private static let storeSuffix = ""
+    #endif
+    private static let storeKey = "installations" + storeSuffix
+    private static let currentKey = "currentInstallation" + storeSuffix
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.storeKey),

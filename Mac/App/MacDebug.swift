@@ -10,6 +10,8 @@ import SwiftUI
 /// - `-openLink servera://open?…` opens a place, as a notification would.
 /// - `-macAppearance dark|light` sets the app's appearance.
 /// - `-macSize 900x600` sets the main window's size.
+/// - `-macStore <name>` keeps a list of installations of its own; `-macIgnoreMouse YES` lets the
+///   real pointer pass, so captures show no hover.
 /// - `-macSettings <pane>|thisMac` opens Settings on a pane.
 /// - `-macPalette add|all` opens the command palette.
 @MainActor
@@ -45,6 +47,16 @@ enum MacDebug {
         }
         if let script = UserDefaults.standard.string(forKey: "macDrive") {
             Task { await MacDriver.run(script) }
+        }
+        // Captures without the real pointer's hover: the windows let it pass (the driver's events
+        // still reach them through the app).
+        if UserDefaults.standard.bool(forKey: "macIgnoreMouse") {
+            Task {
+                for _ in 0..<20 {
+                    try? await Task.sleep(for: .seconds(0.5))
+                    for window in NSApp.windows where window.isVisible { window.ignoresMouseEvents = true }
+                }
+            }
         }
         if let size = UserDefaults.standard.string(forKey: "macSize") {
             let parts = size.split(separator: "x").compactMap { Double($0) }
@@ -227,7 +239,8 @@ struct MacDebugSettingsOpener: View {
         Color.clear.task {
             guard MacDebug.settings != nil else { return }
             try? await Task.sleep(for: .seconds(1.5))
-            openWindow.settings()
+            let name = MacDebug.settings ?? ""
+            MacSettingsState.shared.open(name == "thisMac" ? .thisMac : SetPane(rawValue: name).map(MacSettingsItem.pane))
         }
     }
 }
