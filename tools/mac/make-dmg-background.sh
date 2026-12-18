@@ -7,8 +7,8 @@ chrome="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 tmp=$(mktemp -d)
 for scale in 1 2; do
   "$chrome" --headless=new --disable-gpu --hide-scrollbars --allow-file-access-from-files \
-    --force-device-scale-factor=$scale --window-size=600,380 --screenshot="$tmp/bg-$scale.png" \
-    "file://$ROOT/tools/mac/dmg-background.html?theme=light" >/dev/null 2>&1
+    --default-background-color=00000000 --force-device-scale-factor=$scale --window-size=600,380 --screenshot="$tmp/bg-$scale.png" \
+    "file://$ROOT/tools/mac/dmg-background.html?theme=auto" >/dev/null 2>&1
 done
 tiffutil -cathidpicheck "$tmp/bg-1.png" "$tmp/bg-2.png" -out "$ROOT/Mac/DMG/background.tiff" >/dev/null
 rm -rf "$tmp"

@@ -144,9 +144,10 @@ see the update from then on.
 The disk image's window shows the app and Applications over the dashboard's dot field: the
 Servera mark rising from the bottom as dithered dots, the entrance's and New Project's backdrop
 (`MarkField` in the web dashboard), with an arrow drawn in the same dots. Finder shows a still
-image, so it is one frame of the web's animation, in the light theme: Finder writes the icons'
-names in black in light mode, which a dark background would hide (in dark mode it writes them in
-white, a known limit of disk image windows). `tools/mac/dmg-background.html` draws it,
+image, so it is one frame of the web's animation. The image has no background of its own and grey
+dots; Finder draws a window with a background picture light in either appearance, with black names
+(checked in light and dark), so it reads the same in both, and only the title bar turns dark.
+`tools/mac/dmg-background.html` draws it,
 `tools/mac/make-dmg-background.sh` renders it with headless Chrome into `Mac/DMG/background.tiff`,
 and `scripts/dmg-settings.py` places the icons for [dmgbuild](https://pypi.org/project/dmgbuild/),
 which the release script installs in `build/dmgbuild-venv`. Keep the icons' places (y = 160) the same
