@@ -102,6 +102,12 @@ enum MacDriver {
             case "scroll" where numbers.count >= 4:
                 scroll(at: CGPoint(x: numbers[0], y: numbers[1]), dx: numbers[2], dy: numbers[3], command: numbers.count > 4 && numbers[4] == 1)
             case "key": key(args)
+            case "size" where numbers.count >= 2:
+                // The window in front (the Settings window, say) at a size of its own.
+                if let front = NSApp.keyWindow {
+                    let top = front.frame.maxY
+                    front.setFrame(NSRect(x: front.frame.minX, y: top - numbers[1], width: numbers[0], height: numbers[1]), display: true)
+                }
             case "hidscroll" where numbers.count >= 3:
                 // A real scroll at a point: the pointer goes there, then the wheel turns.
                 if let window {
@@ -121,6 +127,17 @@ enum MacDriver {
                     CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)?.post(tap: .cghidEventTap)
                 }
             case "type": for character in args { key(String(character)) }
+            case "typeurl":
+                // Types what an address answers once it answers (up to a minute): a value only known
+                // mid-run, such as a one-time code worked out from what the screen shows.
+                for _ in 0..<240 {
+                    if let url = URL(string: args), let (data, response) = try? await URLSession.shared.data(from: url),
+                       (response as? HTTPURLResponse)?.statusCode == 200, let text = String(data: data, encoding: .utf8) {
+                        for character in text.trimmingCharacters(in: .whitespacesAndNewlines) { key(String(character)) }
+                        break
+                    }
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
             default: NSLog("macDrive: unknown step \(step)")
             }
             NSLog("macDrive: \(step) active=\(NSApp.isActive) key=\(NSApp.keyWindow?.title ?? "-")")

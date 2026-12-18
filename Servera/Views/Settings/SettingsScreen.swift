@@ -215,6 +215,7 @@ struct SetPaneView: View {
             case .tokens: SetTokensPane()
             }
         }
+        .identityGate()
         .navigationTitle(pane.heading)
         .navigationBarTitleDisplayMode(.large)
     }

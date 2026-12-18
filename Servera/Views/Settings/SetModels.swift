@@ -349,6 +349,56 @@ struct SetDevice: Decodable, Sendable, Identifiable, Equatable {
     let model: String
     let createdAt: Date
     let lastUsedAt: Date?
+    let notifications: Bool?
+
+    /// A Mac's app pairs with the Mac's model, e.g. MacBook Pro or Mac mini (DevicesCard.tsx, isMac).
+    var isMac: Bool { model.hasPrefix("Mac") || model.hasPrefix("iMac") }
+}
+
+/// A code that pairs one app for two minutes: drawn as a QR code for an iPhone, opened as a link on a Mac.
+struct SetDevicePairing: Decodable, Sendable, Identifiable {
+    let link: String
+    let expiresAt: Date
+    var id: String { link }
+}
+
+// MARK: - Your account's security (ADR 0034, ADR 0079)
+
+struct SetAccountSecurity: Decodable, Sendable {
+    let twoStep: Bool
+    let enabledAt: Date?
+    let recoveryCodesLeft: Int
+    let sessions: [SetAccountSession]
+    let providers: [SetAccountProvider]
+}
+
+/// A browser signed in to the installation.
+struct SetAccountSession: Decodable, Sendable, Identifiable, Equatable {
+    let id: String
+    let userAgent: String
+    let ip: String
+    let createdAt: Date
+    let lastSeenAt: Date
+    let current: Bool
+}
+
+/// One of the installation's identity providers, and whether this account is connected to it.
+struct SetAccountProvider: Decodable, Sendable, Identifiable {
+    let id: String
+    let kind: String
+    let name: String
+    let connected: Bool
+}
+
+/// What an authenticator app is set up with: the otpauth address its QR code holds, and the key.
+struct SetTwoStepSetup: Decodable, Sendable {
+    let account: String
+    let secret: String
+    let uri: String
+}
+
+struct SetRecoveryCodes: Decodable, Sendable {
+    let recoveryCodes: [String]
 }
 
 struct SetToken: Decodable, Sendable, Identifiable, Equatable {
