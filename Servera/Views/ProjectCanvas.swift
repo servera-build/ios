@@ -41,6 +41,9 @@ struct ProjectCanvas: View {
     let move: (UUID, CGPoint) -> Void
     /// A service's volume, opened from the strip under its card.
     var openVolume: (UUID, SvcVolume) -> Void = { _, _ in }
+    /// Arranges the cards by their connections (the Mac's canvas control); `refit` fits them after.
+    var arrange: (() -> Void)?
+    var refit = 0
 
     static let nodeWidth: CGFloat = 292
     nonisolated static let grid: CGFloat = 20
@@ -115,6 +118,7 @@ struct ProjectCanvas: View {
             .onChange(of: visibleWidth) { if let id = selectedID { center(on: id) } }
             .onChange(of: services.count) { if !fitted { fit(animated: false) } }
             .onChange(of: services.map(\.service.canvasX)) { reconcile() }
+            .onChange(of: refit) { fit(animated: true) }
             .onChange(of: services.map(\.service.canvasY)) { reconcile() }
             .sensoryFeedback(.selection, trigger: selectedID)
             .sensoryFeedback(.impact(weight: .medium), trigger: lifted) { _, new in new != nil }
@@ -303,6 +307,9 @@ struct ProjectCanvas: View {
             // The dashboard's canvas controls: zoom out, in, and fit.
             controlButton("minus", "Zoom Out (⌘−)") { zoom(.zoomOut) }
             controlButton("plus", "Zoom In (⌘+)") { zoom(.zoomIn) }
+            if let arrange, services.count >= 2 {
+                controlButton("rectangle.3.group", "Arrange by connections", action: arrange)
+            }
             #endif
             controlButton("arrow.up.left.and.arrow.down.right", "Fit the canvas") { fit(animated: true) }
         }

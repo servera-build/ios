@@ -41,6 +41,11 @@ struct ProjectView: View {
     @State private var moveFailed: String?
     /// What a notification or link asked the service's panel to show.
     @State private var panelRequest: PanelRequest?
+    #if os(macOS)
+    /// Where the cards were before Arrange, for Undo; and a count that refits the canvas.
+    @State private var macArranged: [String: CGPoint]?
+    @State private var macRefit = 0
+    #endif
 
     private var environments: [EnvironmentSummary] { project.environments ?? [] }
     private var environment: EnvironmentSummary? { environments.first { $0.id == environmentID } }
@@ -111,8 +116,12 @@ struct ProjectView: View {
                               visibleWidth: wide && selectedID != nil ? canvasSize.width - panelWidth - 32 : nil,
                               visibleHeight: wide || selectedID == nil ? nil : detent == .large ? canvasSize.height * 0.12 : canvasSize.height * 0.46,
                               bottomInset: bottomInset, move: move,
-                              openVolume: { id, volume in openVolume = VolumeRequest(serviceID: id, volume: volume) })
+                              openVolume: { id, volume in openVolume = VolumeRequest(serviceID: id, volume: volume) },
+                              arrange: macArrangeAction, refit: macRefit)
                     .ignoresSafeArea(edges: .bottom)
+                    #if os(macOS)
+                    .overlay(alignment: .bottom) { macArrangedNotice }
+                    #endif
                     .overlay(alignment: .topLeading) {
                         if let context = projectContext {
                             PendingChangesBar(context: context, services: services, reload: { await load() })
@@ -203,6 +212,72 @@ struct ProjectView: View {
     }
 
     /// A card let go somewhere new: its place is the service's, for every environment and the dashboard.
+    #if os(macOS)
+    private var macArrangeAction: (() -> Void)? { { Task { await macArrange() } } }
+    #else
+    private var macArrangeAction: (() -> Void)? { nil }
+    private var macRefit: Int { 0 }
+    #endif
+
+    #if os(macOS)
+    private struct ArrangeAnswer: Decodable, Sendable {
+        struct Point: Decodable, Sendable { let x: Double; let y: Double }
+        let before: [String: Point]
+    }
+
+    /// POST /projects/{id}/arrange (ArrangeButton in ProjectCanvas.tsx): the server lays the cards
+    /// out by their connections; the view fits them, and Undo puts each card back.
+    private func macArrange() async {
+        guard let environmentID else { return }
+        do {
+            let answer: ArrangeAnswer = try await installation.client().call("POST", "/projects/\(project.id.uuidString)/arrange",
+                                                                               query: ["environment": environmentID.uuidString])
+            await load()
+            macRefit += 1
+            withAnimation(.snappy) { macArranged = answer.before.mapValues { CGPoint(x: $0.x, y: $0.y) } }
+        } catch {
+            moveFailed = error.localizedDescription
+        }
+    }
+
+    private func macUndoArrange() async {
+        guard let before = macArranged else { return }
+        withAnimation(.snappy) { macArranged = nil }
+        for (id, point) in before {
+            try? await installation.client().patch("/services/\(id)", body: ["canvasX": Double(point.x), "canvasY": Double(point.y)])
+        }
+        await load()
+        macRefit += 1
+    }
+
+    /// "Arranged by connections", with Undo, for a few seconds.
+    @ViewBuilder private var macArrangedNotice: some View {
+        if macArranged != nil {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success)
+                Text("Arranged by connections").foregroundStyle(Theme.fg)
+                Button("Undo") { Task { await macUndoArrange() } }
+                    .buttonStyle(.plain)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Theme.fg)
+                    .underline()
+            }
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Theme.surface2, in: .capsule)
+            .overlay(Capsule().strokeBorder(Theme.borderStrong, lineWidth: 1))
+            .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
+            .padding(.bottom, 24)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task {
+                try? await Task.sleep(for: .seconds(8))
+                withAnimation(.snappy) { macArranged = nil }
+            }
+        }
+    }
+    #endif
+
     private func move(_ id: UUID, to point: CGPoint) {
         Task {
             do {

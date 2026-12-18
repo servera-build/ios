@@ -124,11 +124,11 @@ The palette (repository, database with earlier majors, template catalog with cat
 
 Web: `features/project/ProjectPage.tsx`, `ProjectCanvas.tsx`, `ConnectionEdge.tsx`, `canvasLayout.ts`. iPhone: `ProjectView.swift`, `ProjectCanvas.swift`.
 
-- **Missing: Arrange by connections.**
+- **Arrange by connections:** at parity on the Mac (a canvas control with 2+ services, a refit, and "Arranged by connections" with **Undo**); the cards move without the web's glide.
   - Web: a canvas control (`ArrangeButton`, shown with 2+ services) calls `POST /projects/:id/arrange`, glides the cards to their new places, refits, and shows an "Arranged by connections" toast with **Undo**. Undo patches each service's previous `canvasX`/`canvasY`.
   - iPhone: none.
 - Canvas controls, panning and moving cards are at parity on the Mac: zoom out, zoom in and fit
-  buttons, ⌘+/⌘−/⌘0/⌘9, scroll-wheel and trackpad panning, ⌘-scroll zoom, pinch, and a plain drag
+  buttons, Arrange, ⌘+/⌘−/⌘0/⌘9, scroll-wheel and trackpad panning, ⌘-scroll zoom, pinch, and a plain drag
   moves a card (saved on drop).
 - Hover highlighting: at parity on the Mac (a card's lines light up under the pointer). Was: Hovering a card on the web highlights its connections (`onNodeMouseEnter` → `hoveredId`). Touch has no hover. *Mac note.*
 - **Partial: drop a Compose file on the canvas.** The Mac imports a dropped `.yml`/`.yaml` into the
