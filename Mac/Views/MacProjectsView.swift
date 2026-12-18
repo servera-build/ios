@@ -38,6 +38,7 @@ struct MacProjectsView: View {
                                      model.destination = Destination(installationID: installation.id, projectID: project.id, serviceID: service)
                                  },
                                  openNode: openNode)
+                    .fixedSize()
             }
             ToolbarItem(placement: .primaryAction) {
                 Button("New Project", systemImage: "plus", action: newProject)
