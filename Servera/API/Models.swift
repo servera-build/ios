@@ -123,6 +123,8 @@ struct ServiceConfig: Decodable, Sendable {
         }
         let cronSchedule: String?
         let resources: Resources?
+        /// Set when a function scales with its requests (serverless): its instances come and go.
+        let scale: JSONValue?
     }
     struct Networking: Decodable, Sendable {
         let port: Int?
@@ -184,6 +186,12 @@ struct Replica: Decodable, Sendable {
     let restarts: Int?
     let oomKilled: Bool?
     let node: String?
+    // What the Mac's Replicas section shows (OverviewTab.tsx). The start time stays text, so a
+    // format the date parser does not know cannot fail the canvas.
+    let detail: String?
+    let cpuPercent: Double?
+    let memoryBytes: Double?
+    let startedAt: String?
 }
 
 struct Deployment: Decodable, Sendable, Hashable, Identifiable {
@@ -203,6 +211,8 @@ struct Deployment: Decodable, Sendable, Hashable, Identifiable {
     let source: Source?
     let image: String?
     let nodeId: UUID?
+    /// The server of each replica, by index, when they are spread (ADR 0031); else `nodeId`.
+    let replicaNodes: [UUID]?
     let changeMessage: String?
     /// The configuration it was deployed with: the deployment sheet's Configuration.
     let config: JSONValue?

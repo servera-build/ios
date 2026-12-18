@@ -243,11 +243,11 @@ The tab set and order are identical:
   - "Build Settings" when the error names the Dockerfile or the build or start command; it opens Settings → Build.
   - The iPhone shows only Redeploy and View Logs.
 - "Public: None" with Generate Domain, and the TCP proxy rows (`domain:port → :appPort`, copy): at parity on the Mac.
-- **Partial: cron schedule.**
-  - Web: in words ("every 5 minutes (UTC)", `describeSchedule`).
+- **Cron schedule:** at parity on the Mac, in the web's words ("runs hourly (UTC)").
+  - Web: in words (`describeSchedule`: a preset's name, else the expression).
   - iPhone: shows the raw cron string. A `describeSchedule` exists, but it is private to `BackupsTab.swift`.
 - Cron Runs: at parity on the Mac (10.9).
-- **Missing: Replicas section.**
+- **Replicas section:** at parity on the Mac (`Mac/Views/MacReplicas.swift`), and "Runs on" names every server of spread replicas.
   - Web: each replica with its state, "Out of memory", its server, CPU, memory, and restarts or uptime.
   - iPhone: shows "· N replicas · restarted N times" only.
 - **Partial: serverless function heading.**

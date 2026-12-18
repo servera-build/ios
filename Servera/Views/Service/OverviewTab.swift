@@ -39,6 +39,11 @@ struct OverviewTab: View {
                 if context.service.kind != "bucket" {
                     Activity(context: context)
                 }
+                #if os(macOS)
+                if MacReplicas.shows(context.item) {
+                    MacReplicas(context: context)
+                }
+                #endif
                 recentDeploys
             }
             .padding(20)
@@ -290,7 +295,11 @@ private struct StatusHero: View {
             return item.config?.source?.type != nil ? "Not deployed yet" : "Connect a repository or an image in Settings"
         }
         if d.status == .active {
+            #if os(macOS)
+            if let schedule { return "\(d.title) · runs \(MacCron.describe(schedule)) (UTC)" }
+            #else
             if let schedule { return "\(d.title) · runs \(schedule) (UTC)" }
+            #endif
             return "\(d.title) · \(relativeTime(d.liveAt ?? d.startedAt ?? d.updatedAt ?? d.createdAt))"
         }
         if d.inProgress { return "Started \(relativeTime(d.createdAt))" }
@@ -438,7 +447,13 @@ private struct Facts: View {
                 .lineLimit(1)
             }
             if let schedule = item.config?.deploy?.cronSchedule, !schedule.isEmpty {
+                #if os(macOS)
+                row("Schedule") {
+                    Text("\(MacCron.describe(schedule).capitalizedFirst) (UTC)").help(schedule)
+                }
+                #else
                 row("Schedule") { Text("\(schedule) (UTC)").font(.footnote.monospaced()) }
+                #endif
             }
             if !runsOn.isEmpty {
                 row("Runs on") {
@@ -486,7 +501,14 @@ private struct Facts: View {
         guard item.deployment?.status == .active, let id = item.deployment?.nodeId else { return [] }
         let replicaNodes = (item.replicas ?? []).compactMap(\.node)
         if !replicaNodes.isEmpty { return Array(Set(replicaNodes)).sorted() }
+        #if os(macOS)
+        // Spread replicas run on several servers, their own first (deploymentNodeNames).
+        let ids = [id] + (item.deployment?.replicaNodes ?? [])
+        let unique = ids.enumerated().filter { ids.firstIndex(of: $0.element) == $0.offset }.map(\.element)
+        return unique.compactMap { node in nodes.first { $0.id == node }?.name }
+        #else
         return nodes.first { $0.id == id }.map { [$0.name] } ?? []
+        #endif
     }
 
     private func row<Value: View>(_ label: String, copy: String? = nil, @ViewBuilder value: () -> Value) -> some View {
