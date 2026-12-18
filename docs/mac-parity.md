@@ -348,11 +348,9 @@ The structure, section list, shared draft with its Unsaved changes bar, filter b
   - **Cosmetic:** in Database, Image and Update automatically come after Extensions on the iPhone, but before Pooling on the web.
 - **General:** no gaps.
 - **Source:**
-  - **Missing: Root directory folder suggestions** (`GET /git/tree`).
-    - Web: a "Folders in the repository" popover, picked with ↑/↓ and Enter, and a note when the tree was truncated.
-    - iPhone: a plain field.
-  - **Missing: Watch paths pattern suggestions** ("Patterns from the repository"), from the same tree.
-  - **Partial: Watch paths description.** With a root directory set, the web explains that pushes changing `/<root>` deploy when no pattern is set. The iPhone text never changes.
+  - **Root directory folder suggestions** (`GET /git/tree`): equivalent on the Mac, as a "Folders in the repository" menu beside the field (the root's folders first, and the truncation note); the web's popover filters as you type. The iPhone has a plain field.
+  - **Watch paths pattern suggestions** ("Patterns from the repository"): equivalent on the Mac, as a menu under the list. Missing on the iPhone.
+  - **Watch paths description.** With a root directory set, the web explains that pushes changing `/<root>` deploy when no pattern is set: at parity on the Mac; the iPhone text never changes.
   - **Partial: branch picker.** No "Find a branch" search; the iPhone uses a plain menu.
   - **Partial: repository picker:**
     - no "Git servers" link and no Refresh button;

@@ -150,17 +150,49 @@ private struct SvcRepoOrImageSource: View {
             SvcOptionalSetting(title: "Root directory", detail: "For monorepos: build from this folder.", keywords: "monorepo folder path",
                                addLabel: "Root Directory", hasValue: !(draft["source.rootDir"].string ?? "").isEmpty,
                                onClear: { draft["source.rootDir"] = .null }) {
+                #if os(macOS)
+                // The repository's folders, a click away (RootDirField's suggestions).
+                HStack(spacing: 10) {
+                    SvcTextField(placeholder: "/apps/api", text: $draft.text("source.rootDir"), mono: true)
+                    MacRepoTreeMenu(repo: repo, branch: draft["source.branch"].string ?? "", rootDir: rootDir, kind: .folders) {
+                        draft["source.rootDir"] = .string($0)
+                    }
+                }
+                #else
                 SvcTextField(placeholder: "/apps/api", text: $draft.text("source.rootDir"), mono: true)
+                #endif
             }
-            SvcOptionalSetting(title: "Watch paths", detail: "Deploy only when files matching these patterns change.",
+            SvcOptionalSetting(title: "Watch paths", detail: watchDetail,
                                keywords: "gitignore glob patterns trigger", addLabel: "Watch Paths",
                                hasValue: !(draft["source.watchPaths"].array ?? []).isEmpty,
                                onClear: { draft["source.watchPaths"] = .null }) {
                 SvcTagList(values: Binding(get: { svcStrings(draft["source.watchPaths"]) },
                                            set: { draft["source.watchPaths"] = $0.isEmpty ? .null : .array($0.map { .string($0) }) }),
                            placeholder: "Add a pattern, e.g. /apps/api/**")
+                #if os(macOS)
+                MacRepoTreeMenu(repo: repo, branch: draft["source.branch"].string ?? "", rootDir: rootDir, kind: .patterns,
+                                exclude: svcStrings(draft["source.watchPaths"]), showsTitle: true) { pattern in
+                    draft["source.watchPaths"] = .array((svcStrings(draft["source.watchPaths"]) + [pattern]).map { .string($0) })
+                }
+                .padding(.top, 6)
+                #endif
             }
         }
+    }
+
+    private var rootDir: String { draft["source.rootDir"].string ?? "" }
+
+    /// With a root directory, what deploys without a pattern (SettingsTab.tsx's rootScope): the Mac.
+    private var watchDetail: String {
+        #if os(macOS)
+        var root = rootDir.trimmingCharacters(in: .whitespaces)
+        if root.hasPrefix("./") { root.removeFirst(2) }
+        root = root.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !root.isEmpty, root != "." {
+            return "Deploy only when files matching these patterns change. Without any, pushes that change /\(root) deploy."
+        }
+        #endif
+        return "Deploy only when files matching these patterns change."
     }
 
     private var card: some View {
