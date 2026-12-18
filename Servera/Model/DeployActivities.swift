@@ -1,4 +1,6 @@
+#if canImport(ActivityKit)
 import ActivityKit
+#endif
 import Foundation
 
 /// Starts a Live Activity for a deploy begun on this phone and hands its push token to the

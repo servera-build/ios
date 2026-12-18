@@ -1,4 +1,8 @@
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// A function file's colours, as the dashboard's editor gives them (CodeEditor.tsx, --syntax-*):
 /// keywords, strings, numbers and types in their own colour, comments quiet and in italics. One
@@ -7,8 +11,12 @@ import UIKit
 enum FnSyntax {
     static let font = UIFont.monospacedSystemFont(ofSize: 13, weight: .regular)
     static let italic: UIFont = {
+        #if os(iOS)
         let descriptor = font.fontDescriptor.withSymbolicTraits(.traitItalic) ?? font.fontDescriptor
         return UIFont(descriptor: descriptor, size: 13)
+        #else
+        return UIFont(descriptor: font.fontDescriptor.withSymbolicTraits(.italic), size: 13) ?? font
+        #endif
     }()
     static let medium = UIFont.monospacedSystemFont(ofSize: 13, weight: .medium)
 

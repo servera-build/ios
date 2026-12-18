@@ -1,6 +1,10 @@
 import Foundation
 import Observation
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 import WidgetKit
 
 /// An installation this iPhone is paired with. Its token is in the Keychain, not here.
@@ -64,8 +68,12 @@ final class AppModel {
 
     /// Pairs with the installation a QR code names: the code becomes this iPhone's device token.
     func pair(_ link: PairingLink) async throws {
-        let device = UIDevice.current
-        let request = PairRequest(code: link.code, name: device.name, model: Self.modelName())
+        #if os(iOS)
+        let name = UIDevice.current.name
+        #else
+        let name = Host.current().localizedName ?? "Mac"
+        #endif
+        let request = PairRequest(code: link.code, name: name, model: Self.modelName())
         let paired: PairResponse = try await APIClient(server: link.server, token: nil).post("/devices/pair", body: request)
         // The id the installation gives must be the one its QR code showed.
         guard paired.installationId == link.installationID else { throw APIError(status: 0, message: "The server is not the installation the code came from.") }
@@ -121,8 +129,15 @@ final class AppModel {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    /// The hardware model, as "iPhone17,1"; the simulator says so.
+    /// The hardware model, as "iPhone17,1"; the simulator says so. On a Mac, as "Mac16,1".
     private static func modelName() -> String {
+        #if os(macOS)
+        var size = 0
+        sysctlbyname("hw.model", nil, &size, nil, 0)
+        var model = [CChar](repeating: 0, count: max(size, 1))
+        sysctlbyname("hw.model", &model, &size, nil, 0)
+        return String(decoding: model.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        #else
         var info = utsname()
         uname(&info)
         let machine = withUnsafeBytes(of: &info.machine) { raw in
@@ -130,5 +145,6 @@ final class AppModel {
         }
         if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return "\(simulated) (Simulator)" }
         return machine
+        #endif
     }
 }

@@ -184,6 +184,7 @@ struct ProjLogoPicker: View {
     }
 
     /// The image's centre square, drawn at 256 pixels, as PNG (lib/logo.ts).
+    #if os(iOS)
     static func square(_ image: UIImage) -> Data? {
         let side = min(image.size.width, image.size.height)
         guard side > 0 else { return nil }
@@ -197,6 +198,9 @@ struct ProjLogoPicker: View {
             image.draw(in: CGRect(x: (out - drawn.width) / 2, y: (out - drawn.height) / 2, width: drawn.width, height: drawn.height))
         }
     }
+    #else
+    static func square(_ image: NSImage) -> Data? { MacImage.squarePNG(image, side: 256) }
+    #endif
 }
 
 /// Move to another workspace (ADR 0042): offered once the person administers another workspace.

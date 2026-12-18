@@ -1,0 +1,68 @@
+import SwiftUI
+
+/// The main window: the installation in view, or how to connect one. A pairing link opened from
+/// anywhere asks before it connects.
+struct MacRootView: View {
+    @Environment(AppModel.self) private var model
+    @State private var links = MacLinks.shared
+
+    var body: some View {
+        Group {
+            if let installation = model.current {
+                MacInstallationScope(installation: installation) {
+                    MacMainView(installation: installation)
+                }
+                .id(installation.id)
+            } else {
+                WelcomeView(onLink: { links.offered = $0 }, onDemo: { model.startDemo() })
+                    .navigationTitle("Servera")
+            }
+        }
+        .onOpenURL { links.handle($0, model: model) }
+        .sheet(item: $links.offered) { link in
+            ConnectSheet(link: link)
+                .frame(width: 460, height: 380)
+        }
+    }
+}
+
+extension PairingLink: Identifiable {
+    var id: String { code }
+}
+
+/// What every screen of an installation reads from its environment: who is signed in and the
+/// workspace in view, where Settings is asked to open, the template marks newer than the app, and
+/// the terminals of the project in view.
+struct MacInstallationScope<Content: View>: View {
+    let installation: Installation
+    @ViewBuilder var content: Content
+    @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
+    @State private var session: Session
+    @State private var router = AppRouter()
+    @State private var marks: RemoteMarks
+    @State private var terminals = TermSessions()
+
+    init(installation: Installation, @ViewBuilder content: () -> Content) {
+        self.installation = installation
+        self.content = content()
+        _session = State(initialValue: Session(installation: installation))
+        _marks = State(initialValue: RemoteMarks(installation: installation))
+    }
+
+    var body: some View {
+        content
+            .environment(session)
+            .environment(router)
+            .environment(marks)
+            .environment(terminals)
+            .task { await session.load() }
+            // Settings is a window of its own on the Mac: a screen that asks for a pane opens it there.
+            .onChange(of: router.tab) {
+                guard router.tab == .settings else { return }
+                MacSettingsState.shared.pane = router.settingsPane.map { .pane($0) }
+                router.tab = .projects
+                openSettings()
+            }
+    }
+}

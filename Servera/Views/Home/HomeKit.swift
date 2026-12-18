@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 // Small pieces the Projects top, Servers and Agents share: a section with a count and an info
 // button, the info button itself, a copyable snippet and a meter.

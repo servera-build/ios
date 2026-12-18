@@ -1,0 +1,156 @@
+import SwiftUI
+
+/// A project in a Mac window, as the dashboard's project layout: the toolbar names it and its
+/// environment, the sections (Architecture, Observability, Logs, Settings) are a segmented control
+/// in its middle, and the project's buttons sit at its end. The canvas fills the window, the
+/// service open in the dashboard's floating panel on its right.
+struct MacProjectDetail: View {
+    let installation: Installation
+    @State private var project: ProjectSummary
+    @Environment(AppModel.self) private var model
+    @Environment(TermSessions.self) private var terminals
+    @State private var environmentID: UUID?
+    @State private var commands = MacProjectCommands()
+
+    init(installation: Installation, project: ProjectSummary) {
+        self.installation = installation
+        _project = State(initialValue: project)
+    }
+
+    private var environments: [EnvironmentSummary] { project.environments ?? [] }
+
+    private var context: ProjectContext? {
+        environmentID.map { ProjectContext(installation: installation, project: project, environmentID: $0) }
+    }
+
+    var body: some View {
+        Group {
+            switch commands.section {
+            case .architecture:
+                ProjectView(installation: installation, project: project, environmentID: $environmentID)
+            case .observability:
+                if let context { NavigationStack { ObservabilityScreen(context: context) } }
+            case .logs:
+                if let context { NavigationStack { ProjectLogsScreen(context: context) } }
+            case .settings:
+                if let context { NavigationStack { ProjectSettingsScreen(context: context) } }
+            }
+        }
+        .frame(minWidth: 640, minHeight: 480)
+        .background(Theme.bg)
+        .environment(commands)
+        .focusedSceneValue(\.macProject, commands)
+        .toolbar {
+            ToolbarItem(placement: .navigation) { breadcrumb }
+            ToolbarItem(placement: .principal) {
+                Picker("Section", selection: $commands.section) {
+                    ForEach(MacProjectSection.allCases) { section in
+                        Label(section.rawValue, systemImage: section.icon).tag(section)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelStyle(.titleOnly)
+                .fixedSize()
+                .help("⌘1 to ⌘4")
+            }
+            if let context {
+                ToolbarItem(placement: .primaryAction) {
+                    ProjectActions(context: context)
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Command Palette", systemImage: "command") { commands.showPalette(addOnly: false) }
+                        .help("Add an app, database or bucket, or go to a service (⌘K)")
+                }
+            }
+        }
+        .sheet(isPresented: $commands.palette) {
+            if let context {
+                MacCommandPalette(context: context, commands: commands, addOnly: commands.paletteAddOnly)
+            }
+        }
+        .onChange(of: model.destination) { if model.destination?.projectID == project.id { commands.section = .architecture } }
+        .onDisappear { terminals.closeAll() }
+        .task(id: project.id) {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                await reloadProject()
+            }
+        }
+        .task {
+            if environmentID == nil {
+                let wanted = model.destination?.projectID == project.id ? model.destination?.environmentID : nil
+                environmentID = wanted ?? environments.first { $0.name == "production" }?.id ?? environments.first?.id
+            }
+        }
+    }
+
+    private func reloadProject() async {
+        let list: [ProjectSummary]? = try? await installation.client().get("/projects")
+        if let fresh = list?.first(where: { $0.id == project.id }) { project = fresh }
+    }
+
+    private var breadcrumb: some View {
+        HStack(spacing: 8) {
+            ProjectLogo(address: project.logo, installation: installation, size: 22)
+            Text(project.name)
+                .font(.headline)
+                .foregroundStyle(Theme.fg)
+                .lineLimit(1)
+            if let context {
+                Text("/").foregroundStyle(Theme.fgSubtle)
+                ProjEnvironmentMenu(context: context, environmentID: $environmentID, reload: { await reloadProject() })
+                    .fixedSize()
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+}
+
+/// A project in a window of its own: the project's installation, its scope, and its detail.
+struct MacProjectWindow: View {
+    let ref: MacProjectRef
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let installation = model.installations.first(where: { $0.id == ref.installationID }) {
+            MacInstallationScope(installation: installation) {
+                MacProjectLoader(installation: installation, projectID: ref.projectID)
+            }
+        } else {
+            ScreenMessage(title: "Not connected", detail: "This Mac is no longer paired with the project's installation.")
+                .frame(minWidth: 480, minHeight: 320)
+        }
+    }
+}
+
+private struct MacProjectLoader: View {
+    let installation: Installation
+    let projectID: UUID
+    @State private var project: ProjectSummary?
+    @State private var failure: String?
+
+    var body: some View {
+        Group {
+            if let project {
+                MacProjectDetail(installation: installation, project: project)
+                    .navigationTitle(project.name)
+            } else if let failure {
+                ScreenMessage(title: "Not loaded", detail: failure, action: ("Try Again", { Task { await load() } }))
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(minWidth: 720, minHeight: 520)
+        .background(Theme.bg)
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            let list: [ProjectSummary] = try await installation.client().get("/projects")
+            if let found = list.first(where: { $0.id == projectID }) { project = found } else { failure = "The project is gone." }
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+}

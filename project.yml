@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: build.servera
   deploymentTarget:
     iOS: "18.0"
+    macOS: "26.0"
 packages:
   # A real terminal emulator for the service panel's Terminal (MIT). Held at 1.11: later
   # releases compile a Metal shader (an extra Xcode download) or run a build plugin that
@@ -77,6 +78,70 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_STRICT_CONCURRENCY: complete
+  # The Mac app (docs/mac.md): the iPhone app's code, built natively for macOS, with a Mac shell
+  # of its own (Mac/). Distributed outside the App Store as a notarized Developer ID build.
+  ServeraMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Servera
+        excludes:
+          - App/ServeraApp.swift
+          - Model/DeployActivities.swift
+          - Info.plist
+          - Servera.entitlements
+          - Assets.xcassets/AppIcon.appiconset
+          - Views/InstallationView.swift
+      - Shared
+      - Mac
+    dependencies:
+      - package: SwiftTerm
+    entitlements:
+      path: Mac/ServeraMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        # The installation's API, its event streams and the terminal's web socket.
+        com.apple.security.network.client: true
+        # A project or workspace logo picked from a file.
+        com.apple.security.files.user-selected.read-only: true
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleName: Servera
+        CFBundleDisplayName: Servera
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSHumanReadableCopyright: Copyright © 2026 Servera contributors. Apache License 2.0.
+        ITSAppUsesNonExemptEncryption: false
+        # The dashboard's pairing link (servera://pair) and the app's own links (servera://open).
+        CFBundleURLTypes:
+          - CFBundleURLName: build.servera.pair
+            CFBundleURLSchemes: [servera]
+        NSLocalNetworkUsageDescription: Connect to a Servera installation on your local network.
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            localhost:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
+    settings:
+      base:
+        PRODUCT_NAME: Servera
+        PRODUCT_BUNDLE_IDENTIFIER: build.servera.mac
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        DEVELOPMENT_TEAM: PDC2FEBG96
+        CODE_SIGN_STYLE: Manual
+        # Developer ID in every configuration: the Keychain knows the app by its signature, so a
+        # development build and a release read the same device tokens.
+        CODE_SIGN_IDENTITY: "Developer ID Application"
+        ENABLE_HARDENED_RUNTIME: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: MacIcon
+        SWIFT_STRICT_CONCURRENCY: complete
+        COMBINE_HIDPI_IMAGES: YES
+      configs:
+        Release:
+          OTHER_CODE_SIGN_FLAGS: --timestamp
   # Opens the notifications installations seal for this phone (ADR 0077).
   ServeraNotifications:
     type: app-extension
@@ -155,6 +220,14 @@ targets:
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
 schemes:
+  ServeraMac:
+    build:
+      targets:
+        ServeraMac: all
+    run:
+      config: Debug
+    archive:
+      config: Release
   Servera:
     build:
       targets:

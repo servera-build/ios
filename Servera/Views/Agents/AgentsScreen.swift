@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// The dashboard's Agents (features/agents/AgentsPage.tsx): how to let an AI agent deploy and
 /// operate projects here. One prompt that has the agent set itself up, the same steps by hand for

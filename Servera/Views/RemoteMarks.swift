@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 import WebKit
 
 /// The marks of templates the app does not bundle: an installation newer than the app can have
@@ -82,9 +86,13 @@ enum SVGRasterizer {
         let config = WKWebViewConfiguration()
         config.suppressesIncrementalRendering = true
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: side, height: side), configuration: config)
+        #if os(iOS)
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
+        #else
+        view.setValue(false, forKey: "drawsBackground")
+        #endif
         let html = """
         <html><head><meta name="viewport" content="width=\(Int(side)),initial-scale=1"></head>
         <body style="margin:0;background:transparent">

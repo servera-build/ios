@@ -99,6 +99,11 @@ struct ServicePanel: View {
             DeploymentSheet(context: context, deployment: deployment)
         }
         .task(id: request) { await apply(request) }
+        #if os(macOS)
+        // The Service menu works on the service open here: redeploy, restart, its tabs (⌥⌘1…).
+        .focusedSceneValue(\.macService, MacServiceFocus(context: context, tabs: PanelTab.tabs(for: context.item),
+                                                         select: { tab = $0 }, close: onClose))
+        #endif
     }
 
     /// Shows what a notification or link asked for: its tab, and its deployment's sheet.

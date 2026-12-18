@@ -1,5 +1,6 @@
 import SwiftUI
 
+#if os(iOS)
 /// The installation's top level, as the dashboard's bar: Projects, Servers (for administrators),
 /// Agents and Settings, as the system's tab bar (a sidebar on a wide iPad).
 struct MainTabs: View {
@@ -44,3 +45,9 @@ struct MainTabs: View {
         .onChange(of: model.destination) { if model.destination != nil { router.tab = .projects } }
     }
 }
+#else
+/// The Mac has no tab bar: its sidebar holds these places (MacMainView), and Settings is a window.
+enum MainTabs {
+    enum AppTab: Hashable { case projects, servers, agents, settings }
+}
+#endif

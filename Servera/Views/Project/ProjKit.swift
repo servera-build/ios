@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 // The small pieces the project's screens share: tones, the chart series colours, chips, a
 // checkbox, a sheet with its one primary action at the bottom, and a field for monospaced input.

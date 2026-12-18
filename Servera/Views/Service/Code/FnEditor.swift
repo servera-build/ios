@@ -1,6 +1,11 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
+#if os(iOS)
 /// What the editor shares with the key bar above the keyboard: the variable names to offer after
 /// process.env. and its kin, and a way to put text where the caret is.
 @MainActor @Observable
@@ -297,3 +302,4 @@ final class FnLineNumbers: NSLayoutManager {
         if extra.height > 0 { draw(lineStarts.count, top: extra.minY) }
     }
 }
+#endif

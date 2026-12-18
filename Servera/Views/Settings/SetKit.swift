@@ -313,7 +313,11 @@ struct SetSheet<Content: View>: View {
                             ProgressView()
                         } else {
                             Button(action) {
+                                #if os(iOS)
                                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                                #else
+                                NSApp.keyWindow?.makeFirstResponder(nil)
+                                #endif
                                 run()
                             }
                             .fontWeight(.semibold)

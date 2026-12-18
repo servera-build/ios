@@ -1,6 +1,10 @@
 import SwiftTerm
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// The terminal sessions of the project in view, one per service: a session outlives the panel and
 /// the full-screen terminal that show it, so moving between them never reconnects. They end when the
@@ -56,7 +60,9 @@ final class TermSession: NSObject, @preconcurrency TerminalViewDelegate {
     @ObservationIgnored private let client: APIClient
     @ObservationIgnored private var connection: TermConnection?
     @ObservationIgnored private var previewPending = false
+    #if os(iOS)
     @ObservationIgnored private var bar: TermKeyBar?
+    #endif
     @ObservationIgnored var dark: Bool?
 
     static let defaultFontSize: CGFloat = 13
@@ -75,11 +81,25 @@ final class TermSession: NSObject, @preconcurrency TerminalViewDelegate {
         view.terminalDelegate = self
         view.optionAsMetaKey = true
         view.allowMouseReporting = false
+        #if os(iOS)
         view.accessibilityLabel = "Terminal"
         view.accessibilityIdentifier = "terminal"
         let bar = TermKeyBar(terminal: view)
         view.inputAccessoryView = bar
         self.bar = bar
+        #else
+        view.setAccessibilityLabel("Terminal")
+        view.setAccessibilityIdentifier("terminal")
+        #endif
+    }
+
+    /// Puts the caret in the emulator, ready to type.
+    func focus() {
+        #if os(iOS)
+        _ = view.becomeFirstResponder()
+        #else
+        view.window?.makeFirstResponder(view)
+        #endif
     }
 
     func theme(dark: Bool) {
@@ -108,7 +128,7 @@ final class TermSession: NSObject, @preconcurrency TerminalViewDelegate {
             guard let self else { return }
             self.state = state
             // Ready to type the moment it opens, as the dashboard focuses its terminal.
-            if state == .open, self.view.window != nil { _ = self.view.becomeFirstResponder() }
+            if state == .open, self.view.window != nil { self.focus() }
         }
         self.connection = connection
         connection.start(cols: cols, rows: rows)
@@ -167,7 +187,9 @@ final class TermSession: NSObject, @preconcurrency TerminalViewDelegate {
 
     func send(source: TerminalView, data: ArraySlice<UInt8>) {
         connection?.send(Array(data))
+        #if os(iOS)
         bar?.refresh()
+        #endif
     }
 
     func setTerminalTitle(source: TerminalView, title: String) {}
@@ -184,6 +206,7 @@ final class TermSession: NSObject, @preconcurrency TerminalViewDelegate {
     func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 }
 
+#if os(iOS)
 /// SwiftTerm's view, telling its session when layout gave it a size.
 final class TermEmulatorView: TerminalView {
     weak var session: TermSession?
@@ -407,6 +430,8 @@ final class TermKeyBar: UIInputView {
     }
 }
 
+#endif
+
 /// The terminal's colours (terminalTheme.ts): the dashboard's ground and text, red, green and yellow
 /// its own status colours, the rest from the same system palette, each readable on its ground.
 @MainActor
@@ -418,10 +443,12 @@ enum TermPalette {
         let bg: UInt32 = dark ? 0x0B0B0C : 0xF5F5F7
         view.nativeForegroundColor = color(fg)
         view.nativeBackgroundColor = color(bg)
+        #if os(iOS)
         view.backgroundColor = color(bg)
+        view.keyboardAppearance = dark ? .dark : .light
+        #endif
         view.caretColor = color(fg)
         view.selectedTextBackgroundColor = dark ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0, alpha: 0.16)
-        view.keyboardAppearance = dark ? .dark : .light
         view.installColors((dark ? darkANSI : lightANSI).map(ansi))
     }
 

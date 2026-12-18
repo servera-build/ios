@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 // Starting a project (features/new/NewProjectPage.tsx): one palette, as Railway's. Deploy a
 // repository, a database, a ready-made template or an image, or start empty; paste a repository

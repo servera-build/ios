@@ -1,7 +1,12 @@
+#if canImport(AVFoundation)
 import AVFoundation
+#endif
 import SwiftUI
+#if canImport(VisionKit)
 import VisionKit
+#endif
 
+#if os(iOS)
 /// The first screen, until an installation is connected: scan the code the dashboard shows.
 struct WelcomeView: View {
     let onLink: (PairingLink) -> Void
@@ -102,6 +107,8 @@ struct WelcomeView: View {
     }
 }
 
+#endif
+
 /// The privacy policy and the support page, which the App Store asks to be reachable in the app.
 struct LegalLinks: View {
     var body: some View {
@@ -120,6 +127,7 @@ enum AppLinks {
     static let support = URL(string: "https://servera.build/support")!
 }
 
+#if os(iOS)
 /// The camera, reading QR codes until one is a pairing link.
 struct CodeScanner: UIViewControllerRepresentable {
     let onLink: (PairingLink) -> Void
@@ -155,3 +163,4 @@ struct CodeScanner: UIViewControllerRepresentable {
         }
     }
 }
+#endif

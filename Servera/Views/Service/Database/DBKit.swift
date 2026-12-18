@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 // What the database and backup screens share: a way to the API that keeps an answer as it came,
 // the dashboard's number and time words (features/database/format.ts), and a few small views.

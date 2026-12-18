@@ -14,6 +14,10 @@ struct ProjAddMenu: View {
     @State private var creating = false
     @State private var failure: String?
     @State private var done = 0
+    #if os(macOS)
+    /// The Mac's palette and New Service command ask for a form through here.
+    @Environment(MacProjectCommands.self) private var commands: MacProjectCommands?
+    #endif
 
     enum Form: String, Identifiable {
         case repo, image, function, cron, database, template
@@ -79,6 +83,21 @@ struct ProjAddMenu: View {
         .disabled(creating)
         .sensoryFeedback(.success, trigger: done)
         .task { await loadCatalog() }
+        #if os(macOS)
+        .onChange(of: commands?.addRequest) {
+            guard let request = commands?.addRequest else { return }
+            commands?.addRequest = nil
+            switch request.kind {
+            case .repo: form = .repo
+            case .image: form = .image
+            case .function: form = .function
+            case .cron: form = .cron
+            case .database: form = .database
+            case .template: form = .template
+            case .bucket: Task { await createBucket() }
+            }
+        }
+        #endif
         .sheet(item: $form) { form in
             switch form {
             case .repo: ProjSourceForm(context: context, canvas: canvas, cron: false, created: created, mode: .repo)

@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// The dashboard's design tokens (web/src/index.css in servera-build/servera), for both appearances:
 /// black and white, the accent the opposite of the background, colour only for state.
