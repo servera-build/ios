@@ -28,7 +28,11 @@ struct ProjectView: View {
     @State private var detent: PresentationDetent = .medium
     @State private var canvasSize: CGSize = .zero
     @State private var bottomInset: CGFloat = 0
+    #if os(macOS)
+    @State private var panelWidth: CGFloat = 540
+    #else
     @State private var panelWidth: CGFloat = 460
+    #endif
     @State private var moveFailed: String?
     /// What a notification or link asked the service's panel to show.
     @State private var panelRequest: PanelRequest?

@@ -7,11 +7,47 @@ import SwiftUI
 struct TerminalTab: View {
     let context: ServiceContext
     @Environment(TermSessions.self) private var sessions
+    #if os(macOS)
+    @Environment(\.colorScheme) private var colorScheme
+    #endif
 
     var body: some View {
         if let deployment = context.item.deployment, deployment.status == .active {
             let choice = TermChoice(context: context, sessions: sessions)
             let session = choice.session(deploymentID: deployment.id)
+            #if os(macOS)
+            // The Mac has room and a keyboard: the terminal itself, in the panel, as the dashboard's.
+            VStack(alignment: .leading, spacing: 10) {
+                if choice.isDatabase || choice.count > 1 { choice.pickers }
+                TermHost(session: session)
+                    .padding(8)
+                    .background(TermPalette.background(dark: colorScheme == .dark), in: .rect(cornerRadius: Theme.card))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
+                    .frame(maxHeight: .infinity)
+                HStack(spacing: 12) {
+                    TermStatus(session: session, mode: choice.mode)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if session.state.isOver {
+                        SmallButton(title: "Reconnect", systemImage: "arrow.clockwise") { session.restart() }
+                    }
+                    SmallButton(title: "Expand", systemImage: "arrow.up.left.and.arrow.down.right") {
+                        sessions.expanded = context.service.id
+                    }
+                    .help("A larger terminal over the window")
+                }
+                .frame(minHeight: 32)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 12)
+            .frame(maxHeight: .infinity)
+            .sheet(isPresented: Binding(get: { sessions.expanded == context.service.id },
+                                        set: { if !$0 { sessions.expanded = nil } })) {
+                TermFullScreen(context: context, deploymentID: deployment.id)
+                    .environment(sessions)
+                    .frame(minWidth: 900, idealWidth: 1100, minHeight: 600, idealHeight: 720)
+            }
+            #else
             VStack(alignment: .leading, spacing: 12) {
                 if choice.isDatabase || choice.count > 1 { choice.pickers }
                 Button { sessions.expanded = context.service.id } label: { glance(session) }
@@ -38,6 +74,7 @@ struct TerminalTab: View {
                 TermFullScreen(context: context, deploymentID: deployment.id)
                     .environment(sessions)
             }
+            #endif
         } else {
             ScreenMessage(title: "Nothing is running", detail: "A terminal opens in the service's running container. Deploy it first.")
         }
@@ -207,6 +244,7 @@ struct TermChoice {
                 Text("Shell").tag(TermMode.shell)
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .fixedSize()
         }
     }
@@ -218,6 +256,7 @@ struct TermChoice {
                 ForEach(0..<count, id: \.self) { i in Text("Replica \(i + 1)").tag(i) }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .fixedSize()
         }
     }

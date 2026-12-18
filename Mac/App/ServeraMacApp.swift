@@ -65,6 +65,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
         LiveNotifier.shared.start { model.installations.filter { !$0.isDemo } }
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "demo") { model.startDemo() }
+        MacDebug.launched(model: model)
         #endif
     }
 
@@ -119,6 +120,9 @@ extension View {
         self
             .textFieldStyle(.plain)
             .buttonStyle(.borderless)
+            // The shared menus draw their own chevrons, as iOS shows none.
+            .menuIndicator(.hidden)
+            .toggleStyle(.switch)
             .tint(Theme.fg)
             .environment(\.horizontalSizeClass, .regular)
     }

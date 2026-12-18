@@ -320,6 +320,7 @@ struct ProjSegments<Value: Hashable>: View {
                 ForEach(options, id: \.0) { value, title in Text(title).tag(value) }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
         }
     }
 }

@@ -56,6 +56,7 @@ private struct SvcFunctionSource: View {
                     Text("Always, as a worker").tag("worker")
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
                 .fixedSize()
             }
         }
@@ -204,6 +205,7 @@ private struct SvcRepoOrImageSource: View {
                 Text("Docker Image").tag("image")
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             if type == "image" {
                 SvcTextField(placeholder: "ghcr.io/owner/app:latest", text: $draft.text("source.image"), mono: true)
                     .accessibilityLabel("Image")

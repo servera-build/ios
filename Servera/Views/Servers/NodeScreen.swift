@@ -172,6 +172,7 @@ private struct NodeUsage: View {
                 Text("7 days").tag("168h")
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .fixedSize()
         } content: {
             VStack(alignment: .leading, spacing: 16) {

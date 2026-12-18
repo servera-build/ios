@@ -289,6 +289,7 @@ struct ProjWebhookSheet: View {
                 Text("Custom").tag("custom")
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             CardList {
                 ForEach(groups, id: \.self) { g in
                     let items = catalog.filter { $0.group == g }

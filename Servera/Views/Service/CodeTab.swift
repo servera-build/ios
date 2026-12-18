@@ -234,8 +234,13 @@ struct CodeTab: View {
             header(value)
             fileTabs
             Rectangle().fill(Theme.border).frame(height: 1)
+            #if os(macOS)
+            // The Mac edits in the panel itself: ⌘S deploys, ⌘F finds.
+            editorArea
+            #else
             glance
             Spacer(minLength: 0)
+            #endif
         }
     }
 

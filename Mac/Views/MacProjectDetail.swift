@@ -38,6 +38,9 @@ struct MacProjectDetail: View {
         }
         .frame(minWidth: 640, minHeight: 480)
         .background(Theme.bg)
+        // The breadcrumb names the project: the window keeps its title for the Window menu only.
+        .navigationTitle(project.name)
+        .toolbar(removing: .title)
         .environment(commands)
         .focusedSceneValue(\.macProject, commands)
         .toolbar {
@@ -77,6 +80,15 @@ struct MacProjectDetail: View {
             }
         }
         .task {
+            #if DEBUG
+            if let s = MacDebug.section, let section = MacProjectSection.allCases.first(where: { $0.rawValue.lowercased() == s }) {
+                commands.section = section
+            }
+            if let p = MacDebug.palette {
+                try? await Task.sleep(for: .seconds(1.5))
+                commands.showPalette(addOnly: p == "add")
+            }
+            #endif
             if environmentID == nil {
                 let wanted = model.destination?.projectID == project.id ? model.destination?.environmentID : nil
                 environmentID = wanted ?? environments.first { $0.name == "production" }?.id ?? environments.first?.id

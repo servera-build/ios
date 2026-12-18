@@ -36,6 +36,7 @@ struct SetAuditPane: View {
                     Text("With the installation").tag(true)
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
                 .onChange(of: installation) {
                     if !installation, SetAudit.installationCategories.contains(where: { $0.0 == category }) { category = "" }
                 }

@@ -199,6 +199,7 @@ struct DeploymentSheet: View {
                                 Text("JSON").tag(true)
                             }
                             .pickerStyle(.segmented)
+                            .labelsHidden()
                             .fixedSize()
                         }
                         .padding(.horizontal, 4)

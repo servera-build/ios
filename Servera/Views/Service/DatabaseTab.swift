@@ -20,6 +20,7 @@ struct DatabaseTab: View {
                             ForEach(DBTabView.allCases) { Text($0.rawValue).tag($0) }
                         }
                         .pickerStyle(.segmented)
+                        .labelsHidden()
                         .padding(.horizontal, 20)
                         .padding(.bottom, 4)
                         .accessibilityIdentifier("db-views")

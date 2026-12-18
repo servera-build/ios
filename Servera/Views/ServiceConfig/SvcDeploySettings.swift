@@ -138,6 +138,7 @@ private struct SvcHealthcheck: View {
                 Text("Command").tag("command")
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .fixedSize()
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 6) {

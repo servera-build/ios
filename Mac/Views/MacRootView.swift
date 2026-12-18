@@ -19,6 +19,9 @@ struct MacRootView: View {
             }
         }
         .onOpenURL { links.handle($0, model: model) }
+        #if DEBUG
+        .background(MacDebugSettingsOpener())
+        #endif
         .sheet(item: $links.offered) { link in
             ConnectSheet(link: link)
                 .frame(width: 460, height: 380)

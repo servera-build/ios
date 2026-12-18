@@ -48,11 +48,13 @@ struct FnEditor: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let view = FnMacTextView.make()
+        let scroll = NSScrollView()
+        scroll.documentView = view
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        let view = scroll.documentView as! NSTextView
+        view.autoresizingMask = [.width]
         view.delegate = context.coordinator
         view.drawsBackground = false
         view.font = FnSyntax.font
@@ -69,13 +71,8 @@ struct FnEditor: NSViewRepresentable {
         view.allowsUndo = true
         view.usesFindBar = true
         view.isIncrementalSearchingEnabled = true
-        view.textContainerInset = NSSize(width: 6, height: 12)
+        view.textContainerInset = NSSize(width: 0, height: 12)
         view.setAccessibilityIdentifier("code-editor")
-        let ruler = FnRuler(textView: view)
-        scroll.verticalRulerView = ruler
-        scroll.hasVerticalRuler = true
-        scroll.rulersVisible = true
-        context.coordinator.ruler = ruler
         bridge.textView = view
         context.coordinator.show(path: path, text: text, in: view)
         view.isEditable = !readOnly
@@ -96,7 +93,6 @@ struct FnEditor: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: FnEditor
         var path = ""
-        weak var ruler: FnRuler?
 
         init(_ parent: FnEditor) { self.parent = parent }
 
@@ -107,7 +103,7 @@ struct FnEditor: NSViewRepresentable {
             view.string = text
             if let storage = view.textStorage { FnSyntax.highlight(storage, path: path) }
             view.typingAttributes = FnSyntax.base
-            ruler?.needsDisplay = true
+            view.needsDisplay = true
             if fileChanged {
                 view.undoManager?.removeAllActions()
                 view.scrollToBeginningOfDocument(nil)
@@ -128,14 +124,14 @@ struct FnEditor: NSViewRepresentable {
             if let storage = view.textStorage { FnSyntax.highlight(storage, path: path) }
             view.setSelectedRange(selection)
             view.typingAttributes = FnSyntax.base
-            ruler?.needsDisplay = true
+            view.needsDisplay = true
             parent.text = view.string
             complete(view)
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
-            ruler?.needsDisplay = true
+            view.needsDisplay = true
             complete(view)
         }
 
@@ -191,59 +187,86 @@ struct FnEditor: NSViewRepresentable {
     }
 }
 
-/// The editor's gutter: each line's number beside its first row, the caret's line brighter.
-final class FnRuler: NSRulerView {
-    private weak var textView: NSTextView?
+/// The editor's text view: TextKit 1, the text moved right of a gutter where each line's number
+/// is drawn beside its first row, the caret's line brighter, so the numbers scroll with the text.
+final class FnMacTextView: NSTextView {
+    private var gutter: CGFloat = 40
 
-    init(textView: NSTextView) {
-        self.textView = textView
-        super.init(scrollView: textView.enclosingScrollView, orientation: .verticalRuler)
-        clientView = textView
-        ruleThickness = 40
+    static func make() -> FnMacTextView {
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = false
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        let view = FnMacTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 400), textContainer: container)
+        view.minSize = NSSize(width: 0, height: 0)
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        return view
     }
 
-    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override var textContainerOrigin: NSPoint {
+        let origin = super.textContainerOrigin
+        return NSPoint(x: origin.x + gutter, y: origin.y)
+    }
 
-    override func drawHashMarksAndLabels(in rect: NSRect) {
-        guard let textView, let layout = textView.layoutManager, let container = textView.textContainer else { return }
-        let source = textView.string as NSString
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        fitContainer()
+    }
+
+    private func fitContainer() {
+        let width = max(80, frame.width - gutter - 14)
+        if let container = textContainer, abs(container.size.width - width) > 0.5 {
+            container.size = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        }
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard let layout = layoutManager, let container = textContainer else { return }
+        let source = string as NSString
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        let caret = textView.selectedRange().location
-        let visible = textView.visibleRect
+        let lines = source.length == 0 ? 1 : source.components(separatedBy: "\n").count
+        let wanted = CGFloat(max(2, String(lines).count)) * 8 + 22
+        if abs(wanted - gutter) > 0.5 {
+            gutter = wanted
+            fitContainer()
+        }
+        let caret = min(selectedRange().location, source.length)
+        let caretLine = source.substring(to: caret).reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+        let origin = textContainerOrigin
+        let visible = NSRect(x: 0, y: rect.minY - origin.y, width: container.size.width, height: rect.height)
         let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
-        let firstChar = layout.characterIndexForGlyph(at: glyphs.location)
-        // The number of the first visible line: the new lines before it, plus one.
-        var number = 1
-        source.enumerateSubstrings(in: NSRange(location: 0, length: firstChar), options: [.byLines, .substringNotRequired]) { _, _, _, _ in number += 1 }
-        if firstChar == 0 { number = 1 }
-        let caretLine = source.substring(to: min(caret, source.length)).reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
-        let digits = max(2, String(source.components(separatedBy: "\n").count).count)
-        let width = CGFloat(digits) * 8 + 18
-        if abs(ruleThickness - width) > 0.5 { ruleThickness = width }
-        let inset = textView.textContainerInset.height
-        func draw(_ n: Int, y: CGFloat, height: CGFloat) {
+        let firstChar = glyphs.length > 0 ? layout.characterIndexForGlyph(at: glyphs.location) : source.length
+        var number = source.substring(to: min(firstChar, source.length)).reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+        func draw(_ n: Int, _ fragment: NSRect) {
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: font,
                 .foregroundColor: n == caretLine ? FnSyntax.text : FnSyntax.subtle,
             ]
             let label = "\(n)" as NSString
             let size = label.size(withAttributes: attributes)
-            let point = convert(NSPoint(x: 0, y: y + inset), from: textView)
-            label.draw(at: NSPoint(x: ruleThickness - 8 - size.width, y: point.y + (height - size.height) / 2), withAttributes: attributes)
+            let lineHeight = min(fragment.height, FnSyntax.font.ascender - FnSyntax.font.descender + FnSyntax.font.leading)
+            label.draw(at: NSPoint(x: gutter - 10 - size.width, y: origin.y + fragment.minY + (lineHeight - size.height) / 2 + 1),
+                       withAttributes: attributes)
         }
         var index = glyphs.location
         while index < NSMaxRange(glyphs) {
             var lineRange = NSRange()
             let fragment = layout.lineFragmentRect(forGlyphAt: index, effectiveRange: &lineRange)
-            let charStart = layout.characterIndexForGlyph(at: lineRange.location)
-            if charStart == 0 || source.character(at: charStart - 1) == 10 {
-                draw(number, y: fragment.minY, height: fragment.height)
+            let start = layout.characterIndexForGlyph(at: lineRange.location)
+            if start == 0 || source.character(at: start - 1) == 10 {
+                draw(number, fragment)
                 number += 1
             }
             index = NSMaxRange(lineRange)
         }
         let extra = layout.extraLineFragmentRect
-        if extra.height > 0 { draw(number, y: extra.minY, height: extra.height) }
+        if extra.height > 0, extra.maxY >= visible.minY, extra.minY <= visible.maxY { draw(number, extra) }
     }
 }
 #endif

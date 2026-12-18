@@ -188,6 +188,7 @@ struct ProjTokenCreated: View {
                 Text("Use with an AI agent").tag("mcp")
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(tab == "shell" ? "Shell" : "MCP config").font(.caption.weight(.medium)).foregroundStyle(Theme.fgMuted)

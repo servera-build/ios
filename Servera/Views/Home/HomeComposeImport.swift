@@ -159,6 +159,7 @@ struct HomeComposeImport: View {
                     ForEach(Source.allCases, id: \.self) { Text($0.rawValue) }
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
                 switch source {
                 case .url: urlField
                 case .file:
@@ -589,6 +590,7 @@ struct HomeComposeInspector: View {
                         Text("Private").tag("")
                     }
                     .pickerStyle(.segmented)
+                    .labelsHidden()
                     Text(s.public == "domain" ? "A generated domain with HTTPS, to port \(s.port.map(String.init) ?? "PORT")."
                          : s.public == "tcp" ? "A public port with TLS, and a *_PUBLIC_URL variable for databases."
                          : "Reached by other services as \(s.slug)\(s.port.map { ":\($0)" } ?? ""), and nothing outside.")

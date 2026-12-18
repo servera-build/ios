@@ -114,6 +114,7 @@ struct SvcVolumeSheet: View {
                         Text("Settings").tag("settings")
                     }
                     .pickerStyle(.segmented)
+                    .labelsHidden()
                     switch tab {
                     case "backups": SvcVolumeBackups(context: context, volume: volume)
                     case "settings": settings
@@ -172,6 +173,7 @@ private struct SvcVolumeMetrics: View {
                     ForEach(Self.ranges, id: \.0) { Text($0.1).tag($0.0) }
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
                 .fixedSize()
             }
             VStack(alignment: .leading, spacing: 10) {

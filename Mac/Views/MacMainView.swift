@@ -63,13 +63,30 @@ struct MacMainView: View {
             newProject: { newProject = InstallationNewRequest() },
             refresh: { Task { await load() } }))
         .task {
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "macNewProject") { newProject = InstallationNewRequest() }
+            #endif
             while !Task.isCancelled {
                 await load()
                 try? await Task.sleep(for: .seconds(15))
             }
         }
         .onChange(of: model.destination, initial: true) { follow() }
-        .onChange(of: projects) { follow() }
+        .onChange(of: projects) {
+            follow()
+            #if DEBUG
+            if loads == 1, let nav = MacDebug.nav {
+                switch nav {
+                case "servers": selection = .servers
+                case "agents": selection = .agents
+                case "projects": selection = .projects
+                default:
+                    let name = nav.replacingOccurrences(of: "project:", with: "")
+                    if let p = projects?.first(where: { $0.name == name }) { selection = .project(p.id) }
+                }
+            }
+            #endif
+        }
         .onChange(of: session.workspaceID) {
             if case .project(let id) = selection, let current = session.workspace?.id, workspaceOf[id] != current {
                 selection = .projects
@@ -227,15 +244,11 @@ struct MacSidebar: View {
     private var sorted: [ProjectSummary] { (projects ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
 
     var body: some View {
-        List(selection: $selection) {
+        List {
             Section {
-                Label("Projects", systemImage: "square.grid.2x2")
-                    .badge(projects?.count ?? 0)
-                    .tag(MacNav.projects)
-                if session.isAdmin {
-                    Label("Servers", systemImage: "server.rack").tag(MacNav.servers)
-                }
-                Label("Agents", systemImage: "sparkles").tag(MacNav.agents)
+                navRow(.projects, "Projects", "square.grid.2x2", badge: projects?.count)
+                if session.isAdmin { navRow(.servers, "Servers", "server.rack") }
+                navRow(.agents, "Agents", "sparkles")
             }
             let favorites = sorted.filter { $0.favorite == true }
             if !favorites.isEmpty {
@@ -251,6 +264,7 @@ struct MacSidebar: View {
                     Spacer()
                     Button("New Project", systemImage: "plus", action: onNewProject)
                         .labelStyle(.iconOnly)
+                        .foregroundStyle(Theme.fgMuted)
                         .help("New Project (⇧⌘N)")
                 }
             }
@@ -276,10 +290,20 @@ struct MacSidebar: View {
         return workspaceOf.values.reduce(into: [:]) { $0[$1, default: 0] += 1 }
     }
 
+    /// A place in the sidebar, highlighted as the dashboard's side list highlights it.
+    private func navRow(_ nav: MacNav, _ title: String, _ icon: String, badge: Int? = nil) -> some View {
+        MacSidebarRow(selected: selection == nav, action: { selection = nav }) {
+            Image(systemName: icon).foregroundStyle(Theme.fgMuted).frame(width: 20)
+            Text(title).foregroundStyle(Theme.fg)
+            Spacer(minLength: 4)
+            if let badge { Text("\(badge)").font(.caption).monospacedDigit().foregroundStyle(Theme.fgSubtle) }
+        }
+    }
+
     private func row(_ project: ProjectSummary) -> some View {
-        HStack(spacing: 8) {
+        MacSidebarRow(selected: selection == .project(project.id), action: { selection = .project(project.id) }) {
             ProjectLogo(address: project.logo, installation: installation, size: 20)
-            Text(project.name).lineLimit(1)
+            Text(project.name).foregroundStyle(Theme.fg).lineLimit(1)
             Spacer(minLength: 4)
             if project.failing > 0 {
                 Circle().fill(Theme.danger).frame(width: 7, height: 7)
@@ -289,7 +313,6 @@ struct MacSidebar: View {
                     .help("Deploying")
             }
         }
-        .tag(MacNav.project(project.id))
         .contextMenu {
             Button("Open in New Window") {
                 openWindow(id: "project", value: MacProjectRef(installationID: installation.id, projectID: project.id))
@@ -341,5 +364,29 @@ struct MacSidebar: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .accessibilityLabel("Account")
+    }
+}
+
+/// A sidebar row: the dashboard's quiet highlight for the place in view, a lighter one under the
+/// pointer, rather than the system's accent.
+struct MacSidebarRow<Content: View>: View {
+    let selected: Bool
+    let action: () -> Void
+    @ViewBuilder var content: Content
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) { content }
+                .font(.body)
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+                .background(selected ? Theme.surface3 : hovering ? Theme.surface2 : .clear, in: .rect(cornerRadius: 7))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

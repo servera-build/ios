@@ -290,6 +290,7 @@ struct ProjLogDetail: View {
                         Text("Raw Data").tag("raw")
                     }
                     .pickerStyle(.segmented)
+                    .labelsHidden()
                     if tab == "attributes" { attributesView } else { raw(json) }
                 }
                 .padding(20)

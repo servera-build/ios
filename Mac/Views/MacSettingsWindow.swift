@@ -20,6 +20,14 @@ final class MacSettingsState {
 struct MacSettingsWindow: View {
     @Environment(AppModel.self) private var model
 
+    init() {
+        #if DEBUG
+        if let name = MacDebug.settings {
+            MacSettingsState.shared.pane = name == "thisMac" ? .thisMac : SetPane(rawValue: name).map(MacSettingsItem.pane)
+        }
+        #endif
+    }
+
     var body: some View {
         Group {
             if let installation = model.current {
@@ -50,13 +58,13 @@ private struct MacSettingsContent: View {
                     if !items.isEmpty {
                         Section(group == .workspace ? (session.workspace.map { "Workspace · \($0.name)" } ?? group.rawValue) : group.rawValue) {
                             ForEach(items) { pane in
-                                Label(pane.title, systemImage: pane.icon).tag(MacSettingsItem.pane(pane))
+                                MacSettingsLabel(title: pane.title, icon: pane.icon).tag(MacSettingsItem.pane(pane))
                             }
                         }
                     }
                 }
                 Section("This Mac") {
-                    Label("Notifications", systemImage: "bell.badge").tag(MacSettingsItem.thisMac)
+                    MacSettingsLabel(title: "Notifications", icon: "bell.badge").tag(MacSettingsItem.thisMac)
                 }
             }
             .listStyle(.sidebar)
@@ -126,6 +134,20 @@ struct MacThisMacPane: View {
             }
         } message: {
             Text("Its token stops working at once. Sign in again to connect this Mac.")
+        }
+    }
+}
+
+/// A pane in the list: its icon bare and quiet, as the dashboard's side list draws it.
+private struct MacSettingsLabel: View {
+    let title: String
+    let icon: String
+
+    var body: some View {
+        Label {
+            Text(title).foregroundStyle(Theme.fg)
+        } icon: {
+            Image(systemName: icon).foregroundStyle(Theme.fgMuted)
         }
     }
 }
