@@ -324,6 +324,26 @@ final class FnMacTextView: NSTextView {
         }
         let visible = NSRect(x: 0, y: rect.minY - origin.y, width: container.size.width, height: rect.height)
         let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
+        // The other places a selected word appears (CodeMirror's highlightSelectionMatches).
+        let picked = selectedRange()
+        if picked.length > 0, picked.length <= 60 {
+            let word = source.substring(with: picked)
+            if word.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "$" }) {
+                let shown = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+                FnSyntax.text.withAlphaComponent(0.12).setFill()
+                var from = shown.location
+                while from < NSMaxRange(shown) {
+                    let hit = source.range(of: word, options: .literal, range: NSRange(location: from, length: NSMaxRange(shown) - from))
+                    guard hit.location != NSNotFound else { break }
+                    if hit.location != picked.location {
+                        let glyph = layout.glyphRange(forCharacterRange: hit, actualCharacterRange: nil)
+                        let box = layout.boundingRect(forGlyphRange: glyph, in: container)
+                        NSBezierPath(roundedRect: box.offsetBy(dx: origin.x, dy: origin.y), xRadius: 2, yRadius: 2).fill()
+                    }
+                    from = NSMaxRange(hit)
+                }
+            }
+        }
         let firstChar = glyphs.length > 0 ? layout.characterIndexForGlyph(at: glyphs.location) : source.length
         var number = source.substring(to: min(firstChar, source.length)).reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
         func draw(_ n: Int, _ fragment: NSRect) {
