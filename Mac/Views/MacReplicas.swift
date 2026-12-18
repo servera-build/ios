@@ -49,7 +49,7 @@ struct MacReplicas: View {
         let oom = r.oomKilled == true
         return HStack(spacing: 12) {
             Circle().fill(tone(r.state)).frame(width: 8, height: 8)
-                .help(oom ? "Out of memory" : (r.state ?? ""))
+                .hoverTip(oom ? "Out of memory" : (r.state ?? ""))
             Text("Replica \(row.id + 1)").ds(DS.Text.body, .medium).foregroundStyle(DS.fg)
                 .frame(width: 96, alignment: .leading)
             if spread, let node = row.node {
@@ -58,7 +58,7 @@ struct MacReplicas: View {
                     Text(node).lineLimit(1)
                 }
                 .frame(width: 112, alignment: .leading)
-                .help("Runs on \(node)")
+                .hoverTip("Runs on \(node)")
             }
             Group {
                 if oom {

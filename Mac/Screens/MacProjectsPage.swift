@@ -518,7 +518,7 @@ struct MacEnvLine: View {
                     .lineLimit(1)
                 if environments.count > 1 {
                     Text("+\(environments.count - 1)").ds(DS.Text.caption).foregroundStyle(DS.fgSubtle).fixedSize()
-                        .dsTooltip(environments.filter { $0.id != main.id }.map(\.name).joined(separator: ", "))
+                        .hoverTip(environments.filter { $0.id != main.id }.map(\.name).joined(separator: ", "))
                 }
             }
         }

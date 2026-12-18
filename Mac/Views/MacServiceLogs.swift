@@ -134,7 +134,7 @@ struct MacHTTPLog: View {
         .monospacedDigit()
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
-        .help(e.userAgent ?? "")
+        .hoverTip(e.userAgent ?? "")
     }
 
     private func load() async {

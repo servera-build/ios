@@ -98,7 +98,7 @@ struct VariablesTab: View {
                         }
                         .padding(.horizontal, 10)
                         .frame(minHeight: 40)
-                        .help("The running deployment still has it")
+                        .hoverTip("The running deployment still has it")
                     }
                     if visible.isEmpty, !data.variables.isEmpty, removed.isEmpty {
                         Text("No variables match “\(filter)”").ds(DS.Text.body).foregroundStyle(DS.fgMuted)

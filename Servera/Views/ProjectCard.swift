@@ -79,7 +79,7 @@ private struct PreviewGround: View {
                             ServiceTile(service: service)
                                 .contentShape(.rect(cornerRadius: Theme.card))
                                 .onTapGesture { openService(service.id) }
-                                .help("\(service.name) · \(ServiceTile.state(service.status))")
+                                .hoverTip("\(service.name) · \(ServiceTile.state(service.status))")
                         } else {
                             ServiceTile(service: service)
                         }

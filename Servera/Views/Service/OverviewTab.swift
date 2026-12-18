@@ -478,7 +478,7 @@ private struct Facts: View {
             if let schedule = item.config?.deploy?.cronSchedule, !schedule.isEmpty {
                 #if os(macOS)
                 row("Schedule") {
-                    Text("\(MacCron.describe(schedule).capitalizedFirst) (UTC)").help(schedule)
+                    Text("\(MacCron.describe(schedule).capitalizedFirst) (UTC)").hoverTip(schedule)
                 }
                 #else
                 row("Schedule") { Text("\(schedule) (UTC)").font(.ui.footnote.monospaced()) }

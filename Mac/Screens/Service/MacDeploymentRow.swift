@@ -57,7 +57,7 @@ struct MacDeploymentRow<Menu: View>: View {
                     Text(Clock.time(d.createdAt, seconds: false))
                         .ds(DS.Text.caption).monospacedDigit()
                         .foregroundStyle(DS.fgMuted)
-                        .help(d.createdAt.formatted(date: .complete, time: .standard))
+                        .hoverTip(d.createdAt.formatted(date: .complete, time: .standard))
                 }
             }
             .frame(height: 24)
@@ -162,7 +162,7 @@ struct MacDeploymentSource: View {
                             .background(Circle().fill(DS.surface).padding(-2))
                             .offset(x: 4, y: 4)
                     }
-                    .help(deployment.source?.authorName ?? login)
+                    .hoverTip(deployment.source?.authorName ?? login)
                 } else if github {
                     DSGitHubMark(size: 24).foregroundStyle(DS.fg)
                 } else {

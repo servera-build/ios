@@ -120,7 +120,7 @@ struct BackupsTab: View {
                                 Text(recovery.offsite ? "Off-site" : "This server only")
                             }
                             .foregroundStyle(recovery.offsite ? DS.fgMuted : DS.warning)
-                            .dsTooltip("If this server is lost, you can lose \(lossIfServerLost(recovery))")
+                            .hoverTip("If this server is lost, you can lose \(lossIfServerLost(recovery))")
                         }
                     }
                     .ds(DS.Text.body)
@@ -151,7 +151,7 @@ struct BackupsTab: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(relativeTime(b.createdAt).capitalizedFirst)\(Text(detail(b)).foregroundStyle(DS.fgSubtle))")
                     .ds(DS.Text.body).foregroundStyle(DS.fg)
-                    .help(Clock.dateTime(b.createdAt))
+                    .hoverTip(Clock.dateTime(b.createdAt))
                 if b.status == "failed" {
                     Text(b.statusDetail.isEmpty ? "Failed" : b.statusDetail).ds(DS.Text.xs).foregroundStyle(DS.danger).lineLimit(1)
                 }
@@ -367,7 +367,7 @@ private struct DBOffsiteIcon: View {
             .foregroundStyle(tone == Theme.danger ? DS.danger : DS.fgSubtle)
             .opacity(pulsing ? 0.6 : 1)
             .frame(width: 28, height: 28)
-            .dsTooltip(words)
+            .hoverTip(words)
             .accessibilityLabel(words)
         #else
         iosBody

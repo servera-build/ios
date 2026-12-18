@@ -428,7 +428,7 @@ private struct MacFacts: View {
                 }
             }
             if let schedule = item.config?.deploy?.cronSchedule, !schedule.isEmpty {
-                row("Schedule") { Text("\(MacCron.describe(schedule).capitalizedFirst) (UTC)").dsTooltip(schedule) }
+                row("Schedule") { Text("\(MacCron.describe(schedule).capitalizedFirst) (UTC)").hoverTip(schedule) }
             }
             if !runsOn.isEmpty {
                 row("Runs on") { runsOnText.lineLimit(1) }

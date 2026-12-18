@@ -143,9 +143,9 @@ struct MacSidebar: View {
                 .foregroundStyle(on ? DS.fg : DS.fgMuted).lineLimit(1)
             Spacer(minLength: 4)
             if project.failing > 0 {
-                Circle().fill(DS.danger).frame(width: 6, height: 6).help("\(project.failing) failing")
+                Circle().fill(DS.danger).frame(width: 6, height: 6).hoverTip("\(project.failing) failing")
             } else if project.deploying > 0 {
-                DSStatusDot(tone: .warning, busy: true, size: 6).help("Deploying")
+                DSStatusDot(tone: .warning, busy: true, size: 6).hoverTip("Deploying")
             }
         }
         .contextMenu {

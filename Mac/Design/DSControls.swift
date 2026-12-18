@@ -802,6 +802,8 @@ struct DSTooltipModifier: ViewModifier {
     let text: String?
     var side: DSSide = .top
     var maxWidth: CGFloat = 320
+    /// Shown without hover, as an (i) clicked keeps its explanation open.
+    var pinned = false
     @State private var hovering = false
     @State private var shown = false
     @State private var task: Task<Void, Never>?
@@ -821,11 +823,26 @@ struct DSTooltipModifier: ViewModifier {
                 }
             }
             .anchorPreference(key: DSOverlayKey.self, value: .bounds) { anchor in
-                guard shown, let text else { return [] }
+                guard shown || pinned, let text, !text.isEmpty else { return [] }
                 return [DSOverlayEntry(id: "tooltip-\(text)", kind: .tooltip(side: side), anchor: anchor,
                                        content: AnyView(DSTooltipLabel(text: text, maxWidth: maxWidth)), dismiss: {})]
             }
             .accessibilityHint(text ?? "")
+    }
+}
+
+/// Lays its one view out at its own width, or wrapped at the widest when it is longer.
+struct DSWrapWidth: Layout {
+    let maxWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let view = subviews.first else { return .zero }
+        let width = min(view.sizeThatFits(.unspecified).width, maxWidth)
+        return view.sizeThatFits(ProposedViewSize(width: width, height: nil))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
 
@@ -834,12 +851,14 @@ struct DSTooltipLabel: View {
     var maxWidth: CGFloat = 320
 
     var body: some View {
-        Text(text)
-            .ds(DS.Text.xs, leading: .relaxed)
-            .foregroundStyle(DS.fg)
+        // Its own width up to the widest, then wrapped: the overlay asks for its ideal size, which
+        // for a long line was the whole line in a one-line box.
+        DSWrapWidth(maxWidth: maxWidth - 16) {
+            Text(text)
+                .ds(DS.Text.xs, leading: .relaxed)
+                .foregroundStyle(DS.fg)
+        }
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .frame(maxWidth: maxWidth, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
             .background(DS.surface3, in: .rect(cornerRadius: DS.Radius.md, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
             .dsShadow(DS.shadowLg, radius: DS.Radius.md)
@@ -848,7 +867,8 @@ struct DSTooltipLabel: View {
 }
 
 extension View {
-    /// A tooltip: the Mac's own help tag, which shows after the system's delay.
+    /// A control's tooltip: the Mac's own help tag, which shows after the system's delay. It shows
+    /// on controls only; on anything else, `hoverTip` draws the dashboard's.
     @ViewBuilder
     func dsTooltip(_ text: String?, side: DSSide = .top, maxWidth: CGFloat = 320) -> some View {
         if let text { help(text) } else { self }
@@ -856,18 +876,28 @@ extension View {
 }
 
 /// InfoTip: an (i) beside a title, its explanation on hover.
+/// A click keeps it open until the next click or the pointer leaves.
 struct DSInfoTip: View {
     let text: String
     init(_ text: String) { self.text = text }
+    @State private var pinned = false
+    @State private var hovering = false
 
     var body: some View {
-        DSIcon(.info, size: 16)
-            .foregroundStyle(DS.fgSubtle)
-            .frame(width: 24, height: 24)
-            .contentShape(.circle)
-            .dsTooltip(text, side: .bottom, maxWidth: 288)
-            .accessibilityLabel("More information")
-            .accessibilityValue(text)
+        Button { pinned.toggle() } label: {
+            DSIcon(.info, size: 16)
+                .foregroundStyle(hovering || pinned ? DS.fg : DS.fgSubtle)
+                .frame(width: 24, height: 24)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            hovering = inside
+            if !inside { pinned = false }
+        }
+        .modifier(DSTooltipModifier(text: text, side: .bottom, maxWidth: 288, pinned: pinned))
+        .accessibilityLabel("More information")
+        .accessibilityValue(text)
     }
 }
 

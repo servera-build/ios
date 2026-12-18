@@ -127,9 +127,9 @@ struct SvcVariableRow: View {
                     .foregroundStyle(DS.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .help(variable.key)
+                    .hoverTip(variable.key)
                 if fromSealed {
-                    DSIcon(.lock, size: 12).foregroundStyle(DS.fgSubtle).help("References a sealed variable")
+                    DSIcon(.lock, size: 12).foregroundStyle(DS.fgSubtle).hoverTip("References a sealed variable")
                 }
             }
             .frame(width: keyWidth ?? 220, alignment: .leading)
@@ -174,7 +174,7 @@ struct SvcVariableRow: View {
             SvcReferenceChip(value: variable.value, resolved: resolved, references: references)
                 #if os(macOS)
                 // The value it resolves to, secret hidden, as a help tag: the dashboard keeps rows one line high.
-                .help(resolved.map(SvcRefs.masked) ?? "")
+                .hoverTip(resolved.map(SvcRefs.masked) ?? "")
                 #endif
         } else if variable.value.isEmpty {
             Text("empty").font(KitInset.centered ? .system(size: 13, design: .monospaced) : .ui.footnote.monospaced()).italic().foregroundStyle(Theme.fgSubtle)
