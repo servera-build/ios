@@ -264,6 +264,8 @@ struct MacMainView: View {
                 }
                 .fixedSize()
                 .padding(.trailing, 6)
+                // A group of its own, so each button keeps its own name rather than the item's.
+                .accessibilityElement(children: .contain)
             }
             .sharedBackgroundVisibility(.hidden)
         }

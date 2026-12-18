@@ -661,6 +661,7 @@ private struct DSUnderlineTab: View {
         .onHover { hovering = $0 }
         .animation(.dsHover, value: on)
         .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+        .accessibilityIdentifier("tab-\(title.lowercased())")
     }
 }
 

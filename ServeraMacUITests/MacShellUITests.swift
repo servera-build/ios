@@ -134,10 +134,11 @@ final class MacShellUITests: XCTestCase {
         field.typeText("worker")
         sleep(1)
         app.typeKey(.return, modifierFlags: [])
-        let deployments = app.buttons["Deployments"].firstMatch
+        // The panel's tabs by identifier: the project's sections have some of the same names.
+        let deployments = app.buttons["tab-deployments"]
         XCTAssertTrue(deployments.waitForExistence(timeout: 10), "the palette did not open the service")
-        for (tab, shows) in [("Logs", "Message"), ("Variables", "Variables"), ("Deployments", "Today")] {
-            app.buttons[tab].firstMatch.click()
+        for (tab, shows) in [("logs", "Message"), ("variables", "Edit as Text"), ("deployments", "View Logs")] {
+            app.buttons["tab-\(tab)"].click()
             XCTAssertTrue(text(shows).waitForExistence(timeout: 10), "\(tab) did not show its page")
         }
     }

@@ -118,7 +118,13 @@ struct MacPaletteInput: View {
         .padding(.horizontal, 14)
         .frame(height: large ? 56 : 48)
         .dsHairline(.bottom)
-        .onAppear { focused = true }
+        .task {
+            // Asked once more after the field has joined the window: in onAppear alone the home
+            // window's sidebar can keep the keyboard, and typing and Esc then go nowhere.
+            focused = true
+            try? await Task.sleep(for: .milliseconds(120))
+            focused = true
+        }
     }
 }
 

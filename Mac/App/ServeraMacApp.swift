@@ -186,3 +186,8 @@ extension EnvironmentValues {
     /// The service a Settings page is for, so it can take a section asked for it.
     @Entry var macServiceID: UUID?
 }
+
+extension FocusedValues {
+    /// A project is what the window in front shows.
+    @Entry var macInProject: Bool?
+}

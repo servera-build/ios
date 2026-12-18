@@ -107,6 +107,9 @@ enum MacProjectSection: String, CaseIterable, Identifiable, Hashable {
 struct MacCommands: Commands {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
+    /// Only for the View menu's titles: the menus render again when it changes, which MacActive
+    /// does not make them do.
+    @FocusedValue(\.macInProject) private var showsProject
 
     // Read when a command runs, from the window in front: SwiftUI keeps a menu item's action from
     // the render it was made in, so a focused value captured there can be stale.
@@ -208,7 +211,7 @@ struct MacCommands: Commands {
 }
 
 extension MacCommands {
-    private var inProject: Bool { project != nil }
+    private var inProject: Bool { showsProject == true }
 
     func placeTitle(_ n: Int) -> String {
         if inProject { return MacProjectSection.allCases[n - 1].rawValue }

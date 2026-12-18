@@ -569,6 +569,8 @@ struct MacProjectPickers: View {
                 }
             }
         }
+        // A group of its own in the toolbar, so each picker keeps its own name.
+        .accessibilityElement(children: .contain)
     }
 
     private func environmentPicker(_ current: ProjEnvironment) -> some View {

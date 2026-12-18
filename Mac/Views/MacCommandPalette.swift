@@ -82,6 +82,8 @@ struct MacPaletteLayer<Palette: View>: View {
                     .environment(\.dsDialogClose, close)
                     .onExitCommand(perform: close)
                     .padding(.top, max(12, proxy.size.height * 0.14))
+                    // A container of its own, so its identifier does not replace the field's.
+                    .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
                     .accessibilityIdentifier("palette")
             }

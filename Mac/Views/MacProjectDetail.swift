@@ -47,6 +47,8 @@ struct MacProjectDetail: View {
             .toolbar { projectToolbar }
             .macToolbarGround()
         .macMenus(project: commands)
+        // Names ⌘1–⌘4 in the View menu after the project's sections.
+        .focusedSceneValue(\.macInProject, true)
         // The add menu's forms (repository, image, function, cron, database, template), shown from
         // the content: a sheet on a toolbar item does not show on the Mac.
         .background {
@@ -170,11 +172,14 @@ struct MacProjectDetail: View {
             DSSegmented(selection: $commands.section, options: MacProjectSection.allCases.map { ($0, $0.rawValue) },
                         icon: { $0.dsIcon })
                 .help("⌘1 to ⌘4")
+                // A group of its own, so each section keeps its name rather than the item's.
+                .accessibilityElement(children: .contain)
         }
         .sharedBackgroundVisibility(.hidden)
         if let context {
             ToolbarItem(placement: .primaryAction) {
                 MacProjectBarButtons(context: context)
+                    .accessibilityElement(children: .contain)
             }
             .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
@@ -192,6 +197,7 @@ struct MacProjectDetail: View {
                         .help("Add an app, database or bucket (⌘N)")
                 }
                 .padding(.trailing, 6)
+                .accessibilityElement(children: .contain)
             }
             .sharedBackgroundVisibility(.hidden)
         }
