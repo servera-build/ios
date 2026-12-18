@@ -310,7 +310,7 @@ struct ProjectCanvas: View {
             MacCanvasControl(icon: .minus, label: "Zoom Out (⌘−)") { zoom(.zoomOut) }
             MacCanvasControl(icon: .scan, label: "Fit View (⌘9)") { fit(animated: true) }
             if let arrange, services.count >= 2 {
-                MacCanvasControl(icon: .layoutDashboard, label: "Arrange by connections", action: arrange)
+                MacCanvasControl(icon: .layoutDashboard, label: "Arrange by connections", filled: true, action: arrange)
             }
         }
         .background(DS.surface)
@@ -595,14 +595,15 @@ private struct GlassCircle: ViewModifier {
 private struct MacCanvasControl: View {
     let icon: DSIcons
     let label: String
+    /// React Flow fills its controls' glyphs (fill: currentColor): a lucide icon among them shows solid.
+    var filled = false
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            // React Flow fills its controls' glyphs (fill: currentColor), lucide's too.
             ZStack {
-                DSIconShape(icon: icon).fill()
+                if filled { DSIconShape(icon: icon).fill() }
                 DSIcon(icon, size: 12, stroke: 3)
             }
             .frame(width: 12, height: 12)
