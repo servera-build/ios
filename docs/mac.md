@@ -1,0 +1,86 @@
+# Servera for Mac
+
+A native macOS app (SwiftUI on macOS, not Mac Catalyst) built from the iPhone app's code: the
+`ServeraMac` target in `project.yml`. It does what the iPhone app does, in a Mac window; what the
+web dashboard has beyond that is listed in [mac-parity.md](mac-parity.md).
+
+Requires macOS 26 or later. Bundle identifier `build.servera.mac`, distributed outside the App Store
+as a Developer ID–signed, notarized disk image.
+
+## How it is put together
+
+- **Shared code.** The target compiles `Servera/` and `Shared/` as the iPhone app does, minus the
+  iPhone's app entry (`App/ServeraApp.swift`), Live Activities (`Model/DeployActivities.swift`) and
+  its tab shell (`Views/InstallationView.swift`). The few iOS-only pieces inside shared files are
+  fenced with `#if os(iOS)`: the QR scanner, the terminal's key bar, the function editor's UIKit
+  text view, a navigation bar's look.
+- **`Mac/Compat/`** says in AppKit's words the UIKit names the shared code uses (`UIColor`'s dynamic
+  colours, `UIImage`, `UIPasteboard`, a keyboard type, a navigation bar's title mode), and holds the
+  Mac's own terminal host (SwiftTerm's Mac view) and function editor (an `NSTextView` with a line
+  number gutter).
+- **`Mac/App/`** is the app: its scenes (the main window, project windows, Settings, the menu bar
+  item), the menu commands and keyboard shortcuts, links and notifications.
+- **`Mac/Views/`** is the Mac's shell: the sign-in screen, the sidebar, the projects grid, the project
+  window with its sections in the toolbar, the command palette, the Settings window and the menu
+  bar's status.
+- **`Mac/Model/LiveNotifier.swift`** asks each paired installation for its projects every 20
+  seconds. It feeds the menu bar and posts a local notification when a deploy goes live, fails, or
+  a service crashes (Settings → This Mac turns each on or off).
+
+A shared view that needs a Mac hook reads it under `#if os(macOS)`: the service panel publishes
+itself to the Service menu, the add menu opens the form the palette asks for, and the terminal and
+the function editor live inside the panel.
+
+## Signing in
+
+The Mac pairs with an installation as a phone does (ADR 0075), in one step: the person's address,
+email and password (and the two-step code) start a session; the session asks for a pairing code, as
+the dashboard's Account → Phones → Connect does; the code becomes the Mac's device token, kept in
+the Keychain; the session ends. The password is never stored. A pasted `servera://pair` link works
+too, as does Try the Demo. Unpair from the account menu at the foot of the sidebar or from
+Settings → This Mac.
+
+## Building and running
+
+```sh
+xcodegen generate
+xcodebuild -project Servera.xcodeproj -scheme ServeraMac -configuration Debug -derivedDataPath build/mac build
+open build/mac/Build/Products/Debug/Servera.app
+```
+
+Every configuration signs with the team's Developer ID certificate, so a development build and a
+release read the same Keychain items. A development installation answers on
+`http://servera.localhost`, which the app allows without TLS.
+
+A Debug build takes launch arguments to open a place without a pointer, for screenshots and checks
+(`Mac/App/MacDebug.swift`): `-macSignIn "url|email|password"`, `-macNav projects|servers|agents|project:<name>`,
+`-macSection`, `-openLink servera://open?…`, `-macAppearance dark|light`, `-macSize 900x600`,
+`-macSettings <pane>|thisMac`, `-macPalette add|all`, `-macNewProject YES`, `-demo YES`.
+
+## Sandbox and hardened runtime
+
+The app runs in the App Sandbox with the hardened runtime. It asks for outgoing network connections
+(the API, event streams and the terminal's WebSocket) and read access to files the person picks (a
+logo); the Keychain needs no entitlement for the app's own items. Local notifications need none.
+
+## Releasing
+
+`scripts/mac-release.sh` archives the Release build, exports it with Developer ID, checks the
+signature and the hardened runtime, notarizes and staples the app, builds `Servera.dmg` (the app and
+a link to Applications), signs, notarizes and staples the disk image, and checks both with Gatekeeper
+(`spctl`). The result is `build/mac-release/Servera.dmg`.
+
+Notarization needs App Store Connect API credentials, given either as a keychain profile made once:
+
+```sh
+xcrun notarytool store-credentials servera-notary --key <AuthKey_ID.p8> --key-id <ID> --issuer <issuer>
+NOTARY_PROFILE=servera-notary scripts/mac-release.sh
+```
+
+or as `NOTARY_KEY` (the `.p8` path), `NOTARY_KEY_ID` and `NOTARY_ISSUER`. `SKIP_NOTARIZE=1` builds and
+signs only. Nothing is uploaded to App Store Connect or TestFlight. Bump `MARKETING_VERSION` and
+`CURRENT_PROJECT_VERSION` in the `ServeraMac` target's settings for each release.
+
+The app icon is the iPhone's art set in the macOS icon grid: `swift tools/mac/make-icon.swift
+Servera/Assets.xcassets/AppIcon.appiconset/icon-1024.png Mac/Assets.xcassets/MacIcon.appiconset`
+makes every size again.

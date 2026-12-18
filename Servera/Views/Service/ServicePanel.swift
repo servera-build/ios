@@ -155,6 +155,11 @@ struct ServicePanel: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close")
+                #if os(macOS)
+                // Esc closes the panel, as on the dashboard; a sheet in front keeps its own Esc.
+                .keyboardShortcut(.cancelAction)
+                .help("Close (Esc)")
+                #endif
             }
         }
         .padding(.horizontal, 20)

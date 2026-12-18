@@ -11,6 +11,8 @@ struct MacProjectDetail: View {
     @Environment(TermSessions.self) private var terminals
     @State private var environmentID: UUID?
     @State private var commands = MacProjectCommands()
+    /// A narrow window: the sections show as icons, so the toolbar keeps them.
+    @State private var narrow = false
 
     init(installation: Installation, project: ProjectSummary) {
         self.installation = installation
@@ -38,6 +40,7 @@ struct MacProjectDetail: View {
         }
         .frame(minWidth: 640, minHeight: 480)
         .background(Theme.bg)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 1000 } action: { narrow = $0 }
         // The breadcrumb names the project: the window keeps its title for the Window menu only.
         .navigationTitle(project.name)
         .toolbar(removing: .title)
@@ -52,7 +55,8 @@ struct MacProjectDetail: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .labelStyle(.titleOnly)
+                .labelsHidden()
+                .modifier(MacSectionLabels(iconOnly: narrow))
                 .fixedSize()
                 .help("⌘1 to ⌘4")
             }
@@ -164,5 +168,13 @@ private struct MacProjectLoader: View {
         } catch {
             failure = error.localizedDescription
         }
+    }
+}
+
+private struct MacSectionLabels: ViewModifier {
+    let iconOnly: Bool
+
+    func body(content: Content) -> some View {
+        if iconOnly { content.labelStyle(.iconOnly) } else { content.labelStyle(.titleOnly) }
     }
 }

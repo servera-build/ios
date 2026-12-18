@@ -6,6 +6,9 @@ struct ProjectView: View {
     let installation: Installation
     let project: ProjectSummary
     @Environment(AppModel.self) private var model
+    #if os(macOS)
+    @Environment(MacProjectCommands.self) private var macCommands: MacProjectCommands?
+    #endif
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Binding var environmentID: UUID?
     @State private var services: [CanvasService]?
@@ -90,7 +93,12 @@ struct ProjectView: View {
     private var content: some View {
         if let services {
             if services.isEmpty {
+                #if os(macOS)
+                ScreenMessage(title: "This project is empty", detail: "\(environment?.name ?? "This environment") runs nothing yet.",
+                              action: macCommands.map { commands in ("Add to Project", { commands.showPalette(addOnly: true) }) })
+                #else
                 ScreenMessage(title: "No services", detail: "\(environment?.name ?? "This environment") runs nothing yet.")
+                #endif
             } else {
                 ProjectCanvas(services: services, connections: connections, selectedID: $selectedID,
                               visibleWidth: wide && selectedID != nil ? canvasSize.width - panelWidth - 32 : nil,

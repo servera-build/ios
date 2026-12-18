@@ -71,7 +71,9 @@ enum MacProjectSection: String, CaseIterable, Identifiable, Hashable {
 }
 
 /// The menu bar's commands. ⌘K and ⌘N are the dashboard's palette; ⌘R redeploys the service in
-/// the panel; ⌘1–⌘4 the project's sections; ⌥⌘1… the panel's tabs, as 1–7 do on the dashboard.
+/// the panel; ⌘1–⌘4 the project's sections; ⌥⌘1… the panel's tabs, as 1–7 do on the dashboard
+/// (bare digits would reach the menu before a text field). Esc closes the panel from its own
+/// close button, so a sheet or the palette in front keeps Esc for itself.
 struct MacCommands: Commands {
     let model: AppModel
     @FocusedValue(\.macMain) private var main
@@ -120,7 +122,6 @@ struct MacCommands: Commands {
             }
             Divider()
             Button("Close Panel") { service?.close?() }
-                .keyboardShortcut(.escape, modifiers: [])
                 .disabled(service?.close == nil)
         }
         CommandMenu("Go") {
