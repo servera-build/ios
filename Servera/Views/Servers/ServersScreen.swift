@@ -3,6 +3,8 @@ import SwiftUI
 /// The dashboard's Servers (features/nodes/NodesPage.tsx): one line on whether every server is
 /// well, what they hold together, then one row per server, problems first; a row opens the server.
 struct ServersScreen: View {
+    /// Changes made elsewhere wake the loop below (the Mac); without, it polls.
+    @Environment(LiveChanges.self) private var live: LiveChanges?
     @Environment(Session.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var nodes: Loadable<[NodeInfo]> = .loading
@@ -60,7 +62,7 @@ struct ServersScreen: View {
             guard session.isAdmin else { return }
             while !Task.isCancelled {
                 await load()
-                try? await Task.sleep(for: .seconds(5))
+                await LiveChanges.wait(live, seconds: 5)
             }
         }
     }

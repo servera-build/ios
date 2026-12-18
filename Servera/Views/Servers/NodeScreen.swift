@@ -4,6 +4,8 @@ import SwiftUI
 /// One server (features/nodes/NodePage.tsx): where it stands, what it is, what it uses over time,
 /// the services running on it and the volumes kept on it, and its disks; its actions in the bar.
 struct NodeScreen: View {
+    /// Changes made elsewhere wake the loop below (the Mac); without, it polls.
+    @Environment(LiveChanges.self) private var live: LiveChanges?
     let nodeID: UUID
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -56,7 +58,7 @@ struct NodeScreen: View {
             guard session.isAdmin else { return }
             while !Task.isCancelled {
                 await load()
-                try? await Task.sleep(for: .seconds(5))
+                await LiveChanges.wait(live, seconds: 5)
             }
         }
     }

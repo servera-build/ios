@@ -32,7 +32,6 @@ Nothing on this page is half built in the app: a feature is either complete or l
 - **Push notifications through APNs.** The Mac watches its installations every 20 seconds while it
   runs; nothing arrives while it is quit. Phone notifications (ADR 0077) need an APNs Mac
   registration and the relay's support for it.
-- **Live updates.** The app polls (10–20 s) instead of following `GET /changes` (see section 1).
 - **Widgets.** The iPhone's Status widget has no Mac build.
 - **Phone notifications pane.** Hidden on the Mac (it is the phone's); the Mac's own pane is
   Settings → This Mac.
@@ -66,10 +65,11 @@ Nothing on this page is half built in the app: a feature is either complete or l
 
 ## 1. App shell and cross-cutting behaviour
 
-- **Missing: live change stream.**
-  - Web: `lib/liveChanges.ts` keeps an `EventSource` on `/changes` open. A change made by an agent, the CLI, a teammate or a finishing deploy refreshes the affected queries at once.
-  - iPhone: polls instead (`ProjectView` every 10 s; projects, project, bar and settings every 15 s).
-  - *Mac note:* a desktop window stays open for hours, so it should use the stream.
+- **Live change stream: at parity on the Mac.** `Servera/Model/LiveChanges.swift` follows `/changes`;
+  the canvas, the project, its bar and environments, the service's overview and backups, the
+  servers and the projects list load again when a change touches them, with a slow poll as a safety
+  net. The iPhone still polls (its build in review); it switches by providing `LiveChanges` in its
+  environment. Not covered by the stream (as on the web): canvas positions and favourites.
 - **Missing: account menu items** (web `app/AppShell.tsx` `AccountMenu`):
   - **Appearance**: Light / Dark / Automatic (`lib/theme.ts`). The iPhone always follows the system and has no override.
   - **Keyboard Shortcuts** (opens `ShortcutsDialog`).

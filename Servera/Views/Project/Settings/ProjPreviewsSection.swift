@@ -3,6 +3,8 @@ import SwiftUI
 /// Pull request previews (PreviewsSection.tsx, ADR 0041): an environment per open pull request,
 /// deleted when it closes, on GitHub, GitLab, Gitea and Forgejo.
 struct ProjPreviewsSection: View {
+    /// Changes made elsewhere wake the loop below (the Mac); without, it polls.
+    @Environment(LiveChanges.self) private var live: LiveChanges?
     let context: ProjectContext
     let environments: [ProjEnvironment]
     let reload: () async -> Void
@@ -40,7 +42,7 @@ struct ProjPreviewsSection: View {
             await loadGitHub()
             while !Task.isCancelled {
                 await load()
-                try? await Task.sleep(for: .seconds(15))
+                await LiveChanges.wait(live, seconds: 15, project: context.project.id)
             }
         }
         .alert("Not changed", isPresented: Binding(present: $actionFailure)) {

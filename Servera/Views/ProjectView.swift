@@ -3,6 +3,8 @@ import SwiftUI
 /// A project's services in one of its environments, on the canvas as the dashboard draws it. A
 /// service opens in a sheet over the canvas, which keeps it in view above the sheet.
 struct ProjectView: View {
+    /// Changes made elsewhere wake the loop below (the Mac); without, it polls.
+    @Environment(LiveChanges.self) private var live: LiveChanges?
     let installation: Installation
     let project: ProjectSummary
     @Environment(AppModel.self) private var model
@@ -84,7 +86,7 @@ struct ProjectView: View {
             if environmentID == nil { environmentID = environments.first?.id; return }
             while !Task.isCancelled {
                 await load()
-                try? await Task.sleep(for: .seconds(10))
+                await LiveChanges.wait(live, seconds: 10, project: project.id)
             }
         }
     }

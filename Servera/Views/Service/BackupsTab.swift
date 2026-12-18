@@ -4,6 +4,8 @@ import SwiftUI
 /// its backups with Back Up Now and Restore, the restore drills, and importing another server's data.
 /// The list is read every few seconds while a backup runs or its off-site copy uploads.
 struct BackupsTab: View {
+    /// Changes made elsewhere wake the loop below (the Mac); without, it polls.
+    @Environment(LiveChanges.self) private var live: LiveChanges?
     let context: ServiceContext
     @State private var model = DBServiceModel()
     @State private var config: JSONValue?
@@ -79,7 +81,7 @@ struct BackupsTab: View {
         .task(id: "recovery-\(context.service.id)") {
             while !Task.isCancelled {
                 await loadRecovery()
-                try? await Task.sleep(for: .seconds(15))
+                await LiveChanges.wait(live, seconds: 15, project: context.projectID)
             }
         }
         .onChange(of: finished?.id) { announce() }

@@ -16,6 +16,7 @@ struct MacMainView: View {
     @Environment(AppModel.self) private var model
     @Environment(Session.self) private var session
     @Environment(\.openWindow) private var openWindow
+    @Environment(LiveChanges.self) private var live
     @State private var selection: MacNav? = .projects
     @State private var projects: [ProjectSummary]?
     @State private var workspaceOf: [UUID: UUID] = [:]
@@ -68,7 +69,7 @@ struct MacMainView: View {
             #endif
             while !Task.isCancelled {
                 await load()
-                try? await Task.sleep(for: .seconds(15))
+                await LiveChanges.wait(live, seconds: 15)
             }
         }
         .onChange(of: model.destination, initial: true) { follow() }

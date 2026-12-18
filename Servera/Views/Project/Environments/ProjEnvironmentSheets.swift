@@ -4,6 +4,8 @@ import SwiftUI
 /// environments, the pull requests' previews, Sync, and New Environment. Switching keeps the place
 /// and changes only the environment; a new one is switched to once it exists.
 struct ProjEnvironmentMenu: View {
+    /// Changes made elsewhere wake the loop below (the Mac); without, it polls.
+    @Environment(LiveChanges.self) private var live: LiveChanges?
     let context: ProjectContext
     @Binding var environmentID: UUID?
     /// Reloads the project, so a new environment is in its list.
@@ -64,7 +66,7 @@ struct ProjEnvironmentMenu: View {
         .task(id: context.project.id) {
             while !Task.isCancelled {
                 await load()
-                try? await Task.sleep(for: .seconds(15))
+                await LiveChanges.wait(live, seconds: 15, project: context.project.id)
             }
         }
         .sheet(isPresented: $creating) {

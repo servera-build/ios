@@ -45,12 +45,15 @@ struct MacInstallationScope<Content: View>: View {
     @State private var router = AppRouter()
     @State private var marks: RemoteMarks
     @State private var terminals = TermSessions()
+    /// The installation's change stream: screens load again when something they show changes.
+    @State private var live: LiveChanges
 
     init(installation: Installation, @ViewBuilder content: () -> Content) {
         self.installation = installation
         self.content = content()
         _session = State(initialValue: Session(installation: installation))
         _marks = State(initialValue: RemoteMarks(installation: installation))
+        _live = State(initialValue: LiveChanges(installation: installation))
     }
 
     var body: some View {
@@ -59,7 +62,11 @@ struct MacInstallationScope<Content: View>: View {
             .environment(router)
             .environment(marks)
             .environment(terminals)
+            .environment(live)
             .task { await session.load() }
+            .task { await live.run() }
+            // A deploy that ends, a service that fails: the menu bar and notifications hear at once.
+            .onChange(of: live.revision) { LiveNotifier.shared.poke() }
             // Settings is a window of its own on the Mac: a screen that asks for a pane opens it there.
             .onChange(of: router.tab) {
                 guard router.tab == .settings else { return }

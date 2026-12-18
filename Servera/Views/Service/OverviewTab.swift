@@ -4,6 +4,8 @@ import SwiftUI
 /// The panel's Overview, as the dashboard lays it out (OverviewTab.tsx): how the service is doing and
 /// what to do about it, its addresses and where it runs, its activity, and its last deploys.
 struct OverviewTab: View {
+    /// Changes made elsewhere wake the loop below (the Mac); without, it polls.
+    @Environment(LiveChanges.self) private var live: LiveChanges?
     let context: ServiceContext
     let showTab: (PanelTab) -> Void
     let openDeployment: (Deployment) -> Void
@@ -30,7 +32,7 @@ struct OverviewTab: View {
         .task(id: context.service.id) {
             while !Task.isCancelled {
                 await loadDeployments()
-                try? await Task.sleep(for: .seconds(5))
+                await LiveChanges.wait(live, seconds: 5, project: context.projectID)
             }
         }
         .toast($toast)

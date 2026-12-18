@@ -169,6 +169,8 @@ func svcDeployToast(_ res: SvcDeployChangesResponse, names: [String]) -> Toast? 
 /// A service's changes waiting to be deployed, under its panel's tabs (ChangesBar.tsx): what
 /// changed, by name, with the ways out: review it change by change, deploy it, or discard it.
 struct ServiceChangesBar: View {
+    /// Changes made elsewhere wake the loop below (the Mac); without, it polls.
+    @Environment(LiveChanges.self) private var live: LiveChanges?
     let context: ServiceContext
     @State private var changes: SvcServiceChanges?
     @State private var reviewing = false
@@ -221,7 +223,7 @@ struct ServiceChangesBar: View {
         .task(id: context.service.id) {
             // Edits made elsewhere (the dashboard, the CLI) show up here too.
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(15))
+                await LiveChanges.wait(live, seconds: 15, project: context.projectID)
                 await load()
             }
         }

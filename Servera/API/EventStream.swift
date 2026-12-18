@@ -7,9 +7,11 @@ struct ServerEvent: Sendable {
 }
 
 extension APIClient {
-    /// Follows a server-sent event stream (the log routes): each message as it arrives, until the
-    /// server ends the stream or the task is cancelled.
-    func events(_ path: String, query: [String: String] = [:]) -> AsyncThrowingStream<ServerEvent, Error> {
+    /// Follows a server-sent event stream (the log routes, the change stream): each message as it
+    /// arrives, until the server ends the stream or the task is cancelled. `onOpen` hears when the
+    /// server has accepted the stream, before any message.
+    func events(_ path: String, query: [String: String] = [:],
+                onOpen: (@Sendable () -> Void)? = nil) -> AsyncThrowingStream<ServerEvent, Error> {
         var components = URLComponents(url: server.appending(path: "/api/v1" + path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) } }
         var request = URLRequest(url: components.url!)
@@ -24,6 +26,7 @@ extension APIClient {
                     let (bytes, response) = try await URLSession.shared.bytes(for: finalRequest)
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200..<300).contains(status) else { throw APIError(status: status, message: nil) }
+                    onOpen?()
                     var name = "message"
                     var data: [String] = []
                     for try await line in bytes.lines {

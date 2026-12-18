@@ -157,6 +157,8 @@ struct HomeRemoteImage: View {
 /// dot and a word when all is well, the number of issues when not, and the issues themselves, each
 /// opening its place, in a popover.
 struct HomeStatusButton: View {
+    /// Changes made elsewhere wake the loop below (the Mac); without, it polls.
+    @Environment(LiveChanges.self) private var live: LiveChanges?
     let installation: Installation
     /// Every project, of every workspace: the status covers them all.
     let projects: [ProjectSummary]?
@@ -197,7 +199,7 @@ struct HomeStatusButton: View {
         .task {
             while !Task.isCancelled {
                 if let list: [HomeNodeGlance] = try? await session.client.get("/nodes") { nodes = list }
-                try? await Task.sleep(for: .seconds(30))
+                await LiveChanges.wait(live, seconds: 30)
             }
         }
     }

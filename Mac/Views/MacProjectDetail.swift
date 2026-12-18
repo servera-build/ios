@@ -9,6 +9,7 @@ struct MacProjectDetail: View {
     @State private var project: ProjectSummary
     @Environment(AppModel.self) private var model
     @Environment(TermSessions.self) private var terminals
+    @Environment(LiveChanges.self) private var live
     @State private var environmentID: UUID?
     @State private var commands = MacProjectCommands()
     /// A narrow window: the sections show as icons, so the toolbar keeps them.
@@ -79,7 +80,7 @@ struct MacProjectDetail: View {
         .onDisappear { terminals.closeAll() }
         .task(id: project.id) {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(15))
+                await LiveChanges.wait(live, seconds: 15, project: project.id)
                 await reloadProject()
             }
         }

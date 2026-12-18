@@ -4,6 +4,8 @@ import SwiftUI
 /// the environment's activity, the move from Railway while one is under way, and adding to the
 /// project. On a wide window, the pointer to the webhooks as well.
 struct ProjectActions: View {
+    /// Changes made elsewhere wake the loop below (the Mac); without, it polls.
+    @Environment(LiveChanges.self) private var live: LiveChanges?
     let context: ProjectContext
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var canvas: ProjCanvas?
@@ -31,7 +33,7 @@ struct ProjectActions: View {
                 await loadMigration()
                 while !Task.isCancelled {
                     await load()
-                    try? await Task.sleep(for: .seconds(15))
+                    await LiveChanges.wait(live, seconds: 15, project: context.project.id)
                 }
             }
     }
