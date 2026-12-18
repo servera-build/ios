@@ -121,7 +121,6 @@ struct ProjectView: View {
                     .ignoresSafeArea(edges: .bottom)
                     #if os(macOS)
                     .overlay(alignment: .bottom) { macArrangedNotice }
-                    .overlay(alignment: .topTrailing) { macCanvasToolbar }
                     #endif
                     .overlay(alignment: .topLeading) {
                         if let context = projectContext {
@@ -189,30 +188,6 @@ struct ProjectView: View {
         #endif
     }
 
-    #if os(macOS)
-    /// The canvas's floating toolbar (ProjectPage.tsx): Find with ⌘K, and Add, both opening the
-    /// palette, on the menus' material in the canvas's corner.
-    @ViewBuilder
-    private var macCanvasToolbar: some View {
-        if let commands = macCommands {
-            HStack(spacing: 6) {
-                Button { commands.showPalette(addOnly: false) } label: {
-                    HStack(spacing: 4) {
-                        Text("Find")
-                        DSKbd("⌘K").padding(.leading, 4)
-                    }
-                }
-                .buttonStyle(.ds(.ghost, size: .sm, icon: .search))
-                Button("Add") { commands.showPalette(addOnly: false) }
-                    .buttonStyle(.ds(.primary, size: .sm, icon: .plus))
-            }
-            .padding(6)
-            // shadow-pop: the deep shadow and its half-point ring, no hairline of its own.
-            .dsMaterial(radius: DS.Radius.card, ring: false)
-            .padding(16)
-        }
-    }
-    #endif
 
     /// The panel's left edge: drag it to make the panel wider or narrower.
     private var resizeHandle: some View {

@@ -96,22 +96,22 @@ struct MacMainView: View {
         })
     }
 
+    @State private var showingStatus = false
+
     var body: some View {
-        Group {
-            if case .project = selection {
-                detail
-            } else {
-                VStack(spacing: 0) {
-                    MacHomeBar(installation: installation, tab: tab, projects: visible, workspaceCounts: counts,
-                               actions: actions)
-                    detail
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+        NavigationSplitView(columnVisibility: $columns) {
+            MacSidebar(installation: installation, projects: visible, counts: counts, selection: $selection,
+                       actions: actions, toggleStar: toggleStar)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 248, max: 320)
+                .toolbar(removing: .sidebarToggle)
+        } detail: {
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(DS.bg)
-            }
+                .toolbar { homeToolbar }
         }
-        .onChange(of: MacSettingsState.shared.openRequest) { selection = .settings }
         .navigationTitle(title)
+        .onChange(of: MacSettingsState.shared.openRequest) { selection = .settings }
         .toast($toast)
         .macMenus(main: MacMainFocus(
             showProjects: { selection = .projects },
@@ -239,7 +239,27 @@ struct MacMainView: View {
         case .project(let id): projects?.first { $0.id == id }?.name ?? "Project"
         case .servers, .node: "Servers"
         case .agents: "Agents"
-        default: session.workspace?.name ?? installation.title
+        case .settings: "Settings"
+        default: "Projects"
+        }
+    }
+
+    /// The toolbar of the home places: Search with ⌘K, the installation's status, New Project. Plain
+    /// items in the dashboard's look, without the system's glass behind each.
+    @ToolbarContentBuilder
+    private var homeToolbar: some ToolbarContent {
+        if selection?.tab != nil || selection == nil {
+            ToolbarItem(placement: .primaryAction) {
+                HStack(spacing: 8) {
+                    MacSearchButton(action: { searching = true })
+                    MacHealthButton(installation: installation, projects: visible, openProject: actions.openProject, openNode: actions.openNode)
+                    DSButton("New Project", variant: .primary, size: .sm, icon: .plus) { newProject = InstallationNewRequest() }
+                        .help("New Project (⇧⌘N)")
+                }
+                .fixedSize()
+                .padding(.trailing, 6)
+            }
+            .sharedBackgroundVisibility(.hidden)
         }
     }
 

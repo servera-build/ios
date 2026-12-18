@@ -22,7 +22,6 @@ struct MacProjectsPage: View {
     @AppStorage("projects.view") private var layout: MacProjectLayout = .grid
     @State private var query = ""
     @State private var onlyFailing = false
-    @State private var sortOpen = false
     @FocusState private var filterFocused: Bool
 
     private var all: [ProjectSummary] { projects ?? [] }
@@ -73,14 +72,23 @@ struct MacProjectsPage: View {
                     Text("\(failing) failing")
                 }
             }
-            MacQuietToggle(on: false, open: sortOpen, action: { sortOpen.toggle() }) {
-                DSIcon(.arrowUpDown, size: 14)
-                Text(sort.title)
-                DSIcon(.chevronDown, size: 14)
+            Menu {
+                Picker("Sort", selection: $sort) {
+                    ForEach(MacProjectSort.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                MacQuietLabel {
+                    DSIcon(.arrowUpDown, size: 14)
+                    Text(sort.title)
+                    DSIcon(.chevronDown, size: 14)
+                }
             }
-            .dsMenu(isPresented: $sortOpen, align: .start, entries: MacProjectSort.allCases.map { s in
-                .item(DSMenuItem(s.title, checked: sort == s) { sort = s })
-            })
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
             Spacer(minLength: 8)
             HStack(spacing: 0) {
                 layoutButton(.grid, icon: .layoutGrid, label: "Grid")
@@ -89,7 +97,6 @@ struct MacProjectsPage: View {
             .padding(2)
             .frame(height: 36)
             .background(DS.surface2, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
-            DSButton("New", variant: .primary, icon: .plus, action: newProject)
         }
     }
 
@@ -191,6 +198,23 @@ enum MacProjectSort: String, CaseIterable {
 }
 
 enum MacProjectLayout: String { case grid, list }
+
+/// The look of a quiet 36-point trigger (the sort menu's), muted, surface-2 under the pointer.
+struct MacQuietLabel<Label: View>: View {
+    @ViewBuilder var label: Label
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 6) { label }
+            .ds(DS.Text.body, .medium, leading: .none)
+            .foregroundStyle(hovering ? DS.fg : DS.fgMuted)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(hovering ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+            .contentShape(.rect)
+            .onHover { hovering = $0 }
+    }
+}
 
 /// A quiet 36-point button that holds a state (the failing filter, the sort menu's trigger).
 struct MacQuietToggle<Label: View>: View {

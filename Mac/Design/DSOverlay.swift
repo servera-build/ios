@@ -46,31 +46,44 @@ extension View {
         modifier(DSOverlayHost())
     }
 
-    /// A dialog over the dimmed page while `isPresented` is true. Escape and a click on the dimmed
-    /// page close it (unless `dismissable` is false, for a dialog doing its work).
+    /// A form or flow as a sheet attached to the window, its content built from the dashboard's
+    /// parts (DSDialog): Cancel and the main action at the bottom right, Return and Escape as on a
+    /// Mac. `dismissable` false keeps it open while it works.
     func dsDialog<Content: View>(isPresented: Binding<Bool>, dismissable: Bool = true, top: CGFloat = 0.12,
                                  @ViewBuilder content: () -> Content) -> some View {
-        modifier(DSPresent(id: "dialog", isPresented: isPresented,
-                           kind: .dialog(top: top, dismissable: dismissable), anchored: false,
-                           content: AnyView(DSDialogLayer(dismissable: dismissable, close: { isPresented.wrappedValue = false }) { content() })))
+        let body = content()
+        return sheet(isPresented: isPresented) {
+            body
+                .environment(\.dsDialogClose, dismissable ? { isPresented.wrappedValue = false } : nil)
+                .interactiveDismissDisabled(!dismissable)
+        }
     }
 
-    /// A dialog for an item while it is set.
-    func dsDialog<Item, Content: View>(item: Binding<Item?>, dismissable: Bool = true,
-                                       @ViewBuilder content: (Item) -> Content) -> some View {
-        let shown = Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
-        return modifier(DSPresent(id: "dialog", isPresented: shown, kind: .dialog(top: 0.12, dismissable: dismissable), anchored: false,
-                                  content: item.wrappedValue.map { value in
-                                      AnyView(DSDialogLayer(dismissable: dismissable, close: { item.wrappedValue = nil }) { content(value) })
-                                  } ?? AnyView(EmptyView())))
+    /// A sheet for an item while it is set.
+    func dsDialog<Item: Identifiable, Content: View>(item: Binding<Item?>, dismissable: Bool = true,
+                                                     @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        sheet(item: item) { value in
+            content(value)
+                .environment(\.dsDialogClose, dismissable ? { item.wrappedValue = nil } : nil)
+                .interactiveDismissDisabled(!dismissable)
+        }
     }
 
-    /// A popover beside this view (the dashboard's Popover): its material, a click outside closes it.
+    /// A small chooser or piece of information in a native popover, on the dashboard's surface.
     func dsPopover<Content: View>(isPresented: Binding<Bool>, side: DSSide = .bottom, align: DSAlign = .start,
                                   width: CGFloat? = 288, @ViewBuilder content: () -> Content) -> some View {
-        modifier(DSPresent(id: "popover", isPresented: isPresented,
-                           kind: .attached(side: side, align: align, offset: 8, modal: false), anchored: true,
-                           content: AnyView(DSPopoverSurface(width: width) { content() })))
+        let body = content()
+        let edge: Edge = switch side {
+        case .top: .top
+        case .bottom: .bottom
+        case .leading: .leading
+        case .trailing: .trailing
+        }
+        return popover(isPresented: isPresented, arrowEdge: edge) {
+            VStack(alignment: .leading, spacing: 0) { body }
+                .frame(width: width)
+                .presentationBackground(DS.surface)
+        }
     }
 }
 

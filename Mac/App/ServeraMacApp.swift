@@ -23,7 +23,7 @@ struct ServeraMacApp: App {
                 .environment(delegate.model)
         }
         .defaultSize(width: 1440, height: 900)
-        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified)
         // Links go to the app delegate, and on to the window in front: none opens a window of its own.
         .handlesExternalEvents(matching: [])
         .commands { MacCommands(model: delegate.model) }
@@ -36,7 +36,7 @@ struct ServeraMacApp: App {
             }
         }
         .defaultSize(width: 1320, height: 860)
-        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified)
         .handlesExternalEvents(matching: [])
 
         MenuBarExtra {

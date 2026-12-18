@@ -39,24 +39,13 @@ struct MacProjectDetail: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            MacProjectHeader(installation: installation, project: project, projects: projects.isEmpty ? [project] : projects,
-                             context: context, environmentID: $environmentID, environments: environmentList,
-                             actions: actions, openProject: openProject)
-            HStack(spacing: 0) {
-                MacProjectRail(section: $commands.section, installation: installation, actions: actions)
-                sectionContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(DS.bg)
-                    .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
-                    .padding(.trailing, 8).padding(.bottom, 8)
-            }
-        }
-        .frame(minWidth: 640, minHeight: 480)
-        .background(DS.bgSubtle)
-        // The bar names the project: the window keeps its title for the Window menu only.
-        .navigationTitle(project.name)
+        sectionContent
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 640, minHeight: 480)
+            .background(DS.bg)
+            .navigationTitle(project.name)
+            .toolbar(removing: .title)
+            .toolbar { projectToolbar }
         .macMenus(project: commands)
         // The add menu's forms (repository, image, function, cron, database, template), shown from
         // the content: a sheet on a toolbar item does not show on the Mac.
@@ -163,6 +152,48 @@ struct MacProjectDetail: View {
             if let context { NavigationStack { ProjLogsView(context: context, initialQuery: logsQuery ?? "").id(logsQuery) } }
         case .settings:
             if let context { NavigationStack { ProjectSettingsScreen(context: context, start: settingsStart).id(settingsStart) } }
+        }
+    }
+
+    /// The project's toolbar, a Mac toolbar in the dashboard's look: the project and environment
+    /// pickers on the leading side, the sections as the dashboard's segmented control, and the
+    /// project's buttons, Find (⌘K) and Add on the trailing side. No glass behind the items.
+    @ToolbarContentBuilder
+    private var projectToolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            MacProjectPickers(installation: installation, project: project, projects: projects.isEmpty ? [project] : projects,
+                              environmentID: $environmentID, environments: environmentList,
+                              newProject: actions.newProject, openProject: openProject)
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .principal) {
+            DSSegmented(selection: $commands.section, options: MacProjectSection.allCases.map { ($0, $0.rawValue) },
+                        icon: { $0.dsIcon })
+                .help("⌘1 to ⌘4")
+        }
+        .sharedBackgroundVisibility(.hidden)
+        if let context {
+            ToolbarItem(placement: .primaryAction) {
+                MacProjectBarButtons(context: context)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .primaryAction) {
+                HStack(spacing: 6) {
+                    Button { commands.showPalette(addOnly: false) } label: {
+                        HStack(spacing: 4) {
+                            Text("Find")
+                            DSKbd("⌘K").padding(.leading, 4)
+                        }
+                    }
+                    .buttonStyle(.ds(.ghost, size: .sm, icon: .search))
+                    .help("Go to a service, or add one (⌘K)")
+                    Button("Add") { commands.showPalette(addOnly: true) }
+                        .buttonStyle(.ds(.primary, size: .sm, icon: .plus))
+                        .help("Add an app, database or bucket (⌘N)")
+                }
+                .padding(.trailing, 6)
+            }
+            .sharedBackgroundVisibility(.hidden)
         }
     }
 

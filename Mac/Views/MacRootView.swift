@@ -18,8 +18,7 @@ struct MacRootView: View {
                     .navigationTitle("Servera")
             }
         }
-        // The entrance has no bar: the window's buttons keep to a strip above its logo.
-        .macWindowRoot(barHeight: model.current == nil ? 32 : 56)
+        .macWindowRoot()
         #if DEBUG
         .background(MacDebugSettingsOpener())
         #endif

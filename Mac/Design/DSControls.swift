@@ -831,9 +831,10 @@ struct DSTooltipLabel: View {
 }
 
 extension View {
-    /// The dashboard's tooltip, not the Mac's yellow help tag.
+    /// A tooltip: the Mac's own help tag, which shows after the system's delay.
+    @ViewBuilder
     func dsTooltip(_ text: String?, side: DSSide = .top, maxWidth: CGFloat = 320) -> some View {
-        modifier(DSTooltipModifier(text: text, side: side, maxWidth: maxWidth))
+        if let text { help(text) } else { self }
     }
 }
 

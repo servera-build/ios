@@ -127,106 +127,6 @@ struct MacPickerTrigger<Label: View>: View {
     }
 }
 
-// MARK: - Bar
-
-struct MacProjectHeader: View {
-    let installation: Installation
-    let project: ProjectSummary
-    let projects: [ProjectSummary]
-    let context: ProjectContext?
-    @Binding var environmentID: UUID?
-    let environments: [ProjEnvironment]
-    let actions: MacShellActions
-    let openProject: (UUID) -> Void
-    @Environment(MacProjectCommands.self) private var commands
-    @Environment(\.macLightsEnd) private var lightsEnd
-    @State private var pickingProject = false
-    @State private var pickingEnvironment = false
-
-    private var current: ProjEnvironment? { environments.first { $0.id == environmentID } }
-
-    var body: some View {
-        HStack(spacing: 4) {
-            MacLogoButton(action: actions.home)
-            MacBarDivider().padding(.horizontal, 8)
-            MacPickerTrigger(open: pickingProject, action: { pickingProject.toggle() }) {
-                MacProjectLogo(address: project.logo, installation: installation, size: .md)
-                Text(project.name).lineLimit(1).frame(maxWidth: 224, alignment: .leading).fixedSize()
-            }
-            .accessibilityLabel("Project: \(project.name). Switch project")
-            .dsPopover(isPresented: $pickingProject, width: 320) {
-                MacSearchPicker(placeholder: "Find a project…", rows: projects.map { p in
-                    MacPickerRow(id: p.id.uuidString, search: "\(p.name) \(p.id)", content: AnyView(HStack(spacing: 10) {
-                        MacProjectLogo(address: p.logo, installation: installation, size: .sm)
-                        Text(p.name).lineLimit(1)
-                        Spacer(minLength: 0)
-                        if p.id == project.id { DSIcon(.check, size: 16).foregroundStyle(DS.fgMuted) }
-                    }), select: { pickingProject = false; openProject(p.id) })
-                }, footer: [MacPickerRow(id: "__new", search: "", content: AnyView(HStack(spacing: 10) {
-                    DSIcon(.plus, size: 16).foregroundStyle(DS.fgMuted)
-                    Text("New Project")
-                }), select: { pickingProject = false; actions.newProject() })], close: { pickingProject = false })
-            }
-            Text("/").ds(DS.Text.title, .light, leading: .none).foregroundStyle(DS.fgSubtle).padding(.horizontal, 2)
-            if let current {
-                MacPickerTrigger(open: pickingEnvironment, action: { pickingEnvironment.toggle() }) {
-                    if let preview = current.preview {
-                        DSIcon(.gitPullRequest, size: 16).foregroundStyle(DS.fgMuted)
-                        Text("#\(preview.number) \(preview.title)").lineLimit(1).frame(maxWidth: 224, alignment: .leading).fixedSize()
-                    } else {
-                        Text(current.name).lineLimit(1).frame(maxWidth: 192, alignment: .leading).fixedSize()
-                    }
-                }
-                .accessibilityLabel("Environment: \(current.name). Switch environment")
-                .dsPopover(isPresented: $pickingEnvironment, width: 320) { environmentPicker(current) }
-                if let preview = current.preview, let url = URL(string: preview.url) {
-                    DSIconButton(.externalLink, label: "Pull request #\(preview.number) on GitHub") { NSWorkspace.shared.open(url) }
-                }
-            }
-            Spacer(minLength: 8)
-            if let context { MacProjectBarButtons(context: context) }
-        }
-        .padding(.leading, lightsEnd > 0 ? lightsEnd + 12 : 12)
-        .padding(.trailing, 16)
-        .frame(height: 56)
-        .macWindowDragArea()
-    }
-
-    private func environmentPicker(_ current: ProjEnvironment) -> some View {
-        let plain = environments.filter { $0.preview == nil }
-        let previews = environments.filter { $0.preview != nil }
-        var rows: [MacPickerRow] = plain.map { e in
-            MacPickerRow(id: e.id.uuidString, group: "Environments", search: "\(e.name) \(e.id)", content: AnyView(HStack {
-                Text(e.name).lineLimit(1)
-                Spacer(minLength: 0)
-                if e.id == current.id { DSIcon(.check, size: 16).foregroundStyle(DS.fgMuted) }
-            }), select: { pickingEnvironment = false; environmentID = e.id })
-        }
-        rows += previews.map { e in
-            MacPickerRow(id: e.id.uuidString, group: "Pull Requests", search: "#\(e.preview!.number) \(e.preview!.title) \(e.name)",
-                         content: AnyView(HStack(spacing: 10) {
-                             DSIcon(.gitPullRequest, size: 16).foregroundStyle(DS.fgMuted)
-                             Text("#\(e.preview!.number)").foregroundStyle(DS.fgMuted)
-                             Text(e.preview!.title).lineLimit(1)
-                             Spacer(minLength: 0)
-                             if e.id == current.id { DSIcon(.check, size: 16).foregroundStyle(DS.fgMuted) }
-                         }), select: { pickingEnvironment = false; environmentID = e.id })
-        }
-        var footer: [MacPickerRow] = []
-        if environments.count > 1 {
-            footer.append(MacPickerRow(id: "__sync", search: "", content: AnyView(HStack(spacing: 10) {
-                DSIcon(.arrowDownToLine, size: 16).foregroundStyle(DS.fgMuted)
-                Text("Sync \(current.preview == nil ? current.name : "This Environment") From…")
-            }), select: { pickingEnvironment = false; commands.environmentSheet = "sync" }))
-        }
-        footer.append(MacPickerRow(id: "__new", search: "", content: AnyView(HStack(spacing: 10) {
-            DSIcon(.plus, size: 16).foregroundStyle(DS.fgMuted)
-            Text("New Environment")
-        }), select: { pickingEnvironment = false; commands.environmentSheet = "new" }))
-        return MacSearchPicker(placeholder: "Find an environment…", rows: rows, footer: footer, close: { pickingEnvironment = false })
-    }
-}
-
 /// The bar's 36-point icon buttons: an 18-point icon at 1.75, surface-2 on hover or open.
 struct MacBarIconButton<Label: View>: View {
     let label: String
@@ -589,25 +489,6 @@ struct DSGroupRows<Content: View>: View {
 
 // MARK: - Rail
 
-/// The project's rail: Architecture, Observability, Logs, Settings, and the account at its foot.
-struct MacProjectRail: View {
-    @Binding var section: MacProjectSection
-    let installation: Installation
-    let actions: MacShellActions
-
-    var body: some View {
-        VStack(spacing: 6) {
-            ForEach(MacProjectSection.allCases) { s in
-                MacRailButton(icon: s.dsIcon, label: s.rawValue, active: section == s) { section = s }
-            }
-            Spacer(minLength: 0)
-            MacAccountMenu(installation: installation, compact: true, side: .trailing, actions: actions)
-        }
-        .padding(.top, 4).padding(.bottom, 12)
-        .frame(width: 60)
-    }
-}
-
 extension MacProjectSection {
     var dsIcon: DSIcons {
         switch self {
@@ -619,27 +500,94 @@ extension MacProjectSection {
     }
 }
 
-private struct MacRailButton: View {
-    let icon: DSIcons
-    let label: String
-    let active: Bool
-    let action: () -> Void
-    @State private var hovering = false
+
+// MARK: - Pickers
+
+/// The toolbar's project and environment: each the dashboard's picker trigger (its name in
+/// subtitle type and a chevron), opening a native popover with a search field and the list.
+struct MacProjectPickers: View {
+    let installation: Installation
+    let project: ProjectSummary
+    let projects: [ProjectSummary]
+    @Binding var environmentID: UUID?
+    let environments: [ProjEnvironment]
+    let newProject: () -> Void
+    let openProject: (UUID) -> Void
+    @Environment(MacProjectCommands.self) private var commands
+    @State private var pickingProject = false
+    @State private var pickingEnvironment = false
+
+    private var current: ProjEnvironment? { environments.first { $0.id == environmentID } }
 
     var body: some View {
-        Button(action: action) {
-            DSIcon(icon, size: 19, stroke: 1.75)
-                .foregroundStyle(active || hovering ? DS.fg : DS.fgMuted)
-                .frame(width: 40, height: 40)
-                .background(active ? DS.surface3 : hovering ? DS.surface2 : .clear,
-                            in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
-                .contentShape(.rect)
+        HStack(spacing: 2) {
+            MacPickerTrigger(open: pickingProject, action: { pickingProject.toggle() }) {
+                MacProjectLogo(address: project.logo, installation: installation, size: .sm)
+                Text(project.name).lineLimit(1).frame(maxWidth: 200, alignment: .leading).fixedSize()
+            }
+            .accessibilityLabel("Project: \(project.name). Switch project")
+            .popover(isPresented: $pickingProject, arrowEdge: .bottom) {
+                MacSearchPicker(placeholder: "Find a project…", rows: projects.map { p in
+                    MacPickerRow(id: p.id.uuidString, search: "\(p.name) \(p.id)", content: AnyView(HStack(spacing: 10) {
+                        MacProjectLogo(address: p.logo, installation: installation, size: .sm)
+                        Text(p.name).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if p.id == project.id { DSIcon(.check, size: 16).foregroundStyle(DS.fgMuted) }
+                    }), select: { pickingProject = false; openProject(p.id) })
+                }, footer: [MacPickerRow(id: "__new", search: "", content: AnyView(HStack(spacing: 10) {
+                    DSIcon(.plus, size: 16).foregroundStyle(DS.fgMuted)
+                    Text("New Project")
+                }), select: { pickingProject = false; newProject() })], close: { pickingProject = false })
+                .frame(width: 320)
+                .presentationBackground(DS.surface)
+            }
+            if let current {
+                Text("/").ds(DS.Text.title, .light, leading: .none).foregroundStyle(DS.fgSubtle)
+                MacPickerTrigger(open: pickingEnvironment, action: { pickingEnvironment.toggle() }) {
+                    if let preview = current.preview {
+                        DSIcon(.gitPullRequest, size: 16).foregroundStyle(DS.fgMuted)
+                        Text("#\(preview.number) \(preview.title)").lineLimit(1).frame(maxWidth: 200, alignment: .leading).fixedSize()
+                    } else {
+                        Text(current.name).lineLimit(1).frame(maxWidth: 180, alignment: .leading).fixedSize()
+                    }
+                }
+                .accessibilityLabel("Environment: \(current.name). Switch environment")
+                .popover(isPresented: $pickingEnvironment, arrowEdge: .bottom) {
+                    environmentPicker(current).frame(width: 320).presentationBackground(DS.surface)
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.dsHover, value: hovering)
-        .dsTooltip(label, side: .trailing)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(active ? [.isSelected, .isButton] : .isButton)
+    }
+
+    private func environmentPicker(_ current: ProjEnvironment) -> some View {
+        var rows: [MacPickerRow] = environments.filter { $0.preview == nil }.map { e in
+            MacPickerRow(id: e.id.uuidString, group: "Environments", search: "\(e.name) \(e.id)", content: AnyView(HStack {
+                Text(e.name).lineLimit(1)
+                Spacer(minLength: 0)
+                if e.id == current.id { DSIcon(.check, size: 16).foregroundStyle(DS.fgMuted) }
+            }), select: { pickingEnvironment = false; environmentID = e.id })
+        }
+        rows += environments.filter { $0.preview != nil }.map { e in
+            MacPickerRow(id: e.id.uuidString, group: "Pull Requests", search: "#\(e.preview!.number) \(e.preview!.title) \(e.name)",
+                         content: AnyView(HStack(spacing: 10) {
+                             DSIcon(.gitPullRequest, size: 16).foregroundStyle(DS.fgMuted)
+                             Text("#\(e.preview!.number)").foregroundStyle(DS.fgMuted)
+                             Text(e.preview!.title).lineLimit(1)
+                             Spacer(minLength: 0)
+                             if e.id == current.id { DSIcon(.check, size: 16).foregroundStyle(DS.fgMuted) }
+                         }), select: { pickingEnvironment = false; environmentID = e.id })
+        }
+        var footer: [MacPickerRow] = []
+        if environments.count > 1 {
+            footer.append(MacPickerRow(id: "__sync", search: "", content: AnyView(HStack(spacing: 10) {
+                DSIcon(.arrowDownToLine, size: 16).foregroundStyle(DS.fgMuted)
+                Text("Sync \(current.preview == nil ? current.name : "This Environment") From…")
+            }), select: { pickingEnvironment = false; commands.environmentSheet = "sync" }))
+        }
+        footer.append(MacPickerRow(id: "__new", search: "", content: AnyView(HStack(spacing: 10) {
+            DSIcon(.plus, size: 16).foregroundStyle(DS.fgMuted)
+            Text("New Environment…")
+        }), select: { pickingEnvironment = false; commands.environmentSheet = "new" }))
+        return MacSearchPicker(placeholder: "Find an environment…", rows: rows, footer: footer, close: { pickingEnvironment = false })
     }
 }

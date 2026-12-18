@@ -197,11 +197,6 @@ struct DSDialog<Content: View, Footer: View>: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if !hideClose, let close {
-                    DSIconButton(.x, label: "Close", iconSize: 18, stroke: 1.75, tooltip: false, action: close)
-                        .padding(.top, -4).padding(.trailing, -8)
-                        .keyboardShortcut(.cancelAction)
-                }
             }
             .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 20)
             ScrollView {
@@ -224,11 +219,9 @@ struct DSDialog<Content: View, Footer: View>: View {
                 .padding(.top, 24)
             }
         }
-        .frame(maxWidth: size.width)
-        .dsFloating(radius: DS.Radius.panel)
-        .transition(.scale(scale: 0.97).combined(with: .opacity).animation(.dsSoft(DS.Motion.scaleIn)))
+        .frame(width: size.width)
+        .background(DS.surface)
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
         .accessibilityLabel(title)
     }
 }
@@ -321,14 +314,14 @@ extension DSConfirmDialog where Extra == EmptyView {
 }
 
 extension View {
-    /// A ConfirmDialog over the page (top at 22%, as the dashboard places it).
+    /// A yes-or-no question before something important: the Mac's alert, with the dashboard's
+    /// words, the action destructive where the dashboard's is red. With `confirmText`, the name is
+    /// typed into the alert's field first.
     func dsConfirm(isPresented: Binding<Bool>, title: String, description: String? = nil, confirmLabel: String,
                    confirmText: String? = nil, danger: Bool = false, loading: Bool = false,
                    onConfirm: @escaping () -> Void) -> some View {
-        dsDialog(isPresented: isPresented, dismissable: !loading, top: 0.22) {
-            DSConfirmDialog(title: title, description: description, confirmLabel: confirmLabel, confirmText: confirmText,
-                            danger: danger, loading: loading, onConfirm: onConfirm)
-        }
+        modifier(DSConfirmAlert(isPresented: isPresented, title: title, description: description, confirmLabel: confirmLabel,
+                                confirmText: confirmText, danger: danger, onConfirm: onConfirm))
     }
 }
 
@@ -774,5 +767,33 @@ struct DSSideNavHeading: View {
             .padding(.horizontal, 10).padding(.bottom, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct DSConfirmAlert: ViewModifier {
+    @Binding var isPresented: Bool
+    let title: String
+    let description: String?
+    let confirmLabel: String
+    let confirmText: String?
+    let danger: Bool
+    let onConfirm: () -> Void
+    @State private var typed = ""
+
+    func body(content: Content) -> some View {
+        content.alert(title, isPresented: $isPresented) {
+            if let confirmText {
+                TextField(confirmText, text: $typed)
+            }
+            Button("Cancel", role: .cancel) { typed = "" }
+            Button(confirmLabel, role: danger ? .destructive : nil) {
+                guard confirmText.map({ typed == $0 }) ?? true else { return }
+                typed = ""
+                onConfirm()
+            }
+            .disabled(confirmText.map { typed != $0 } ?? false)
+        } message: {
+            Text([description, confirmText.map { "Type \($0) to confirm." }].compactMap { $0 }.joined(separator: "\n\n"))
+        }
     }
 }
