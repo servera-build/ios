@@ -32,12 +32,17 @@ struct ServeraMacApp: App {
         .windowToolbarStyle(.unified)
         .handlesExternalEvents(matching: [])
 
-        Settings {
+        // Settings is a window like the others, not SwiftUI's Settings scene: that one's title bar
+        // left the split view's sidebar button below the window's buttons instead of beside them.
+        // ⌘, and Servera → Settings… open it (MacCommands).
+        Window("Settings", id: MacSettingsWindow.id) {
             MacSettingsWindow()
                 .macStyle()
                 .environment(delegate.model)
         }
         .defaultSize(width: 920, height: 680)
+        .windowToolbarStyle(.unified(showsTitle: false))
+        .handlesExternalEvents(matching: [])
 
         MenuBarExtra {
             MacStatusMenu()

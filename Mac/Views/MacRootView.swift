@@ -39,7 +39,7 @@ struct MacInstallationScope<Content: View>: View {
     let installation: Installation
     @ViewBuilder var content: Content
     @Environment(AppModel.self) private var model
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @State private var session: Session
     @State private var router = AppRouter()
     @State private var marks: RemoteMarks
@@ -71,7 +71,7 @@ struct MacInstallationScope<Content: View>: View {
                 guard router.tab == .settings else { return }
                 MacSettingsState.shared.pane = router.settingsPane.map { .pane($0) }
                 router.tab = .projects
-                openSettings()
+                openWindow.settings()
             }
     }
 }

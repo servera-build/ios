@@ -44,7 +44,6 @@ struct MacMainView: View {
     }
     /// When each project was made, for the sort by date.
     @State private var createdAt: [UUID: Date] = [:]
-    @Environment(\.openSettings) private var openSettings
 
     struct InstallationNewRequest: Identifiable {
         let id = UUID()
@@ -112,7 +111,7 @@ struct MacMainView: View {
             MacGlobalPalette(installation: installation, projects: visible ?? [], isAdmin: session.isAdmin,
                              go: { selection = $0 },
                              newProject: { newProject = InstallationNewRequest(start: $0) },
-                             openSettings: { openSettings() })
+                             openSettings: { openWindow.settings() })
         }
         .task {
             #if DEBUG
@@ -285,7 +284,7 @@ struct MacMainView: View {
         case .agents: selection = .agents
         case .settings(let pane):
             MacSettingsState.shared.pane = pane.map(MacSettingsItem.pane)
-            openSettings()
+            openWindow.settings()
         case .project(let destination, let section, let settings):
             if let project = destination.projectID, section != .architecture || settings != nil {
                 links.section = (project, section, settings, link.logsQuery)

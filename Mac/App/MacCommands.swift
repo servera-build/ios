@@ -108,6 +108,10 @@ struct MacCommands: Commands {
         // The app delegate opens a main window through this when a notification or a link
         // arrives with none open.
         let _ = MacActive.shared.openMain = { [openWindow] in openWindow(id: "main") }
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { openWindow.settings() }
+                .keyboardShortcut(",")
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Service…") { project?.showPalette(addOnly: true) }
                 .keyboardShortcut("n")

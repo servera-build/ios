@@ -7,6 +7,14 @@ enum MacSettingsItem: Hashable {
     case thisMac
 }
 
+extension OpenWindowAction {
+    /// Brings the Settings window forward, opening it if it is closed.
+    func settings() {
+        NSApp.activate()
+        callAsFunction(id: MacSettingsWindow.id)
+    }
+}
+
 /// The pane a screen asked Settings to open on.
 @MainActor
 @Observable
@@ -18,6 +26,7 @@ final class MacSettingsState {
 /// The Mac's Settings window (⌘,): the dashboard's Settings panes for the installation in view,
 /// grouped as the dashboard groups them, and this Mac's notifications and installations.
 struct MacSettingsWindow: View {
+    static let id = "settings"
     @Environment(AppModel.self) private var model
 
     init() {

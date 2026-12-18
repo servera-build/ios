@@ -238,13 +238,13 @@ enum MacDriver {
 
 /// Opens Settings at launch when `-macSettings` asks for it.
 struct MacDebugSettingsOpener: View {
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Color.clear.task {
             guard MacDebug.settings != nil else { return }
             try? await Task.sleep(for: .seconds(1.5))
-            openSettings()
+            openWindow.settings()
         }
     }
 }
