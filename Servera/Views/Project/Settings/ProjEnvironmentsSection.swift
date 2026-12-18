@@ -69,6 +69,13 @@ struct ProjEnvironmentsSection: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
+            #if os(macOS)
+            DSIconButton(.pencil, label: "Rename \(e.name)", size: .sm, iconSize: 16) { startRename(e) }
+            DSIconButton(.trash, label: last ? "A project keeps at least one environment" : "Delete \(e.name)", size: .sm, iconSize: 16) {
+                deleting = e
+            }
+            .disabled(last)
+            #else
             Menu {
                 Button("Rename…", systemImage: "pencil") { startRename(e) }
                 Button("Delete…", systemImage: "trash", role: .destructive) { deleting = e }
@@ -77,6 +84,7 @@ struct ProjEnvironmentsSection: View {
                 Image(systemName: "ellipsis").font(.ui.body).foregroundStyle(Theme.fgMuted).frame(width: 32, height: 32).contentShape(.rect)
             }
             .accessibilityLabel("\(e.name) actions")
+            #endif
         }
         .padding(.horizontal, KitInset.row)
         .frame(minHeight: 60)

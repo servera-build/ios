@@ -96,6 +96,20 @@ struct AgentsScreen: View {
                     info: "Your agent installs the CLI, asks you to approve its sign-in on this dashboard, connects itself to Servera and deploys this project. You approve each step it asks about.") {
             AgentCopyPromptButton(text: prompt)
         } content: {
+            #if os(macOS)
+            // The prompt as the dashboard sets it: prose with its commands highlighted, the AI edge on top.
+            Text(DSHighlight.code(prompt, .prose))
+                .ds(DS.Text.caption, design: .mono, leading: .loose)
+                .foregroundStyle(DS.fg)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .background(DS.logBg, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
+                .overlay(alignment: .top) { DSAIEdge() }
+            #else
             Text(prompt)
                 .font(.ui.caption.monospaced())
                 .lineSpacing(5)
@@ -107,6 +121,7 @@ struct AgentsScreen: View {
                 .padding(.vertical, 14)
                 .background(Theme.bgSubtle, in: .rect(cornerRadius: Theme.card))
                 .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
+            #endif
         }
 
         HomeSection("Set up by hand", info: "Once per computer. The prompt above does the same steps for you.") {
@@ -326,11 +341,22 @@ struct AgentInfo: Identifiable {
 private struct AgentCapabilityRow: View {
     let capability: AgentInfo.Capability
     @State private var shown = false
+    #if os(macOS)
+    private static let lucide: [String: DSIcons] = [
+        "Deploy": .rocket, "Databases": .database, "Logs": .scrollText,
+        "Domains & variables": .globe, "Operate": .activity, "Config as code": .fileCodeCorner,
+    ]
+    #endif
 
     var body: some View {
         Button { shown = true } label: {
             HStack(spacing: 12) {
+                #if os(macOS)
+                // AgentsPage.tsx's CAPABILITIES icons.
+                DSIcon(Self.lucide[capability.title] ?? .circle, size: 16).foregroundStyle(DS.fgMuted).frame(width: 20)
+                #else
                 Image(systemName: capability.icon).font(.ui.subheadline).foregroundStyle(Theme.fgMuted).frame(width: 20)
+                #endif
                 Text(capability.title).font(.ui.subheadline).foregroundStyle(Theme.fg)
                 Spacer()
             }

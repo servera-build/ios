@@ -58,15 +58,15 @@ struct SetBackupsPane: View {
     @ViewBuilder
     private func destination(_ current: SetBackupTarget?) -> some View {
         KitActionRow {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: KitInset.centered ? .center : .top, spacing: KitInset.centered ? 24 : 12) {
                 SetMark(name: current?.type == "sftp" ? "externaldrive" : "cloud", tone: Theme.fgMuted)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(current.map(SetBackupProvider.name) ?? "Destination").font(.ui.subheadline).foregroundStyle(Theme.fg)
+                    Text(current.map(SetBackupProvider.name) ?? "Destination").kitRowTitle().foregroundStyle(Theme.fg)
                     if let current {
-                        Text(SetBackupProvider.describe(current)).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted)
+                        Text(SetBackupProvider.describe(current)).kitRowDetail(mono: true).foregroundStyle(Theme.fgMuted)
                     } else {
                         Text("None yet: backups stay on this server only. S3-compatible storage or an SFTP server takes encrypted copies.")
-                            .font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+                            .kitRowDetail().foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -89,16 +89,16 @@ struct SetBackupsPane: View {
     private var recoveryKit: some View {
         let savedAt = overview.value?.kitSavedAt
         return KitActionRow {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: KitInset.centered ? .center : .top, spacing: KitInset.centered ? 24 : 12) {
                 SetMark(name: "key", tone: Theme.fgMuted)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Recovery kit").font(.ui.subheadline).foregroundStyle(Theme.fg)
+                    Text("Recovery kit").kitRowTitle().foregroundStyle(Theme.fg)
                     if let savedAt {
                         Label("Saved \(setDate(savedAt)). It decrypts the off-site copies.", systemImage: "checkmark")
-                            .font(.ui.caption).foregroundStyle(Theme.success)
+                            .kitRowDetail().foregroundStyle(Theme.success)
                     } else {
                         Text("Not saved yet: without it, the off-site copies cannot be read.")
-                            .font(.ui.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                            .kitRowDetail().foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }

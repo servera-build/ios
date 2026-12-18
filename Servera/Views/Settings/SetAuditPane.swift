@@ -117,7 +117,8 @@ struct SetAuditPane: View {
                         .foregroundStyle(Theme.fgSubtle)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                         .opacity(details == nil ? 0 : 1)
-                        .padding(.top, 3)
+                        // Lined up with the first line on the iPhone; centred with the row on the Mac.
+                        .padding(.top, KitInset.centered ? 0 : 3)
                 }
                 .padding(.horizontal, KitInset.row)
                 .padding(.vertical, KitInset.centered ? 10 : 11)

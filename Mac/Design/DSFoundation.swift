@@ -51,6 +51,8 @@ enum DSLeading: CGFloat {
     case tight = 1.25
     case snug = 1.375
     case relaxed = 1.625
+    /// leading-[1.75]: the agent prompt.
+    case loose = 1.75
 }
 
 enum DSFontDesign {

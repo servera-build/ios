@@ -51,6 +51,8 @@ struct MacPaletteList: View {
             }
             .frame(maxHeight: maxHeight)
             .fixedSize(horizontal: false, vertical: true)
+            // cmdk's list shows no scroller; the arrows and the wheel move it.
+            .scrollIndicators(.never)
             .onChange(of: selected) { if items.indices.contains(selected) { proxy.scrollTo(items[selected].id) } }
         }
     }

@@ -98,6 +98,12 @@ status and New Project; in a project the project and environment pickers, the se
 dashboard's segmented control (⌘1–⌘4), Attention, Activity, Notifications, Find and Add. Home pages
 lay their content on the dashboard's 1240-point column (`macPageColumn()`).
 
+A toolbar item that holds more than one control is marked `.accessibilityElement(children: .contain)`:
+without it every control in the item takes the item's name, so VoiceOver and the UI tests read all
+four sections as "Architecture". The same goes for any container given an `accessibilityIdentifier`,
+which otherwise replaces its children's identifiers. ⌘1–⌘4's titles in the View menu follow the
+`macInProject` focused value, since the menus render again only when a focused value changes.
+
 ## Checking against the dashboard
 
 Every screen is compared with the dashboard side by side, at the same window size, light and dark,

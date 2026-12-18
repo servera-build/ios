@@ -82,6 +82,70 @@ struct HomeSnippet: View {
     @State private var copied = false
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// AgentsPage.tsx's Snippet: highlighted, on --log-bg with an inset hairline, a labelled Copy.
+    private var macBody: some View {
+        let oneLine = !code.contains("\n") && title == nil
+        return VStack(alignment: .leading, spacing: 0) {
+            if let title {
+                HStack {
+                    Text(title).ds(DS.Text.caption, design: .mono).foregroundStyle(DS.fgMuted)
+                    Spacer()
+                    macCopy
+                }
+                .padding(.leading, 14).padding(.trailing, 6)
+                .frame(height: 36)
+                .dsHairline(.bottom)
+            }
+            HStack(alignment: oneLine ? .center : .top, spacing: 0) {
+                Text(DSHighlight.code(code, DSHighlight.guess(code, title: title)))
+                    .ds(DS.Text.caption, design: .mono, leading: .relaxed)
+                    .foregroundStyle(DS.fg)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                if title == nil { macCopy.padding(.trailing, 6).padding(.top, oneLine ? 0 : 6) }
+            }
+        }
+        .background(DS.logBg, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
+    }
+
+    /// CopyInline: the icon and the word, green once copied.
+    private var macCopy: some View {
+        Button {
+            UIPasteboard.general.string = code
+            copied = true
+        } label: {
+            HStack(spacing: 6) {
+                DSIcon(copied ? .check : .copy, size: 14)
+                Text(copied ? "Copied" : "Copy")
+            }
+            .ds(DS.Text.caption, .medium, leading: .none)
+            .foregroundStyle(copied ? DS.success : DS.fgMuted)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(copied ? "Copied" : title.map { "Copy \($0)" } ?? "Copy")
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(1.6))
+            copied = false
+        }
+    }
+    #endif
+
+    private var iosBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 HStack {

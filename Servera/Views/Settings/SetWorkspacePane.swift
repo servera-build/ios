@@ -32,6 +32,21 @@ struct SetWorkspacePane: View {
 
     private var membersRow: some View {
         NavigationLink(value: SetPane.members) {
+            #if os(macOS)
+            // WorkspaceSection.tsx's MembersRow: a setting row with 32-point initials and a chevron.
+            FormRow(label: "Members", detail: membersLine) {
+                HStack(spacing: 12) {
+                    HStack(spacing: -8) {
+                        ForEach((members?.members ?? []).prefix(4)) { m in
+                            SetInitials(name: m.name.isEmpty ? m.email : m.name, size: 32)
+                                .overlay(Circle().strokeBorder(DS.bg, lineWidth: 2))
+                        }
+                    }
+                    DSIcon(.chevronRight, size: 16).foregroundStyle(DS.fgSubtle)
+                }
+            }
+            .contentShape(.rect)
+            #else
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Members").font(.ui.subheadline).foregroundStyle(Theme.fg)
@@ -50,6 +65,7 @@ struct SetWorkspacePane: View {
             .padding(.vertical, 12)
             .frame(minHeight: 52)
             .contentShape(.rect)
+            #endif
         }
         .buttonStyle(.plain)
     }
@@ -147,7 +163,13 @@ private struct SetLogoRow: View {
             } else {
                 RoundedRectangle(cornerRadius: Theme.card)
                     .strokeBorder(Theme.borderStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    .overlay { Image(systemName: "photo.badge.plus").font(.ui.title3).foregroundStyle(Theme.fgSubtle) }
+                    .overlay {
+                        #if os(macOS)
+                        DSIcon(.imagePlus, size: 20).foregroundStyle(DS.fgSubtle)
+                        #else
+                        Image(systemName: "photo.badge.plus").font(.ui.title3).foregroundStyle(Theme.fgSubtle)
+                        #endif
+                    }
             }
             if uploading {
                 Theme.surface.opacity(0.8)

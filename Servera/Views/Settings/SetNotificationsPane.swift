@@ -111,7 +111,7 @@ struct SetNotificationsPane: View {
                 Text(c.name).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)
                 Text(c.target).font(.ui.caption.monospaced()).foregroundStyle(Theme.fgMuted).lineLimit(1)
                 if c.enabled, !c.lastError.isEmpty || c.lastProblem != nil {
-                    Text(Self.problemLine(c)).font(.ui.caption).foregroundStyle(Theme.danger).lineLimit(1).help(Self.problemLine(c))
+                    Text(Self.problemLine(c)).font(.ui.caption).foregroundStyle(Theme.danger).lineLimit(2).help(Self.problemLine(c))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

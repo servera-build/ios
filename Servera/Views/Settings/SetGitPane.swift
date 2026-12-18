@@ -92,10 +92,30 @@ struct SetGitPane: View {
                             .font(.ui.caption)
                         }
                         Spacer(minLength: 8)
-                        SetMoreMenu(label: "More for the GitHub App") {
-                            Button("App Settings on GitHub", systemImage: "arrow.up.right") { open(app.htmlUrl) }
-                            Divider()
-                            Button("Disconnect…", systemImage: "xmark.circle", role: .destructive) { disconnecting = true }
+                        Group {
+                            #if os(macOS)
+                            // GitHubSection.tsx: the state, App settings and Disconnect on the app's line.
+                            HStack(spacing: 14) {
+                                SetStateLabel(text: st.webhooks ? "Deploys on push" : "Checks every 30 s",
+                                              tone: st.error == nil ? Theme.success : Theme.danger)
+                                Button { open(app.htmlUrl) } label: {
+                                    HStack(spacing: 4) {
+                                        Text("App settings")
+                                        DSIcon(.externalLink, size: 12)
+                                    }
+                                    .ds(DS.Text.caption, .medium, leading: .none)
+                                    .foregroundStyle(DS.fgMuted)
+                                }
+                                .buttonStyle(.plain)
+                                DSButton("Disconnect", variant: .ghost, size: .sm) { disconnecting = true }
+                            }
+                            #else
+                            SetMoreMenu(label: "More for the GitHub App") {
+                                Button("App Settings on GitHub", systemImage: "arrow.up.right") { open(app.htmlUrl) }
+                                Divider()
+                                Button("Disconnect…", systemImage: "xmark.circle", role: .destructive) { disconnecting = true }
+                            }
+                            #endif
                         }
                         .confirmationDialog("Disconnect the GitHub App?", isPresented: $disconnecting, titleVisibility: .visible) {
                             Button("Disconnect", role: .destructive) { Task { await disconnect() } }
@@ -103,13 +123,25 @@ struct SetGitPane: View {
                             Text("Servera forgets the app's credentials. Private repositories can no longer be built until you connect an app again. The app itself stays on GitHub; delete it there if you no longer need it.")
                         }
                     }
+                    #if os(iOS)
                     SetStateLabel(text: st.webhooks ? "Deploys on push" : "Checks every 30 s", tone: st.error == nil ? Theme.success : Theme.danger)
                     .padding(.leading, 40)
+                    #endif
                 }
             }
             if let error = st.error { Text(error).font(.ui.caption).foregroundStyle(Theme.danger) }
             if installations.contains(where: { !($0.missingPermissions ?? []).isEmpty }), let app = st.app {
                 // An app made by an older release lacks Checks and Deployments (ADR 0064).
+                #if os(macOS)
+                HStack(spacing: 12) {
+                    Text("\(Text("GitHub can show more of each deployment.").fontWeight(.medium).foregroundStyle(DS.fg)) Allow Checks and Deployments on the app, then accept them for each account.")
+                        .ds(DS.Text.body).foregroundStyle(DS.fgMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    DSButton("Update Permissions", size: .sm, icon: .externalLink) { open(app.permissionsUrl) }.fixedSize()
+                }
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .background(DS.warningSoft, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+                #else
                 VStack(alignment: .leading, spacing: 10) {
                     Text("\(Text("GitHub can show more of each deployment.").fontWeight(.medium).foregroundStyle(Theme.fg)) Allow Checks and Deployments on the app, then accept them for each account.")
                         .font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
@@ -118,6 +150,7 @@ struct SetGitPane: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.warning.opacity(0.12), in: .rect(cornerRadius: Theme.control))
+                #endif
             }
             if installations.isEmpty {
                 Text("Not installed on any account yet: install it to give Servera access to repositories.")
@@ -133,6 +166,30 @@ struct SetGitPane: View {
         }
     }
 
+    #if os(macOS)
+    /// GitHubSection.tsx's installation: what still waits in the warning colour, and Configure and
+    /// the account on GitHub as two icon buttons.
+    private func installationRow(_ i: SetGitHubStatus.Installation) -> some View {
+        let org = i.accountType == "Organization"
+        let base = "\(org ? "Organization" : "Personal account") · \(i.repositorySelection == "all" ? "all repositories" : "selected repositories")"
+        let waiting = (!(i.missingPermissions ?? []).isEmpty ? " · permissions to accept" : "") + (i.approved ? "" : " · installed by itself")
+        return HStack(spacing: 14) {
+            SetGitHubAvatar(login: i.account, organization: org, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(i.account).ds(DS.Text.body, .medium).foregroundStyle(DS.fg).lineLimit(1)
+                Text("\(base)\(Text(waiting).foregroundStyle(DS.warning))").ds(DS.Text.caption).foregroundStyle(DS.fgMuted)
+            }
+            Spacer(minLength: 8)
+            if !i.approved {
+                DSButton("Approve", size: .sm) { Task { await approve(i.account) } }.disabled(busy == i.account)
+            }
+            DSIconButton(.settings2, label: "Configure \(i.account)'s installation on GitHub", size: .sm, iconSize: 16) { open(i.htmlUrl) }
+            DSIconButton(.externalLink, label: "\(i.account) on GitHub", size: .sm, iconSize: 16) { open("https://github.com/\(i.account)") }
+        }
+        .padding(.horizontal, KitInset.row)
+        .padding(.vertical, 12)
+    }
+    #else
     private func installationRow(_ i: SetGitHubStatus.Installation) -> some View {
         let org = i.accountType == "Organization"
         var detail = "\(org ? "Organization" : "Personal account") · \(i.repositorySelection == "all" ? "all repositories" : "selected repositories")"
@@ -150,6 +207,7 @@ struct SetGitPane: View {
             }
         }
     }
+    #endif
 
     // MARK: Other Git servers
 
@@ -197,6 +255,9 @@ struct SetGitPane: View {
         if !accounts.isEmpty, let workspaces = st.workspaces, !workspaces.isEmpty {
             SetSection("Workspaces",
                        info: "Whose private repositories each workspace's members can list, build and deploy on every push. Public repositories work in every workspace. A tap saves.") {
+                #if os(macOS)
+                macAccessGrid(workspaces, accounts)
+                #else
                 VStack(alignment: .leading, spacing: 18) {
                     ForEach(workspaces) { w in
                         VStack(alignment: .leading, spacing: 6) {
@@ -225,9 +286,50 @@ struct SetGitPane: View {
                         }
                     }
                 }
+                #endif
             }
         }
     }
+
+    #if os(macOS)
+    /// GitHubSection.tsx's table: a workspace per row, an account per column, a checkbox where they
+    /// meet; a click saves.
+    private func macAccessGrid(_ workspaces: [SetGitHubStatus.Workspace], _ accounts: [SetGit.Account]) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow {
+                Text("Workspace").ds(DS.Text.caption).foregroundStyle(DS.fgSubtle)
+                    .padding(.horizontal, 12).padding(.bottom, 4)
+                    .frame(width: 300, alignment: .leading)
+                ForEach(accounts) { a in
+                    HStack(spacing: 8) {
+                        SetGitAccountMark(account: a)
+                        Text(a.label).lineLimit(1)
+                    }
+                    .ds(DS.Text.caption).foregroundStyle(DS.fgMuted)
+                    .padding(.horizontal, 12).padding(.bottom, 4)
+                }
+            }
+            ForEach(workspaces) { w in
+                GridRow {
+                    Text(w.name).ds(DS.Text.body, .medium).foregroundStyle(DS.fg).lineLimit(1)
+                        .padding(.horizontal, 12).padding(.vertical, 4)
+                    ForEach(accounts) { a in
+                        let on = w.accounts.contains("*") || w.accounts.contains(a.id)
+                        Button { Task { await toggle(w, a.id, accounts) } } label: {
+                            DSCheckboxMark(checked: on).frame(width: 36, height: 36).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(busy == w.id.uuidString)
+                        .padding(.horizontal, 3).padding(.vertical, 4)
+                        .accessibilityLabel("\(w.name) may use \(a.label)")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, -12)
+    }
+    #endif
 
     // MARK: Loading and actions
 

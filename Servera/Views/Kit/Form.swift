@@ -119,6 +119,9 @@ extension PaneSection where Aside == EmptyView {
 /// One grouped container for a list: its rows with hairlines between them.
 struct CardList<Content: View>: View {
     @ViewBuilder var content: Content
+    #if os(macOS)
+    @Environment(\.kitGroupedLists) private var grouped
+    #endif
 
     var body: some View {
         #if os(macOS)
@@ -663,15 +666,29 @@ extension PaneSection {
 }
 
 extension CardList {
+    @ViewBuilder
     var macBody: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let rows = VStack(alignment: .leading, spacing: 0) {
             Group(subviews: content) { subviews in
                 ForEach(Array(subviews.enumerated()), id: \.offset) { index, subview in
-                    subview.overlay(alignment: .top) { if index > 0 { DS.border.frame(height: 1) } }
+                    subview
+                        // The project settings' lists set their rows 20 in (px-5).
+                        .padding(.horizontal, grouped ? 20 - KitInset.row : 0)
+                        // A flat list's rows reach past the text for their hover; its lines do not.
+                        .overlay(alignment: .top) {
+                            if index > 0 { DS.border.frame(height: 1).padding(.horizontal, grouped ? 0 : KitInset.row) }
+                        }
                 }
             }
         }
-        .padding(.horizontal, -KitInset.row)
+        if grouped {
+            // The project settings' lists: one container on surface-2 at 60%, panel corners.
+            rows
+                .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.panel, style: .continuous))
+                .clipShape(.rect(cornerRadius: DS.Radius.panel, style: .continuous))
+        } else {
+            rows.padding(.horizontal, -KitInset.row)
+        }
     }
 }
 
@@ -766,9 +783,14 @@ extension LinkRow {
 extension StatusLine {
     var macBody: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                Circle().fill(tone).frame(width: 10, height: 10)
-                Text(title).ds(DS.Text.title, .semibold, tracking: -0.01).foregroundStyle(DS.fg)
+            // The dashboard sets what follows a " · " in lead type, muted and regular weight.
+            let parts = title.split(separator: " · ", maxSplits: 1).map(String.init)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Circle().fill(tone).frame(width: 10, height: 10).padding(.trailing, 4).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                Text(parts.first ?? title).ds(DS.Text.title, .semibold, tracking: -0.01).foregroundStyle(DS.fg)
+                if parts.count > 1 {
+                    Text("· \(parts[1])").ds(DS.Text.lead).foregroundStyle(DS.fgMuted)
+                }
             }
             if let detail {
                 Text(detail).ds(DS.Text.body).foregroundStyle(DS.fgMuted).padding(.leading, 20)
@@ -855,3 +877,34 @@ extension PaneScroll {
     }
 }
 #endif
+
+#if os(macOS)
+extension EnvironmentValues {
+    /// Lists drawn as one grouped container rather than flat rows: the project settings' sections
+    /// (rounded-panel bg-surface-2/60 in project/settings/*.tsx).
+    @Entry var kitGroupedLists = false
+}
+#endif
+
+extension View {
+    /// A setting row's title: lead semibold on the Mac (SettingRow in the dashboard), the iPhone's
+    /// subheadline there.
+    @ViewBuilder
+    func kitRowTitle() -> some View {
+        #if os(macOS)
+        self.ds(DS.Text.lead, .semibold)
+        #else
+        self.font(.ui.subheadline)
+        #endif
+    }
+
+    /// The line under a setting row's title: body on the Mac, caption on the iPhone.
+    @ViewBuilder
+    func kitRowDetail(mono: Bool = false) -> some View {
+        #if os(macOS)
+        self.ds(DS.Text.body, design: mono ? .mono : .sans)
+        #else
+        self.font(mono ? .ui.caption.monospaced() : .ui.caption)
+        #endif
+    }
+}

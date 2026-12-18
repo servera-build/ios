@@ -117,6 +117,21 @@ struct SetSteps: View {
     let steps: [String]
 
     var body: some View {
+        #if os(macOS)
+        // The dashboard's <ol>: "1." markers, body text in the muted colour, what to click in the
+        // text colour (not bold), links underlined.
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(index + 1).").monospacedDigit()
+                    Text(Self.styled(step)).fixedSize(horizontal: false, vertical: true)
+                }
+                .ds(DS.Text.body)
+                .foregroundStyle(DS.fgMuted)
+                .tint(DS.fg)
+            }
+        }
+        #else
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -126,7 +141,25 @@ struct SetSteps: View {
                 }
             }
         }
+        #endif
     }
+
+    #if os(macOS)
+    private static func styled(_ step: String) -> AttributedString {
+        var text = (try? AttributedString(markdown: step)) ?? AttributedString(step)
+        for run in text.runs {
+            if let intent = run.inlinePresentationIntent, intent.contains(.stronglyEmphasized) {
+                text[run.range].inlinePresentationIntent = nil
+                text[run.range].foregroundColor = DS.fg
+            }
+            if run.link != nil {
+                text[run.range].underlineStyle = .single
+                text[run.range].foregroundColor = DS.fg
+            }
+        }
+        return text
+    }
+    #endif
 }
 
 /// Adding or changing a set of credentials. Saving signs in to the registry first, so a wrong token

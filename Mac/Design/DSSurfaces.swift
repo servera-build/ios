@@ -721,8 +721,7 @@ struct DSMoreRow: View {
 // MARK: - Side navigation
 
 /// The settings' side list (SettingsPage.tsx): 32-point items with a 16-point icon at 1.75, the rest
-/// muted with a soft hover. The chosen one is raised as the window's sidebar shows the place in view
-/// (the dashboard's chosen segment), so the app has one selected style.
+/// muted with a soft hover, the chosen one on a flat surface-2.
 struct DSSideNavItem: View {
     let title: String
     let icon: DSIcons
@@ -732,13 +731,20 @@ struct DSSideNavItem: View {
     let action: () -> Void
     @State private var hovering = false
 
+    /// SettingsPage.tsx's items: surface-2 when chosen, surface-2 at 60% on hover; Danger Zone in
+    /// danger-soft and the danger colour (80% until chosen or hovered).
+    private var fill: Color? {
+        if let tone { return selected ? DS.dangerSoft : hovering ? DS.dangerSoft.opacity(0.6) : nil }
+        return selected ? DS.surface2 : hovering ? DS.surface2.opacity(0.6) : nil
+    }
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 DSIcon(icon, size: 16, stroke: 1.75)
-                    .foregroundStyle(tone ?? (selected ? DS.fg : DS.fgSubtle))
+                    .foregroundStyle(tone.map { selected || hovering ? $0 : $0.opacity(0.8) } ?? (selected ? DS.fg : DS.fgSubtle))
                 Text(title).ds(DS.Text.body, selected ? .medium : .regular, leading: .none)
-                    .foregroundStyle(tone ?? (selected || hovering ? DS.fg : DS.fgMuted))
+                    .foregroundStyle(tone.map { selected || hovering ? $0 : $0.opacity(0.8) } ?? (selected || hovering ? DS.fg : DS.fgMuted))
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if let trailing {
@@ -747,16 +753,7 @@ struct DSSideNavItem: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 32)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
-                        .fill(DS.segment)
-                        .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
-                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(DS.border, lineWidth: 0.5))
-                } else if hovering {
-                    RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).fill(DS.fg.opacity(0.05))
-                }
-            }
+            .background(fill ?? .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

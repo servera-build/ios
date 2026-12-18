@@ -201,7 +201,22 @@ private struct SetCloudflareTokenForm: View {
                     "Permissions: **Zone → Zone → Read** and **Zone → DNS → Edit**.",
                     "Zone Resources: the domains you serve from Servera.",
                 ])
+                #if os(macOS)
+                // The field and its buttons on one line, as the dashboard's form.
+                HStack(alignment: .bottom, spacing: 8) {
+                    SetField(label: "API token", text: $token, mono: true, secure: true, error: failure)
+                    buttons.padding(.bottom, failure == nil ? 0 : 22)
+                }
+                #else
                 SetField(label: "API token", text: $token, mono: true, secure: true, error: failure)
+                buttons
+                #endif
+            }
+        }
+        .sensoryFeedback(.success, trigger: done) { _, new in new }
+    }
+
+    private var buttons: some View {
                 HStack(spacing: 10) {
                     if replacing {
                         Button("Cancel") {
@@ -218,9 +233,9 @@ private struct SetCloudflareTokenForm: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(token.trimmingCharacters(in: .whitespaces).isEmpty || busy)
                 }
-            }
-        }
-        .sensoryFeedback(.success, trigger: done) { _, new in new }
+                #if os(macOS)
+                .fixedSize()
+                #endif
     }
 
     private func save() async {

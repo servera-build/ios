@@ -253,11 +253,15 @@ struct ProjNewButton: View {
     let action: () -> Void
 
     var body: some View {
+        #if os(macOS)
+        DSButton(title, variant: .primary, icon: .plus, action: action).fixedSize()
+        #else
         ViewThatFits(in: .horizontal) {
             SmallButton(title: title, systemImage: "plus", primary: true, action: action)
             SmallButton(title: "New", systemImage: "plus", primary: true, action: action)
                 .accessibilityLabel(title)
         }
+        #endif
     }
 }
 
@@ -319,6 +323,7 @@ extension ProjSettingsSectionView {
             }
             .frame(maxWidth: 724, alignment: .leading)
             .dsPageLeading()
+            .environment(\.kitGroupedLists, true)
             .padding(.horizontal, 48).padding(.top, 48).padding(.bottom, 80)
             .frame(maxWidth: .infinity)
         }
