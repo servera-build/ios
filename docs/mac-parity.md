@@ -266,7 +266,7 @@ The tab set and order are identical:
 - Deploy Now in the "No deployments yet" empty state: at parity on the Mac.
 - Progress steps under an in-progress row (Queued › Building › Deploying, or Waiting for CI › …): at parity on the Mac.
 - **Partial: row details.**
-  - No "started in X" on the live row.
+  - No "started in X" on the live row (the Mac has it).
   - "Waiting" instead of "Waiting for CI".
   - The menu says "Deploy Latest" instead of "Deploy Latest Commit" / "Deploy Latest Image", with no hints under Redeploy ("Its code, with today's settings") or Roll Back to This ("Its code and settings, as they were"). *At parity on the Mac*, whose menu items show the hints as a second line.
 - **Partial: commit link and avatar are GitHub-only** (`DeploymentSheet.commitURL`). The web uses `commitUrl` and a provider mark, so GitLab, Gitea and Forgejo work too.

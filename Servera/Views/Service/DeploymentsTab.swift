@@ -244,6 +244,10 @@ struct DeploymentRow: View {
         if !trigger.isEmpty { parts.append(trigger) }
         if d.status == .active {
             if let start = d.buildStartedAt, let end = d.buildFinishedAt, end > start { parts.append("built in \(formatDuration(end.timeIntervalSince(start)))") }
+            #if os(macOS)
+            // How long it took to answer once started (DeploymentsTab.tsx's "started in").
+            if let start = d.startedAt, let live = d.liveAt, live > start { parts.append("started in \(formatDuration(live.timeIntervalSince(start)))") }
+            #endif
             if lead, let live = d.liveAt { parts.append("live for \(relativeTime(live).replacingOccurrences(of: " ago", with: ""))") }
         }
         return parts.joined(separator: " · ")
