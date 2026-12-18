@@ -117,6 +117,10 @@ struct ObservabilityScreen: View {
                 .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.borderStrong, lineWidth: 1))
                 .contentShape(.rect)
             }
+            #if os(macOS)
+            // A menu draws its own label without the outline: keep the button's look.
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            #endif
             Button { live.toggle() } label: {
                 HStack(spacing: 7) {
                     ProjDot(tone: live ? .success : .neutral, busy: live).id(live)
@@ -217,6 +221,17 @@ struct ObservabilityScreen: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
                 .padding(.top, 8)
+            #if os(macOS)
+            VStack(spacing: 10) {
+                DSButton("Start with a Simple Dashboard", variant: .primary, fill: true) {
+                    save(ProjObs.simpleDashboard())
+                    toast = Toast(text: "Dashboard created")
+                }
+                DSButton("Add a Block", icon: .plus, fill: true) { editing = .new }
+            }
+            .frame(maxWidth: 320)
+            .padding(.top, 28)
+            #else
             VStack(spacing: 10) {
                 Button("Start with a Simple Dashboard") {
                     save(ProjObs.simpleDashboard())
@@ -228,6 +243,7 @@ struct ObservabilityScreen: View {
             }
             .frame(maxWidth: 300)
             .padding(.top, 28)
+            #endif
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 56)

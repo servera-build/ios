@@ -545,7 +545,8 @@ struct DSSection<Content: View, Action: View>: View {
                 Spacer(minLength: 0)
                 if Action.self != EmptyView.self { HStack(spacing: 8) { action } }
             }
-            .frame(minHeight: 36)
+            // min-h-9 is border-box on the dashboard: 36 including the 12 under it.
+            .frame(minHeight: 24)
             .padding(.bottom, 12)
             .dsHairline(.bottom)
             VStack(alignment: .leading, spacing: 12) { content }

@@ -34,7 +34,7 @@ struct BackupsTab: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 32) {
+            VStack(alignment: .leading, spacing: KitInset.centered ? 40 : 32) {
                 if model.support?.pointInTimeRecovery == true {
                     DBPitrCard(context: context, config: config, recovery: recovery, failure: recoveryFailure, latestBase: latestBase,
                                takingRestorePoint: busy("base"), takeRestorePoint: { Task { await take("base") } },
@@ -49,7 +49,11 @@ struct BackupsTab: View {
                     }
                 }
             }
+            #if os(macOS)
+            .padding(.horizontal, 28).padding(.top, 24).padding(.bottom, 40)
+            #else
             .padding(20)
+            #endif
             .frame(maxWidth: 860, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
@@ -88,7 +92,91 @@ struct BackupsTab: View {
         .toast($toast)
     }
 
+    @ViewBuilder
     private var backupsSection: some View {
+        #if os(macOS)
+        macBackupsSection
+        #else
+        iosBackupsSection
+        #endif
+    }
+
+    #if os(macOS)
+    @State private var hoveredBackup: UUID?
+
+    /// BackupsTab.tsx: the title and the schedule's line beside Back Up Now, then the backups as
+    /// plain rows with their dot, age and size, their off-site mark and Restore.
+    private var macBackupsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Backups").ds(DS.Text.lead, .semibold, tracking: -0.01).foregroundStyle(DS.fg).accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 6) {
+                        Text(schedule.isEmpty ? "No schedule" : "\(describeSchedule(schedule).capitalizedFirst) · kept \(config?["backup.retentionDays"].int ?? 14) days")
+                        if let recovery {
+                            HStack(spacing: 4) {
+                                Text("·")
+                                DSIcon(recovery.offsite ? .cloud : .cloudOff, size: 14)
+                                Text(recovery.offsite ? "Off-site" : "This server only")
+                            }
+                            .foregroundStyle(recovery.offsite ? DS.fgMuted : DS.warning)
+                            .dsTooltip("If this server is lost, you can lose \(lossIfServerLost(recovery))")
+                        }
+                    }
+                    .ds(DS.Text.body)
+                    .foregroundStyle(DS.fgMuted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                DSButton("Back Up Now", variant: .primary, icon: .archive, loading: busy("logical")) { Task { await take("logical") } }
+            }
+            switch backups {
+            case .loading:
+                SkeletonRows(rows: 3)
+            case .failed(let reason):
+                DBErrorBox(message: reason) { nonce += 1 }
+            case .loaded:
+                if list.isEmpty {
+                    Text("No backups yet").ds(DS.Text.body).foregroundStyle(DS.fgMuted).padding(.vertical, 8)
+                } else {
+                    VStack(spacing: 0) { ForEach(list) { macRow($0) } }.padding(.horizontal, -10)
+                }
+            }
+        }
+    }
+
+    private func macRow(_ b: DBBackup) -> some View {
+        HStack(spacing: 12) {
+            DSStatusDot(tone: b.status == "succeeded" ? .success : b.status == "failed" ? .danger : b.busy ? .warning : .neutral, busy: b.busy)
+                .accessibilityLabel(statusLabel(b.status))
+            VStack(alignment: .leading, spacing: 0) {
+                Text("\(relativeTime(b.createdAt).capitalizedFirst)\(Text(detail(b)).foregroundStyle(DS.fgSubtle))")
+                    .ds(DS.Text.body).foregroundStyle(DS.fg)
+                    .help(Clock.dateTime(b.createdAt))
+                if b.status == "failed" {
+                    Text(b.statusDetail.isEmpty ? "Failed" : b.statusDetail).ds(DS.Text.xs).foregroundStyle(DS.danger).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            offsite(b)
+            if b.status == "succeeded" {
+                DSButton("Restore", variant: .ghost, size: .sm, loading: restoring == b.id) { restoreTarget = b }
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .frame(minHeight: 44)
+        .background(hoveredBackup == b.id ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+        .onHover { hoveredBackup = $0 ? b.id : (hoveredBackup == b.id ? nil : hoveredBackup) }
+        .animation(.dsHover, value: hoveredBackup)
+        .contextMenu {
+            Text(Clock.dateTime(b.createdAt))
+            if b.status == "succeeded" {
+                Button("Restore…", systemImage: "arrow.counterclockwise") { restoreTarget = b }
+            }
+        }
+    }
+    #endif
+
+    private var iosBackupsSection: some View {
         PaneSection(title: "Backups") {
             SmallButton(title: "Back Up Now", systemImage: "archivebox", primary: true, busy: busy("logical")) { Task { await take("logical") } }
         } content: {
@@ -272,6 +360,21 @@ private struct DBOffsiteIcon: View {
     @State private var shown = false
 
     var body: some View {
+        #if os(macOS)
+        // The dashboard's mark (Cloud, CloudUpload, CloudAlert, CloudOff), its words as a tooltip.
+        DSIcon(icon == "cloud" ? .cloud : icon == "icloud.and.arrow.up" ? .cloudUpload : icon == "exclamationmark.icloud" ? .cloudExclamationPoint : .cloudOff,
+               size: 16)
+            .foregroundStyle(tone == Theme.danger ? DS.danger : DS.fgSubtle)
+            .opacity(pulsing ? 0.6 : 1)
+            .frame(width: 28, height: 28)
+            .dsTooltip(words)
+            .accessibilityLabel(words)
+        #else
+        iosBody
+        #endif
+    }
+
+    private var iosBody: some View {
         Button { shown = true } label: {
             Image(systemName: icon)
                 .font(.ui.footnote)

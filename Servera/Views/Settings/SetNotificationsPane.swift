@@ -61,7 +61,11 @@ struct SetNotificationsPane: View {
             : (Theme.success, "Problems are reported to \(on.count == 1 ? on[0].name : "\(on.count) channels")",
                last.map { "Last sent \(setRelative($0))." } ?? "Nothing has been sent yet; send a test to check.")
         return SetStatus(tone: tone, title: line, detail: detail) {
+            #if os(macOS)
+            DSButton("Add Channel", variant: .primary) { editing = SetChannelEdit(channel: nil) }
+            #else
             SmallButton(title: "Add Channel", primary: true) { editing = SetChannelEdit(channel: nil) }
+            #endif
         }
     }
 
@@ -217,7 +221,7 @@ struct SetNotificationsPane: View {
                     SmallButton(title: smtp.configured ? "Change" : "Set Up") { smtpOpen = true }
                 }
                 .padding(.horizontal, KitInset.row)
-                .padding(.vertical, KitInset.settingRow)
+                .padding(.vertical, KitInset.centered ? 16 : KitInset.settingRow)
             }
         }
     }

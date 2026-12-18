@@ -17,29 +17,27 @@ struct TerminalTab: View {
             let session = choice.session(deploymentID: deployment.id)
             #if os(macOS)
             // The Mac has room and a keyboard: the terminal itself, in the panel, as the dashboard's.
-            VStack(alignment: .leading, spacing: 10) {
-                if choice.isDatabase || choice.count > 1 { choice.pickers }
-                TermHost(session: session)
-                    .padding(8)
-                    .background(TermPalette.background(dark: colorScheme == .dark), in: .rect(cornerRadius: Theme.card))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
-                    .frame(maxHeight: .infinity)
+            // TerminalTab.tsx: the choices, what the session is doing and Restart on one line;
+            // the terminal under it in a box on bg-subtle with a hairline inside.
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
+                    if choice.isDatabase || choice.count > 1 { choice.pickers.fixedSize() }
                     TermStatus(session: session, mode: choice.mode)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if session.state.isOver {
-                        SmallButton(title: "Reconnect", systemImage: "arrow.clockwise") { session.restart() }
-                    }
-                    SmallButton(title: "Expand", systemImage: "arrow.up.left.and.arrow.down.right") {
-                        sessions.expanded = context.service.id
-                    }
-                    .help("A larger terminal over the window")
+                    DSButton(session.state.isOver ? "Reconnect" : "Restart", variant: session.state.isOver ? .secondary : .ghost,
+                             size: .sm, icon: .refreshCw) { session.restart() }
+                    DSIconButton(.expand, label: "Expand", size: .sm, iconSize: 14) { sessions.expanded = context.service.id }
                 }
-                .frame(minHeight: 32)
+                .frame(minHeight: 36)
+                TermHost(session: session)
+                    .padding(12)
+                    .background(TermPalette.background(dark: colorScheme == .dark), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
+                    .frame(maxHeight: .infinity)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
-            .padding(.bottom, 12)
+            .padding(.horizontal, 28)
+            .padding(.top, 16)
+            .padding(.bottom, 24)
             .frame(maxHeight: .infinity)
             .sheet(isPresented: Binding(get: { sessions.expanded == context.service.id },
                                         set: { if !$0 { sessions.expanded = nil } })) {
@@ -270,9 +268,16 @@ struct TermStatus: View {
 
     var body: some View {
         Text(text)
+            #if os(macOS)
+            .ds(DS.Text.body)
+            .foregroundStyle(failed ? DS.danger : DS.fgMuted)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            #else
             .font(font)
             .foregroundStyle(failed ? Theme.danger : Theme.fgMuted)
             .lineLimit(2)
+            #endif
             .accessibilityIdentifier("terminal-status")
     }
 

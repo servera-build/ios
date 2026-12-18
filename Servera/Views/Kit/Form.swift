@@ -684,7 +684,8 @@ extension PaneSection {
                 Spacer(minLength: 8)
                 aside
             }
-            .frame(minHeight: 36)
+            // min-h-9 is border-box on the dashboard: 36 including the 12 under it.
+            .frame(minHeight: 24)
             .padding(.bottom, 12)
             .dsHairline(.bottom)
             VStack(alignment: .leading, spacing: 12) { content }

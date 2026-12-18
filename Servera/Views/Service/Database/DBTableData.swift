@@ -25,6 +25,18 @@ struct DBTableData: View {
                     ScreenMessage(title: "No tables yet",
                                   detail: "Tables your app creates show here. Create one from Query, or let the app's migrations run.")
                 } else if wide {
+                    #if os(macOS)
+                    // PgData.tsx: the tables in a 224-point column, the rows beside it, 16 apart.
+                    HStack(alignment: .top, spacing: 16) {
+                        DBTableList(tables: list, selection: current(list), fetching: fetching, refresh: { await load() }) { chosen = $0 }
+                            .frame(width: 224)
+                        if let table = list.first(where: { $0.id == current(list) }) {
+                            DBRowsView(context: context, table: table, canEdit: canEdit).id(table.id)
+                        }
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.bottom, 20)
+                    #else
                     HStack(alignment: .top, spacing: 0) {
                         DBTableList(tables: list, selection: current(list), fetching: fetching, refresh: { await load() }) { chosen = $0 }
                             .frame(width: 230)
@@ -33,6 +45,7 @@ struct DBTableData: View {
                             DBRowsView(context: context, table: table, canEdit: canEdit).id(table.id)
                         }
                     }
+                    #endif
                 } else if let table = list.first(where: { $0.id == chosen }) {
                     DBRowsView(context: context, table: table, canEdit: canEdit, back: { chosen = nil }).id(table.id)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -74,9 +87,88 @@ struct DBTableList: View {
     @State private var q = ""
 
     var body: some View {
+        #if os(macOS)
+        if selection != nil { macBody } else { iosBody }
+        #else
+        iosBody
+        #endif
+    }
+
+    #if os(macOS)
+    @State private var hovered: String?
+
+    /// The tables beside the rows (PgData.tsx): a small search and reload, then plain rows, the
+    /// chosen one on surface-3.
+    private var macBody: some View {
         let shown = tables.filter { q.isEmpty || $0.id.lowercased().contains(q.lowercased()) }
         let schemas = shown.map(\.schema).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        ScrollView {
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    DSIcon(.search, size: 14).foregroundStyle(DS.fgSubtle)
+                    TextField("", text: $q, prompt: Text("Find in \(tables.count) \(noun)").foregroundStyle(DS.fgSubtle))
+                        .textFieldStyle(.plain)
+                        .ds(DS.Text.caption, leading: .none)
+                        .accessibilityLabel(noun == "tables" ? "Find a table" : "Find a collection")
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(DS.surface2, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+                DSIconButton(.refreshCw, label: "Reload \(noun)", size: .sm, iconSize: 14) { Task { await refresh() } }
+                    .rotationEffect(.degrees(fetching ? 360 : 0))
+                    .animation(fetching ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: fetching)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(schemas, id: \.self) { schema in
+                        VStack(alignment: .leading, spacing: 0) {
+                            if schemas.count > 1 {
+                                Text(schema.uppercased()).ds(DS.Text.micro, .semibold).tracking(0.5).foregroundStyle(DS.fgSubtle)
+                                    .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 4)
+                            }
+                            ForEach(shown.filter { $0.schema == schema }) { macRow($0) }
+                        }
+                    }
+                    if shown.isEmpty {
+                        Text("No \(noun == "tables" ? "table" : "collection") matches.").ds(DS.Text.caption).foregroundStyle(DS.fgMuted)
+                            .padding(.horizontal, 8)
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+        }
+    }
+
+    private func macRow(_ t: DBTable) -> some View {
+        let isTable = t.kind == "table" || t.kind == "partitioned"
+        let on = selection == t.id
+        let hot = hovered == t.id
+        return Button { choose(t.id) } label: {
+            HStack(spacing: 8) {
+                DSIcon(isTable ? .table2 : .eye, size: 14).opacity(0.6).accessibilityLabel(isTable ? "" : t.kind)
+                Text(t.name).ds(DS.Text.body, on ? .medium : .regular, leading: .none).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if t.estimate >= 0 {
+                    Text(DBFormat.compact(t.estimate)).ds(DS.Text.micro, leading: .none).monospacedDigit().foregroundStyle(DS.fgSubtle)
+                }
+            }
+            .foregroundStyle(on || hot ? DS.fg : DS.fgMuted)
+            .padding(.horizontal, 8)
+            .frame(height: 31)
+            .background(on ? DS.surface3 : hot ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 ? t.id : (hovered == t.id ? nil : hovered) }
+        .accessibilityIdentifier("db-table-\(t.id)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+    #endif
+
+    private var iosBody: some View {
+        let shown = tables.filter { q.isEmpty || $0.id.lowercased().contains(q.lowercased()) }
+        let schemas = shown.map(\.schema).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 6) {
                     DBSearchField(placeholder: "Find in \(tables.count) \(noun)", text: $q, label: noun == "tables" ? "Find a table" : "Find a collection")
@@ -188,25 +280,45 @@ struct DBRowsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if let back {
-                    Button { leave(.back, run: back) } label: {
-                        Label("Tables", systemImage: "chevron.left").font(.ui.subheadline.weight(.medium))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.fgMuted)
+        #if os(macOS)
+        if back == nil { framed(macBody) } else { framed(iosBody) }
+        #else
+        framed(iosBody)
+        #endif
+    }
+
+    #if os(macOS)
+    /// Rows (PgData.tsx): the table's name and count with Filter, Row and reload on its line, the
+    /// filters, the changes to apply, the grid filling the height, and the page under it.
+    private var macBody: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("\(table.schema != "public" ? Text("\(table.schema).").foregroundStyle(DS.fgSubtle).fontWeight(.regular) : Text(""))\(table.name)")
+                    .ds(DS.Text.subtitle, .semibold, leading: .none, tracking: -0.01)
+                    .foregroundStyle(DS.fg)
+                    .lineLimit(1)
+                if let p = page {
+                    Text("\(p.exact ? "" : "~")\(DBFormat.count(max(p.total, 0))) \(p.total == 1 ? "row" : "rows")")
+                        .ds(DS.Text.caption, leading: .none).monospacedDigit().foregroundStyle(DS.fgMuted)
                 }
-                header
-                toolbar
-                if !filters.isEmpty { chips }
-                if pending > 0 { pendingBar }
-                content
-                footer
+                Spacer(minLength: 4)
+                DSButton("Filter", variant: .outline, size: .sm, icon: .listFilter) { filtering = true }
+                    .disabled((page?.columns ?? []).isEmpty)
+                if editable {
+                    DSButton("Row", variant: .outline, size: .sm, icon: .plus) { open = .new }
+                }
+                DSIconButton(.refreshCw, label: "Reload rows", size: .sm, iconSize: 14) { nonce += 1 }
             }
-            .padding(16)
+            if !filters.isEmpty { chips }
+            if pending > 0 { pendingBar }
+            content.frame(maxHeight: .infinity, alignment: .top)
+            footer
         }
-        .refreshable { nonce += 1 }
+    }
+    #endif
+
+    private func framed<V: View>(_ view: V) -> some View {
+        view
         .task(id: LoadKey(offset: offset, sort: sort.map { "\($0.column) \($0.desc)" } ?? "", filters: filters, nonce: nonce)) { await load() }
         .sheet(item: $open) { target in
             if let page {
@@ -229,6 +341,28 @@ struct DBRowsView: View {
             }
         }
         .toast($toast)
+    }
+
+    private var iosBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if let back {
+                    Button { leave(.back, run: back) } label: {
+                        Label("Tables", systemImage: "chevron.left").font(.ui.subheadline.weight(.medium))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.fgMuted)
+                }
+                header
+                toolbar
+                if !filters.isEmpty { chips }
+                if pending > 0 { pendingBar }
+                content
+                footer
+            }
+            .padding(16)
+        }
+        .refreshable { nonce += 1 }
     }
 
     private var header: some View {
@@ -343,7 +477,11 @@ struct DBRowsView: View {
         if let p = page, !p.rows.isEmpty {
             HStack {
                 Text("\(DBFormat.count(offset + 1))–\(DBFormat.count(offset + p.rows.count))\(p.total >= 0 ? " of \(p.exact ? "" : "~")\(DBFormat.count(p.total))" : "")")
+                    #if os(macOS)
+                    .ds(DS.Text.caption).monospacedDigit()
+                    #else
                     .font(.ui.footnote.monospacedDigit())
+                    #endif
                     .foregroundStyle(Theme.fgMuted)
                 Spacer()
                 DBIconButton(systemImage: "chevron.left", label: "Previous page") { leave(.page(max(0, offset - Self.pageSize))) }

@@ -231,13 +231,14 @@ struct CodeTab: View {
 
     private func editor(_ value: FnCode) -> some View {
         VStack(spacing: 0) {
+            #if os(macOS)
+            // The Mac edits in the panel itself: ⌘S deploys, ⌘F finds.
+            macBar(value)
+            editorArea
+            #else
             header(value)
             fileTabs
             Rectangle().fill(Theme.border).frame(height: 1)
-            #if os(macOS)
-            // The Mac edits in the panel itself: ⌘S deploys, ⌘F finds.
-            editorArea
-            #else
             glance
             Spacer(minLength: 0)
             #endif
@@ -277,6 +278,83 @@ struct CodeTab: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
     }
+
+    #if os(macOS)
+    @State private var hoveredFile: String?
+
+    /// CodeTab.tsx's bar: the files as underlined tabs (a dot on what is not deployed, × on hover),
+    /// add a file, then Test, the runtime and Deploy (or the repository), over a hairline.
+    private func macBar(_ value: FnCode) -> some View {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(files, id: \.path) { file in macFileTab(file) }
+                    if !fromRepo {
+                        DSIconButton(.filePlusCorner, label: "Add a file", size: .sm, iconSize: 14) { present { adding = true } }
+                            .padding(.leading, 4)
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if answers {
+                DSButton("Test", variant: .ghost, size: .sm, icon: .flaskConical) { present { testing = true } }
+                    .accessibilityIdentifier("code-test")
+            }
+            Text(FnRules.runtimeLabel(value)).ds(DS.Text.caption).foregroundStyle(DS.fgSubtle).fixedSize()
+            if fromRepo {
+                Text(repoLabel(value)).ds(DS.Text.caption).foregroundStyle(DS.fgMuted).lineLimit(1).truncationMode(.middle)
+                    .help("Change the files in the repository: a push deploys them.")
+            } else {
+                DSButton("Deploy", variant: .primary, size: .sm, loading: deploying) { Task { await deploy() } }
+                    .disabled(!dirty && context.item.deployment != nil)
+                    .keyboardShortcut("s", modifiers: .command)
+                    .dsTooltip("Save and deploy · ⌘S")
+                    .accessibilityIdentifier("code-deploy")
+            }
+        }
+        .padding(.leading, 8).padding(.trailing, 20)
+        .overlay(alignment: .bottom) { DS.border.frame(height: 1) }
+    }
+
+    private func macFileTab(_ file: FnFile) -> some View {
+        let selected = file.path == shown
+        let hot = hoveredFile == file.path
+        let removable = file.path != entry && !fromRepo
+        return HStack(spacing: 0) {
+            Button { open = file.path } label: {
+                HStack(spacing: 6) {
+                    Text(file.path).ds(DS.Text.caption, design: .mono, leading: .none)
+                    if changed(file.path) {
+                        Circle().fill(DS.change).frame(width: 6, height: 6).accessibilityLabel("Not deployed")
+                    }
+                }
+                .foregroundStyle(selected || hot ? DS.fg : DS.fgMuted)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .overlay(alignment: .bottom) { if selected { DS.fg.frame(height: 2) } }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("code-file-\(file.path)")
+            if removable, hot {
+                Button { remove(file.path) } label: {
+                    DSIcon(.x, size: 12).foregroundStyle(DS.fgSubtle).frame(width: 20, height: 20).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, -8).padding(.trailing, 4)
+                .accessibilityLabel("Remove \(file.path)")
+            }
+        }
+        .onHover { hoveredFile = $0 ? file.path : (hoveredFile == file.path ? nil : hoveredFile) }
+        .contextMenu {
+            if removable {
+                Button("Remove \(file.path)", systemImage: "trash", role: .destructive) { remove(file.path) }
+            }
+        }
+    }
+    #endif
 
     private func repoLabel(_ value: FnCode) -> String {
         var label = value.repo ?? ""
