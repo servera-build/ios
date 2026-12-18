@@ -141,6 +141,12 @@ release `mac-v<version>-<build>` with `Servera.dmg` (marked latest), checks that
 puts the build at the top of `appcast/mac.xml`, and commits and pushes the appcast. Installed apps
 see the update from then on.
 
+The disk image's window shows the app, an arrow and Applications over the dashboard's light
+background. `scripts/dmg-settings.py` places them for [dmgbuild](https://pypi.org/project/dmgbuild/),
+which the release script installs in `build/dmgbuild-venv`; `swift tools/mac/make-dmg-background.swift
+<dir>` draws the background at 1x and 2x, joined with `tiffutil -cathidpicheck` into
+`Mac/DMG/background.tiff`. Keep the icon places in both files the same.
+
 The app icon is the iPhone's art set in the macOS icon grid: `swift tools/mac/make-icon.swift
 Servera/Assets.xcassets/AppIcon.appiconset/icon-1024.png Mac/Assets.xcassets/MacIcon.appiconset`
 makes every size again.

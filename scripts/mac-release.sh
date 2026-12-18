@@ -94,13 +94,14 @@ if [[ -z ${SKIP_NOTARIZE:-} ]]; then
 fi
 
 step "Making the disk image"
-STAGE="$OUT/dmg"
-mkdir -p "$STAGE"
-ditto "$APP" "$STAGE/$APP_NAME.app"
-ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE" -fs HFS+ -format UDZO -imagekey zlib-level=9 \
-  -ov "$OUT/$APP_NAME.dmg" -quiet
-rm -rf "$STAGE"
+# dmgbuild writes the window's layout (the app, an arrow, Applications) without scripting Finder.
+DMGBUILD_VENV="$ROOT/build/dmgbuild-venv"
+if [[ ! -x $DMGBUILD_VENV/bin/dmgbuild ]]; then
+  /usr/bin/python3 -m venv "$DMGBUILD_VENV"
+  "$DMGBUILD_VENV/bin/pip" install -q dmgbuild==1.6.5
+fi
+"$DMGBUILD_VENV/bin/dmgbuild" -s scripts/dmg-settings.py -D app="$APP" -D background="$ROOT/Mac/DMG/background.tiff" \
+  "$APP_NAME" "$OUT/$APP_NAME.dmg" >/dev/null 2>&1 || { print -u2 "dmgbuild failed"; exit 1; }
 codesign --sign "$IDENTITY" --timestamp "$OUT/$APP_NAME.dmg"
 
 if [[ -z ${SKIP_NOTARIZE:-} ]]; then
