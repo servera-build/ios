@@ -221,6 +221,23 @@ targets:
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_STRICT_CONCURRENCY: complete
+  # The Mac's main flows through the demo (Developer Mode and the _developer group let XCUITest
+  # drive the app).
+  ServeraMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - ServeraMacUITests
+    dependencies:
+      - target: ServeraMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: build.servera.mac.uitests
+        DEVELOPMENT_TEAM: PDC2FEBG96
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Developer ID Application"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ServeraMac
   ServeraUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -239,6 +256,10 @@ schemes:
     build:
       targets:
         ServeraMac: all
+        ServeraMacUITests: [test]
+    test:
+      targets:
+        - ServeraMacUITests
     run:
       config: Debug
     archive:

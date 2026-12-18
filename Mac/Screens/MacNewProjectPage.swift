@@ -88,6 +88,8 @@ struct MacPaletteInput: View {
     var onEscape: () -> Void = {}
     /// 48 with lead type on New Project; 56 with title type and an Esc key in the ⌘K palettes.
     var large = false
+    /// The field's identifier, for the UI tests.
+    var identifier = "palette-input"
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -99,6 +101,7 @@ struct MacPaletteInput: View {
             TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(DS.fgSubtle))
                 .textFieldStyle(.plain)
                 .focused($focused)
+                .accessibilityIdentifier(identifier)
                 .ds(large ? DS.Text.title : DS.Text.lead, design: mono ? .mono : .sans, leading: .none)
                 .foregroundStyle(DS.fg)
                 .onSubmit(onSubmit)
@@ -211,7 +214,7 @@ struct MacNewProjectPage: View {
             MacPaletteInput(placeholder: placeholder, text: $query, icon: view == .root ? .sparkles : .search, back: back,
                             onMove: { by in if !items.isEmpty { selected = (selected + by + items.count) % items.count } },
                             onSubmit: { if items.indices.contains(selected) { items[selected].action() } },
-                            onEscape: { if let back { back() } else { onCancel() } })
+                            onEscape: { if let back { back() } else { onCancel() } }, identifier: "new-project-field")
                 .onChange(of: query) { selected = 0; copied = false }
             if view == .template, categories.count > 1 {
                 HStack {

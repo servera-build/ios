@@ -275,7 +275,10 @@ The tab set and order are identical:
 - Progress steps under an in-progress row (Queued › Building › Deploying, or Waiting for CI › …): at parity on the Mac.
 - **Partial: row details.**
   - No "started in X" on the live row (the Mac has it).
-  - "Waiting" instead of "Waiting for CI".
+  - "Waiting" instead of "Waiting for CI" (the Mac says "Waiting for CI").
+  - On the Mac the rows are the dashboard's timeline rows: the state's dot, the author's avatar
+    with GitHub's mark, the time, and View Logs or Details with the menu on hover (always on the
+    live row); days are written "16 Dec".
   - The menu says "Deploy Latest" instead of "Deploy Latest Commit" / "Deploy Latest Image", with no hints under Redeploy ("Its code, with today's settings") or Roll Back to This ("Its code and settings, as they were"). *At parity on the Mac*, whose menu items show the hints as a second line.
 - **Partial: commit link and avatar are GitHub-only** (`DeploymentSheet.commitURL`). The web uses `commitUrl` and a provider mark, so GitLab, Gitea and Forgejo work too.
 - **Partial: the deployment sheet's build and deploy logs.** The iPhone uses a plain `LogLines` view. It lacks the following; the Mac has the filter with match highlighting, Download, and the newest line with follow mode:
@@ -301,6 +304,8 @@ The tab set and order are identical:
   - the `#n` replica prefix;
   - the date column across days.
 - **Missing: error state with Retry.** The iPhone reconnects silently.
+- On the Mac the tab is the dashboard's viewer: the filter (with `/`), Output | HTTP, pause, Open in
+  Logs and Download on one line, the log in its box with Time and Message, Live under it.
 
 ### 10.5 Variables (`VariablesTab.tsx`, `variables/VariablesEditor.tsx`, `ReferenceInput.tsx` vs `VariablesTab.swift`, `ServiceConfig/SvcVariable*.swift`, `SvcReferenceField.swift`)
 

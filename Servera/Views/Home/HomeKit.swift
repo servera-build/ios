@@ -45,6 +45,10 @@ struct HomeSection<Content: View, Action: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        #if os(macOS)
+        // Section on the dashboard: the title (18 semibold), its count, (i) and action over a hairline.
+        DSSection(title: title, count: count, info: info) { action } content: { content }
+        #else
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 6) {
                 Text(title).font(.ui.headline).foregroundStyle(Theme.fg)
@@ -57,6 +61,7 @@ struct HomeSection<Content: View, Action: View>: View {
             }
             content
         }
+        #endif
     }
 }
 

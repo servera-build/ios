@@ -25,9 +25,16 @@ as a Developer ID–signed, notarized disk image.
 - **`Mac/Shell/`** is the window: its sidebar (the workspace, Projects, Servers, Agents, Settings, the
   projects, the account), its toolbar items and the project's pickers and popovers, all in the
   dashboard's visual language.
-- **`Mac/Screens/`** holds the screens rebuilt on those components: Projects, Settings, the service
-  panel and its Overview. **`Mac/Views/`** holds the rest of the Mac's own views: the sign-in screen,
-  the project's detail, the command palette, This Mac and the menu bar's status.
+- **`Mac/Screens/`** holds the screens rebuilt on those components: Projects, New Project, Settings,
+  the service panel, its Overview and the deployment row. **`Mac/Views/`** holds the rest of the
+  Mac's own views: the sign-in screen, the project's detail, the ⌘K palettes (floating over the
+  window, as Spotlight does), the service's logs, This Mac and the menu bar's status.
+- **Shared screens with a Mac body.** Where a screen is shared with the iPhone (the settings panes,
+  project settings, deployments, logs, servers, agents), its `body` picks a `macBody` under
+  `#if os(macOS)` and keeps the iPhone's as it was. The form kits (`Servera/Views/Kit/Form.swift`,
+  `SetKit.swift`, `ProjKit.swift`, `SvcKit.swift`) draw the dashboard's rows on the Mac; `KitInset`
+  holds the measures that differ (a setting row's 24 points, a list row's avatar), and
+  `dsPageLeading()` gives a page's system-sized text the dashboard's line box (1.45 of the size).
 - **`Mac/Model/LiveNotifier.swift`** asks each paired installation for its projects every 20
   seconds. It feeds the menu bar and posts a local notification when a deploy goes live, fails, or
   a service crashes (Settings → This Mac turns each on or off).
@@ -85,8 +92,19 @@ A Debug build takes launch arguments to open a place without a pointer, for scre
 `-macIgnoreMouse YES` lets the real pointer pass, so captures show no hover; `-openLink` also takes a
 dashboard address of a paired installation (`http://localhost:8080/projects/<id>?service=<id>`).
 
-`-macDrive "<steps>"` drives the window with events, since macOS UI tests need Automation Mode,
-which asks for an administrator's password: `wait:2`, `click:x,y` and `drag:x1,y1,x2,y2` (in the
+### UI tests
+
+`ServeraMacUITests` walks the shell through the demo, so no installation is needed: the sidebar's
+places, ⌘1–⌘4 and ⌘,, New Project, both ⌘K palettes (opening, closing, choosing), the project's bar
+popovers and sections, and the service panel's tabs. The run keeps a list of installations of its
+own (`-macStore uitest`), so the Mac's own pairing stays as it was. XCUITest takes the pointer and
+the keyboard while it runs, and the first run asks for Automation Mode (an administrator's password).
+
+```sh
+xcodebuild -project Servera.xcodeproj -scheme ServeraMac -derivedDataPath build/mac-test test
+```
+
+`-macDrive "<steps>"` drives the window with events without XCUITest: `wait:2`, `click:x,y` and `drag:x1,y1,x2,y2` (in the
 main window's content, top left origin, delivered to whichever of the app's windows is on top
 there), `scroll:x,y,dx,dy[,1 for ⌘]`, `key:cmd+k`, `key:shift+return`, `type:text`, and the posted
 `move:x,y`, `hidclick:x,y` and `hidreturn`, which go through the window server (hover needs them).

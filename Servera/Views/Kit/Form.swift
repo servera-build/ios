@@ -18,6 +18,23 @@ enum KitInset {
     #endif
 }
 
+/// A page's opening line and what goes beside it: one row over a hairline on the Mac (PageHeader),
+/// stacked on the iPhone.
+struct KitHeaderStack<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        #if os(macOS)
+        HStack(alignment: .bottom, spacing: 24) { content }
+            .padding(.bottom, 28)
+            .dsHairline(.bottom)
+            .padding(.bottom, 4)
+        #else
+        VStack(alignment: .leading, spacing: 14) { content }
+        #endif
+    }
+}
+
 /// What a row says and its buttons: side by side on the Mac (SettingRow), the buttons under the
 /// words on the iPhone.
 struct KitStack<Content: View>: View {

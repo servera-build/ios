@@ -33,6 +33,11 @@ off (`AppleFontSmoothing` 0), as the dashboard's `-webkit-font-smoothing: antial
 text on dark is as thin as in the browser. Numbers are written by `DSFormat`, which follows
 `web/src/lib/format.ts`.
 
+Shared views set their text with the iPhone's text styles (`Font.ui`), which on the Mac are the
+dashboard's sizes. A page gives that text the dashboard's line box with `.dsPageLeading()`
+(`lineHeight(.multiple(factor: 1.45))`, which macOS 26 applies to every text below that sets none),
+so rows measure what the dashboard's do; `.ds(...)` text keeps its own.
+
 ## Components
 
 `Mac/Design/` mirrors `web/src/components/ui`, each in every state (hover, pressed, focused,
@@ -73,6 +78,8 @@ Rules that hold everywhere:
 - **Small choosers and details** (the project and environment pickers, Activity, the status):
   native popovers on the dashboard's surface, `.dsPopover(isPresented:)`.
 - **Menus**: native menus (`Menu`, context menus); tooltips are the Mac's help tags.
+- **The ⌘K palettes**: floating over the window near its top, as Spotlight and Open Quickly do,
+  `.macPalette(isPresented:)`; Esc or a click outside closes them. The page behind is not dimmed.
 - **Toasts**: the dashboard's, bottom right, from the window's root (`.macWindowRoot()`).
 
 ## Layout

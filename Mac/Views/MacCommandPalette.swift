@@ -108,8 +108,7 @@ struct MacPalette: View {
             MacPaletteInput(placeholder: placeholder, text: $query,
                             onMove: { selected = max(0, min(items.count - 1, selected + $0)) },
                             onSubmit: { if items.indices.contains(selected) { items[selected].action() } },
-                            onEscape: { close?() }, large: true)
-                .accessibilityIdentifier("palette-field")
+                            onEscape: { close?() }, large: true, identifier: "palette-field")
             MacPaletteList(items: items, selected: $selected, empty: "No results.", maxHeight: maxHeight, rowHeight: 44)
             if keys {
                 HStack(spacing: 12) {

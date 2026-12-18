@@ -35,17 +35,18 @@ struct AgentsScreen: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    VStack(alignment: .leading, spacing: 14) {
+                    KitHeaderStack {
                         Text("Your AI agent creates services and databases, deploys, reads the logs and fixes what failed, with your rights.")
-                            .font(.ui.subheadline)
+                            .font(KitInset.centered ? .system(size: 14) : .ui.subheadline)
                             .foregroundStyle(Theme.fgMuted)
-                        HStack(spacing: 10) {
+                            .frame(maxWidth: KitInset.centered ? .infinity : nil, alignment: .leading)
+                        HStack(spacing: KitInset.centered ? 8 : 10) {
                             ForEach(AgentInfo.all) { a in
                                 Button {
                                     agent = a.id
                                     withAnimation(.snappy) { proxy.scrollTo("set-up", anchor: .top) }
                                 } label: {
-                                    AgentMark(id: a.id, size: 30)
+                                    AgentMark(id: a.id, size: KitInset.centered ? 28 : 30)
                                 }
                                 .buttonStyle(PressableStyle())
                                 .accessibilityLabel("Set up \(a.name)")
@@ -68,10 +69,17 @@ struct AgentsScreen: View {
                         }
                     }
                 }
+                #if os(macOS)
+                .macPageColumn()
+                .padding(.top, 24)
+                .padding(.bottom, 96)
+                .dsPageLeading()
+                #else
                 .padding(.horizontal, sizeClass == .regular ? 32 : 16)
                 .padding(.vertical, 20)
                 .frame(maxWidth: 1240, alignment: .leading)
                 .frame(maxWidth: .infinity)
+                #endif
             }
             .background(Theme.bg)
         }

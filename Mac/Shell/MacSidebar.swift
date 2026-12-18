@@ -99,6 +99,7 @@ struct MacSidebar: View {
             }
         }
         .accessibilityLabel(title)
+        .accessibilityIdentifier("sidebar-\(title.lowercased())")
     }
 
     private func projectRow(_ project: ProjectSummary) -> some View {
