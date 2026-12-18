@@ -205,7 +205,7 @@ struct SetNotificationsPane: View {
                 HStack(spacing: 12) {
                     SetMark(name: "envelope", tone: Theme.fgMuted)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Email server").font(.ui.subheadline).foregroundStyle(Theme.fg)
+                        Text("Email server").font(KitInset.centered ? .system(size: 14, weight: .semibold) : .ui.subheadline).foregroundStyle(Theme.fg)
                         if smtp.configured {
                             Text("\(Text("\(smtp.host ?? ""):\(String(smtp.port ?? 0))").monospaced().foregroundStyle(Theme.fg)) · from \(smtp.from ?? "")")
                                 .font(.ui.caption).foregroundStyle(Theme.fgMuted)
@@ -217,7 +217,7 @@ struct SetNotificationsPane: View {
                     SmallButton(title: smtp.configured ? "Change" : "Set Up") { smtpOpen = true }
                 }
                 .padding(.horizontal, KitInset.row)
-                .padding(.vertical, 12)
+                .padding(.vertical, KitInset.settingRow)
             }
         }
     }

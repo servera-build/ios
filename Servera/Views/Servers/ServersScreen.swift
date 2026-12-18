@@ -395,7 +395,8 @@ struct MacNodeRow: View {
             .compactMap { $0 }.joined(separator: " · ")
         MacNodeColumns {
             HStack(spacing: 12) {
-                StatusDot(tone: state.tone, pulsing: state.id == .pending)
+                // A plain dot in the state's colour (size-2), as the dashboard draws it.
+                Circle().fill(state.tone).frame(width: 8, height: 8)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(node.name).ds(DS.Text.lead, .semibold).foregroundStyle(DS.fg).lineLimit(1)
                     Group {

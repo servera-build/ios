@@ -25,7 +25,10 @@ struct SvcVariableRow: View {
     let references: SvcReferenceSet
     let saving: Bool
     let patch: (SvcVariablesPatch) async -> Bool
+    /// The Mac's name column (36 % of the list, as on the dashboard).
+    var keyWidth: CGFloat?
     @State private var revealed = false
+    @State private var hovering = false
     @State private var editing = false
     @State private var confirmSeal = false
     @State private var confirmDelete = false
@@ -37,7 +40,13 @@ struct SvcVariableRow: View {
     private var canSeal: Bool { !sealed && !whole && !variable.value.isEmpty }
 
     var body: some View {
-        row
+        Group {
+            #if os(macOS)
+            macRow
+            #else
+            row
+            #endif
+        }
         .sheet(isPresented: $editing) {
             SvcVariableSheet(purpose: .edit(key: variable.key, value: variable.value, sealed: sealed), references: references) { set in
                 await patch(SvcVariablesPatch(set: set))
@@ -107,6 +116,54 @@ struct SvcVariableRow: View {
         .contextMenu { actions }
     }
 
+    #if os(macOS)
+    /// The dashboard's row: the name in its column, the value (shown on request), and on hover
+    /// show-or-hide and the menu.
+    private var macRow: some View {
+        HStack(spacing: 16) {
+            HStack(spacing: 6) {
+                Text(variable.key)
+                    .font(.system(size: DS.Text.body, design: .monospaced))
+                    .foregroundStyle(DS.fg)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(variable.key)
+                if fromSealed {
+                    DSIcon(.lock, size: 12).foregroundStyle(DS.fgSubtle).help("References a sealed variable")
+                }
+            }
+            .frame(width: keyWidth ?? 220, alignment: .leading)
+            value
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+                .onTapGesture { startEditing() }
+            if let change { SvcChangeTag(change: change) }
+            HStack(spacing: 2) {
+                if !sealed, !whole, !variable.value.isEmpty {
+                    DSIconButton(revealed ? .eyeOff : .eye, label: revealed ? "Hide \(variable.key)" : "Show \(variable.key)",
+                                 size: .sm, iconSize: 14) { revealed.toggle() }
+                }
+                Menu { actions } label: {
+                    DSIcon(.ellipsis, size: 16).foregroundStyle(DS.fgMuted).frame(width: 28, height: 28).contentShape(.rect)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("\(variable.key) actions")
+            }
+            .opacity(hovering ? 1 : 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(minHeight: 40)
+        .background(hovering ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+        .contentShape(.rect)
+        .onHover { hovering = $0 }
+        .contextMenu { actions }
+    }
+    #endif
+
     @ViewBuilder
     private var value: some View {
         if sealed {
@@ -116,13 +173,13 @@ struct SvcVariableRow: View {
         } else if whole {
             SvcReferenceChip(value: variable.value, resolved: resolved, references: references)
         } else if variable.value.isEmpty {
-            Text("empty").font(.ui.footnote.monospaced()).italic().foregroundStyle(Theme.fgSubtle)
+            Text("empty").font(KitInset.centered ? .system(size: 13, design: .monospaced) : .ui.footnote.monospaced()).italic().foregroundStyle(Theme.fgSubtle)
         } else if revealed {
             SvcReferencedValue(value: variable.value, references: references)
-                .font(.ui.footnote.monospaced())
+                .font(KitInset.centered ? .system(size: 13, design: .monospaced) : .ui.footnote.monospaced())
                 .textSelection(.enabled)
         } else {
-            Text("••••••••").font(.ui.footnote.monospaced()).foregroundStyle(Theme.fgSubtle)
+            Text("••••••••").font(KitInset.centered ? .system(size: 13, design: .monospaced) : .ui.footnote.monospaced()).foregroundStyle(Theme.fgSubtle)
         }
     }
 
