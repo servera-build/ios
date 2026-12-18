@@ -199,7 +199,8 @@ enum MacDriver {
             name.removeFirst(prefix.count)
         }
         let special: [String: (String, UInt16)] = ["escape": ("\u{1b}", 53), "return": ("\r", 36), "down": ("\u{F701}", 125),
-                                                   "up": ("\u{F700}", 126), "tab": ("\t", 48)]
+                                                   "up": ("\u{F700}", 126), "tab": ("\t", 48),
+                                                   "left": ("\u{F702}", 123), "right": ("\u{F703}", 124)]
         // US key codes: menus match a shortcut by its key.
         let codes: [Character: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
                                           "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19,

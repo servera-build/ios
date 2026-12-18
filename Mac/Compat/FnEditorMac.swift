@@ -256,6 +256,33 @@ final class FnMacTextView: NSTextView {
         }
     }
 
+    /// The bracket just before or at the caret, and the one that matches it, counting nesting.
+    static func matchingBrackets(in source: NSString, at caret: Int) -> (Int, Int)? {
+        let open: [unichar: unichar] = [40: 41, 91: 93, 123: 125]
+        let close: [unichar: unichar] = [41: 40, 93: 91, 125: 123]
+        for index in [caret - 1, caret] where index >= 0 && index < source.length {
+            let c = source.character(at: index)
+            if let partner = open[c] {
+                var depth = 0
+                var i = index + 1
+                while i < source.length, i < index + 20_000 {
+                    let d = source.character(at: i)
+                    if d == c { depth += 1 } else if d == partner { if depth == 0 { return (index, i) }; depth -= 1 }
+                    i += 1
+                }
+            } else if let partner = close[c] {
+                var depth = 0
+                var i = index - 1
+                while i >= 0, i > index - 20_000 {
+                    let d = source.character(at: i)
+                    if d == c { depth += 1 } else if d == partner { if depth == 0 { return (i, index) }; depth -= 1 }
+                    i -= 1
+                }
+            }
+        }
+        return nil
+    }
+
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         guard let layout = layoutManager, let container = textContainer else { return }
@@ -284,6 +311,15 @@ final class FnMacTextView: NSTextView {
             if let band {
                 FnSyntax.text.withAlphaComponent(0.06).setFill()
                 NSRect(x: gutter - 4, y: origin.y + band.minY, width: bounds.width - gutter + 4, height: band.height).fill()
+            }
+            // The bracket at the caret and its partner (CodeMirror's bracketMatching).
+            if let pair = Self.matchingBrackets(in: source, at: caret) {
+                FnSyntax.text.withAlphaComponent(0.16).setFill()
+                for index in [pair.0, pair.1] {
+                    let glyph = layout.glyphRange(forCharacterRange: NSRange(location: index, length: 1), actualCharacterRange: nil)
+                    let box = layout.boundingRect(forGlyphRange: glyph, in: container)
+                    NSBezierPath(roundedRect: box.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -1, dy: 0), xRadius: 2, yRadius: 2).fill()
+                }
             }
         }
         let visible = NSRect(x: 0, y: rect.minY - origin.y, width: container.size.width, height: rect.height)

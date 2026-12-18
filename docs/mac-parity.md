@@ -312,7 +312,7 @@ The tab set and order are identical:
 - Near parity: files, add and remove, Test, ⌘S Deploy, read-only repository mode, variable completion, requests. On the Mac the editor is in the panel, with the system's find bar (⌘F), undo and Tab for the file's indent.
 - **Partial: editor features (CodeMirror):**
   - auto-closing brackets and quotes (on the Mac: they close, a typed closer steps over the one already there, and a quote after a letter stays an apostrophe; missing on the iPhone);
-  - active-line (on the Mac), matching-bracket and selection-match highlights;
+  - active-line and matching-bracket highlights (on the Mac), and the selection-match highlight;
   - HTML and XML/SVG syntax colouring (`FnSyntax` has neither).
 
 ### 10.8 Backups (`BackupsTab.tsx`, `PitrCard.tsx`, `PointInTimePicker.tsx`, `DrillsCard.tsx` vs `Service/BackupsTab.swift`, `Service/Database/DBPitrCard.swift`)
