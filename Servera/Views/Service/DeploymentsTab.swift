@@ -96,7 +96,14 @@ struct DeploymentsTab: View {
 
     private func row(_ d: Deployment, lead: Bool = false) -> some View {
         Button { open(d) } label: {
+            #if os(macOS)
+            VStack(alignment: .leading, spacing: 0) {
+                DeploymentRow(deployment: d, item: context.item, lead: lead)
+                if d.inProgress { MacDeploySteps(deployment: d).padding(.leading, 44).padding(.bottom, 8) }
+            }
+            #else
             DeploymentRow(deployment: d, item: context.item, lead: lead)
+            #endif
         }
         .buttonStyle(.plain)
         .contextMenu { menu(d) }

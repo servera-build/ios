@@ -260,7 +260,7 @@ The tab set and order are identical:
 ### 10.3 Deployments (`DeploymentsTab.tsx`, `LogViewer.tsx` vs `DeploymentsTab.swift`, `DeploymentSheet.swift`)
 
 - Deploy Now in the "No deployments yet" empty state: at parity on the Mac.
-- **Missing: progress steps** under an in-progress row: Queued › Building › Deploying, or "Waiting for CI" › …
+- Progress steps under an in-progress row (Queued › Building › Deploying, or Waiting for CI › …): at parity on the Mac.
 - **Partial: row details.**
   - No "started in X" on the live row.
   - "Waiting" instead of "Waiting for CI".
