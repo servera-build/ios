@@ -17,6 +17,12 @@ struct OverviewTab: View {
             VStack(alignment: .leading, spacing: 36) {
                 StatusHero(context: context, toast: $toast, showLogs: { showTab(.logs) })
                 Facts(context: context, toast: $toast)
+                #if os(macOS)
+                // A cron job's runs (CronRuns.tsx); the iPhone has them later.
+                if let schedule = context.item.config?.deploy?.cronSchedule, !schedule.isEmpty {
+                    MacCronRuns(context: context)
+                }
+                #endif
                 if context.item.config?.source?.type == "code", context.item.deployment?.status == .active {
                     FnActivitySection(context: context)
                 }
