@@ -154,6 +154,10 @@ private struct StatusHero: View {
     /// Opens the service's Settings at a section: the Mac's fix button on a failure.
     var openSettings: ((String) -> Void)? = nil
     @State private var busy: String?
+    #if os(macOS)
+    /// What a serverless function is doing, for its heading (functionActivity.ts).
+    @State private var activity: FnActivity?
+    #endif
 
     private var item: CanvasService { context.item }
     private var current: Deployment? { item.next ?? item.deployment }
@@ -226,6 +230,9 @@ private struct StatusHero: View {
                 actions(d)
             }
         }
+        #if os(macOS)
+        .task(id: "\(context.service.id)-\(item.config?.deploy?.scale != nil)") { await followActivity() }
+        #endif
     }
 
     private func titles(_ status: NodeStatus, _ d: Deployment?) -> some View {
@@ -285,9 +292,31 @@ private struct StatusHero: View {
 
     private func heading(_ status: NodeStatus, _ d: Deployment?) -> String {
         if asleep { return "Asleep" }
+        #if os(macOS)
+        if d?.status == .active, item.next == nil, schedule == nil, let a = activity, a.serverless {
+            if a.starting > 0 && a.running == 0 { return "Starting" }
+            if a.running == 0 { return a.paused > 0 ? "Paused" : "Idle" }
+            let n = "\(a.running) \(a.running == 1 ? "instance" : "instances")"
+            return a.inFlight > 0 ? "\(n) · \(a.inFlight) in flight" : n
+        }
+        #endif
         if d?.status == .active, item.next == nil { return schedule != nil ? "Scheduled" : "Online" }
         return status.label
     }
+
+    #if os(macOS)
+    /// A serverless function's activity, every five seconds while its Overview is open.
+    private func followActivity() async {
+        guard item.config?.source?.type == "code", item.config?.deploy?.scale != nil else { activity = nil; return }
+        while !Task.isCancelled {
+            if let next: FnActivity = try? await context.client.get("/services/\(context.service.id.uuidString)/function-activity",
+                                                                     query: context.query), next != activity {
+                activity = next
+            }
+            try? await Task.sleep(for: .seconds(5))
+        }
+    }
+    #endif
 
     private func summary(_ d: Deployment?) -> String? {
         if asleep { return "Wakes on its first request" }

@@ -250,8 +250,8 @@ The tab set and order are identical:
 - **Replicas section:** at parity on the Mac (`Mac/Views/MacReplicas.swift`), and "Runs on" names every server of spread replicas.
   - Web: each replica with its state, "Out of memory", its server, CPU, memory, and restarts or uptime.
   - iPhone: shows "· N replicas · restarted N times" only.
-- **Partial: serverless function heading.**
-  - Web: "N running" / idle (`activitySummary`).
+- **Serverless function heading:** at parity on the Mac ("Idle", "Paused", "1 instance · 2 in flight").
+  - Web: `activitySummary`.
   - iPhone: always "Online".
 - **Activity charts:** at parity on the Mac. The iPhone lacks:
   - the "No activity in this range" empty state;
