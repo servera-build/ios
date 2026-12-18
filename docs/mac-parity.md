@@ -17,9 +17,10 @@ Nothing on this page is half built in the app: a feature is either complete or l
 - Sign-in with the installation's address, email, password and two-step code, which pairs the Mac
   with a device token in the Keychain (`Mac/Views/MacWelcomeView.swift`). A pasted `servera://pair`
   link and `servera://` links opened from anywhere work as on the iPhone.
-- A sidebar (workspace, projects with their state, Servers, Agents, the account), the project canvas
-  with the dashboard's floating service panel, a project per window (context menu, or ⌘-click a
-  card), and the dashboard's Settings in the Mac's Settings window (⌘,).
+- The dashboard's layout ([mac-design.md](mac-design.md)): its top bar in the title bar with the
+  Projects, Servers, Agents and Settings tabs; inside a project its bar, rail and framed panel; the
+  canvas with the dashboard's service panel; a project per window (context menu, or ⌘-click a card);
+  Settings as a page of the main window (⌘, or the account menu).
 - The project command palette (⌘K, ⌘N), the Service and Go menus, keyboard shortcuts (section 18.2a),
   context menus on projects, hover on cards and sidebar rows.
 - The terminal and the function editor inside the service panel.
@@ -89,7 +90,9 @@ Nothing on this page is half built in the app: a feature is either complete or l
   `/settings#pane`. Still missing: a `volume`, a log line (`log=`; the search `q=` works),
   `/invite/:token`, `/cli-login?code=`. A browser keeps opening dashboard links itself
   (macOS gives no app a web site's links without the site's own association file).
-- **Partial: update dot on the Settings place.** The web HomeBar puts a dot on "Settings" when a newer release exists (`app/HomeBar.tsx`). The iPhone tab bar has no badge; it shows the Update notice on Projects instead (`Home/HomeNotices.swift`).
+- **Partial: update dot on the Settings place.** The web HomeBar puts a dot on "Settings" when a newer release exists (`app/HomeBar.tsx`). The Mac's tab row can show it (`MacHomeBar`'s `updateNote`) but does not read the version yet; the iPhone shows the Update notice on Projects instead (`Home/HomeNotices.swift`).
+- **Decision: CLI Sign-in and the phone's notifications are not Settings panes on the Mac**, as they
+  are not on the web (the CLI's sign-in is its own page there).
 - **Partial: keyboard shortcuts.** See section 18 for what the Mac has and what is still missing.
 
 ## 2. Home / projects list
@@ -572,15 +575,15 @@ The dialog opens with `?` (outside text fields) or from the account menu's "Keyb
 | ⌘N | The palette's Add group: a new service |
 | ⇧⌘N | New Project |
 | ⌥⌘N | New window |
-| ⌘1–⌘4 | Architecture, Observability, Logs, Settings |
+| ⌘1–⌘4 | Inside a project: Architecture, Observability, Logs, Settings; outside: Projects, Servers, Agents, Settings |
 | ⌥⌘1–⌥⌘9 | The service panel's tabs, in order |
 | ⌘R / ⌃⌘R | Redeploy / restart the service in the panel |
 | Esc | Close the service panel |
 | ⇧⌘R | Reload what the window shows |
-| ⇧⌘P, ⌥⌘S, ⌥⌘A | Go to Projects, Servers, Agents |
+| ⇧⌘P, ⌥⌘S, ⌥⌘A | Go to Projects, Servers, Agents; Go also lists Settings and the favourite projects |
 | ⇧⌘O | Open a dashboard link |
 | ⌘/ | Keyboard Shortcuts |
-| ⌘, | Settings window |
+| ⌘, | Settings (a page of the main window) |
 | ⌘S, ⌘F | Deploy a function's code; find in it |
 | ⌘↵ | Run a database query |
 | ⇧↵ | Deploy the pending changes (on the canvas, not while typing) |
