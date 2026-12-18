@@ -1,7 +1,7 @@
 # dmgbuild settings for Servera.dmg (docs/mac.md), read by scripts/mac-release.sh:
 #   dmgbuild -s scripts/dmg-settings.py -D app=<Servera.app> -D background=<tiff> Servera <out.dmg>
 # The window shows the app on the left and Applications on the right, over a background with an
-# arrow between them (tools/mac/make-dmg-background.swift draws it at the same places).
+# arrow between them (tools/mac/dmg-background.html draws it for the same places).
 import os.path
 
 app = defines["app"]  # noqa: F821 (dmgbuild passes `defines`)
