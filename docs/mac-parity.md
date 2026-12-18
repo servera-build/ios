@@ -163,7 +163,7 @@ Present on the iPhone: the attention popover, activity feed, notifications note 
 Web: `features/project/EnvironmentSwitcher.tsx` (`NewEnvironmentDialog`), `SyncEnvironmentDialog.tsx`, `features/project/settings/EnvironmentsSection.tsx`. iPhone: `Project/Environments/ProjEnvironmentSheets.swift`, `Project/Settings/ProjEnvironmentsSection.swift`.
 
 - New Environment (name, copy from), Sync From… (per-setting and per-variable choices, shared variables) and Rename / Delete in settings are all present.
-- **Partial:** the picker has no search field (see section 5).
+- **Partial on the iPhone:** the picker has no search field. The Mac finds an environment with ⌘K (section 5).
 - No other gaps.
 
 ## 7. Project settings
