@@ -28,6 +28,16 @@ struct SetAccountPane: View {
     @State private var connecting = false
     @State private var toast: Toast?
     @FocusState private var nameFocused: Bool
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// Room for a row's state beside it (a Mac, an iPad); a phone puts it under the row's title.
+    private var wide: Bool {
+        #if os(macOS)
+        true
+        #else
+        sizeClass == .regular
+        #endif
+    }
 
     var body: some View {
         SetPaneBody(pane: .account) {
@@ -70,15 +80,19 @@ struct SetAccountPane: View {
     private var profile: some View {
         let user = session.user
         let value = name ?? user?.name ?? ""
+        let label = VStack(alignment: .leading, spacing: 2) {
+            Text("Name").font(.subheadline).foregroundStyle(Theme.fg)
+            Text("What the people in your workspaces see, on members and invitations.")
+                .font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+        }
         return CardList {
-            HStack(spacing: 14) {
-                SetInitials(name: value.isEmpty ? (user?.email ?? "?") : value, size: 48)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Name").font(.subheadline).foregroundStyle(Theme.fg)
-                    Text("What the people in your workspaces see, on members and invitations.")
-                        .font(.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
+            let layout = wide ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            layout {
+                HStack(spacing: 14) {
+                    SetInitials(name: value.isEmpty ? (user?.email ?? "?") : value, size: 48)
+                    label
                 }
-                Spacer(minLength: 8)
+                if wide { Spacer(minLength: 8) }
                 HStack(spacing: 6) {
                     TextField("Name", text: Binding(get: { value }, set: { name = String($0.prefix(80)) }))
                         .textContentType(.name)
@@ -89,7 +103,7 @@ struct SetAccountPane: View {
                         .focused($nameFocused)
                         .onSubmit { Task { await saveName() } }
                         .padding(.horizontal, 10)
-                        .frame(maxWidth: 220, minHeight: 34)
+                        .frame(maxWidth: wide ? 220 : .infinity, minHeight: 34)
                         .background(Theme.field, in: .rect(cornerRadius: Theme.control))
                         .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
                         .accessibilityIdentifier("account-name")
@@ -266,10 +280,13 @@ struct SetAccountPane: View {
 
     private func sessionRow(_ s: SetAccountSession) -> some View {
         let phone = s.userAgent.contains("iPhone") || s.userAgent.contains("Android")
-        return SetItemRow(title: SetBrowser.name(s.userAgent), detail: "\(s.ip.isEmpty ? "unknown address" : s.ip) · signed in \(setRelative(s.createdAt))") {
+        let state = s.current ? "This browser" : "Active \(setRelative(s.lastSeenAt))"
+        var detail = "\(s.ip.isEmpty ? "unknown address" : s.ip) · signed in \(setRelative(s.createdAt))"
+        if !wide, !s.current { detail += "\n" + state }
+        return SetItemRow(title: SetBrowser.name(s.userAgent), detail: detail) {
             SetMark(name: phone ? "iphone" : "laptopcomputer", size: 18, tone: Theme.fgMuted)
         } trailing: {
-            SetStateLabel(text: s.current ? "This browser" : "Active \(setRelative(s.lastSeenAt))", tone: s.current ? Theme.success : Theme.fgSubtle)
+            if wide || s.current { SetStateLabel(text: state, tone: s.current ? Theme.success : Theme.fgSubtle) }
             if !s.current {
                 SmallButton(title: "Sign Out", busy: signingOut == s.id) { Task { await endSession(s.id) } }
             }
@@ -310,13 +327,14 @@ struct SetAccountPane: View {
     private func deviceRow(_ d: SetDevice) -> some View {
         let mine = d.id == session.installation.deviceID
         let facts = [d.model, "paired \(setRelative(d.createdAt))", d.notifications == true ? "notifications on" : ""].filter { !$0.isEmpty }
-        return SetItemRow(title: d.name, detail: facts.joined(separator: " · ")) {
+        let used = d.lastUsedAt.map { "Active \(setRelative($0))" } ?? "Not used yet"
+        return SetItemRow(title: d.name, detail: facts.joined(separator: " · ") + (wide || mine ? "" : "\n" + used)) {
             SetMark(name: d.isMac ? "laptopcomputer" : "iphone", size: 18, tone: Theme.fgMuted)
         } trailing: {
             if mine {
                 SetStateLabel(text: thisApp, tone: Theme.success)
-            } else {
-                Text(d.lastUsedAt.map { "Active \(setRelative($0))" } ?? "Not used yet").font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
+            } else if wide {
+                Text(used).font(.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
             }
             SetMoreMenu(label: "More for \(d.name)") {
                 Button(mine ? "Unpair \(thisApp)…" : "Unpair…", systemImage: d.isMac ? "laptopcomputer.slash" : "iphone.slash", role: .destructive) { unpairing = d }

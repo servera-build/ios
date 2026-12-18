@@ -25,7 +25,7 @@ struct SetTokensPane: View {
         .refreshable { await load() }
         .task { await load() }
         .sheet(isPresented: $creating) {
-            SetCreateTokenSheet(projects: projects) { await load() }
+            SetCreateTokenSheet(given: projects) { await load() }
         }
         .toast($toast)
     }
@@ -162,7 +162,9 @@ enum SetTokenAccess {
 
 /// Making a token: its name, access, expiry and projects; then the token, shown once.
 private struct SetCreateTokenSheet: View {
-    let projects: [SetProject]
+    /// The pane's list; read here again when the sheet opened before it arrived.
+    let given: [SetProject]
+    @State private var fetched: [SetProject]?
     let onCreated: () async -> Void
     @Environment(Session.self) private var session
     @State private var name = ""
@@ -175,7 +177,16 @@ private struct SetCreateTokenSheet: View {
     @State private var failure: String?
     @State private var token: String?
 
+    private var projects: [SetProject] { fetched ?? given }
+
     var body: some View {
+        content.task {
+            guard given.isEmpty else { return }
+            fetched = try? await session.client.get("/projects")
+        }
+    }
+
+    private var content: some View {
         Group {
             if let token {
                 SetSheet(title: "Token created", cancel: "Done") {

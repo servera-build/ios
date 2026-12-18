@@ -222,8 +222,11 @@ final class SettingsUITests: XCTestCase {
         // One of the test runs' own projects: ios-test-proj, or what HomeUITests made.
         let project = app.buttons.containing(NSPredicate(format: "label CONTAINS 'ios-test-proj'")).firstMatch
         let any = app.buttons.containing(NSPredicate(format: "label CONTAINS 'ios-test'")).firstMatch
+        // On an installation the other tests have not run against, any project will do.
+        let first = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' service' OR label ENDSWITH ' services'")).firstMatch
         if project.exists { project.tap() } else if any.exists { any.tap() } else {
-            app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'ios-test'")).firstMatch.tap()
+            XCTAssertTrue(first.waitForExistence(timeout: 10), "the token sheet lists no project")
+            first.tap()
         }
         sleep(1)
         shot(app, "12-tokens-create-chosen")
