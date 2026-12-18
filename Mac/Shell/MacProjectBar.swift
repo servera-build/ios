@@ -512,45 +512,42 @@ extension MacProjectSection {
     }
 }
 
-/// ProjectLayout.tsx's rail: the project's places as icons down the page's leading edge, the place
-/// in view on surface-2, its name and ⌘1–⌘4 as a tooltip.
-struct MacProjectRail: View {
+/// ProjectLayout.tsx's rail: the project's places as icons down the page's leading edge on the
+/// window's chrome, the place in view on surface-3, its name and ⌘1–⌘4 as a tooltip; the account
+/// at its foot.
+struct MacProjectRail<Foot: View>: View {
     @Binding var selection: MacProjectSection
-    /// Back to the projects: the Servera mark on top, as the dashboard's logo leads home.
-    var home: (() -> Void)?
+    @ViewBuilder var foot: Foot
 
     var body: some View {
-        VStack(spacing: 4) {
-            if let home {
-                MacProjectRailHome(action: home)
-                DS.border.frame(width: 20, height: 1).padding(.vertical, 6)
-            }
+        VStack(spacing: 6) {
             ForEach(Array(MacProjectSection.allCases.enumerated()), id: \.element) { index, section in
                 MacProjectRailItem(section: section, selected: selection == section, shortcut: index + 1) {
                     selection = section
                 }
             }
             Spacer(minLength: 0)
+            foot
         }
-        .padding(.top, 8)
-        .frame(width: 52)
+        .padding(.top, 4).padding(.bottom, 12)
+        .frame(width: 60)
         .frame(maxHeight: .infinity)
-        .background(DS.bgSubtle)
-        .dsHairline(.trailing)
     }
 }
 
-private struct MacProjectRailHome: View {
+/// The Servera mark at the head of a project's bar: back to all projects, as the dashboard's
+/// header leads home with it.
+struct MacProjectHomeButton: View {
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             Mark(motion: .still)
-                .foregroundStyle(hovering ? DS.fg : DS.fgMuted)
-                .frame(width: 18, height: 18)
+                .foregroundStyle(DS.fg)
+                .frame(width: 20, height: 20)
                 .frame(width: 36, height: 36)
-                .background(hovering ? DS.fg.opacity(0.05) : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+                .background(hovering ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -558,7 +555,7 @@ private struct MacProjectRailHome: View {
         .animation(.dsHover, value: hovering)
         .help("All Projects")
         .accessibilityLabel("All Projects")
-        .accessibilityIdentifier("project-rail-home")
+        .accessibilityIdentifier("project-home")
     }
 }
 
@@ -571,14 +568,14 @@ private struct MacProjectRailItem: View {
 
     var body: some View {
         Button(action: action) {
-            DSIcon(section.dsIcon, size: 18, stroke: 1.75)
-                .foregroundStyle(selected || hovering ? DS.fg : DS.fgSubtle)
-                .frame(width: 36, height: 36)
+            DSIcon(section.dsIcon, size: 19, stroke: 1.75)
+                .foregroundStyle(selected || hovering ? DS.fg : DS.fgMuted)
+                .frame(width: 40, height: 40)
                 .background {
                     if selected {
-                        RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).fill(DS.surface2)
+                        RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).fill(DS.surface3)
                     } else if hovering {
-                        RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).fill(DS.fg.opacity(0.05))
+                        RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).fill(DS.surface2)
                     }
                 }
                 .contentShape(.rect)

@@ -367,9 +367,11 @@ struct MacWorkspaceLogo: View {
 
 /// Who is signed in, at the foot: the dashboard's initials circle and the name, a native menu with
 /// the appearance, Settings, the shortcuts, the other installations and Sign Out.
-private struct MacAccountRow: View {
+struct MacAccountRow: View {
     let installation: Installation
     let actions: MacShellActions
+    /// The avatar alone, at the foot of a project's rail (AccountMenu compact).
+    var compact = false
     @Environment(AppModel.self) private var model
     @State private var hovering = false
     @State private var appearance = MacAppearance.current
@@ -400,6 +402,16 @@ private struct MacAccountRow: View {
             Divider()
             Button(installation.isDemo ? "Leave Demo" : "Sign Out…", role: .destructive, action: actions.signOut)
         } label: {
+            if compact {
+                Text(initials.isEmpty ? "?" : initials)
+                    .ds(DS.Text.micro, .semibold, leading: .none)
+                    .foregroundStyle(DS.bg)
+                    .frame(width: 28, height: 28)
+                    .background(DS.fg, in: .circle)
+                    .frame(width: 40, height: 40)
+                    .background(hovering ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+                    .contentShape(.rect)
+            } else {
             HStack(spacing: 10) {
                 Text(initials.isEmpty ? "?" : initials)
                     .ds(DS.Text.micro, .semibold, leading: .none)
@@ -418,6 +430,7 @@ private struct MacAccountRow: View {
             .frame(height: 40)
             .background(hovering ? DS.surface2.opacity(0.6) : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
             .contentShape(.rect)
+            }
         }
         .menuStyle(.button).toggleStyle(.automatic)
         .buttonStyle(.plain)

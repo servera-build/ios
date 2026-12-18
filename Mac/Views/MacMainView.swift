@@ -41,8 +41,6 @@ struct MacMainView: View {
     @State private var confirmUnpair = false
     @State private var toast: Toast?
     @State private var columns: NavigationSplitViewVisibility = .all
-    /// The sidebar as it was before a project hid it, to give back on leaving the project.
-    @State private var sidebarBeforeProject: NavigationSplitViewVisibility?
     /// The global palette (⌘K outside a project).
     @State private var searching = false
     @State private var openingLink = false
@@ -106,42 +104,23 @@ struct MacMainView: View {
     /// The installation's release, for the administrator: a newer one puts a dot on Settings.
     @State private var version: HomeVersionInfo?
 
+    /// The project in view, shown without the sidebar: its rail is its menu (ProjectLayout.tsx).
+    private var openProjectID: UUID? {
+        if newProject == nil, case .project(let id) = selection { id } else { nil }
+    }
+
     var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
-            MacSidebar(installation: installation, projects: visible, counts: counts, selection: $selection,
-                       updateAvailable: version?.updateAvailable == true, actions: actions, toggleStar: toggleStar)
-                .navigationSplitViewColumnWidth(min: Self.sidebarMin, ideal: 248, max: Self.sidebarMax)
-                // The system's toggle stretches into a tall capsule in this bar: the sidebar's own
-                // button instead, beside the window's buttons. The bar keeps it there while the
-                // sidebar is hidden.
-                .toolbar(removing: .sidebarToggle)
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) { MacSidebarToggle(columns: $columns) }
-                        .sharedBackgroundVisibility(.hidden)
-                }
-        } detail: {
-            detail
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .toolbar { homeToolbar }
-                .macToolbarGround()
+        Group {
+            if let id = openProjectID {
+                projectPage(id)
+            } else {
+                split
+            }
         }
         .navigationTitle(title)
         .onChange(of: MacSettingsState.shared.openRequest) { selection = .settings }
         // Another place chosen while New Project is open leaves it.
-        .onChange(of: selection) { old, new in
-            newProject = nil
-            // Inside a project its rail is the menu: the sidebar steps aside, and comes back on
-            // leaving unless it was hidden already. The toggle still shows it at any time.
-            let wasProject = if case .project = old { true } else { false }
-            let isProject = if case .project = new { true } else { false }
-            if isProject && !wasProject {
-                sidebarBeforeProject = columns
-                withAnimation(.snappy(duration: 0.25)) { columns = .detailOnly }
-            } else if wasProject && !isProject, let before = sidebarBeforeProject {
-                sidebarBeforeProject = nil
-                withAnimation(.snappy(duration: 0.25)) { columns = before }
-            }
-        }
+        .onChange(of: selection) { newProject = nil }
         .task(id: session.isAdmin) {
             guard session.isAdmin else { version = nil; return }
             while !Task.isCancelled {
@@ -295,6 +274,43 @@ struct MacMainView: View {
                 .accessibilityElement(children: .contain)
             }
             .sharedBackgroundVisibility(.hidden)
+        }
+    }
+
+    @ViewBuilder
+    private func projectPage(_ id: UUID) -> some View {
+        if let project = projects?.first(where: { $0.id == id }) {
+            MacProjectDetail(installation: installation, project: project, projects: visible ?? [], actions: actions,
+                             openProject: { selection = .project($0) })
+                .id(project.id)
+        } else {
+            ScreenMessage(title: "Not found", detail: "This project is gone, or in another workspace.")
+                .toolbar {
+                    ToolbarItem(placement: .navigation) { MacProjectHomeButton(action: { selection = .projects }) }
+                        .sharedBackgroundVisibility(.hidden)
+                }
+                .macToolbarGround()
+        }
+    }
+
+    private var split: some View {
+        NavigationSplitView(columnVisibility: $columns) {
+            MacSidebar(installation: installation, projects: visible, counts: counts, selection: $selection,
+                       updateAvailable: version?.updateAvailable == true, actions: actions, toggleStar: toggleStar)
+                .navigationSplitViewColumnWidth(min: Self.sidebarMin, ideal: 248, max: Self.sidebarMax)
+                // The system's toggle stretches into a tall capsule in this bar: the sidebar's own
+                // button instead, beside the window's buttons. The bar keeps it there while the
+                // sidebar is hidden.
+                .toolbar(removing: .sidebarToggle)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) { MacSidebarToggle(columns: $columns) }
+                        .sharedBackgroundVisibility(.hidden)
+                }
+        } detail: {
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toolbar { homeToolbar }
+                .macToolbarGround()
         }
     }
 

@@ -39,16 +39,26 @@ struct MacProjectDetail: View {
     }
 
     var body: some View {
+        // ProjectLayout.tsx: the bar and the rail on the window's chrome (bg-subtle), the place in a
+        // panel with rounded corners, a border and 8 points of chrome to its right and below.
         HStack(spacing: 0) {
-            MacProjectRail(selection: $commands.section, home: actions.home)
+            MacProjectRail(selection: $commands.section) {
+                MacAccountRow(installation: installation, actions: actions, compact: true)
+            }
             sectionContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(DS.bg)
+                .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(DS.border, lineWidth: 1))
+                .shadow(color: .black.opacity(0.02), radius: 0, y: 1)
+                .padding(.trailing, 8).padding(.bottom, 8)
         }
             .frame(minWidth: 640, minHeight: 480)
             .navigationTitle(project.name)
             .toolbar(removing: .title)
             .toolbar { projectToolbar }
-            .macToolbarGround()
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .background(DS.bgSubtle.ignoresSafeArea())
         .macMenus(project: commands)
         // Names ⌘1–⌘4 in the View menu after the project's sections.
         .focusedSceneValue(\.macInProject, true)
@@ -166,9 +176,14 @@ struct MacProjectDetail: View {
     @ToolbarContentBuilder
     private var projectToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
+            // The mark leads home, a line, then the project and its environment (ProjectLayout.tsx).
+            HStack(spacing: 0) {
+                MacProjectHomeButton(action: actions.home)
+                DS.borderStrong.frame(width: 1, height: 20).padding(.horizontal, 8)
             MacProjectPickers(installation: installation, project: project, projects: projects.isEmpty ? [project] : projects,
                               environmentID: $environmentID, environments: environmentList,
                               newProject: actions.newProject, openProject: openProject)
+            }
         }
         .sharedBackgroundVisibility(.hidden)
         // The project's buttons at the trailing edge, as the sections in the middle used to keep them.
