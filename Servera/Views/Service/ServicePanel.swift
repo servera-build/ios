@@ -183,6 +183,19 @@ struct ServicePanel: View {
 
     /// The tabs, in the dashboard's order: a row of pills that scrolls when they do not fit, the
     /// chosen one filled, as the system's own filter rows.
+    #if os(macOS)
+    /// Whether the tab holds changes waiting for a deploy: variables or settings (lib/pending.ts).
+    private func changed(_ item: PanelTab) -> Bool {
+        let service = context.item
+        guard let d = service.deployment, d.status != .removed, service.service.kind != "bucket" else { return false }
+        switch item {
+        case .variables: return service.variablesChanged == true
+        case .settings: return service.settingsChanged == true
+        default: return false
+        }
+    }
+    #endif
+
     private var tabBar: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
@@ -191,7 +204,15 @@ struct ServicePanel: View {
                         Button {
                             withAnimation(.snappy(duration: 0.25)) { tab = item }
                         } label: {
-                            Text(item.rawValue)
+                            HStack(spacing: 6) {
+                                Text(item.rawValue)
+                                #if os(macOS)
+                                // Changes wait for a deploy here (ServicePanel.tsx).
+                                if changed(item) {
+                                    Circle().fill(Theme.change).frame(width: 6, height: 6).accessibilityLabel("changed")
+                                }
+                                #endif
+                            }
                                 .font(.subheadline.weight(.medium))
                                 .foregroundStyle(tab == item ? Theme.accentFg : Theme.fgMuted)
                                 .padding(.horizontal, 14)

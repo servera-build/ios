@@ -228,7 +228,7 @@ The tab set and order are identical:
   - Bare `1`–`7` switch tabs (not while typing in a field, an editor or the terminal), and ⌥⌘1… from the Service menu. Tab pills do not show their number.
   - Esc closes the panel on the Mac too ("Close (Esc)").
 - **Bug / partial: Terminal tab shown to non-admins on databases.** The iPhone always calls `PanelTab.tabs(for:)` with the default `projectAdmin: true`. The server then refuses the session.
-- **Missing: "changed" dot** on the Variables and Settings tab labels when they hold undeployed changes.
+- **"Changed" dot** on the Variables and Settings tab labels when they hold undeployed changes: at parity on the Mac; missing on the iPhone.
 - **Partial: deploying from the service's changes bar.**
   - Web: "Deploying <name>" toast, then a jump to Deployments.
   - iPhone: only hides the bar.
