@@ -14,6 +14,9 @@ struct MacProjectDetail: View {
     @State private var commands = MacProjectCommands()
     /// A narrow window: the sections show as icons, so the toolbar keeps them.
     @State private var narrow = false
+    /// The settings section a dashboard address asked for.
+    @State private var settingsStart: ProjSettingsSection?
+    @State private var links = MacLinks.shared
 
     init(installation: Installation, project: ProjectSummary) {
         self.installation = installation
@@ -36,7 +39,7 @@ struct MacProjectDetail: View {
             case .logs:
                 if let context { NavigationStack { ProjectLogsScreen(context: context) } }
             case .settings:
-                if let context { NavigationStack { ProjectSettingsScreen(context: context) } }
+                if let context { NavigationStack { ProjectSettingsScreen(context: context, start: settingsStart).id(settingsStart) } }
             }
         }
         .frame(minWidth: 640, minHeight: 480)
@@ -76,7 +79,15 @@ struct MacProjectDetail: View {
                 MacCommandPalette(context: context, commands: commands, addOnly: commands.paletteAddOnly)
             }
         }
-        .onChange(of: model.destination) { if model.destination?.projectID == project.id { commands.section = .architecture } }
+        .onChange(of: model.destination) {
+            if model.destination?.projectID == project.id, links.section?.project != project.id { commands.section = .architecture }
+        }
+        .onChange(of: links.section?.project, initial: true) {
+            guard let asked = links.section, asked.project == project.id else { return }
+            links.section = nil
+            settingsStart = asked.settings
+            commands.section = asked.section
+        }
         .onDisappear { terminals.closeAll() }
         .task(id: project.id) {
             while !Task.isCancelled {

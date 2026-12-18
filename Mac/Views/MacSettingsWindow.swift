@@ -109,6 +109,18 @@ struct MacThisMacPane: View {
                     }
                 }
             }
+            PaneSection("Appearance") {
+                CardList {
+                    FormRow(label: "Look") {
+                        Picker("Look", selection: Binding(get: { MacAppearance.current }, set: { MacAppearance.current = $0 })) {
+                            ForEach(MacAppearance.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                }
+            }
             PaneSection("Installations") {
                 CardList {
                     if model.installations.isEmpty {

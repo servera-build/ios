@@ -17,6 +17,8 @@ struct ServeraMacApp: App {
         }
         .defaultSize(width: 1320, height: 860)
         .windowToolbarStyle(.unified)
+        // Links go to the app delegate, and on to the window in front: none opens a window of its own.
+        .handlesExternalEvents(matching: [])
         .commands { MacCommands(model: delegate.model) }
 
         WindowGroup("Project", id: "project", for: MacProjectRef.self) { $ref in
@@ -28,6 +30,7 @@ struct ServeraMacApp: App {
         }
         .defaultSize(width: 1240, height: 820)
         .windowToolbarStyle(.unified)
+        .handlesExternalEvents(matching: [])
 
         Settings {
             MacSettingsWindow()
@@ -60,6 +63,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Demo.register()
+        MacAppearance.apply()
         UNUserNotificationCenter.current().delegate = self
         let model = self.model
         LiveNotifier.shared.start { model.installations.filter { !$0.isDemo } }
@@ -103,12 +107,54 @@ struct MacUncheckedSendable<T>: @unchecked Sendable {
 final class MacLinks {
     static let shared = MacLinks()
     var offered: PairingLink?
+    /// A dashboard address to follow, for the main window of its installation.
+    var dashboard: MacDashboardLink?
+    /// A project's section a dashboard address asked for, for its project's window.
+    var section: (project: UUID, section: MacProjectSection, settings: ProjSettingsSection?)?
+    /// Why a link handed over could not be opened.
+    var failure: String?
 
-    func handle(_ url: URL, model: AppModel) {
+    /// Opens a link: a pairing link asks first; the app's own links and dashboard addresses of a
+    /// paired installation go to their place. Returns whether the link was one of those.
+    @discardableResult
+    func handle(_ url: URL, model: AppModel) -> Bool {
         if let link = PairingLink(url) {
             offered = link
         } else if let destination = Destination(url) {
             model.open(destination)
+        } else if let link = MacDashboardLink(url, installations: model.installations) {
+            if model.currentID != link.installationID { model.select(link.installationID) }
+            dashboard = link
+        } else {
+            failure = url.scheme?.hasPrefix("http") == true
+                ? "\(url.host() ?? "That address") is not an installation this Mac is connected to."
+                : "This is not a Servera link."
+            return false
+        }
+        return true
+    }
+}
+
+/// How the app looks: as the Mac does, or always light or dark (the dashboard's Appearance).
+enum MacAppearance: String, CaseIterable, Identifiable, Sendable {
+    case automatic, light, dark
+
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+
+    @MainActor static var current: MacAppearance {
+        get { UserDefaults.standard.string(forKey: "appearance").flatMap(MacAppearance.init(rawValue:)) ?? .automatic }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: "appearance")
+            apply()
+        }
+    }
+
+    @MainActor static func apply() {
+        switch current {
+        case .automatic: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
         }
     }
 }

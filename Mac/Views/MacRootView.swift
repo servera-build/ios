@@ -18,7 +18,6 @@ struct MacRootView: View {
                     .navigationTitle("Servera")
             }
         }
-        .onOpenURL { links.handle($0, model: model) }
         #if DEBUG
         .background(MacDebugSettingsOpener())
         #endif

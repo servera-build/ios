@@ -38,7 +38,6 @@ Nothing on this page is half built in the app: a feature is either complete or l
 - **Drag and drop of files.** Compose files dropped on the canvas or the New Project sheet, and logo
   files dropped on the logo fields, are missing. (Canvas cards move with a plain drag.)
 - **The service Settings table of contents** beside the sections.
-- **Settings pane deep links** (`?section=`) and dashboard `https://` links handed to the app.
 - **Mac App Store build.** The app is distributed as a Developer ID disk image for now.
 
 ## 0. Endpoint-level gaps (no caller anywhere in the Swift code)
@@ -70,15 +69,17 @@ Nothing on this page is half built in the app: a feature is either complete or l
   servers and the projects list load again when a change touches them, with a slow poll as a safety
   net. The iPhone still polls (its build in review); it switches by providing `LiveChanges` in its
   environment. Not covered by the stream (as on the web): canvas positions and favourites.
-- **Missing: account menu items** (web `app/AppShell.tsx` `AccountMenu`):
-  - **Appearance**: Light / Dark / Automatic (`lib/theme.ts`). The iPhone always follows the system and has no override.
-  - **Keyboard Shortcuts** (opens `ShortcutsDialog`).
-  - **Sign Out** (`POST /auth/logout`). The iPhone offers Unpair, a different concept.
+- Account menu items at parity on the Mac: **Appearance** (Automatic, Light, Dark; also in
+  Settings → This Mac), **Keyboard Shortcuts** (also Help → Keyboard Shortcuts, ⌘/), and
+  **Sign Out** (it revokes the Mac's device token, as unpairing does).
 - **Missing: the "joined workspaces" note** (`lib/joinedNote.ts`). After a provider sign-in that joined workspaces, the web tells the user once. There is no counterpart, because the app has no provider sign-in.
-- **Missing: web URL handling.**
-  - The web's deep links are https routes: `/projects/:id?env&service&tab&deployment&section&volume`, `/projects/:id/logs?env&log=`, `/projects/:id/settings?section=`, `/invite/:token`, `/cli-login?code=`.
-  - The iPhone's `onOpenURL` (`App/ServeraApp.swift`) understands only `servera://pair` and `servera://open`, and `Destination` (`Model/Destination.swift`) carries no settings `section`, no `volume`, and no log line.
-  - *Mac note:* a desktop user pastes or clicks dashboard links all the time, so those need handling.
+- **Partial: web URL handling.** The Mac opens dashboard addresses of a paired installation
+  (File → Open Link…, ⇧⌘O, filled from the clipboard; a URL dropped on the window; `open -a Servera
+  <url>`): `/projects/:id?env&service&tab&deployment`, `/projects/:id/settings?section=`,
+  `/projects/:id/logs`, `/projects/:id/observability`, `/nodes`, `/nodes/:id`, `/agents`,
+  `/settings#pane`. Still missing: a service Settings `section`, a `volume`, a log line (`log=`) and
+  query (`q=`), `/invite/:token`, `/cli-login?code=`. A browser keeps opening dashboard links itself
+  (macOS gives no app a web site's links without the site's own association file).
 - **Partial: update dot on the Settings place.** The web HomeBar puts a dot on "Settings" when a newer release exists (`app/HomeBar.tsx`). The iPhone tab bar has no badge; it shows the Update notice on Projects instead (`Home/HomeNotices.swift`).
 - **Partial: keyboard shortcuts.** See section 18 for what the Mac has and what is still missing.
 
@@ -589,12 +590,14 @@ The dialog opens with `?` (outside text fields) or from the account menu's "Keyb
 | Esc | Close the service panel |
 | ⇧⌘R | Reload what the window shows |
 | ⇧⌘P, ⌥⌘S, ⌥⌘A | Go to Projects, Servers, Agents |
+| ⇧⌘O | Open a dashboard link |
+| ⌘/ | Keyboard Shortcuts |
 | ⌘, | Settings window |
 | ⌘S, ⌘F | Deploy a function's code; find in it |
 | ⌘↵ | Run a database query |
 | ⌘+ / ⌘− / ⌘0 | Terminal type size |
 
-Missing from 18.1 and 18.2: `?` (the shortcuts dialog), ⇧↵ (deploy pending changes), bare 1–7 in the panel, every `/` focus shortcut, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits, the volume panel and deployment sheet (they close with the sheet's own Cancel/Done), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
+Missing from 18.1 and 18.2: `?` for the shortcuts dialog (⌘/ on the Mac), ⇧↵ (deploy pending changes), bare 1–7 in the panel, every `/` focus shortcut, the arrow-key suggestion lists (log search, `$` references, folders and watch paths), Esc for inline variable edits, the volume panel and deployment sheet (they close with the sheet's own Cancel/Done), ⌘↵/Esc in the Mongo editor, Space/Enter toggles in Review Changes and Sync.
 
 ### 18.3 Command palettes
 

@@ -5,6 +5,7 @@ enum MacNav: Hashable {
     case projects
     case project(UUID)
     case servers
+    case node(UUID)
     case agents
 }
 
@@ -31,6 +32,16 @@ struct MacMainView: View {
     @State private var columns: NavigationSplitViewVisibility = .all
     /// The global palette (⌘K outside a project).
     @State private var searching = false
+    @State private var openingLink = false
+    @State private var showingShortcuts = false
+    @State private var links = MacLinks.shared
+    /// The window this view is in: a link or a notification goes to the main window in front.
+    @State private var window: NSWindow?
+
+    private var inFront: Bool {
+        guard let front = MacActive.shared.frontMain else { return true }
+        return window.map { $0.windowNumber == front } ?? false
+    }
     /// When each project was made, for the sort by date.
     @State private var createdAt: [UUID: Date] = [:]
     @Environment(\.openSettings) private var openSettings
@@ -54,6 +65,7 @@ struct MacMainView: View {
                        onNewWorkspace: { addingWorkspace = true },
                        onConnectAnother: { addingAnother = true },
                        onUnpair: { confirmUnpair = true },
+                       onShortcuts: { showingShortcuts = true },
                        onToast: { toast = $0 },
                        toggleStar: toggleStar)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 256, max: 340)
@@ -68,7 +80,29 @@ struct MacMainView: View {
             showAgents: { selection = .agents },
             newProject: { newProject = InstallationNewRequest() },
             refresh: { Task { await load() } },
-            search: { searching = true }))
+            search: { searching = true },
+            openLink: { openingLink = true },
+            shortcuts: { showingShortcuts = true }))
+        .sheet(isPresented: $openingLink) { MacOpenLinkSheet() }
+        .background(MacWindowReader { found in
+            window = found
+            if found.isKeyWindow || MacActive.shared.frontMain == nil { MacActive.shared.frontMain = found.windowNumber }
+        })
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            if let window, (note.object as? NSWindow) === window { MacActive.shared.frontMain = window.windowNumber }
+        }
+        .sheet(isPresented: $showingShortcuts) { MacShortcutsView() }
+        // A dashboard address dropped on the window opens its place.
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first else { return false }
+            return links.handle(url, model: model)
+        }
+        .onChange(of: links.dashboard, initial: true) { followDashboard() }
+        .alert("Not opened", isPresented: Binding(present: $links.failure)) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(links.failure ?? "")
+        }
         .sheet(isPresented: $searching) {
             MacGlobalPalette(installation: installation, projects: visible ?? [], isAdmin: session.isAdmin,
                              go: { selection = $0 },
@@ -138,21 +172,21 @@ struct MacMainView: View {
                     .padding(16)
             }
         }
-        .confirmationDialog(installation.isDemo ? "Leave the demo?" : "Unpair from \(installation.title)?",
+        .confirmationDialog(installation.isDemo ? "Leave the demo?" : "Sign out of \(installation.title)?",
                             isPresented: $confirmUnpair, titleVisibility: .visible) {
-            Button(installation.isDemo ? "Leave Demo" : "Unpair", role: .destructive) {
+            Button(installation.isDemo ? "Leave Demo" : "Sign Out", role: .destructive) {
                 Task { await model.unpair(installation) }
             }
         } message: {
             Text(installation.isDemo ? "Connect your own installation to see its projects."
-                                     : "Sign in again to connect this Mac.")
+                                     : "This Mac's token stops working at once. Sign in again to connect it.")
         }
     }
 
     private var title: String {
         switch selection {
         case .project(let id): projects?.first { $0.id == id }?.name ?? "Project"
-        case .servers: "Servers"
+        case .servers, .node: "Servers"
         case .agents: "Agents"
         default: session.workspace?.name ?? installation.title
         }
@@ -170,6 +204,8 @@ struct MacMainView: View {
             }
         case .servers:
             NavigationStack { ServersScreen() }
+        case .node(let id):
+            NavigationStack { NodeScreen(nodeID: id) }
         case .agents:
             NavigationStack { AgentsScreen() }
         case .projects, .none:
@@ -221,12 +257,32 @@ struct MacMainView: View {
     /// A notification, a link or the palette names a project here: show it. The project takes the
     /// rest of the way (its environment, service, tab).
     private func follow() {
-        guard let destination = model.destination, destination.installationID == installation.id else { return }
+        guard let destination = model.destination, destination.installationID == installation.id, inFront else { return }
         guard let id = destination.projectID else { model.destination = nil; selection = .projects; return }
         guard let projects else { return }
         guard projects.contains(where: { $0.id == id }) else { model.destination = nil; return }
         if let workspace = workspaceOf[id], workspace != session.workspace?.id { session.workspaceID = workspace }
         selection = .project(id)
+    }
+
+    /// A dashboard address for this installation: its place.
+    private func followDashboard() {
+        guard let link = links.dashboard, link.installationID == installation.id, inFront else { return }
+        links.dashboard = nil
+        switch link.place {
+        case .projects: selection = .projects
+        case .servers: selection = .servers
+        case .node(let id): selection = .node(id)
+        case .agents: selection = .agents
+        case .settings(let pane):
+            MacSettingsState.shared.pane = pane.map(MacSettingsItem.pane)
+            openSettings()
+        case .project(let destination, let section, let settings):
+            if let project = destination.projectID, section != .architecture || settings != nil {
+                links.section = (project, section, settings)
+            }
+            model.open(destination)
+        }
     }
 
     private func open(_ created: HomeCreated) async {
@@ -249,6 +305,7 @@ struct MacSidebar: View {
     let onNewWorkspace: () -> Void
     let onConnectAnother: () -> Void
     let onUnpair: () -> Void
+    let onShortcuts: () -> Void
     let onToast: (Toast) -> Void
     let toggleStar: (ProjectSummary) -> Void
     @Environment(AppModel.self) private var model
@@ -262,7 +319,7 @@ struct MacSidebar: View {
         List {
             Section {
                 navRow(.projects, "Projects", "square.grid.2x2", badge: projects?.count)
-                if session.isAdmin { navRow(.servers, "Servers", "server.rack") }
+                if session.isAdmin { navRow(.servers, "Servers", "server.rack", alsoFor: { if case .node = $0 { true } else { false } }) }
                 navRow(.agents, "Agents", "sparkles")
             }
             let favorites = sorted.filter { $0.favorite == true }
@@ -306,8 +363,9 @@ struct MacSidebar: View {
     }
 
     /// A place in the sidebar, highlighted as the dashboard's side list highlights it.
-    private func navRow(_ nav: MacNav, _ title: String, _ icon: String, badge: Int? = nil) -> some View {
-        MacSidebarRow(selected: selection == nav, action: { selection = nav }) {
+    private func navRow(_ nav: MacNav, _ title: String, _ icon: String, badge: Int? = nil,
+                        alsoFor: (MacNav) -> Bool = { _ in false }) -> some View {
+        MacSidebarRow(selected: selection == nav || selection.map(alsoFor) == true, action: { selection = nav }) {
             Image(systemName: icon).foregroundStyle(Theme.fgMuted).frame(width: 20)
             Text(title).foregroundStyle(Theme.fg)
             Spacer(minLength: 4)
@@ -354,7 +412,18 @@ struct MacSidebar: View {
                     Divider()
                 }
                 Button("Connect Another Installation…", systemImage: "plus", action: onConnectAnother)
-                Button(installation.isDemo ? "Leave Demo" : "Unpair This Mac…", systemImage: "rectangle.portrait.and.arrow.right",
+            }
+            Section {
+                Picker(selection: Binding(get: { MacAppearance.current }, set: { MacAppearance.current = $0 })) {
+                    ForEach(MacAppearance.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Label("Appearance", systemImage: "circle.lefthalf.filled")
+                }
+                .pickerStyle(.menu)
+                Button("Keyboard Shortcuts", systemImage: "keyboard", action: onShortcuts)
+            }
+            Section {
+                Button(installation.isDemo ? "Leave Demo" : "Sign Out…", systemImage: "rectangle.portrait.and.arrow.right",
                        role: .destructive, action: onUnpair)
             }
         } label: {

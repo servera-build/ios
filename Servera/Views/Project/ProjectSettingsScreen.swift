@@ -5,7 +5,13 @@ import SwiftUI
 struct ProjectSettingsScreen: View {
     let context: ProjectContext
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var section: ProjSettingsSection = .general
+    @State private var section: ProjSettingsSection
+
+    /// `start`: the section to open on (a link names one); General without.
+    init(context: ProjectContext, start: ProjSettingsSection? = nil) {
+        self.context = context
+        _section = State(initialValue: start ?? .general)
+    }
     @Namespace private var pillSpace
 
     var body: some View {

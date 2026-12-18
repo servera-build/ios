@@ -10,6 +10,10 @@ struct MacMainFocus {
     let refresh: () -> Void
     /// The global palette: projects, services, places (⌘K outside a project).
     var search: () -> Void = {}
+    /// File → Open Link…: a dashboard address or a Servera link.
+    var openLink: () -> Void = {}
+    /// Help → Keyboard Shortcuts.
+    var shortcuts: () -> Void = {}
 }
 
 /// The service open in the panel, for the Service menu.
@@ -101,6 +105,9 @@ struct MacCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             Button("New Window") { openWindow(id: "main") }
                 .keyboardShortcut("n", modifiers: [.command, .option])
+            Divider()
+            Button("Open Link…") { main?.openLink() }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
         }
         CommandGroup(after: .sidebar) {
             Button("Command Palette…") {
@@ -149,6 +156,9 @@ struct MacCommands: Commands {
                 .keyboardShortcut("a", modifiers: [.command, .option])
         }
         CommandGroup(replacing: .help) {
+            Button("Keyboard Shortcuts") { main?.shortcuts() }
+                .keyboardShortcut("/")
+            Divider()
             Link("Servera Documentation", destination: URL(string: "https://servera.build/docs")!)
             Link("Help & Support", destination: AppLinks.support)
             Link("Privacy Policy", destination: AppLinks.privacy)
@@ -169,6 +179,8 @@ final class MacActive {
     }
 
     private var entries: [Int: Entry] = [:]
+    /// The main window last in front: links and notifications open their place there.
+    var frontMain: Int?
 
     var front: Entry? {
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return nil }
