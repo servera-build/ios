@@ -31,6 +31,14 @@ struct SvcReviewChangesSheet: View {
     }
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    private var iosBody: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
@@ -243,3 +251,169 @@ struct SvcReviewChangesSheet: View {
         }
     }
 }
+
+#if os(macOS)
+/// The Mac's review (ReviewChangesDialog.tsx): the title and its close, the services as groups
+/// with a checkbox each, their changes as hairline rows (put back on hover), the note, and Cancel
+/// and Deploy in the change's blue at the foot, as the Edit as Text dialog has them.
+extension SvcReviewChangesSheet {
+    var macBody: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(serviceID != nil && !services.isEmpty ? "Changes to \(services[0].service.name)" : "Review changes")
+                    .ds(DS.Text.title, .semibold).foregroundStyle(DS.fg)
+                Spacer(minLength: 8)
+                DSIconButton(.x, label: "Close", size: .sm, iconSize: 18) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, 28).padding(.top, 24).padding(.bottom, 8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    switch entries {
+                    case .loading:
+                        DSMarkLoader(size: 32, minHeight: 240)
+                    case .failed(let reason):
+                        DSErrorState(message: reason, retry: { Task { await load() } })
+                    case .loaded:
+                        if services.isEmpty {
+                            Text("Nothing waits for a deploy.").ds(DS.Text.body).foregroundStyle(DS.fgMuted)
+                        }
+                        ForEach(services) { entry in macGroup(entry) }
+                    }
+                }
+                .padding(.horizontal, 28).padding(.top, 12).padding(.bottom, 20)
+            }
+            .scrollIndicators(.automatic)
+            VStack(alignment: .leading, spacing: 8) {
+                if let failure {
+                    Text(failure).ds(DS.Text.caption).foregroundStyle(DS.danger).fixedSize(horizontal: false, vertical: true)
+                }
+                DSTextField("What are these changes for? (optional)",
+                            text: Binding(get: { message }, set: { message = String($0.prefix(500)) })) {
+                    Task { await deploy() }
+                }
+                .accessibilityLabel("Note")
+            }
+            .padding(.horizontal, 28).padding(.bottom, 18)
+            HStack(spacing: 10) {
+                if !chosen.isEmpty, chosen.count < services.count {
+                    Text("\(services.count - chosen.count) left out of this deploy").ds(DS.Text.caption).foregroundStyle(DS.fgSubtle)
+                }
+                Spacer(minLength: 8)
+                DSButton("Cancel", variant: .ghost) { dismiss() }
+                Button { Task { await deploy() } } label: {
+                    Text(deploying ? "Deploying…" : label)
+                        .ds(DS.Text.body, .semibold, leading: .none)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .frame(height: DS.Control.field)
+                        .background(DS.change.opacity(chosen.isEmpty || deploying || entries.value == nil ? 0.5 : 1),
+                                    in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(chosen.isEmpty || deploying || entries.value == nil)
+                .help("Deploy (⌘↩)")
+                .accessibilityIdentifier("review-deploy")
+            }
+            .padding(.horizontal, 28).padding(.vertical, 16)
+            .dsHairline(.top)
+        }
+        .frame(minWidth: 640, idealWidth: 720, minHeight: 480, idealHeight: 720)
+        .background(DS.surface)
+        .task { await load() }
+    }
+
+    @ViewBuilder
+    private func macGroup(_ entry: SvcEnvironmentChanges.Entry) -> some View {
+        let c = entry.changes
+        let included = !left.contains(entry.service.id)
+        let selectable = services.count > 1
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                guard selectable else { return }
+                if left.contains(entry.service.id) { left.remove(entry.service.id) } else { left.insert(entry.service.id) }
+            } label: {
+                HStack(spacing: 12) {
+                    if selectable { DSCheckboxMark(checked: included) }
+                    Text(entry.service.name).ds(DS.Text.lead, .semibold).foregroundStyle(DS.fg).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(SvcChangeWords.plural(SvcChangeWords.count(c), "change")).ds(DS.Text.body).foregroundStyle(DS.fgMuted)
+                }
+                .frame(minHeight: 40)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(!selectable)
+            .accessibilityAddTraits(selectable && included ? .isSelected : [])
+            .padding(.bottom, 4)
+            .dsHairline(.bottom)
+            VStack(spacing: 0) {
+                ForEach(c.fieldList, id: \.path) { f in
+                    SvcReviewRow(title: Text(SvcChangeWords.label(f.path)), change: valueChange(f), by: f.by, at: f.at,
+                                 busy: undoing == "f:\(entry.id):\(f.path)") {
+                        Task { await putBack(entry, paths: [f.path], id: "f:\(entry.id):\(f.path)") }
+                    }
+                }
+                ForEach(c.sections.filter { $0 == "database" || $0 == "backup" }, id: \.self) { s in
+                    SvcReviewRow(title: Text(SvcChangeWords.sections[s] ?? s), change: Text("changed").foregroundStyle(DS.fgMuted))
+                }
+                ForEach(c.ownList, id: \.key) { v in
+                    SvcReviewRow(title: Text(v.key).font(.system(size: DS.Text.body, design: .monospaced)), change: word(v), by: v.by, at: v.at,
+                                 busy: undoing == "v:\(entry.id):\(v.key)",
+                                 putBack: c.restorable ? { Task { await putBack(entry, keys: [v.key], id: "v:\(entry.id):\(v.key)") } } : nil)
+                }
+                ForEach(c.sharedList, id: \.key) { v in
+                    SvcReviewRow(title: Text(v.key).font(.system(size: DS.Text.body, design: .monospaced)),
+                                 change: Text("\(Text("shared").foregroundStyle(DS.fgMuted)), \(word(v))"), by: v.by, at: v.at)
+                }
+            }
+        }
+        .opacity(included ? 1 : 0.45)
+        .animation(.snappy(duration: 0.2), value: included)
+    }
+}
+
+/// One change in the review: its name over who made it and when, what changed on the right, and
+/// Put Back on hover when it can be.
+private struct SvcReviewRow: View {
+    let title: Text
+    let change: Text
+    var by: String?
+    var at: Date?
+    var busy = false
+    var putBack: (() -> Void)?
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                title.ds(DS.Text.body).foregroundStyle(DS.fg).lineLimit(1)
+                if let by {
+                    Text("\(by)\(at.map { " · \(relativeTime($0))" } ?? "")").ds(DS.Text.caption).foregroundStyle(DS.fgSubtle).lineLimit(1)
+                }
+            }
+            .layoutPriority(1)
+            Spacer(minLength: 8)
+            change.ds(DS.Text.body).lineLimit(1).truncationMode(.middle)
+            ZStack {
+                if let putBack {
+                    DSIconButton(.undo2, label: "Put back", size: .sm, iconSize: 14, action: putBack)
+                        .opacity(hovering || busy ? 1 : 0)
+                        .disabled(busy)
+                }
+            }
+            .frame(width: 28)
+        }
+        .padding(.vertical, 10)
+        .frame(minHeight: 56)
+        .contentShape(.rect)
+        .onHover { hovering = $0 }
+        .dsHairline(.bottom)
+        .contextMenu {
+            if let putBack { Button("Put Back", systemImage: "arrow.uturn.backward", action: putBack) }
+        }
+    }
+}
+#endif

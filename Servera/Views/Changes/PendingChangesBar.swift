@@ -95,14 +95,12 @@ struct PendingChangesBar: View {
                     .fixedSize()
             }
             #endif
-            if !onlyShared {
             Button("Review") { reviewing = true }
                 .font(.ui.subheadline.weight(.medium))
                 .foregroundStyle(Theme.fgMuted)
                 .padding(.horizontal, 8)
                 .frame(height: 34)
                 .fixedSize()
-            }
             Button { Task { await deployAll() } } label: {
                 Text(deploying ? "Deploying…" : "Deploy")
                     .font(.ui.subheadline.weight(.semibold))
