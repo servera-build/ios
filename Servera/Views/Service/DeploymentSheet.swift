@@ -80,8 +80,8 @@ struct DeploymentMenuItems: View {
 struct DeploymentSheet: View {
     let context: ServiceContext
     @State var deployment: Deployment
-    /// On the Mac it is a panel over the service's (DeploymentsTab.tsx): back to the service, and
-    /// closing the service's panel too. Without them it is a sheet that dismisses itself.
+    /// On the Mac it is a panel over the service's (DeploymentsTab.tsx): back and × return to the
+    /// service, unless `closePanel` says otherwise. Without them it is a sheet that dismisses itself.
     var back: (() -> Void)?
     var closePanel: (() -> Void)?
     @Environment(\.dismiss) private var dismiss

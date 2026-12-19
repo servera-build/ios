@@ -49,10 +49,8 @@ struct MacServicePanel: View {
         }
         .overlay {
             if let deployment = openDeployment {
-                DeploymentSheet(context: context, deployment: deployment, back: { openDeployment = nil }, closePanel: {
-                    openDeployment = nil
-                    onClose?()
-                })
+                // Its × closes it alone, as back does: the service stays open under it.
+                DeploymentSheet(context: context, deployment: deployment, back: { openDeployment = nil })
                 .id(deployment.id)
                 .clipShape(.rect(cornerRadius: DS.Radius.panel, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 0.5))
