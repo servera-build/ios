@@ -103,11 +103,17 @@ struct ProjMigrationPanel: View {
                               : status.contains { $0.busy } ? .running
                               : !status.isEmpty && status.allSatisfy { $0.tone == .success } ? .done : .current))
         let co = env.cutover
-        steps.append(Step(id: "switch", title: "Switch traffic",
-                          state: co?.state == "switched" ? .done
-                              : co?.state == "running" || co?.state == "moving-back" ? .running
-                              : co?.state == "failed" ? .failed : .current))
-        steps.append(Step(id: "finish", title: "Remove the project on Railway", state: co?.state == "switched" ? .current : .pending))
+        // Without a custom domain there is no traffic to switch: the step stops Railway's apps and
+        // copies the data a last time; with no data either, there is nothing for it to do.
+        let domains = customDomains(env, services: services)
+        let needed = co != nil || !domains.isEmpty || !dbs.isEmpty
+        if needed {
+            steps.append(Step(id: "switch", title: domains.isEmpty ? "Stop Railway and copy a last time" : "Switch traffic",
+                              state: co?.state == "switched" ? .done
+                                  : co?.state == "running" || co?.state == "moving-back" ? .running
+                                  : co?.state == "failed" ? .failed : .current))
+        }
+        steps.append(Step(id: "finish", title: "Remove the project on Railway", state: co?.state == "switched" || !needed ? .current : .pending))
         // Only the first step not done is "current"; later ones wait.
         var seen = false
         for i in steps.indices where steps[i].state != .done {
@@ -115,6 +121,12 @@ struct ProjMigrationPanel: View {
             seen = true
         }
         return steps
+    }
+
+    /// The custom domains of the services the move brought over: what switching points here.
+    static func customDomains(_ env: ProjMigration.Env, services: [ProjCanvas.Item]) -> [ProjCanvas.Item.Domain] {
+        services.filter { s in env.services.contains { $0.serviceId == s.id } }
+            .flatMap { $0.domains ?? [] }.filter { $0.kind == "custom" }
     }
 
     static func serviceStatus(_ s: ProjCanvas.Item) -> (label: String, tone: ProjTone, busy: Bool) {
@@ -268,8 +280,7 @@ struct ProjMigrationPanel: View {
     private func switchStep(_ m: ProjMigration, _ env: ProjMigration.Env) -> some View {
         let co = env.cutover
         let busyNow = co?.state == "running" || co?.state == "moving-back"
-        let domains = (canvas?.services ?? []).filter { s in env.services.contains { $0.serviceId == s.id } }
-            .flatMap { $0.domains ?? [] }.filter { $0.kind == "custom" }
+        let domains = Self.customDomains(env, services: canvas?.services ?? [])
         let manual = co?.state == "switched" ? (co?.domains ?? []).filter { $0.mode == "manual" } : []
         let canMoveBack = co.map { ($0.state == "switched" || $0.state == "failed") && ($0.domains.contains { $0.switched } || !$0.stopped.isEmpty) } ?? false
         VStack(alignment: .leading, spacing: 6) {
@@ -279,14 +290,14 @@ struct ProjMigrationPanel: View {
                 if let co, !co.steps.isEmpty { cutoverSteps(co) }
             }
             if co?.state == "switched", let at = co?.finishedAt {
-                Text("Switched \(projRelative(at))\(co?.pause == true ? ". The apps on Railway are paused." : ".")").font(.ui.caption).foregroundStyle(Theme.fgMuted)
+                Text("\(domains.isEmpty ? "Done" : "Switched") \(projRelative(at))\(co?.pause == true ? ". The apps on Railway are paused." : ".")").font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
             if co?.state == "moved-back", let at = co?.finishedAt {
                 Text("Moved back to Railway \(projRelative(at)).").font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
             if !busyNow {
                 if domains.isEmpty, co?.state != "switched" {
-                    Text("No custom domains: switching pauses Railway and copies the data a last time.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
+                    Text("So nothing written on Railway since the copy is lost. No domain to switch.").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                 }
                 ForEach(domains, id: \.id) { d in
                     let st = ProjDNS.state(d.dns?.state, provider: d.dns?.provider)
@@ -297,7 +308,7 @@ struct ProjMigrationPanel: View {
             if session.isAdmin, !busyNow {
                 HStack(spacing: 8) {
                     if co?.state != "switched" {
-                        SmallButton(title: co?.state == "failed" ? "Try Again…" : "Switch…", primary: true) { switching = true }
+                        SmallButton(title: co?.state == "failed" ? "Try Again…" : domains.isEmpty ? "Stop and Copy…" : "Switch…", primary: true) { switching = true }
                     }
                     if canMoveBack {
                         SmallButton(title: "Move Back", busy: busy == .back) { confirmBack = true }

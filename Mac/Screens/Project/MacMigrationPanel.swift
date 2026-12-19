@@ -258,8 +258,7 @@ struct MacMigrationPanel: View {
     private func switchStep(_ m: ProjMigration, _ env: ProjMigration.Env) -> some View {
         let co = env.cutover
         let busyNow = co?.state == "running" || co?.state == "moving-back"
-        let domains = services.filter { s in env.services.contains { $0.serviceId == s.id } }
-            .flatMap { $0.domains ?? [] }.filter { $0.kind == "custom" }
+        let domains = ProjMigrationPanel.customDomains(env, services: services)
         let manual = co?.state == "switched" ? (co?.domains ?? []).filter { $0.mode == "manual" } : []
         let canMoveBack = co.map { ($0.state == "switched" || $0.state == "failed") && ($0.domains.contains { $0.switched } || !$0.stopped.isEmpty) } ?? false
         VStack(alignment: .leading, spacing: 6) {
@@ -269,14 +268,14 @@ struct MacMigrationPanel: View {
                 if let co, !co.steps.isEmpty { cutoverSteps(co) }
             }
             if co?.state == "switched", let at = co?.finishedAt {
-                note("Switched \(projRelative(at))\(co?.pause == true ? ". The apps on Railway are paused." : ".")")
+                note("\(domains.isEmpty ? "Done" : "Switched") \(projRelative(at))\(co?.pause == true ? ". The apps on Railway are paused." : ".")")
             }
             if co?.state == "moved-back", let at = co?.finishedAt {
                 note("Moved back to Railway \(projRelative(at)).")
             }
             if !busyNow {
                 if domains.isEmpty, co?.state != "switched" {
-                    note("No custom domains: switching pauses Railway and copies the data a last time.")
+                    note("So nothing written on Railway since the copy is lost. No domain to switch.")
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(domains, id: \.id) { d in
@@ -289,7 +288,7 @@ struct MacMigrationPanel: View {
             if session.isAdmin, !busyNow {
                 HStack(spacing: 8) {
                     if co?.state != "switched" {
-                        DSButton(co?.state == "failed" ? "Try Again…" : "Switch…", variant: .primary, size: .sm) { switching = true }
+                        DSButton(co?.state == "failed" ? "Try Again…" : domains.isEmpty ? "Stop and Copy…" : "Switch…", variant: .primary, size: .sm) { switching = true }
                     }
                     if canMoveBack {
                         DSButton("Move Back", variant: .outline, size: .sm, loading: busy == .back) { confirmBack = true }
