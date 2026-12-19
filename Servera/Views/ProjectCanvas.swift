@@ -38,6 +38,9 @@ struct ProjectCanvas: View {
     var visibleHeight: CGFloat?
     /// What the bottom bar covers: the controls sit above it.
     var bottomInset: CGFloat = 0
+    /// What a panel over the canvas's left side covers (the Mac's move from Railway): the project is
+    /// fitted and centred to its right.
+    var leadingInset: CGFloat = 0
     let move: (UUID, CGPoint) -> Void
     /// A service's volume, opened from the strip under its card.
     var openVolume: (UUID, SvcVolume) -> Void = { _, _ in }
@@ -106,6 +109,9 @@ struct ProjectCanvas: View {
                 if !services.isEmpty, new.width > 0, !fitted || untouched { fit(animated: false) }
             }
             .onChange(of: bottomInset) { if untouched { fit(animated: false) } }
+            .onChange(of: leadingInset) {
+                if let id = selectedID ?? volumeServiceID { center(on: id) } else if untouched || !fitted { fit(animated: true) }
+            }
             .simultaneousGesture(dragGesture)
             .simultaneousGesture(pinchGesture)
             .onTapGesture(count: 2) { location in
@@ -411,10 +417,11 @@ struct ProjectCanvas: View {
         let rects = Array(boxes(layout()).values)
         guard let first = rects.first, size.width > 0 else { return }
         let bounds = rects.dropFirst().reduce(first) { $0.union($1) }
-        let width = visibleWidth ?? size.width
+        let left = min(leadingInset, (visibleWidth ?? size.width) - 320)
+        let width = (visibleWidth ?? size.width) - max(left, 0)
         let height = visibleHeight ?? max(size.height - bottomInset, 1)
         let scale = min(max(min(width * 0.86 / bounds.width, height * 0.86 / bounds.height), Self.minScale), 1)
-        let target = Camera(offset: CGPoint(x: width / 2 - bounds.midX * scale, y: height / 2 - bounds.midY * scale), scale: scale)
+        let target = Camera(offset: CGPoint(x: max(left, 0) + width / 2 - bounds.midX * scale, y: height / 2 - bounds.midY * scale), scale: scale)
         fitted = true
         lastFit = target
         if animated { withAnimation(.smooth(duration: 0.45)) { camera = target } } else { camera = target }
@@ -425,9 +432,11 @@ struct ProjectCanvas: View {
     private func center(on id: UUID) {
         guard let box = boxes(layout())[id], size.width > 0 else { return }
         let height = visibleHeight ?? size.height
-        let width = max(visibleWidth ?? size.width, 320)
+        let right = max(visibleWidth ?? size.width, 320)
+        let left = max(min(leadingInset, right - 320), 0)
+        let width = right - left
         let scale = min(max(camera.scale, min(1, width * 0.85 / Self.nodeWidth)), 1.15)
-        let target = Camera(offset: CGPoint(x: width / 2 - box.midX * scale, y: height / 2 - box.midY * scale), scale: scale)
+        let target = Camera(offset: CGPoint(x: left + width / 2 - box.midX * scale, y: height / 2 - box.midY * scale), scale: scale)
         withAnimation(.spring(duration: 0.55, bounce: 0.1)) { camera = target }
     }
 }

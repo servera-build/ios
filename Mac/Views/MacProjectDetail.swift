@@ -22,6 +22,8 @@ struct MacProjectDetail: View {
     /// The search the project's Logs opens with (a service's "Open in the project's Logs").
     @State private var logsQuery: String?
     @State private var composeNote: Toast?
+    /// The canvas's height, the most the move's panel over it may take.
+    @State private var canvasHeight: CGFloat = 0
     @State private var links = MacLinks.shared
 
     init(installation: Installation, project: ProjectSummary, projects: [ProjectSummary] = [],
@@ -146,6 +148,19 @@ struct MacProjectDetail: View {
         switch commands.section {
         case .architecture:
             ProjectView(installation: installation, project: project, environmentID: $environmentID)
+                // A move from Railway under way: its steps over the canvas's top left (MigrationPanel.tsx).
+                .overlay(alignment: .topLeading) {
+                    if let context {
+                        MacMigrationPanel(context: context, maxHeight: canvasHeight - 24)
+                            .id(context.environmentID)
+                            .padding(12)
+                            // Only the open panel takes room; folded into its pill, the canvas is whole.
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                                commands.canvasLeadingInset = width > 200 ? width : 0
+                            }
+                    }
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { canvasHeight = $0 }
                 // A Compose file dropped on the canvas imports its services here (ProjectCanvas.tsx).
                 .dropDestination(for: URL.self) { urls, _ in
                     guard let url = urls.first else { return false }

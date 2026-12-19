@@ -219,10 +219,20 @@ private struct MacRailwayImportPage: View {
                                 .ds(DS.Text.caption).foregroundStyle(DS.fgMuted)
                         }
                         .padding(.horizontal, 16).frame(minHeight: 44)
-                        .background(on ? DS.accent.opacity(0.06) : .clear)
+                        // The card's corners only where the row is the card's first or last.
+                        .background {
+                            if on {
+                                let r = DS.Radius.card
+                                UnevenRoundedRectangle(topLeadingRadius: i == 0 ? r : 0, bottomLeadingRadius: i == projects.count - 1 ? r : 0,
+                                                       bottomTrailingRadius: i == projects.count - 1 ? r : 0, topTrailingRadius: i == 0 ? r : 0,
+                                                       style: .continuous)
+                                    .fill(DS.accent.opacity(0.06))
+                            }
+                        }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .focusEffectDisabled()
                     .overlay(alignment: .top) { if i > 0 { DS.border.frame(height: 1) } }
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
@@ -331,7 +341,9 @@ private struct MacRailwayImportPage: View {
                     DSBadge(s.kind == "database" ? (s.template ?? "database") : "app")
                     if let builder { DSBadge(builder, tone: .info) }
                 }
-                Text(source).ds(DS.Text.caption, design: .mono).foregroundStyle(DS.fgMuted).lineLimit(1).truncationMode(.middle).help(source)
+                if !source.isEmpty {
+                    Text(source).ds(DS.Text.caption, design: .mono).foregroundStyle(DS.fgMuted).lineLimit(1).truncationMode(.middle).help(source)
+                }
                 HStack(spacing: 14) {
                     Text(homePlural(s.variables.count, "variable"))
                     if s.generateDomain {

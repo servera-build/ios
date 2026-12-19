@@ -34,6 +34,9 @@ struct MacServiceFocus {
 @MainActor
 @Observable
 final class MacProjectCommands {
+    /// What floats over the canvas's left side (the move from Railway's panel): the canvas fits and
+    /// centres the project in what is left beside it.
+    var canvasLeadingInset: CGFloat = 0
     /// What to add, as the add menu's forms; the menu opens it.
     struct AddRequest: Equatable {
         let kind: Kind

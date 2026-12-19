@@ -134,7 +134,7 @@ struct ProjectView: View {
                 ProjectCanvas(services: services, connections: connections, selectedID: $selectedID,
                               visibleWidth: wide && panelOpen ? canvasSize.width - visiblePanelWidth - 32 : nil,
                               visibleHeight: wide || selectedID == nil ? nil : detent == .large ? canvasSize.height * 0.12 : canvasSize.height * 0.46,
-                              bottomInset: bottomInset, move: move,
+                              bottomInset: bottomInset, leadingInset: macLeadingInset, move: move,
                               openVolume: { id, volume in
                                   #if os(macOS)
                                   selectedID = nil
@@ -301,8 +301,10 @@ struct ProjectView: View {
     /// A card let go somewhere new: its place is the service's, for every environment and the dashboard.
     #if os(macOS)
     private var macArrangeAction: (() -> Void)? { { Task { await macArrange() } } }
+    private var macLeadingInset: CGFloat { macCommands?.canvasLeadingInset ?? 0 }
     #else
     private var macArrangeAction: (() -> Void)? { nil }
+    private var macLeadingInset: CGFloat { 0 }
     private var macRefit: Int { 0 }
     #endif
 
