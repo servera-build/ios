@@ -41,16 +41,21 @@ struct MacMarkField: View {
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
+            // Read here, in the body, so a field built later redraws the view: read only inside the
+            // timeline's drawing, it was not watched, and the first field never showed.
+            let current = field
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !visible)) { timeline in
                 SwiftUI.Canvas { ctx, _ in
-                    guard let field, field.size == size else { return }
+                    guard let field = current, field.size == size else { return }
                     ctx.draw(Image(decorative: field.base, scale: field.scale), in: CGRect(origin: .zero, size: size))
                     guard !reduceMotion else { return }
                     let ms = timeline.date.timeIntervalSinceReferenceDate * 1000
                     field.drawBand(&ctx, time: ms)
                 }
             }
-            .onChange(of: MarkFieldKey(size: size, dark: scheme == .dark, scale: displayScale), initial: true) { _, key in
+            // Built for each size and ink, once the view is on screen.
+            .task(id: MarkFieldKey(size: size, dark: scheme == .dark, scale: displayScale)) {
+                let key = MarkFieldKey(size: size, dark: scheme == .dark, scale: displayScale)
                 field = key.size.width > 0 && key.size.height > 0 ? MarkFieldModel(size: key.size, dark: key.dark, scale: key.scale) : nil
             }
         }
