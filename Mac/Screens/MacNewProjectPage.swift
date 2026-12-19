@@ -25,6 +25,9 @@ struct MacPaletteList: View {
     let items: [MacPaletteItem]
     @Binding var selected: Int
     var empty: String = "Nothing matches."
+    /// Still reading the choices: a spinner and `empty` (then what is being read) in place of
+    /// "nothing matches", which would say the list is empty when it is only on its way.
+    var loading = false
     var maxHeight: CGFloat = 460
     /// 40 on New Project; the ⌘K palettes' rows are min-h-11.
     var rowHeight: CGFloat = 40
@@ -34,7 +37,11 @@ struct MacPaletteList: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if items.isEmpty {
-                        Text(empty).ds(DS.Text.body).foregroundStyle(DS.fgMuted).frame(maxWidth: .infinity).padding(.vertical, rowHeight > 40 ? 32 : 24)
+                        HStack(spacing: 8) {
+                            if loading { DSSpinner(size: 14) }
+                            Text(empty).ds(DS.Text.body)
+                        }
+                        .foregroundStyle(DS.fgMuted).frame(maxWidth: .infinity).padding(.vertical, rowHeight > 40 ? 32 : 24)
                     }
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if let group = item.group, index == 0 || items[index - 1].group != group {
@@ -130,6 +137,45 @@ struct MacPaletteInput: View {
     }
 }
 
+/// New Project as the window's page (NewProjectPage.tsx): no sidebar, Back and the title in the
+/// window's bar; the palette over the mark.
+struct MacNewProjectScreen: View {
+    let installation: Installation
+    let workspaceID: UUID?
+    var start: HomeNewRoute?
+    let onCreated: (HomeCreated) -> Void
+    let onCancel: () -> Void
+    let onCompose: () -> Void
+    let onRailway: () -> Void
+
+    var body: some View {
+        MacNewProjectPage(installation: installation, workspaceID: workspaceID, start: start, onCreated: onCreated,
+                          onCancel: onCancel, onCompose: onCompose, onRailway: onRailway)
+            .macPageBar(title: "New Project", back: onCancel)
+    }
+}
+
+extension View {
+    /// A page of the whole window: Back and its title where the sidebar's toggle and the window's
+    /// title were, the bar on the page's own ground.
+    func macPageBar(title: String, back: @escaping () -> Void) -> some View {
+        toolbar {
+            ToolbarItem(placement: .navigation) {
+                HStack(spacing: 12) {
+                    DSButton("Back", variant: .ghost, size: .sm, icon: .arrowLeft, action: back)
+                        .keyboardShortcut("[", modifiers: .command)
+                    Text(title).ds(DS.Text.subtitle, .semibold).foregroundStyle(DS.fg).fixedSize()
+                }
+                .padding(.leading, 4)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        .navigationTitle(title)
+        .toolbar(removing: .title)
+        .macToolbarGround()
+    }
+}
+
 struct MacNewProjectPage: View {
     let installation: Installation
     let workspaceID: UUID?
@@ -138,12 +184,15 @@ struct MacNewProjectPage: View {
     let onCancel: () -> Void
     /// Opens the Compose import as the window's own page (no sidebar); without, it opens here.
     var onCompose: (() -> Void)?
+    /// Opens the Railway import as the window's own page; without, it opens here in a sheet.
+    var onRailway: (() -> Void)?
     @State private var model: HomeNewProjectModel?
     @State private var view: Page = .root
     @State private var query = ""
     @State private var selected = 0
     @State private var stacks: [HomeStack] = []
     @State private var templates: [HomeTemplate]?
+    @State private var stacksLoaded = false
     @State private var repos: Loadable<[HomeGitRepo]> = .loading
     @State private var category: String?
     @State private var copied = false
@@ -181,7 +230,6 @@ struct MacNewProjectPage: View {
                 .padding(.top, proxy.size.height * 0.18)
             }
         }
-        .navigationTitle("New Project")
         .sheet(item: Binding(get: { importing == .compose ? nil : importing }, set: { importing = $0 })) { route in
             if let model {
                 Group {
@@ -200,12 +248,18 @@ struct MacNewProjectPage: View {
             case .template: open(.template)
             case .image(let q): open(.image, q)
             case .compose: if let onCompose { onCompose() } else { importing = start }
-            case .railway: importing = start
+            case .railway: if let onRailway { onRailway() } else { importing = start }
             case nil: break
             }
         }
         .task {
-            if let list: [HomeStack] = try? await installation.client().get("/stacks") { stacks = list }
+            // The templates (Template) and the databases (Database) are read as the page opens,
+            // so either list is there by the time it is chosen.
+            async let stackList: [HomeStack]? = try? installation.client().get("/stacks")
+            async let templateList: [HomeTemplate]? = try? installation.client().get("/templates")
+            if let list = await stackList { stacks = list }
+            stacksLoaded = true
+            templates = await templateList ?? []
         }
         .toast(Binding(get: { model?.toast }, set: { model?.toast = $0 }))
     }
@@ -259,7 +313,8 @@ struct MacNewProjectPage: View {
                 }
                 .padding(.horizontal, 12).padding(.top, 8)
             }
-            MacPaletteList(items: items, selected: $selected, empty: emptyText, maxHeight: view == .template ? 500 : 460)
+            MacPaletteList(items: items, selected: $selected, empty: emptyText, loading: loadingList,
+                           maxHeight: view == .template ? 500 : 460)
             if view == .repo { repoFooter(model) }
         }
     }
@@ -274,8 +329,26 @@ struct MacNewProjectPage: View {
         }
     }
 
-    private var emptyText: String {
+    /// The list of this page is still on its way.
+    private var loadingList: Bool {
         switch view {
+        case .repo: if case .loading = repos { true } else { false }
+        case .database: templates == nil
+        case .template: stacks.isEmpty && !stacksLoaded
+        default: false
+        }
+    }
+
+    private var emptyText: String {
+        if loadingList {
+            switch view {
+            case .repo: return "Reading your repositories…"
+            case .database: return "Reading the databases…"
+            case .template: return "Reading the templates…"
+            default: break
+            }
+        }
+        return switch view {
         case .database: "No database matches."
         case .template: "No template matches."
         case .repo: repos.value?.isEmpty == true ? "Your Git accounts have no repositories yet." : "No repository matches. Paste its address."
@@ -335,7 +408,7 @@ struct MacNewProjectPage: View {
             ("image", "docker image container registry", "Docker Image", logo("logo-docker"), true, nil, { open(.image, image ?? "") }),
             ("bucket", "bucket storage s3 files object", "Bucket", icon(.archive), false, "bucket", { model.bucket() }),
             ("compose", "docker compose yaml yml file import stack", "Docker Compose", icon(.fileCodeCorner), true, nil, { if let onCompose { onCompose() } else { importing = .compose } }),
-            ("railway", "import railway move migrate", "Import from Railway", icon(.download), false, nil, { importing = .railway }),
+            ("railway", "import railway move migrate", "Import from Railway", icon(.download), false, nil, { if let onRailway { onRailway() } else { importing = .railway } }),
             ("empty", "empty project blank", "Empty Project", icon(.squareDashed), false, "empty", { model.empty() }),
         ]
         for c in choices where !filter || HomePalette.matches(c.1, q) {

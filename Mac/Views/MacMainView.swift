@@ -111,20 +111,12 @@ struct MacMainView: View {
         if newProject == nil, case .project(let id) = selection { id } else { nil }
     }
 
-    /// The Compose import, a page of the whole window (ComposeImportPage.tsx): no sidebar, its own bar.
-    private var composing: InstallationNewRequest? {
-        if let request = newProject, request.start == .compose { request } else { nil }
-    }
-
     var body: some View {
         Group {
-            if let request = composing {
-                MacComposeImportScreen(installation: installation, workspaceID: session.workspace?.id,
-                                       onCreated: { created in
-                                           newProject = nil
-                                           Task { await open(created) }
-                                       },
-                                       back: { newProject = InstallationNewRequest() })
+            if let request = newProject {
+                // New Project and its imports are pages of the whole window (NewProjectPage.tsx,
+                // ComposeImportPage.tsx): no sidebar, their own bar with Back.
+                newProjectPage(request)
                     .id(request.id)
             } else if let id = openProjectID {
                 projectPage(id)
@@ -342,26 +334,25 @@ struct MacMainView: View {
         return workspaceOf.values.reduce(into: [:]) { $0[$1, default: 0] += 1 }
     }
 
+    private var detail: some View { places }
+
     @ViewBuilder
-    private var detail: some View {
-        if let request = newProject {
-            // New Project is a page of the window (NewProjectPage.tsx): its palette over the mark.
-            MacNewProjectPage(installation: installation, workspaceID: session.workspace?.id, start: request.start,
-                              onCreated: { created in
-                                  newProject = nil
-                                  Task { await open(created) }
-                              },
-                              onCancel: { newProject = nil },
-                              onCompose: { newProject = InstallationNewRequest(start: .compose) })
-                .id(request.id)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        DSButton("Cancel", variant: .ghost, size: .sm) { newProject = nil }.keyboardShortcut(.cancelAction)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
-        } else {
-            places
+    private func newProjectPage(_ request: InstallationNewRequest) -> some View {
+        let created: (HomeCreated) -> Void = { created in
+            newProject = nil
+            Task { await open(created) }
+        }
+        let picker = { newProject = InstallationNewRequest() }
+        switch request.start {
+        case .compose:
+            MacComposeImportScreen(installation: installation, workspaceID: session.workspace?.id, onCreated: created, back: picker)
+        case .railway:
+            MacRailwayImportScreen(installation: installation, workspaceID: session.workspace?.id, onCreated: created, back: picker)
+        default:
+            MacNewProjectScreen(installation: installation, workspaceID: session.workspace?.id, start: request.start,
+                                onCreated: created, onCancel: { newProject = nil },
+                                onCompose: { newProject = InstallationNewRequest(start: .compose) },
+                                onRailway: { newProject = InstallationNewRequest(start: .railway) })
         }
     }
 
