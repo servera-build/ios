@@ -649,12 +649,14 @@ struct MacTrend: View {
                     .frame(height: 16, alignment: .leading)
             }
             .frame(width: 128, alignment: .leading)
-            if values.count > 1 {
-                MacSparkline(values: values, limit: limit, tone: tone, at: $at)
-                    .frame(height: 36)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityLabel("\(label) over the range, peak \(format(peak))")
-            }
+            // A trend needs two points: with fewer (nothing measured in the range yet) the line
+            // still runs across, flat at the one value or at zero, so the row never stands empty.
+            let measured = values.count > 1
+            MacSparkline(values: measured ? values : Array(repeating: values.first ?? 0, count: 2), limit: limit, tone: tone,
+                         measured: measured, at: $at)
+                .frame(height: 36)
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel(measured ? "\(label) over the range, peak \(format(peak))" : "\(label): nothing measured in the range")
         }
     }
 
@@ -674,6 +676,8 @@ private struct MacSparkline: View {
     let values: [Double]
     let limit: Double?
     let tone: Color
+    /// False for the flat line drawn when nothing was measured: no peak, nothing to point at.
+    var measured = true
     @Binding var at: Int?
 
     var body: some View {
@@ -682,7 +686,9 @@ private struct MacSparkline: View {
             // The dashboard's 300 × 32 viewBox, stretched to the frame.
             let sy = h / 32
             let peak = max(values.max() ?? 0, 0)
-            let top = max(limit ?? 0, peak) == 0 ? 1 : max(limit ?? 0, peak)
+            // One value alone sits halfway up (unless a limit sets the scale), not pinned to the top.
+            let reach = max(limit ?? 0, measured ? peak : peak * 2)
+            let top = reach == 0 ? 1 : reach
             let step = values.count > 1 ? w / CGFloat(values.count - 1) : w
             let y: (Double) -> CGFloat = { v in (32 - 3 - CGFloat(v / top) * 26) * sy }
             let line = Path { p in
@@ -708,15 +714,16 @@ private struct MacSparkline: View {
                     Path { p in p.move(to: CGPoint(x: CGFloat(at) * step, y: 0)); p.addLine(to: CGPoint(x: CGFloat(at) * step, y: h)) }
                         .stroke(DS.borderStrong, lineWidth: 1)
                     Circle().fill(tone).frame(width: 5, height: 5).position(x: CGFloat(at) * step, y: y(values[at]))
-                } else if peak > 0, let i = values.firstIndex(of: peak) {
+                } else if measured, peak > 0, let i = values.firstIndex(of: peak) {
                     Circle().fill(tone).frame(width: 5, height: 5).position(x: CGFloat(i) * step, y: y(peak))
                 }
             }
             .contentShape(.rect)
             .onContinuousHover { phase in
                 switch phase {
-                case .active(let p): at = min(max(Int((p.x / max(w, 1) * CGFloat(values.count - 1)).rounded()), 0), values.count - 1)
-                case .ended: at = nil
+                case .active(let p) where measured:
+                    at = min(max(Int((p.x / max(w, 1) * CGFloat(values.count - 1)).rounded()), 0), values.count - 1)
+                default: at = nil
                 }
             }
         }

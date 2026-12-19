@@ -57,6 +57,13 @@ struct TrendChart: View {
                         .lineStyle(StrokeStyle(lineWidth: 1.5))
                         .interpolationMethod(.monotone)
                 }
+                // A trend needs two points: with fewer (nothing measured in the range yet) the
+                // line still runs across, flat, so the row never stands empty.
+                if values.count < 2 {
+                    RuleMark(y: .value(label, values.first?.1 ?? 0))
+                        .foregroundStyle(tone)
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
+                }
                 if let limit {
                     RuleMark(y: .value("Limit", limit))
                         .foregroundStyle(Theme.fgSubtle.opacity(0.7))
@@ -73,7 +80,8 @@ struct TrendChart: View {
             }
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
-            .chartYScale(domain: 0...max(values.map(\.1).max() ?? 1, limit ?? 0, 0.0001) * 1.15)
+            // One value alone sits halfway up, not pinned to the top.
+            .chartYScale(domain: 0...max((values.map(\.1).max() ?? 1) * (values.count < 2 ? 2 : 1), limit ?? 0, 0.0001) * 1.15)
             .chartXSelection(value: $selected)
             #if os(macOS)
             .macHoverSelection($selected, range: values.first.flatMap { first in values.last.map { first.0...max($0.0, first.0) } })
