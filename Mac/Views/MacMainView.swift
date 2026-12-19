@@ -385,6 +385,9 @@ struct MacMainView: View {
                             toggleStar: toggleStar,
                             retry: { Task { await load() } },
                             notices: AnyView(HomeNotices(refresh: loads, openSettings: { actions.settings($0) }, openStep: { welcome = $0 })))
+                // A folder or a zip dropped here is a new project, or adds to the card it lands on (ADR 0083).
+                .macFolderDrop(installation: installation, place: .projects(workspaceID: session.workspace?.id), projects: visible ?? [],
+                               opened: { created in Task { await open(created) } })
         }
     }
 

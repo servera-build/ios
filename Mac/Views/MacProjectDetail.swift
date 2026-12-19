@@ -143,6 +143,24 @@ struct MacProjectDetail: View {
         }
     }
 
+    /// Where a folder dropped on the canvas goes: the environment in view.
+    private var dropPlace: MacDropPlace {
+        let env = environments.first { $0.id == environmentID }
+        return .project(id: project.id, name: project.name, environmentID: environmentID ?? UUID(), environmentName: env?.name ?? "this environment")
+    }
+
+    /// A Compose file dropped on the canvas: its services, imported here.
+    private func composeDropped(_ url: URL) -> Bool {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url), data.count <= 256 * 1024, let text = String(data: data, encoding: .utf8) else {
+            composeNote = Toast(text: "The file could not be read, or is larger than 256 KiB", failed: true)
+            return false
+        }
+        commands.composeContent = text
+        return true
+    }
+
     @ViewBuilder
     private var sectionContent: some View {
         switch commands.section {
@@ -161,22 +179,9 @@ struct MacProjectDetail: View {
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { canvasHeight = $0 }
-                // A Compose file dropped on the canvas imports its services here (ProjectCanvas.tsx).
-                .dropDestination(for: URL.self) { urls, _ in
-                    guard let url = urls.first else { return false }
-                    guard ["yml", "yaml"].contains(url.pathExtension.lowercased()) else {
-                        composeNote = Toast(text: "Drop a Compose file (.yml or .yaml) to import its services", failed: true)
-                        return false
-                    }
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    guard let data = try? Data(contentsOf: url), data.count <= 256 * 1024, let text = String(data: data, encoding: .utf8) else {
-                        composeNote = Toast(text: "The file could not be read, or is larger than 256 KiB", failed: true)
-                        return false
-                    }
-                    commands.composeContent = text
-                    return true
-                }
+                // A folder or a zip dropped on the canvas adds to this project (ADR 0083); a Compose
+                // file imports its services here (ProjectCanvas.tsx).
+                .macFolderDrop(installation: installation, place: dropPlace, otherFile: composeDropped, opened: { _ in })
         case .observability:
             if let context { NavigationStack { ObservabilityScreen(context: context) } }
         case .logs:

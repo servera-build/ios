@@ -68,6 +68,20 @@ Live updates: `Servera/Model/LiveChanges.swift` follows `GET /changes`; screens 
 `LiveChanges.wait(live, seconds:, project:)`, which sleeps as before where no `LiveChanges` is in
 the environment (the iPhone) and waits for a change that touches the project on the Mac.
 
+## Dropping a folder
+
+A folder or a `.zip` dragged onto the projects page, a project card or a project's canvas becomes a
+project or services in one (ADR 0083 in the main repository, `docs/guides/drop-a-folder.md`):
+
+- `Mac/Views/Drop/MacFolderDrop.swift`: the drop zone, its motion (springs) and the liquid, drawn
+  by `Mac/Design/MacLiquid.metal` as one distance field;
+- `Mac/Model/Drop/MacDropArchive.swift`: reading a folder or a zip and packing a gzipped tar, in
+  Swift (the app is sandboxed: no `tar` or `ditto`);
+- `Mac/Model/Drop/MacDropPlan.swift`: what the folder becomes; `MacDropRun.swift`: creating it and
+  uploading each service's files; `Mac/Views/Drop/MacDropReview.swift`: the plan and its progress.
+
+The Metal file needs Xcode's Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
+
 ## Signing in
 
 The Mac pairs with an installation as a phone does (ADR 0075), in one step: the person's address,

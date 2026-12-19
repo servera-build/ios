@@ -162,6 +162,7 @@ struct MacProjectsPage: View {
                         MacProjectCard(installation: installation, project: p, open: { open(p) },
                                        openService: { openService(p, $0) }, star: { toggleStar(p) })
                             .contextMenu { contextMenu(p) }
+                            .macDropCard(p.id)
                     }
                 }
             } else {
