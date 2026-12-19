@@ -199,6 +199,9 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+          # Without it the Mac tries UIKit's subsystem for the extension, which refuses, the host
+          # never gets its session, and the notification shows its placeholder.
+          Subsystems: [NSExtensionService_Subsystem]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: build.servera.mac.notifications

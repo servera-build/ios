@@ -1,6 +1,8 @@
 #if DEBUG
 import AppKit
+import os
 import SwiftUI
+import UserNotifications
 
 /// Launch arguments a development build takes, for screenshots and checks without a pointer:
 ///
@@ -15,6 +17,8 @@ import SwiftUI
 ///   real pointer pass, so captures show no hover.
 /// - `-macSettings <pane>|thisMac` opens Settings on a pane.
 /// - `-macPalette add|all` opens the command palette.
+/// - `-macDeliveredNotifications YES` logs the notifications Notification Center holds for the app
+///   (title and text, public), to check what the notification extension made of them.
 @MainActor
 enum MacDebug {
     static var nav: String? { UserDefaults.standard.string(forKey: "macNav") }
@@ -44,6 +48,17 @@ enum MacDebug {
             Task {
                 try? await Task.sleep(for: .seconds(1))
                 MacLinks.shared.handle(url, model: model)
+            }
+        }
+        if UserDefaults.standard.bool(forKey: "macDeliveredNotifications") {
+            Task {
+                let delivered = await UNUserNotificationCenter.current().deliveredNotifications()
+                let log = Logger(subsystem: "build.servera.mac", category: "debug")
+                log.notice("delivered notifications: \(delivered.count, privacy: .public)")
+                for n in delivered {
+                    let c = n.request.content
+                    log.notice("delivered \(n.date, privacy: .public): \(c.title, privacy: .public) | \(c.body, privacy: .public) | link=\(c.userInfo["link"] as? String ?? "-", privacy: .public)")
+                }
             }
         }
         if let script = UserDefaults.standard.string(forKey: "macDrive") {
