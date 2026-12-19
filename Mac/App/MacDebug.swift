@@ -15,7 +15,7 @@ import UserNotifications
 /// - `-macOpenPanel activity|attention|notifications|status` opens a toolbar popover at launch.
 /// - `-macStore <name>` keeps a list of installations of its own; `-macIgnoreMouse YES` lets the
 ///   real pointer pass, so captures show no hover.
-/// - `-macSettings <pane>|thisMac` opens Settings on a pane.
+/// - `-macSettings <pane>|mac.<notifications|appearance|installations>` opens Settings on a pane.
 /// - `-macPalette add|all` opens the command palette.
 /// - `-macDeliveredNotifications YES` logs the notifications Notification Center holds for the app
 ///   (title and text, public), to check what the notification extension made of them.
@@ -256,7 +256,8 @@ struct MacDebugSettingsOpener: View {
             guard MacDebug.settings != nil else { return }
             try? await Task.sleep(for: .seconds(1.5))
             let name = MacDebug.settings ?? ""
-            MacSettingsState.shared.open(name == "thisMac" ? .thisMac : SetPane(rawValue: name).map(MacSettingsItem.pane))
+            MacSettingsState.shared.open(name.hasPrefix("mac.") ? MacPane(rawValue: String(name.dropFirst(4))).map(MacSettingsItem.mac)
+                                                                : SetPane(rawValue: name).map(MacSettingsItem.pane))
         }
     }
 }

@@ -1,9 +1,32 @@
 import SwiftUI
 
-/// What Settings shows: one of the dashboard's panes, or this Mac's own.
+/// What Settings shows: one of the dashboard's panes, or one of this Mac's own.
 enum MacSettingsItem: Hashable {
     case pane(SetPane)
-    case thisMac
+    case mac(MacPane)
+}
+
+/// This Mac's own settings, each a page of its own under "This Mac".
+enum MacPane: String, CaseIterable {
+    case notifications, appearance, installations
+
+    var title: String { rawValue.capitalized }
+
+    var summary: String {
+        switch self {
+        case .notifications: "What this Mac shows, sealed so only it can read them, even while Servera is closed."
+        case .appearance: "How Servera looks on this Mac."
+        case .installations: "The installations this Mac is signed in to."
+        }
+    }
+
+    var icon: DSIcons {
+        switch self {
+        case .notifications: .bell
+        case .appearance: .sun
+        case .installations: .server
+        }
+    }
 }
 
 /// The pane a screen, a link or a menu asked Settings to open on.
@@ -18,7 +41,7 @@ final class MacSettingsState {
     /// Shows Settings in the main window in front, on a pane if one is given.
     /// The pane in view: the one chosen, else the first the session may see.
     func current(in session: Session) -> MacSettingsItem {
-        pane ?? SetPane.onWeb(in: session).first.map(MacSettingsItem.pane) ?? .thisMac
+        pane ?? SetPane.onWeb(in: session).first.map(MacSettingsItem.pane) ?? .mac(.notifications)
     }
 
     func open(_ item: MacSettingsItem? = nil) {
@@ -88,11 +111,17 @@ struct MacSettingsPage: View {
             }
             .id(p)
             .transition(.opacity)
-        case .thisMac:
+        case .mac(let p):
             VStack(alignment: .leading, spacing: 0) {
-                DSPageHeader(title: "This Mac", summary: "What this Mac tells you, how it looks, and the installations it is connected to.", level: 2)
-                MacThisMacPane()
+                DSPageHeader(title: p.title, summary: p.summary, level: 2)
+                switch p {
+                case .notifications: MacNotificationsSettings()
+                case .appearance: MacAppearanceSettings()
+                case .installations: MacInstallationsSettings()
+                }
             }
+            .id(p)
+            .transition(.opacity)
         }
     }
 }
@@ -118,8 +147,7 @@ struct MacSettingsNav: View {
             }
             VStack(spacing: 2) {
                 DSSideNavHeading("This Mac")
-                // Notifications, the look and the paired installations: the Mac's own settings.
-                row("Notifications", .bell, .thisMac, current: current)
+                ForEach(MacPane.allCases, id: \.self) { p in row(p.title, p.icon, .mac(p), current: current) }
             }
         }
     }

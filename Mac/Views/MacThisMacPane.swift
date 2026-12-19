@@ -1,40 +1,39 @@
 import SwiftUI
 import UserNotifications
 
-/// This Mac's own settings, in the settings panes' look (SetSection, SetItemRow): which
-/// notifications it shows and whether macOS lets it, how it looks, and the installations it is
-/// paired with.
-struct MacThisMacPane: View {
-    @Environment(AppModel.self) private var model
-    @State private var unpairing: Installation?
-    /// The look, kept where MacAppearance keeps it, so the choice shows as soon as it is made.
+/// How Servera looks on this Mac, kept where MacAppearance keeps it, so the choice shows as soon as
+/// it is made.
+struct MacAppearanceSettings: View {
     @AppStorage("appearance") private var appearance = MacAppearance.automatic.rawValue
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 40) {
-            MacNotificationsSettings()
-            SetSection("Appearance") {
-                CardList {
-                    SetItemRow(title: "Look", detail: "Automatic follows macOS.") {
-                        EmptyView()
-                    } trailing: {
-                        DSSegmented(selection: Binding(get: { MacAppearance(rawValue: appearance) ?? .automatic },
-                                                       set: { MacAppearance.current = $0; appearance = $0.rawValue }),
-                                    options: MacAppearance.allCases.map { ($0, $0.title) })
-                            .fixedSize()
-                    }
-                }
+        CardList {
+            SetItemRow(title: "Look", detail: "Automatic follows macOS.") {
+                EmptyView()
+            } trailing: {
+                DSSegmented(selection: Binding(get: { MacAppearance(rawValue: appearance) ?? .automatic },
+                                               set: { MacAppearance.current = $0; appearance = $0.rawValue }),
+                            options: MacAppearance.allCases.map { ($0, $0.title) })
+                    .fixedSize()
             }
-            SetSection("Installations", count: model.installations.count) {
-                CardList {
-                    if model.installations.isEmpty { EmptyRow(text: "None yet") }
-                    ForEach(model.installations) { installation in
-                        SetItemRow(title: installation.title, detail: installation.userEmail) {
-                            DSIcon(.server, size: 18).foregroundStyle(DS.fgMuted).frame(width: 24)
-                        } trailing: {
-                            DSButton(installation.isDemo ? "Leave" : "Unpair", variant: .ghost, size: .sm) { unpairing = installation }
-                        }
-                    }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The installations this Mac is paired with, each one unpaired from here.
+struct MacInstallationsSettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var unpairing: Installation?
+
+    var body: some View {
+        CardList {
+            if model.installations.isEmpty { EmptyRow(text: "None yet") }
+            ForEach(model.installations) { installation in
+                SetItemRow(title: installation.title, detail: installation.userEmail) {
+                    DSIcon(.server, size: 18).foregroundStyle(DS.fgMuted).frame(width: 24)
+                } trailing: {
+                    DSButton(installation.isDemo ? "Leave" : "Unpair", variant: .ghost, size: .sm) { unpairing = installation }
                 }
             }
         }
@@ -46,7 +45,6 @@ struct MacThisMacPane: View {
             if let unpairing { Task { await model.unpair(unpairing) } }
         }
     }
-
 }
 
 /// This Mac's notifications from the installation in view (ADR 0082), as the iPhone gets them
@@ -71,7 +69,7 @@ struct MacNotificationsSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 40) {
-            SetSection("Notifications", info: "\(installation.title)'s events, sealed on the installation so only this Mac can read them, delivered by Apple even while Servera is closed.") {
+            SetSection(installation.title, info: "Its events, sealed on the installation so only this Mac can read them, delivered by Apple even while Servera is closed.") {
                 switch state {
                 case .loading:
                     DSSkeletonRows(rows: 2)
