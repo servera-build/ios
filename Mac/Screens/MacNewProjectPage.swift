@@ -136,6 +136,8 @@ struct MacNewProjectPage: View {
     var start: HomeNewRoute?
     let onCreated: (HomeCreated) -> Void
     let onCancel: () -> Void
+    /// Opens the Compose import as the window's own page (no sidebar); without, it opens here.
+    var onCompose: (() -> Void)?
     @State private var model: HomeNewProjectModel?
     @State private var view: Page = .root
     @State private var query = ""
@@ -150,6 +152,17 @@ struct MacNewProjectPage: View {
     enum Page: Equatable { case root, repo, database, template, image }
 
     var body: some View {
+        if importing == .compose, let model {
+            // A page of its own, as the dashboard's /import/compose is.
+            MacComposeImportPage(model: model, back: { importing = nil })
+                .navigationTitle("New Project")
+                .toast(Binding(get: { model.toast }, set: { model.toast = $0 }))
+        } else {
+            picker
+        }
+    }
+
+    private var picker: some View {
         GeometryReader { proxy in
             ZStack(alignment: .top) {
                 DS.bg
@@ -169,13 +182,10 @@ struct MacNewProjectPage: View {
             }
         }
         .navigationTitle("New Project")
-        .sheet(item: $importing) { route in
+        .sheet(item: Binding(get: { importing == .compose ? nil : importing }, set: { importing = $0 })) { route in
             if let model {
                 Group {
-                    switch route {
-                    case .compose: HomeComposeImport(model: model)
-                    default: HomeRailwayImport(model: model)
-                    }
+                    HomeRailwayImport(model: model)
                 }
                 .frame(minWidth: 620, minHeight: 560)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { importing = nil } } }
@@ -189,7 +199,8 @@ struct MacNewProjectPage: View {
             case .database: open(.database)
             case .template: open(.template)
             case .image(let q): open(.image, q)
-            case .compose, .railway: importing = start
+            case .compose: if let onCompose { onCompose() } else { importing = start }
+            case .railway: importing = start
             case nil: break
             }
         }
@@ -323,7 +334,7 @@ struct MacNewProjectPage: View {
             ("template", "template stack app \(templateWords)", "Template", icon(.layers), true, nil, { open(.template) }),
             ("image", "docker image container registry", "Docker Image", logo("logo-docker"), true, nil, { open(.image, image ?? "") }),
             ("bucket", "bucket storage s3 files object", "Bucket", icon(.archive), false, "bucket", { model.bucket() }),
-            ("compose", "docker compose yaml yml file import stack", "Docker Compose", icon(.fileCodeCorner), true, nil, { importing = .compose }),
+            ("compose", "docker compose yaml yml file import stack", "Docker Compose", icon(.fileCodeCorner), true, nil, { if let onCompose { onCompose() } else { importing = .compose } }),
             ("railway", "import railway move migrate", "Import from Railway", icon(.download), false, nil, { importing = .railway }),
             ("empty", "empty project blank", "Empty Project", icon(.squareDashed), false, "empty", { model.empty() }),
         ]

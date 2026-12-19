@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 struct HomeComposePreview: Decodable, Sendable {
     let content: String
     let plan: HomeComposePlan
+    /// Where each service's card lands on the canvas, as the project will lay them out (x, y).
+    let positions: [String: [Double]]?
 }
 
 struct HomeComposePlan: Decodable, Sendable {

@@ -436,7 +436,7 @@ struct ProjectCanvas: View {
 
 /// The canvas's dots, 20 world units apart, drawn for the screen from the camera. A shape, so an
 /// animated camera moves them frame by frame with the cards above them.
-private struct DotsShape: Shape {
+struct DotsShape: Shape {
     var offset: CGPoint
     var scale: CGFloat
 

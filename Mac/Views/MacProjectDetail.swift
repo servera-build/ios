@@ -78,15 +78,15 @@ struct MacProjectDetail: View {
                     .accessibilityHidden(true)
             }
         }
-        // Its own presenter: the palette's sheet may still be closing when it asks for this one.
-        .background {
-            Color.clear.sheet(isPresented: Binding(get: { commands.composeContent != nil }, set: { if !$0 { commands.composeContent = nil } })) {
-                if let context {
-                    MacComposeSheet(context: context, content: commands.composeContent ?? "") { created in
-                        commands.composeContent = nil
-                        if let note = created.note { composeNote = Toast(text: note, failed: created.failed) }
-                    }
+        // The Compose import is a page of its own (ComposeImportPage.tsx), over the project.
+        .overlay {
+            if commands.composeContent != nil, let context {
+                MacComposeSheet(context: context, content: commands.composeContent ?? "",
+                                close: { commands.composeContent = nil }) { created in
+                    commands.composeContent = nil
+                    if let note = created.note { composeNote = Toast(text: note, failed: created.failed) }
                 }
+                .transition(.opacity)
             }
         }
         .toast($composeNote)

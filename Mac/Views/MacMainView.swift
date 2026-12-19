@@ -111,9 +111,22 @@ struct MacMainView: View {
         if newProject == nil, case .project(let id) = selection { id } else { nil }
     }
 
+    /// The Compose import, a page of the whole window (ComposeImportPage.tsx): no sidebar, its own bar.
+    private var composing: InstallationNewRequest? {
+        if let request = newProject, request.start == .compose { request } else { nil }
+    }
+
     var body: some View {
         Group {
-            if let id = openProjectID {
+            if let request = composing {
+                MacComposeImportScreen(installation: installation, workspaceID: session.workspace?.id,
+                                       onCreated: { created in
+                                           newProject = nil
+                                           Task { await open(created) }
+                                       },
+                                       back: { newProject = InstallationNewRequest() })
+                    .id(request.id)
+            } else if let id = openProjectID {
                 projectPage(id)
                     .environment(\.macProjectBarHeld, projectBarHeld)
             } else {
@@ -338,7 +351,8 @@ struct MacMainView: View {
                                   newProject = nil
                                   Task { await open(created) }
                               },
-                              onCancel: { newProject = nil })
+                              onCancel: { newProject = nil },
+                              onCompose: { newProject = InstallationNewRequest(start: .compose) })
                 .id(request.id)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
