@@ -41,6 +41,8 @@ struct ProjectCanvas: View {
     let move: (UUID, CGPoint) -> Void
     /// A service's volume, opened from the strip under its card.
     var openVolume: (UUID, SvcVolume) -> Void = { _, _ in }
+    /// The service whose volume is open beside the canvas (the Mac): centred as a selected one is.
+    var volumeServiceID: UUID?
     /// Arranges the cards by their connections (the Mac's canvas control); `refit` fits them after.
     var arrange: (() -> Void)?
     var refit = 0
@@ -114,8 +116,9 @@ struct ProjectCanvas: View {
             .onTapGesture { if selectedID != nil { selectedID = nil } }
             .overlay(alignment: .bottomLeading) { controls }
             .onChange(of: selectedID) { _, id in if let id { center(on: id) } }
-            .onChange(of: visibleHeight) { if let id = selectedID { center(on: id) } }
-            .onChange(of: visibleWidth) { if let id = selectedID { center(on: id) } }
+            .onChange(of: volumeServiceID) { _, id in if let id { center(on: id) } }
+            .onChange(of: visibleHeight) { if let id = selectedID ?? volumeServiceID { center(on: id) } }
+            .onChange(of: visibleWidth) { if let id = selectedID ?? volumeServiceID { center(on: id) } }
             .onChange(of: services.count) { if !fitted { fit(animated: false) } }
             .onChange(of: services.map(\.service.canvasX)) { reconcile() }
             .onChange(of: refit) { fit(animated: true) }
@@ -401,7 +404,7 @@ struct ProjectCanvas: View {
     /// The whole project in view, as the dashboard opens it: 12% around, never larger than life.
     /// Not moved since the last fit, and no card selected: a new size or inset fits again, so a
     /// rotation or an unfolded iPhone Duo still shows the whole project.
-    private var untouched: Bool { selectedID == nil && lastFit != nil && camera == lastFit }
+    private var untouched: Bool { selectedID == nil && volumeServiceID == nil && lastFit != nil && camera == lastFit }
 
     /// The whole project, centred in what the bars leave in view, as the dashboard opens it.
     private func fit(animated: Bool) {

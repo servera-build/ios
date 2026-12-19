@@ -415,7 +415,7 @@ private struct SvcVolumeSettingsPane: View {
 
 /// An app volume's backups (ADR 0035): whether and how often it is backed up, how the copy treats
 /// the running app, the backups, and Restore.
-private struct SvcVolumeBackups: View {
+struct SvcVolumeBackups: View {
     let context: ServiceContext
     let volume: SvcVolume
     @Environment(\.svcToast) private var toast

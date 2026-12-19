@@ -73,24 +73,30 @@ struct ProjectView: View {
                     .presentationDragIndicator(.visible)
             }
         }
+        #if !os(macOS)
         .sheet(item: $openVolume, onDismiss: { Task { await load() } }) { request in
             if let context = context(for: request.serviceID) {
-                #if os(macOS)
-                SvcVolumeSheet(context: context, volume: request.volume,
-                               openService: { openVolume = nil; selectedID = request.serviceID })
-                #else
                 SvcVolumeSheet(context: context, volume: request.volume)
-                #endif
             }
         }
+        #endif
         .alert("Not moved", isPresented: Binding(get: { moveFailed != nil }, set: { if !$0 { moveFailed = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(moveFailed ?? "")
         }
         .animation(.spring(duration: 0.4, bounce: 0.12), value: selectedID == nil)
+        #if os(macOS)
+        .animation(.spring(duration: 0.4, bounce: 0.12), value: openVolume?.id)
+        #endif
         .onChange(of: model.destination, initial: true) { follow() }
-        .onChange(of: selectedID) { panelTab = .overview }
+        .onChange(of: selectedID) {
+            panelTab = .overview
+            #if os(macOS)
+            // A service picked on the canvas takes the panel's place from a volume.
+            if selectedID != nil { openVolume = nil }
+            #endif
+        }
         .onChange(of: services?.map(\.id)) { follow() }
         .task(id: environmentID) {
             if environmentID == nil { environmentID = environments.first?.id; return }
@@ -113,10 +119,16 @@ struct ProjectView: View {
                 #endif
             } else {
                 ProjectCanvas(services: services, connections: connections, selectedID: $selectedID,
-                              visibleWidth: wide && selectedID != nil ? canvasSize.width - visiblePanelWidth - 32 : nil,
+                              visibleWidth: wide && panelOpen ? canvasSize.width - visiblePanelWidth - 32 : nil,
                               visibleHeight: wide || selectedID == nil ? nil : detent == .large ? canvasSize.height * 0.12 : canvasSize.height * 0.46,
                               bottomInset: bottomInset, move: move,
-                              openVolume: { id, volume in openVolume = VolumeRequest(serviceID: id, volume: volume) },
+                              openVolume: { id, volume in
+                                  #if os(macOS)
+                                  selectedID = nil
+                                  #endif
+                                  openVolume = VolumeRequest(serviceID: id, volume: volume)
+                              },
+                              volumeServiceID: macVolumeServiceID,
                               arrange: macArrangeAction, refit: macRefit)
                     .ignoresSafeArea(edges: .bottom)
                     #if os(macOS)
@@ -162,7 +174,18 @@ struct ProjectView: View {
         #if os(macOS)
         // The dashboard's sheet beside the canvas: 12 points in from its edges, clamp(560, 58vw,
         // 1040) wide (wider for data and code), flat on the surface.
-        if let id = selectedID, let context = context(for: id) {
+        // A volume opens in the same place as a service (VolumePanel.tsx), one at a time.
+        if let request = openVolume, let context = context(for: request.serviceID) {
+            MacVolumePanel(context: context, volume: request.volume,
+                           onClose: { openVolume = nil; Task { await load() } },
+                           openService: { openVolume = nil; selectedID = request.serviceID })
+                .id(request.id)
+                .frame(width: macPanelWidth)
+                .frame(maxHeight: .infinity)
+                .macPanelFrame()
+                .padding(12)
+                .transition(.offset(x: 32).combined(with: .opacity).animation(.dsSoft(DS.Motion.slideIn)))
+        } else if let id = selectedID, let context = context(for: id) {
             MacServicePanel(context: context, request: panelRequest, tab: $panelTab, onClose: { selectedID = nil })
                 .frame(width: macPanelWidth)
                 .frame(maxHeight: .infinity)
@@ -181,6 +204,23 @@ struct ProjectView: View {
                 .padding(.trailing, 16)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
         }
+        #endif
+    }
+
+    private var macVolumeServiceID: UUID? {
+        #if os(macOS)
+        openVolume?.serviceID
+        #else
+        nil
+        #endif
+    }
+
+    /// Whether a panel covers the canvas's right side: a service, or on the Mac a volume.
+    private var panelOpen: Bool {
+        #if os(macOS)
+        selectedID != nil || openVolume != nil
+        #else
+        selectedID != nil
         #endif
     }
 
