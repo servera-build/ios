@@ -159,6 +159,10 @@ private struct SvcHealthcheck: View {
                          detail: kind == "command" && on ? "Take traffic only when this command exits 0." : "Take traffic only when this path answers 2xx.",
                          keywords: "health ready liveness zero downtime timeout command keep checking unresponsive",
                          isOn: Binding(get: { enabled }, set: toggle)) {
+            #if os(macOS)
+            DSSegmented(selection: Binding(get: { kind }, set: pick), options: [("path", "HTTP Path"), ("command", "Command")])
+                .fixedSize()
+            #else
             Picker("Check with", selection: Binding(get: { kind }, set: pick)) {
                 Text("HTTP Path").tag("path")
                 Text("Command").tag("command")
@@ -166,9 +170,15 @@ private struct SvcHealthcheck: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            #endif
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 6) {
+                    #if os(macOS)
+                    // As SvcLabeledField labels the timeout beside it, so the two fields line up.
+                    Text(kind == "path" ? "Path" : "Command, run in the container").ds(DS.Text.caption, .medium).foregroundStyle(DS.fgMuted).lineLimit(1)
+                    #else
                     Text(kind == "path" ? "Path" : "Command, run in the container").font(.ui.caption).foregroundStyle(Theme.fgMuted)
+                    #endif
                     if kind == "path" {
                         SvcTextField(placeholder: "/health", text: Binding(get: { draft["deploy.healthcheckPath"].string ?? "" },
                                                                          set: { draft["deploy.healthcheckPath"] = .string($0.isEmpty ? "/" : $0) }), mono: true)
@@ -180,18 +190,29 @@ private struct SvcHealthcheck: View {
                     .frame(width: 120)
             }
             Divider().overlay(Theme.border)
+            #if os(macOS)
+            // The dashboard's row: what it does on the left, its switch on the right.
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Keep checking").ds(DS.Text.body, .medium).foregroundStyle(DS.fg)
+                    Text(livenessDetail(liveness, policy)).ds(DS.Text.caption).foregroundStyle(DS.fgMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Toggle("Keep checking", isOn: $draft.flag("deploy.liveness")).toggleStyle(.ds).labelsHidden()
+            }
+            #else
             Toggle(isOn: $draft.flag("deploy.liveness")) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Keep checking").font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
-                    Text(!liveness ? "Only while a deployment starts."
-                         : policy == "never" ? "Every 20 seconds after deploy; a replica that fails 3 times in a row is marked unresponsive and you are alerted."
-                         : "Every 20 seconds after deploy; a replica that fails 3 times in a row is restarted, up to the restart policy’s limit.")
+                    Text(livenessDetail(liveness, policy))
                         .font(.ui.caption)
                         .foregroundStyle(Theme.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .tint(Theme.success)
+            #endif
         }
         .onAppear {
             guard !started else { return }
@@ -199,6 +220,12 @@ private struct SvcHealthcheck: View {
             enabled = on
             kind = hasCommand ? "command" : "path"
         }
+    }
+
+    private func livenessDetail(_ liveness: Bool, _ policy: String) -> String {
+        !liveness ? "Only while a deployment starts."
+            : policy == "never" ? "Every 20 seconds after deploy; a replica that fails 3 times in a row is marked unresponsive and you are alerted."
+            : "Every 20 seconds after deploy; a replica that fails 3 times in a row is restarted, up to the restart policy’s limit."
     }
 
     private func pick(_ k: String) {
