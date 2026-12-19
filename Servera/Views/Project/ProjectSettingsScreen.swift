@@ -283,8 +283,8 @@ extension ProjSettingsSection {
 }
 
 extension ProjectSettingsScreen {
-    /// The sections' list on the left (224 points, a hairline beside it), Danger Zone set a little
-    /// apart under it with only its icon in the danger colour; the section's page beside it.
+    /// The sections' list on the left (224 points, a hairline beside it), Danger Zone last with only
+    /// its icon in the danger colour; the section's page beside it.
     var macBody: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
@@ -295,7 +295,6 @@ extension ProjectSettingsScreen {
                 DSSideNavItem(title: ProjSettingsSection.danger.title, icon: .triangleExclamationPoint, selected: section == .danger,
                               tone: DS.danger, tintsTitle: false) { section = .danger }
                     .accessibilityIdentifier("proj-settings-danger")
-                    .padding(.top, 14)
                 Spacer(minLength: 0)
             }
             .padding(12).padding(.top, 12)
