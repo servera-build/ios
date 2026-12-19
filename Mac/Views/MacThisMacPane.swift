@@ -165,6 +165,8 @@ struct MacNotificationsSettings: View {
 
     /// The first visit: macOS asks whether Servera may notify, then they are turned on with the
     /// installation's defaults. Once only, so a person who turns them off keeps them off.
+    private static let deployed = "deployment.succeeded"
+
     private func offer() async {
         guard !installation.isDemo, model.push.relay != nil, state.value != nil, !on,
               !UserDefaults.standard.bool(forKey: offeredKey) else { return }
@@ -179,7 +181,12 @@ struct MacNotificationsSettings: View {
         defer { busy = false }
         if value {
             do {
-                let settings = try await model.push.turnOn(installation)
+                var settings = try await model.push.turnOn(installation)
+                // The installation's defaults leave out finished deployments; on the Mac, where they
+                // used to come from the app itself, they stay on until the person turns them off.
+                if !settings.events.contains(Self.deployed) {
+                    settings = try await model.push.update(installation, events: settings.events + [Self.deployed])
+                }
                 on = true
                 withAnimation(.snappy) { state = .loaded(settings) }
             } catch {
