@@ -465,6 +465,22 @@ extension ToggleStyle where Self == DSSwitchStyle {
     static var ds: DSSwitchStyle { DSSwitchStyle() }
 }
 
+/// A switch with its words: the label at the left (a title, a line under it), the switch at the
+/// right, as the dashboard's setting rows have them. The plain `.ds` switch shows no label.
+struct DSLabeledSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            configuration.label
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Toggle("", isOn: configuration.$isOn).toggleStyle(.ds).labelsHidden()
+        }
+    }
+}
+
+extension ToggleStyle where Self == DSLabeledSwitchStyle {
+    static var dsLabeled: DSLabeledSwitchStyle { DSLabeledSwitchStyle() }
+}
+
 private struct DSSwitchBody: View {
     let configuration: ToggleStyleConfiguration
     @Environment(\.isEnabled) private var enabled

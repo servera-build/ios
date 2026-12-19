@@ -160,6 +160,9 @@ struct DBHighAvailabilitySetting: View {
                     }
                 }
                 .tint(Theme.success)
+                #if os(macOS)
+                .toggleStyle(.dsLabeled)
+                #endif
                 .disabled(!session.isAdmin || switching || (!t.automatic && !t.available))
                 if !t.automatic, !t.available, let reason = t.reason, !reason.isEmpty {
                     Text(reason.capitalizedFirst).font(.ui.caption).foregroundStyle(Theme.fgMuted)

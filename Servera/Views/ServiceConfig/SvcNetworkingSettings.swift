@@ -374,6 +374,9 @@ private struct SvcDatabaseProxy: View {
                                 }
                             }
                             .tint(Theme.success)
+                            #if os(macOS)
+                            .toggleStyle(.dsLabeled)
+                            #endif
                             .disabled(busy)
                         }
                         .padding(14)

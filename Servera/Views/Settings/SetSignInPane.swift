@@ -31,8 +31,8 @@ struct SetSignInPane: View {
             if let s = state.value, !s.providers.isEmpty {
                 SetSection("Passwords") {
                     CardList {
-                        Toggle(isOn: Binding(get: { s.policy.providersOnly },
-                                             set: { _ in dashboard = SetDashboardOnly(title: "Only through identity providers", pane: "signin") })) {
+                        // The words beside the switch, not as its label: the Mac's switch shows no label.
+                        HStack(alignment: .center, spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 8) {
                                     SetDot(tone: s.policy.providersOnly ? Theme.success : Theme.fgSubtle)
@@ -41,8 +41,13 @@ struct SetSignInPane: View {
                                 Text("The installation's administrators keep their password, in case a provider is down.")
                                     .font(.ui.caption).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
                             }
+                            Spacer(minLength: 12)
+                            Toggle("Only through identity providers",
+                                   isOn: Binding(get: { s.policy.providersOnly },
+                                                 set: { _ in dashboard = SetDashboardOnly(title: "Only through identity providers", pane: "signin") }))
+                                .labelsHidden()
+                                .tint(Theme.success)
                         }
-                        .tint(Theme.success)
                         .padding(.horizontal, KitInset.row)
                         .padding(.vertical, 12)
                     }
