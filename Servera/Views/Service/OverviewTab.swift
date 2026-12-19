@@ -444,8 +444,9 @@ private struct Facts: View {
                         } else {
                             Text(domain.hostname)
                         }
-                        if let state = domain.dns?.state, !["live", "local", "unchecked"].contains(state) {
-                            Text(state == "pending" ? "Not pointing here yet" : state.capitalized).foregroundStyle(Theme.warning)
+                        // The dashboard's words for the state (domainState.ts), "Waiting for certificate" among them.
+                        if domain.dns?.state != "live", domain.dns?.state != "local", domain.dns?.state != "unchecked" {
+                            Text(svcDNSState(domain.dns?.state, provider: domain.dns?.provider).label).foregroundStyle(Theme.warning)
                         }
                     }
                     .lineLimit(1)

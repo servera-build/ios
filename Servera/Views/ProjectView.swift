@@ -48,6 +48,17 @@ struct ProjectView: View {
     #endif
 
     private var environments: [EnvironmentSummary] { project.environments ?? [] }
+
+    /// Something on the canvas waits for a state no event announces: a domain's certificate or
+    /// check, or a service at work.
+    private var waiting: Bool {
+        (services ?? []).contains { item in
+            NodeStatus(item).busy || (item.domains ?? []).contains { d in
+                let state = d.dns?.state
+                return state == nil || state == "ready" || state == "unchecked"
+            }
+        }
+    }
     private var environment: EnvironmentSummary? { environments.first { $0.id == environmentID } }
 
     var body: some View {
@@ -102,7 +113,9 @@ struct ProjectView: View {
             if environmentID == nil { environmentID = environments.first?.id; return }
             while !Task.isCancelled {
                 await load()
-                await LiveChanges.wait(live, seconds: 10, project: project.id)
+                // A certificate being issued or a domain being checked sends no change: while one
+                // waits, the canvas is read as often as the dashboard reads it.
+                await LiveChanges.wait(live, seconds: waiting ? 3 : 10, project: project.id)
             }
         }
     }
@@ -385,6 +398,40 @@ struct ProjectView: View {
     }
 }
 
+/// The ring round a card at work (index.css, .node-busy): a 2-point arc of amber fading out
+/// both ways, once round the edge every 1.8 seconds.
+struct NodeBusyRing: View {
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let turn = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
+            RoundedRectangle(cornerRadius: Theme.card + 2, style: .continuous)
+                .strokeBorder(
+                    AngularGradient(stops: [.init(color: .clear, location: 0), .init(color: Theme.warning, location: 70.0 / 360),
+                                            .init(color: .clear, location: 150.0 / 360), .init(color: .clear, location: 1)],
+                                    center: .center, angle: .degrees(turn * 360 - 90)),
+                    lineWidth: 2)
+                .padding(-2)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Minutes and seconds since a time, counting each second (useElapsed).
+struct NodeElapsed: View {
+    let since: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            let s = max(0, Int(timeline.date.timeIntervalSince(since)))
+            Text(String(format: "%d:%02d", s / 60, s % 60))
+                .nodeFont(mac: (12, .regular, false), ios: .caption)
+                .monospaced()
+                .opacity(0.8)
+        }
+    }
+}
+
 /// A service as the canvas draws it: its mark and name, its address, and how it is doing.
 struct ServiceNode: View {
     let item: CanvasService
@@ -478,6 +525,11 @@ struct ServiceNode: View {
                     Text(status.label)
                         .nodeFont(mac: (13, .medium, false), ios: .subheadline.weight(.medium))
                         .foregroundStyle(status.tone == Theme.fgSubtle ? Theme.fgMuted : status.tone)
+                    // How long it has been building or starting (useElapsed): minutes and seconds.
+                    if status.busy, let current = item.next ?? item.deployment {
+                        NodeElapsed(since: current.buildStartedAt ?? current.createdAt)
+                            .foregroundStyle(status.tone)
+                    }
                 }
                 // Works, but something needs a person: amber and still, unlike work in progress.
                 if let count = item.attention?.count, count > 0 {
@@ -516,6 +568,8 @@ struct ServiceNode: View {
         .padding(.bottom, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: .rect(cornerRadius: Theme.card))
+        // At work (node-busy): an amber arc running round the card's edge.
+        .overlay { if status.busy { NodeBusyRing() } }
         .background {
             if changed { RoundedRectangle(cornerRadius: Theme.card).fill(Theme.change.opacity(0.09)) }
         }

@@ -351,12 +351,17 @@ func svcDescribeBackup(_ cron: String?) -> String {
 
 /// A domain's state in words (lib/domainState.ts): only "live" is the good state.
 func svcDomainState(_ d: SvcDomain) -> (label: String, tone: SvcTone) {
-    switch d.dns?.state {
+    svcDNSState(d.dns?.state, provider: d.dns?.provider)
+}
+
+/// The same, from a DNS state and the provider it points to (dnsState).
+func svcDNSState(_ state: String?, provider: String?) -> (label: String, tone: SvcTone) {
+    switch state {
     case "live": ("Live", .success)
     case "local": ("Local", .neutral)
     case "ready": ("Waiting for certificate", .warning)
     case "proxied": ("Behind Cloudflare proxy", .warning)
-    case "elsewhere": (d.dns?.provider.map { "Points to \($0)" } ?? "Points elsewhere", .warning)
+    case "elsewhere": (provider.map { "Points to \($0)" } ?? "Points elsewhere", .warning)
     case "missing": ("No DNS record", .warning)
     case "error": ("Check failed", .danger)
     default: ("Checking…", .neutral)

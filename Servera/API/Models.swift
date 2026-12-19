@@ -136,7 +136,11 @@ struct ServiceConfig: Decodable, Sendable {
 }
 
 struct DomainSummary: Decodable, Sendable, Identifiable {
-    struct DNS: Decodable, Sendable { let state: String? }
+    struct DNS: Decodable, Sendable {
+        let state: String?
+        /// Where the name points when it is not here ("elsewhere").
+        let provider: String?
+    }
     let id: UUID?
     let hostname: String
     /// generated or custom.
