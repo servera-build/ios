@@ -121,7 +121,7 @@ struct MacServicePanel: View {
 }
 
 /// The panel's close: a bare 24-point × at 1.75 in a 36-point target, muted until hovered.
-private struct MacPanelClose: View {
+struct MacPanelClose: View {
     let action: () -> Void
     var takesEscape = true
     @State private var hovering = false
@@ -188,25 +188,5 @@ enum MacPanelShadow {
     /// The panel's width for a window: clamp(560px, 58vw, 1040px), wider for data and code.
     static func width(window: CGFloat, wide: Bool) -> CGFloat {
         wide ? min(max(640, window * 0.74), 1320) : min(max(560, window * 0.58), 1040)
-    }
-}
-
-/// A panel over a panel's close: a 28-point round button on surface-2, its × muted until hovered.
-struct MacRoundClose: View {
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            DSIcon(.x, size: 14, stroke: 2)
-                .foregroundStyle(hovering ? DS.fg : DS.fgMuted)
-                .frame(width: 28, height: 28)
-                .background(hovering ? DS.surface3 : DS.surface2, in: .circle)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .accessibilityLabel("Close")
-        .dsTooltip("Close", side: .bottom)
     }
 }

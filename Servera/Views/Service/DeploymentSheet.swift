@@ -439,7 +439,9 @@ struct DeploymentSheet: View {
             }
             .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
             .help("Deployment actions")
-            MacRoundClose { (closePanel ?? leave)() }
+            // The service panel's own close: a bare ×, no circle behind it. Esc is back's.
+            MacPanelClose(action: { (closePanel ?? leave)() }, takesEscape: false)
+                .padding(.trailing, -6)
         }
         .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 16)
     }
