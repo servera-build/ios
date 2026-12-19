@@ -624,6 +624,8 @@ struct SvcImageUpdate: View {
     let isDatabase: Bool
     @State private var update: SvcImageUpdateInfo?
     @State private var running: String?
+    /// The image the active deployment runs, without its digest: the name when no update names it.
+    @State private var runningImage: String?
     @State private var loaded = false
     @State private var confirming = false
     @State private var busy = false
@@ -641,12 +643,15 @@ struct SvcImageUpdate: View {
                             HStack(spacing: 12) {
                                 Image(systemName: "shippingbox").foregroundStyle(Theme.fgMuted)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(imageName).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
+                                    if !imageName.isEmpty {
+                                        Text(imageName).font(.ui.subheadline.monospaced()).foregroundStyle(Theme.fg).lineLimit(1)
+                                    }
                                     if let about { Text(about).font(.ui.caption).foregroundStyle(Theme.fgMuted) }
                                 }
                                 Spacer(minLength: 0)
                             }
-                            .padding(14)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 13)
                             if update != nil { strip }
                         }
                     }
@@ -666,7 +671,7 @@ struct SvcImageUpdate: View {
         }
     }
 
-    private var imageName: String { update?.image ?? "" }
+    private var imageName: String { update?.image ?? runningImage ?? "" }
 
     private var change: String {
         guard let update else { return "" }
@@ -679,7 +684,7 @@ struct SvcImageUpdate: View {
         guard let running else { return nil }
         var out = AttributedString("Runs ")
         var digest = AttributedString(svcShortDigest(running))
-        digest.font = .caption.monospaced()
+        digest.font = Font.ui.caption.monospaced()
         out += digest
         if let v = update?.currentVersion, !v.isEmpty, update?.currentDigest == running { out += AttributedString(" (\(v))") }
         out += AttributedString(", the same image on every server and restart.")
@@ -701,7 +706,8 @@ struct SvcImageUpdate: View {
             }
         }
         .padding(14)
-        .background(Theme.change.opacity(0.1))
+        // Under the image, the card's last row: square, only the card's corners round it.
+        .background(Rectangle().fill(Theme.change.opacity(0.1)))
     }
 
     private func detail(_ update: SvcImageUpdateInfo) -> String {
@@ -721,8 +727,10 @@ struct SvcImageUpdate: View {
         if let d = context.item.deployment, d.status == .active {
             let detail: SvcDeploymentDigest? = try? await context.client.get("/deployments/\(d.id.uuidString)")
             running = detail?.deployment.source?.digest ?? update?.currentDigest
+            runningImage = detail?.deployment.source?.image.map { String($0.split(separator: "@").first ?? "") }
         } else {
             running = nil
+            runningImage = nil
         }
         if let config: JSONValue = try? await context.client.get("/services/\(id.uuidString)/config", query: context.query),
            let start = config["source.autoUpdate.startHour"].int, let end = config["source.autoUpdate.endHour"].int {
