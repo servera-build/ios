@@ -90,7 +90,7 @@ struct MacSettingsPage: View {
             .transition(.opacity)
         case .thisMac:
             VStack(alignment: .leading, spacing: 0) {
-                DSPageHeader(title: "This Mac", summary: "What this Mac tells you, and the installations it is connected to.", level: 2)
+                DSPageHeader(title: "This Mac", summary: "What this Mac tells you, how it looks, and the installations it is connected to.", level: 2)
                 MacThisMacPane()
             }
         }
@@ -118,6 +118,7 @@ struct MacSettingsNav: View {
             }
             VStack(spacing: 2) {
                 DSSideNavHeading("This Mac")
+                // Notifications, the look and the paired installations: the Mac's own settings.
                 row("Notifications", .bell, .thisMac, current: current)
             }
         }

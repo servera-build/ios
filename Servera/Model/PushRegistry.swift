@@ -45,8 +45,12 @@ final class PushRegistry {
         var errorDescription: String? {
             switch self {
             case .noRelay: "This build of the app has no notification relay."
+            #if os(macOS)
+            case .denied: "Notifications are off for Servera in System Settings."
+            #else
             case .denied: "Notifications are off for Servera in iOS Settings."
-            case .noToken(let reason): "Apple did not give this phone a notification token: \(reason)"
+            #endif
+            case .noToken(let reason): "Apple did not give this device a notification token: \(reason)"
             }
         }
     }
@@ -68,10 +72,23 @@ final class PushRegistry {
     /// Apple's two worlds: a development build gets sandbox tokens, TestFlight and the App Store
     /// production ones.
     var environment: String {
-        #if DEBUG
+        #if os(macOS)
+        // The Mac app is signed with Developer ID in every configuration, and Developer ID's
+        // profile holds the production environment only.
+        "production"
+        #elseif DEBUG
         "sandbox"
         #else
         "production"
+        #endif
+    }
+
+    /// Which app the relay sends to: Apple delivers a token only under its own app's topic.
+    private var app: String {
+        #if os(macOS)
+        "mac"
+        #else
+        "ios"
         #endif
     }
 
@@ -119,14 +136,17 @@ final class PushRegistry {
     /// now sends this phone.
     func turnOn(_ installation: Installation, events: [String]? = nil) async throws -> PhoneNotifications {
         guard let relay else { throw Failure.noRelay }
-        let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        // Once turned off in Settings, the system no longer asks: it refuses, on the Mac with an
+        // error rather than a no. Either way it is the person's switch in Settings.
+        let center = UNUserNotificationCenter.current()
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         guard granted else { throw Failure.denied }
         let apple = try await appleToken()
 
         var grant = PushBox.grant(for: installation.id)
         if let current = grant {
             // Still the relay's? A grant the relay forgot is replaced.
-            let status = try await relayCall(relay, "PUT", grant: current, body: ["apnsToken": apple, "environment": environment])
+            let status = try await relayCall(relay, "PUT", grant: current, body: ["apnsToken": apple, "environment": environment, "app": app])
             if status == 410 { grant = nil }
         }
         if grant == nil {
@@ -176,7 +196,7 @@ final class PushRegistry {
         guard let relay else { return }
         for id in installations {
             guard let grant = PushBox.grant(for: id) else { continue }
-            _ = try? await relayCall(relay, "PUT", grant: grant, body: ["apnsToken": token, "environment": environment])
+            _ = try? await relayCall(relay, "PUT", grant: grant, body: ["apnsToken": token, "environment": environment, "app": app])
         }
     }
 
@@ -186,7 +206,7 @@ final class PushRegistry {
         var request = URLRequest(url: relay.appending(path: "/v1/grants"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(["apnsToken": token, "environment": environment])
+        request.httpBody = try JSONEncoder().encode(["apnsToken": token, "environment": environment, "app": app])
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         struct Answer: Decodable { let grant: String?; let error: String? }

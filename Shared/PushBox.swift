@@ -18,6 +18,17 @@ enum PushBox {
         (Bundle.main.object(forInfoDictionaryKey: "ServeraKeychainGroup") as? String).flatMap { $0.isEmpty || $0.hasPrefix("$(") ? nil : $0 }
     }
 
+    /// Where the keys and grants live. The iPhone shares `accessGroup` with its extensions for
+    /// everything; the Mac shares a group only for these, in the data protection keychain its
+    /// notification extension can read, and keeps its device tokens where they were.
+    private static var keyGroup: String? {
+        #if os(macOS)
+        (Bundle.main.object(forInfoDictionaryKey: "ServeraPushKeychainGroup") as? String).flatMap { $0.isEmpty || $0.hasPrefix("$(") ? nil : $0 }
+        #else
+        accessGroup
+        #endif
+    }
+
     private static let keyService = "build.servera.push-key"
     private static let grantService = "build.servera.push-grant"
 
@@ -87,7 +98,12 @@ enum PushBox {
             kSecAttrService as String: service,
             kSecAttrAccount as String: account.uuidString,
         ]
-        if let accessGroup { q[kSecAttrAccessGroup as String] = accessGroup }
+        if let keyGroup {
+            q[kSecAttrAccessGroup as String] = keyGroup
+            #if os(macOS)
+            q[kSecUseDataProtectionKeychain as String] = true
+            #endif
+        }
         return q
     }
 

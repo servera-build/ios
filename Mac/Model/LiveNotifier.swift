@@ -105,6 +105,9 @@ final class LiveNotifier {
     private static let moving: Set<String> = ["waiting", "queued", "building", "deploying"]
 
     private func changed(_ service: ServicePreview, in project: ProjectSummary, installation: Installation, from before: String, to now: String) {
+        // With notifications through the relay on (ADR 0082), the installation says it itself,
+        // with every kind of event chosen in Settings: this guess would say it twice.
+        if PushBox.grant(for: installation.id) != nil { return }
         let destination = Destination(installationID: installation.id, projectID: project.id, serviceID: service.id, tab: .deployments)
         if Self.moving.contains(before), now == "active", notifyDeploys {
             post(title: "\(service.name) is live", body: "Deployed in \(project.name).", destination: destination)

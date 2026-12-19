@@ -60,5 +60,9 @@
 	<string>https://raw.githubusercontent.com/servera-build/ios/main/appcast/mac.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>bglbfRTmNSQ+l3cfNIPLYD1GlT0igomcWx1bByIiO24=</string>
+	<key>ServeraPushKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)build.servera.shared</string>
+	<key>ServeraPushRelay</key>
+	<string>$(SERVERA_PUSH_RELAY)</string>
 </dict>
 </plist>

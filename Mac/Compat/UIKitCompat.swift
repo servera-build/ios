@@ -181,9 +181,8 @@ extension SearchFieldPlacement {
 }
 
 extension UIApplication {
-    /// Remote notifications need APNs for the Mac, which the Mac app does not use: notifications
-    /// come from the installation's events (LiveNotifier).
-    func registerForRemoteNotifications() {}
+    /// Asks Apple for this Mac's notification token; MacAppDelegate hands it to PushRegistry.
+    func registerForRemoteNotifications() { NSApplication.shared.registerForRemoteNotifications() }
 }
 
 enum MacImage {

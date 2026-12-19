@@ -20,6 +20,9 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "12"
+    # The Mac app's version, for the app and its extension alike (docs/mac.md).
+    MAC_MARKETING_VERSION: "1.1"
+    MAC_PROJECT_VERSION: "4"
     # The notification relay's address (servera-build/push); empty, notifications cannot be
     # turned on.
     SERVERA_PUSH_RELAY: https://relay.servera.build
@@ -101,10 +104,19 @@ targets:
     dependencies:
       - package: SwiftTerm
       - package: Sparkle
+      - target: ServeraMacNotifications
     entitlements:
       path: Mac/ServeraMac.entitlements
       properties:
         com.apple.security.app-sandbox: true
+        # Notifications through the relay, as the iPhone gets them (ADR 0082). Developer ID's
+        # profile allows production only.
+        com.apple.developer.aps-environment: production
+        # The notification keys, shared with the notification service extension; the device
+        # tokens stay in the login keychain, where they always were.
+        keychain-access-groups: [$(AppIdentifierPrefix)build.servera.shared]
+        com.apple.application-identifier: $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)
+        com.apple.developer.team-identifier: $(DEVELOPMENT_TEAM)
         # Sparkle's installer service, outside the sandbox, installs an update (docs/mac.md).
         com.apple.security.temporary-exception.mach-lookup.global-name:
           - $(PRODUCT_BUNDLE_IDENTIFIER)-spks
@@ -139,21 +151,65 @@ targets:
         SUPublicEDKey: bglbfRTmNSQ+l3cfNIPLYD1GlT0igomcWx1bByIiO24=
         SUEnableInstallerLauncherService: true
         SUEnableAutomaticChecks: true
+        # The relay the app was built with (ADR 0077, 0082): empty, notifications cannot be turned on.
+        ServeraPushRelay: $(SERVERA_PUSH_RELAY)
+        # The group the notification keys share with the extension (PushBox).
+        ServeraPushKeychainGroup: $(AppIdentifierPrefix)build.servera.shared
     settings:
       base:
         PRODUCT_NAME: Servera
         PRODUCT_BUNDLE_IDENTIFIER: build.servera.mac
-        MARKETING_VERSION: "1.1"
-        CURRENT_PROJECT_VERSION: "4"
+        MARKETING_VERSION: $(MAC_MARKETING_VERSION)
+        CURRENT_PROJECT_VERSION: $(MAC_PROJECT_VERSION)
         DEVELOPMENT_TEAM: PDC2FEBG96
         CODE_SIGN_STYLE: Manual
         # Developer ID in every configuration: the Keychain knows the app by its signature, so a
         # development build and a release read the same device tokens.
         CODE_SIGN_IDENTITY: "Developer ID Application"
+        # Push and the shared Keychain group are granted by a Developer ID profile (docs/mac.md).
+        PROVISIONING_PROFILE_SPECIFIER: "Servera Mac Developer ID"
         ENABLE_HARDENED_RUNTIME: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: MacIcon
         SWIFT_STRICT_CONCURRENCY: complete
         COMBINE_HIDPI_IMAGES: YES
+      configs:
+        Release:
+          OTHER_CODE_SIGN_FLAGS: --timestamp
+  # Opens the notifications installations seal for this Mac (ADR 0082), as the iPhone's does.
+  ServeraMacNotifications:
+    type: app-extension
+    platform: macOS
+    sources:
+      - ServeraNotifications/NotificationService.swift
+      - Shared/PushBox.swift
+    entitlements:
+      path: Mac/ServeraMacNotifications.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        keychain-access-groups: [$(AppIdentifierPrefix)build.servera.shared]
+        com.apple.application-identifier: $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)
+        com.apple.developer.team-identifier: $(DEVELOPMENT_TEAM)
+    info:
+      path: Mac/Notifications-Info.plist
+      properties:
+        CFBundleDisplayName: Servera Notifications
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ServeraPushKeychainGroup: $(AppIdentifierPrefix)build.servera.shared
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: build.servera.mac.notifications
+        MARKETING_VERSION: $(MAC_MARKETING_VERSION)
+        CURRENT_PROJECT_VERSION: $(MAC_PROJECT_VERSION)
+        DEVELOPMENT_TEAM: PDC2FEBG96
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Developer ID Application"
+        PROVISIONING_PROFILE_SPECIFIER: "Servera Mac Notifications Developer ID"
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_STRICT_CONCURRENCY: complete
       configs:
         Release:
           OTHER_CODE_SIGN_FLAGS: --timestamp

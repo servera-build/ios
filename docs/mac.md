@@ -36,8 +36,13 @@ as a Developer ID–signed, notarized disk image.
   holds the measures that differ (a setting row's 24 points, a list row's avatar), and
   `dsPageLeading()` gives a page's system-sized text the dashboard's line box (1.45 of the size).
 - **`Mac/Model/LiveNotifier.swift`** asks each paired installation for its projects every 20
-  seconds. It feeds the menu bar and posts a local notification when a deploy goes live, fails, or
-  a service crashes (Settings → This Mac turns each on or off).
+  seconds. It feeds the menu bar, and for an installation whose notifications are not on (below)
+  it posts a local notification when a deploy goes live, fails, or a service crashes.
+- **Notifications** come as the iPhone's do (ADR 0077, and 0082 in the main repository): through
+  the relay, sealed to a key only this Mac holds, delivered by Apple even while the app is closed.
+  `ServeraMacNotifications` (`build.servera.mac.notifications`) opens them. Settings → This Mac →
+  Notifications lists the installation's catalog with a switch for each kind and a test; opening
+  it the first time asks macOS for permission and turns them on once.
 
 A shared view that needs a Mac hook reads it under `#if os(macOS)`: the service panel offers
 itself to the Service menu, the add menu opens the form the palette asks for, and the terminal and
@@ -113,8 +118,14 @@ there), `scroll:x,y,dx,dy[,1 for ⌘]`, `key:cmd+k`, `key:shift+return`, `type:t
 
 The app runs in the App Sandbox with the hardened runtime. It asks for outgoing network connections
 (the API, event streams and the terminal's WebSocket) and read and write access to files the person
-picks (a logo, a saved log or key); the Keychain needs no entitlement for the app's own items. Local
-notifications need none. Sparkle's installer runs as its own service outside the sandbox; the app
+picks (a logo, a saved log or key); the Keychain needs no entitlement for the app's own items. Push
+(`com.apple.developer.aps-environment`, production) and a Keychain group shared with the
+notification extension (`build.servera.shared`, for the notification keys only; device tokens stay
+in the login keychain) come from Developer ID provisioning profiles: "Servera Mac Developer ID" for
+the app and "Servera Mac Notifications Developer ID" for the extension, made for the Developer ID
+certificate in the team's developer account and installed in `~/Library/MobileDevice/Provisioning
+Profiles`. They expire with the certificate and are made again with it. A Debug build needs them
+too. Sparkle's installer runs as its own service outside the sandbox; the app
 may look it up by name (`build.servera.mac-spks`, `-spki`), the one temporary exception it has.
 
 ## Installing
@@ -157,8 +168,9 @@ NOTARY_PROFILE=servera-notary scripts/mac-release.sh
 ```
 
 or as `NOTARY_KEY` (the `.p8` path), `NOTARY_KEY_ID` and `NOTARY_ISSUER`. `SKIP_NOTARIZE=1` builds and
-signs only. Nothing is uploaded to App Store Connect or TestFlight. Bump `MARKETING_VERSION` and
-`CURRENT_PROJECT_VERSION` in the `ServeraMac` target's settings for each release: Sparkle compares
+signs only. Nothing is uploaded to App Store Connect or TestFlight. Bump `MAC_MARKETING_VERSION` and
+`MAC_PROJECT_VERSION` in `project.yml`'s settings for each release (the app and its notification
+extension share them): Sparkle compares
 the build number.
 
 `scripts/mac-publish.sh` then publishes it: it signs the DMG for Sparkle, creates the GitHub

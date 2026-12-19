@@ -71,11 +71,21 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
         UNUserNotificationCenter.current().delegate = self
         let model = self.model
         LiveNotifier.shared.start { model.installations.filter { !$0.isDemo } }
+        // Apple wants the token asked for at every launch, and says when it changed.
+        model.push.refresh(installations: model.installations.filter { !$0.isDemo }.map(\.id))
         _ = MacUpdater.shared
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "demo") { model.startDemo() }
         MacDebug.launched(model: model)
         #endif
+    }
+
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        model.push.tokenArrived(deviceToken, installations: model.installations.map(\.id))
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        model.push.tokenFailed(error)
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

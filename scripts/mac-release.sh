@@ -70,6 +70,11 @@ cat > "$OUT/ExportOptions.plist" <<PLIST
   <key>teamID</key><string>$TEAM</string>
   <key>signingStyle</key><string>manual</string>
   <key>signingCertificate</key><string>$IDENTITY</string>
+  <key>provisioningProfiles</key>
+  <dict>
+    <key>build.servera.mac</key><string>Servera Mac Developer ID</string>
+    <key>build.servera.mac.notifications</key><string>Servera Mac Notifications Developer ID</string>
+  </dict>
 </dict>
 </plist>
 PLIST
