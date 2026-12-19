@@ -79,7 +79,8 @@ private struct DBUpdateStrip: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(Theme.change.opacity(0.08))
+        // The card's last row (UpdateStrip): square, only the card's own corners round it.
+        .background(Rectangle().fill(Theme.change.opacity(0.08)))
     }
 }
 
