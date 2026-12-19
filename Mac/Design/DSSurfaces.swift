@@ -828,14 +828,18 @@ struct DSSideNavItem: View {
     let icon: DSIcons
     let selected: Bool
     var tone: Color?
+    /// With a tone, whether the title wears it too, or only the icon does.
+    var tintsTitle = true
     var trailing: String?
     let action: () -> Void
     @State private var hovering = false
 
+    private var titleTone: Color? { tintsTitle ? tone : nil }
+
     /// SettingsPage.tsx's items: surface-2 when chosen, surface-2 at 60% on hover; Danger Zone in
     /// danger-soft and the danger colour (80% until chosen or hovered).
     private var fill: Color? {
-        if tone != nil { return selected ? DS.dangerSoft : hovering ? DS.dangerSoft.opacity(0.6) : nil }
+        if titleTone != nil { return selected ? DS.dangerSoft : hovering ? DS.dangerSoft.opacity(0.6) : nil }
         return selected ? DS.surface2 : hovering ? DS.surface2.opacity(0.6) : nil
     }
 
@@ -845,7 +849,7 @@ struct DSSideNavItem: View {
                 DSIcon(icon, size: 16, stroke: 1.75)
                     .foregroundStyle(tone.map { selected || hovering ? $0 : $0.opacity(0.8) } ?? (selected ? DS.fg : DS.fgSubtle))
                 Text(title).ds(DS.Text.body, selected ? .medium : .regular, leading: .none)
-                    .foregroundStyle(tone.map { selected || hovering ? $0 : $0.opacity(0.8) } ?? (selected || hovering ? DS.fg : DS.fgMuted))
+                    .foregroundStyle(titleTone.map { selected || hovering ? $0 : $0.opacity(0.8) } ?? (selected || hovering ? DS.fg : DS.fgMuted))
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if let trailing {
