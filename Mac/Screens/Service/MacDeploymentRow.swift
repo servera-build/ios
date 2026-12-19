@@ -136,6 +136,8 @@ struct MacDeploymentRow<Menu: View>: View {
 struct MacDeploymentSource: View {
     let deployment: Deployment
     let item: CanvasService
+    /// 24 in the list; 36 in a deployment's Source, its badge larger.
+    var size: CGFloat = 24
     @State private var broken = false
 
     var body: some View {
@@ -152,26 +154,26 @@ struct MacDeploymentSource: View {
                         default: Circle().fill(DS.surface3)
                         }
                     }
-                    .frame(width: 24, height: 24)
+                    .frame(width: size, height: size)
                     .clipShape(.circle)
                     .overlay(alignment: .bottomTrailing) {
-                        DSGitHubMark(size: 12)
+                        DSGitHubMark(size: size > 24 ? 18 : 12)
                             .foregroundStyle(DS.fg)
-                            .frame(width: 14, height: 14)
+                            .frame(width: size > 24 ? 22 : 14, height: size > 24 ? 22 : 14)
                             .background(Circle().fill(DS.surface))
                             .background(Circle().fill(DS.surface).padding(-2))
-                            .offset(x: 4, y: 4)
+                            .offset(x: size > 24 ? 6 : 4, y: size > 24 ? 6 : 4)
                     }
                     .hoverTip(deployment.source?.authorName ?? login)
                 } else if github {
-                    DSGitHubMark(size: 24).foregroundStyle(DS.fg)
+                    DSGitHubMark(size: size).foregroundStyle(DS.fg)
                 } else {
-                    DSIcon(.gitBranch, size: 20).foregroundStyle(DS.fg).frame(width: 24, height: 24)
+                    DSIcon(.gitBranch, size: size * 0.8).foregroundStyle(DS.fg).frame(width: size, height: size)
                 }
             } else {
-                ServiceIcon(item, size: 24)
+                ServiceIcon(item, size: size)
             }
         }
-        .frame(width: 24, height: 24)
+        .frame(width: size, height: size)
     }
 }

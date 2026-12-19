@@ -35,10 +35,32 @@ enum JSONValue: Codable, Sendable, Equatable, Hashable {
     }
 
     /// The value as indented JSON, keys in order: for reading.
-    var prettyPrinted: String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    /// As the dashboard prints it (JSON.stringify(value, null, 2)): two spaces a level,
+    /// `"key": value`, `{}` and `[]` when empty; keys sorted, since an object keeps no order here.
+    var prettyPrinted: String { printed(level: 0) }
+
+    private func printed(level: Int) -> String {
+        let pad = String(repeating: "  ", count: level + 1)
+        let close = String(repeating: "  ", count: level)
+        switch self {
+        case .null: return "null"
+        case .bool(let b): return b ? "true" : "false"
+        case .number(let n):
+            return n.rounded() == n && abs(n) < 1e15 ? String(Int64(n)) : String(n)
+        case .string(let text):
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.withoutEscapingSlashes]
+            return (try? encoder.encode(text)).map { String(decoding: $0, as: UTF8.self) } ?? "\"\""
+        case .array(let items):
+            guard !items.isEmpty else { return "[]" }
+            return "[\n" + items.map { pad + $0.printed(level: level + 1) }.joined(separator: ",\n") + "\n" + close + "]"
+        case .object(let fields):
+            guard !fields.isEmpty else { return "{}" }
+            let lines = fields.keys.sorted().map { key in
+                pad + JSONValue.string(key).printed(level: 0) + ": " + fields[key]!.printed(level: level + 1)
+            }
+            return "{\n" + lines.joined(separator: ",\n") + "\n" + close + "}"
+        }
     }
 
     /// The value at a dotted path ("deploy.resources.cpus"), or null.

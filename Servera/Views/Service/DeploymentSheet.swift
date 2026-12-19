@@ -80,6 +80,10 @@ struct DeploymentMenuItems: View {
 struct DeploymentSheet: View {
     let context: ServiceContext
     @State var deployment: Deployment
+    /// On the Mac it is a panel over the service's (DeploymentsTab.tsx): back to the service, and
+    /// closing the service's panel too. Without them it is a sheet that dismisses itself.
+    var back: (() -> Void)?
+    var closePanel: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var tab: Tab?
     @State private var lines: [DeploymentLogLine] = []
@@ -107,13 +111,47 @@ struct DeploymentSheet: View {
     }
 
     private var current: Tab { tab ?? defaultTab }
+    private var isPanel: Bool { back != nil }
+
+    /// The page and its cards: a panel wears the service panel's surface, its cards surface-2 at
+    /// half (DeploymentDetails); a sheet the page's background and surface.
+    private var pageFill: Color {
+        #if os(macOS)
+        isPanel ? DS.surface : Theme.bg
+        #else
+        Theme.bg
+        #endif
+    }
+
+    private var cardFill: Color {
+        #if os(macOS)
+        isPanel ? DS.surface2.opacity(0.5) : Theme.surface
+        #else
+        Theme.surface
+        #endif
+    }
+
+    /// Back to the service when it is a panel; otherwise the sheet goes.
+    private func leave() {
+        if let back { back() } else { dismiss() }
+    }
     private var hasBuild: Bool { deployment.buildStartedAt != nil || !build.isEmpty }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
+                #if os(macOS)
+                if isPanel {
+                    panelHeader
+                    panelTabs
+                } else {
+                    header
+                    tabs
+                }
+                #else
                 header
                 tabs
+                #endif
                 Group {
                     switch current {
                     case .details: details
@@ -124,12 +162,12 @@ struct DeploymentSheet: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
             }
-            .background(Theme.bg)
+            .background(pageFill)
             #if os(macOS)
             // A Mac sheet shows no toolbar: the actions and Close sit in the header; Esc closes.
-            .onExitCommand { dismiss() }
+            .onExitCommand { leave() }
             .macKey(44, modifiers: []) { if current != .details { filterFocused = true } }
-            .frame(minWidth: 620, idealWidth: 720, minHeight: 480, idealHeight: 680)
+            .frame(minWidth: isPanel ? nil : 620, idealWidth: isPanel ? nil : 720, minHeight: isPanel ? nil : 480, idealHeight: isPanel ? nil : 680)
             #else
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -153,6 +191,9 @@ struct DeploymentSheet: View {
             .toast($toast)
         }
         .presentationBackground(Theme.bg)
+        #if os(macOS)
+        .background(isPanel ? DS.surface : Theme.bg)
+        #endif
         .task { await follow() }
     }
 
@@ -183,7 +224,7 @@ struct DeploymentSheet: View {
                 .buttonStyle(.plain)
                 .fixedSize()
                 .help("Deployment actions")
-                Button { dismiss() } label: {
+                Button { leave() } label: {
                     Image(systemName: "xmark").font(.ui.body.weight(.semibold)).frame(width: 28, height: 28).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -248,6 +289,9 @@ struct DeploymentSheet: View {
                         HStack {
                             Text("Configuration").font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fgMuted)
                             Spacer()
+                            #if os(macOS)
+                            DSSegmented(selection: $json, options: [(false, "Summary"), (true, "JSON")]).fixedSize()
+                            #else
                             Picker("Configuration view", selection: $json) {
                                 Text("Summary").tag(false)
                                 Text("JSON").tag(true)
@@ -255,9 +299,15 @@ struct DeploymentSheet: View {
                             .pickerStyle(.segmented)
                             .labelsHidden()
                             .fixedSize()
+                            #endif
                         }
                         .padding(.horizontal, 4)
                         if json {
+                            #if os(macOS)
+                            // The dashboard's code colours, as its CodeBlock.
+                            DSCodeBlock(title: "Configuration", code: config.prettyPrinted)
+                                .background(cardFill, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+                            #else
                             ScrollView(.horizontal) {
                                 Text(config.prettyPrinted)
                                     .font(.ui.caption.monospaced())
@@ -265,16 +315,25 @@ struct DeploymentSheet: View {
                                     .textSelection(.enabled)
                                     .padding(16)
                             }
-                            .background(Theme.surface, in: .rect(cornerRadius: Theme.card))
+                            .background(cardFill, in: .rect(cornerRadius: Theme.card))
+                            #endif
                         } else {
+                            #if os(macOS)
+                            // Side by side, as the dashboard's grid of two.
+                            HStack(alignment: .top, spacing: 12) {
+                                configCard("Build", rows: buildRows(config))
+                                configCard("Deploy", rows: deployRows(config))
+                            }
+                            #else
                             configCard("Build", rows: buildRows(config))
                             configCard("Deploy", rows: deployRows(config))
+                            #endif
                         }
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
+            .padding(.horizontal, isPanel ? 28 : 20)
+            .padding(.top, isPanel ? 24 : 20)
             .padding(.bottom, 40)
         }
     }
@@ -305,7 +364,99 @@ struct DeploymentSheet: View {
         .background(tone.opacity(tone == Theme.fgMuted ? 0.08 : 0.12), in: .rect(cornerRadius: Theme.card))
     }
 
+    @ViewBuilder
     private var source: some View {
+        #if os(macOS)
+        if isPanel { macSource } else { plainSource }
+        #else
+        plainSource
+        #endif
+    }
+
+    #if os(macOS)
+    /// The commit's message, and where it is: the author's avatar with the provider's mark, the
+    /// repository, branch and commit on one line (DeploymentDetails' Source).
+    private var macSource: some View {
+        let d = deployment
+        let image = d.source?.image ?? d.image
+        return HStack(alignment: .top, spacing: 14) {
+            MacDeploymentSource(deployment: d, item: context.item, size: 36).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(d.source?.message?.split(separator: "\n").first.map(String.init) ?? d.title)
+                    .ds(DS.Text.lead, .medium, leading: .snug).foregroundStyle(DS.fg).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    let place = [d.source?.repo, d.source?.branch].compactMap { $0 }.filter { !$0.isEmpty }
+                    if !place.isEmpty { Text(place.joined(separator: " · ")) }
+                    if let image, d.source?.commit == nil { Text(image).ds(DS.Text.caption, design: .mono).textSelection(.enabled) }
+                    if let sha = d.shortSHA, let url = commitURL {
+                        Link(destination: url) {
+                            HStack(spacing: 4) {
+                                Text("·")
+                                Text(sha).ds(DS.Text.caption, design: .mono).foregroundStyle(DS.fg)
+                                DSIcon(.externalLink, size: 12).foregroundStyle(DS.fgSubtle)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .ds(DS.Text.caption)
+                .foregroundStyle(DS.fgMuted)
+                .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20).padding(.vertical, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DS.surface2.opacity(0.5), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+    }
+
+    /// The panel's head (DeploymentsTab.tsx): back to the service, the name, commit and state, when
+    /// and why; the deployment's actions and a round close.
+    private var panelHeader: some View {
+        let d = deployment
+        return HStack(alignment: .center, spacing: 12) {
+            DSIconButton(.arrowLeft, label: "Back to deployments") { leave() }
+                .keyboardShortcut(.cancelAction)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(context.service.name).ds(DS.Text.title, .bold, leading: .tight, tracking: -0.02).foregroundStyle(DS.fg)
+                        if let sha = d.shortSHA { Text(sha).ds(DS.Text.subtitle, .medium, design: .mono).foregroundStyle(DS.fgMuted) }
+                    }
+                    .lineLimit(1)
+                    StatusPill(status: d.status)
+                }
+                Text("\(absolute(d.createdAt)) · \(triggerName(d.trigger))").ds(DS.Text.caption).foregroundStyle(DS.fgMuted)
+                if let note = d.changeMessage, !note.isEmpty {
+                    Text("“\(note)”").ds(DS.Text.body).foregroundStyle(DS.fg).padding(.top, 2)
+                }
+            }
+            Spacer(minLength: 8)
+            Menu {
+                DeploymentMenuItems(deployment: deployment, run: { action in Task { await act(action) } }, stop: { stopping = true })
+            } label: {
+                DSIcon(.ellipsis, size: 16).foregroundStyle(DS.fgMuted).frame(width: 28, height: 28).contentShape(.rect)
+            }
+            .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+            .help("Deployment actions")
+            MacRoundClose { (closePanel ?? leave)() }
+        }
+        .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 16)
+    }
+
+    private var panelTabs: some View {
+        var options: [(Tab, String)] = [(.details, "Details")]
+        if hasBuild { options.append((.build, "Build Logs")) }
+        options.append((.deploy, "Deploy Logs"))
+        return DSUnderlineTabs(selection: Binding(get: { current }, set: { tab = $0 }), options: options,
+                               size: DS.Text.lead, height: 44, spacing: 24)
+            .padding(.horizontal, 28)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .dsHairline(.bottom)
+    }
+    #endif
+
+    private var plainSource: some View {
         let d = deployment
         let image = d.source?.image ?? d.image
         return HStack(alignment: .top, spacing: 14) {
@@ -333,7 +484,7 @@ struct DeploymentSheet: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: .rect(cornerRadius: Theme.card))
+        .background(cardFill, in: .rect(cornerRadius: Theme.card))
     }
 
     /// The commit on GitHub, for a repository named owner/name.
@@ -407,7 +558,7 @@ struct DeploymentSheet: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: .rect(cornerRadius: Theme.card))
+        .background(cardFill, in: .rect(cornerRadius: Theme.card))
     }
 
     @ViewBuilder
@@ -475,7 +626,19 @@ struct DeploymentSheet: View {
             Text(title).font(.ui.subheadline.weight(.semibold)).foregroundStyle(Theme.fg).padding(.bottom, 6)
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if index > 0 { Rectangle().fill(Theme.border).frame(height: 1) }
-                if row.mono && row.value.count > 28 {
+                if row.value.contains("\n") {
+                    // A list (watch paths): one under another, at the right as the other values.
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(row.label).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
+                        Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 3) {
+                            ForEach(row.value.split(separator: "\n").map(String.init), id: \.self) { line in
+                                Text(line).font(.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 9)
+                } else if row.mono && row.value.count > 28 {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(row.label).font(.ui.subheadline).foregroundStyle(Theme.fgMuted)
                         Text(row.value).font(.ui.caption.monospaced()).foregroundStyle(Theme.fg).textSelection(.enabled)
@@ -498,7 +661,7 @@ struct DeploymentSheet: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: .rect(cornerRadius: Theme.card))
+        .background(cardFill, in: .rect(cornerRadius: Theme.card))
     }
 
     // MARK: Logs
@@ -543,7 +706,7 @@ struct DeploymentSheet: View {
                     .autocorrectionDisabled()
                     .foregroundStyle(Theme.fg)
                     .focused($filterFocused)
-                    .onExitCommand { if query.isEmpty { dismiss() } else { query = "" }; filterFocused = false }
+                    .onExitCommand { if query.isEmpty { leave() } else { query = "" }; filterFocused = false }
                     .help("Filter logs (/)")
             }
             .font(.ui.subheadline)
@@ -588,9 +751,17 @@ struct DeploymentSheet: View {
         return formatDuration(to.timeIntervalSince(from))
     }
 
+    /// "19 Dec 2026, 00:04:05", as the dashboard writes it (absoluteTime).
     private func absolute(_ date: Date) -> String {
-        date.formatted(Date.FormatStyle(date: .abbreviated, time: .standard, locale: Locale(identifier: "en_GB")))
+        Self.absoluteFormat.string(from: date)
     }
+
+    private static let absoluteFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_GB")
+        f.dateFormat = "d MMM yyyy, HH:mm:ss"
+        return f
+    }()
 
     private func act(_ action: DeploymentAction) async {
         do {
