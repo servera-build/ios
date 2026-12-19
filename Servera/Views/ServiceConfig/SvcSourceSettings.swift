@@ -105,6 +105,11 @@ private struct SvcRepoOrImageSource: View {
     @State private var before: JSONValue?
     @State private var disconnecting = false
     @State private var pickingRepo = false
+    #if os(macOS)
+    /// The repository's folders, read once Root directory or Watch paths is focused.
+    @State private var tree: MacRepoTree?
+    @State private var wantTree = false
+    #endif
 
     private var type: String { draft["source.type"].string ?? "" }
     private var isRepo: Bool { type == "repo" }
@@ -146,18 +151,18 @@ private struct SvcRepoOrImageSource: View {
         }
         if !editing, type == "image" { SvcAutoUpdateSetting(isDatabase: false, draft: $draft) }
         if isRepo, !editing {
+            #if os(macOS)
             SvcBranchSetting(repo: repo, draft: $draft)
+                .macRepoTree(repo: repo, branch: draft["source.branch"].string ?? "", want: wantTree, into: $tree)
+            #else
+            SvcBranchSetting(repo: repo, draft: $draft)
+            #endif
             SvcOptionalSetting(title: "Root directory", detail: "For monorepos: build from this folder.", keywords: "monorepo folder path",
                                addLabel: "Root Directory", hasValue: !(draft["source.rootDir"].string ?? "").isEmpty,
                                onClear: { draft["source.rootDir"] = .null }) {
                 #if os(macOS)
-                // The repository's folders, a click away (RootDirField's suggestions).
-                HStack(spacing: 10) {
-                    SvcTextField(placeholder: "/apps/api", text: $draft.text("source.rootDir"), mono: true)
-                    MacRepoTreeMenu(repo: repo, branch: draft["source.branch"].string ?? "", rootDir: rootDir, kind: .folders) {
-                        draft["source.rootDir"] = .string($0)
-                    }
-                }
+                MacPathField(placeholder: "/apps/api", text: $draft.text("source.rootDir"),
+                             suggestions: tree?.folderSuggestions(rootDir: rootDir), note: tree?.note) { wantTree = true }
                 #else
                 SvcTextField(placeholder: "/apps/api", text: $draft.text("source.rootDir"), mono: true)
                 #endif
@@ -166,21 +171,23 @@ private struct SvcRepoOrImageSource: View {
                                keywords: "gitignore glob patterns trigger", addLabel: "Watch Paths",
                                hasValue: !(draft["source.watchPaths"].array ?? []).isEmpty,
                                onClear: { draft["source.watchPaths"] = .null }) {
-                SvcTagList(values: Binding(get: { svcStrings(draft["source.watchPaths"]) },
-                                           set: { draft["source.watchPaths"] = $0.isEmpty ? .null : .array($0.map { .string($0) }) }),
-                           placeholder: "Add a pattern, e.g. /apps/api/**")
                 #if os(macOS)
-                MacRepoTreeMenu(repo: repo, branch: draft["source.branch"].string ?? "", rootDir: rootDir, kind: .patterns,
-                                exclude: svcStrings(draft["source.watchPaths"]), showsTitle: true) { pattern in
-                    draft["source.watchPaths"] = .array((svcStrings(draft["source.watchPaths"]) + [pattern]).map { .string($0) })
-                }
-                .padding(.top, 6)
+                MacPatternList(values: watchPaths, placeholder: "Add a pattern, e.g. /apps/api/**",
+                               suggestions: tree?.watchSuggestions(rootDir: rootDir), note: tree?.note,
+                               autofocus: svcStrings(draft["source.watchPaths"]).isEmpty) { wantTree = true }
+                #else
+                SvcTagList(values: watchPaths, placeholder: "Add a pattern, e.g. /apps/api/**")
                 #endif
             }
         }
     }
 
     private var rootDir: String { draft["source.rootDir"].string ?? "" }
+
+    private var watchPaths: Binding<[String]> {
+        Binding(get: { svcStrings(draft["source.watchPaths"]) },
+                set: { draft["source.watchPaths"] = $0.isEmpty ? .null : .array($0.map { .string($0) }) })
+    }
 
     /// With a root directory, what deploys without a pattern (SettingsTab.tsx's rootScope): the Mac.
     private var watchDetail: String {
