@@ -58,7 +58,7 @@ struct DBExtensionsSetting: View {
                 }
             }
         }
-        .sheet(isPresented: $picking) {
+        .modifier(DBPickerPresentation(isPresented: $picking) {
             if let all = list.value {
                 let mine = all.filter { $0.installed != nil || $0.declared }
                 DBExtensionPicker(available: all.filter { $0.installed == nil && !$0.declared } + mine.filter { added.contains($0.name) },
@@ -67,7 +67,7 @@ struct DBExtensionsSetting: View {
                     Task { await set(name, install: true) }
                 }
             }
-        }
+        })
         .confirmationDialog("Remove \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { e in
             Button("Remove", role: .destructive) { Task { await set(e.name, install: false) } }
@@ -164,6 +164,9 @@ private struct DBExtensionPicker: View {
             let b = dbCategories.firstIndex(of: $1.category) ?? -1
             return a != b ? a < b : $0.name < $1.name
         }
+        #if os(macOS)
+        macBody(found: found, categories: categories, matches: matches, featured: featured, rest: rest)
+        #else
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -212,6 +215,7 @@ private struct DBExtensionPicker: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .presentationDetents([.large])
+        #endif
     }
 
     private func group(_ title: String, _ items: [DBExtension]) -> some View {
@@ -233,3 +237,164 @@ private struct DBExtensionPicker: View {
         }
     }
 }
+
+/// The picker as a sheet on iPhone, as the dashboard's dialog on the Mac.
+private struct DBPickerPresentation<Picker: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    @ViewBuilder var picker: Picker
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.dsDialog(isPresented: $isPresented) { picker }
+        #else
+        content.sheet(isPresented: $isPresented) { picker }
+        #endif
+    }
+}
+
+#if os(macOS)
+extension DBExtensionPicker {
+    /// ExtensionPicker in its dialog: the search across the top, the categories down the left with
+    /// what each holds of the search, the extensions on the right in one card, Popular first.
+    func macBody(found: [DBExtension], categories: [String], matches: [DBExtension], featured: [DBExtension],
+                 rest: [DBExtension]) -> some View {
+        DSDialog(title: "Add an extension", description: "\(total) extensions this image ships. One click installs one in this database.",
+                 size: .xl) {
+            VStack(alignment: .leading, spacing: 16) {
+                DBExtensionSearch(text: $q)
+                HStack(alignment: .top, spacing: 16) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach([String?.none] + categories.map(Optional.some), id: \.self) { c in
+                                let n = c.map { c in found.filter { $0.category == c }.count } ?? found.count
+                                DBCategoryRow(title: c ?? "All", count: n, on: category == c) { category = c }
+                                    .opacity(n == 0 && category != c ? 0.45 : 1)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.never)
+                    .frame(width: 208)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if !featured.isEmpty {
+                                heading("Popular")
+                                ForEach(Array(featured.enumerated()), id: \.element.id) { i, e in macRow(e, line: i > 0) }
+                                heading("Everything else").dsHairline(.top)
+                            }
+                            ForEach(Array(rest.enumerated()), id: \.element.id) { i, e in macRow(e, line: i > 0) }
+                            if matches.isEmpty {
+                                Text("No extension matches “\(q)”.").ds(DS.Text.body).foregroundStyle(DS.fgMuted)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 40)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.automatic)
+                    .frame(maxWidth: .infinity)
+                    .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+                    .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+                }
+                .frame(height: 460)
+            }
+            // Room above the search for its focus ring, which the dialog's scroll area would cut.
+            .padding(.top, 4)
+        }
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title.uppercased())
+            .ds(DS.Text.micro, .medium, tracking: 0.05)
+            .foregroundStyle(DS.fgSubtle)
+            .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// ExtensionRow: the name, its version and whether it loads at start, what it does under it;
+    /// Install, or Installed once it is.
+    private func macRow(_ e: DBExtension, line: Bool) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(e.name).ds(DS.Text.lead, .medium).foregroundStyle(DS.fg).lineLimit(1).layoutPriority(1)
+                    Text(e.installed ?? e.version).ds(DS.Text.caption).foregroundStyle(DS.fgSubtle).lineLimit(1)
+                    if e.preload { Text("Loads at start").ds(DS.Text.caption).foregroundStyle(DS.fgMuted).lineLimit(1) }
+                }
+                if let comment = e.comment, !comment.isEmpty {
+                    Text(comment).ds(DS.Text.caption).foregroundStyle(DS.fgMuted).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if installed.contains(e.name) {
+                HStack(spacing: 6) {
+                    DSIcon(.check, size: 14)
+                    Text("Installed").ds(DS.Text.caption, .medium)
+                }
+                .foregroundStyle(DS.success)
+                .padding(.horizontal, 8)
+            } else {
+                DSButton("Install", variant: .outline, size: .sm, icon: .download, loading: installing == e.name) { install(e.name) }
+                    .disabled(installing != nil && installing != e.name)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .overlay(alignment: .top) { if line { DS.border.frame(height: 1) } }
+    }
+}
+
+/// The dialog's search: a tall field on surface-2 with the glass inside, the keyboard in it.
+private struct DBExtensionSearch: View {
+    @Binding var text: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            DSIcon(.search, size: 16).foregroundStyle(DS.fgSubtle)
+            TextField("", text: $text, prompt: Text("Find an extension: vector, geo, cron, uuid…").foregroundStyle(DS.fgSubtle))
+                .textFieldStyle(.plain)
+                .ds(DS.Text.lead, leading: .none)
+                .foregroundStyle(DS.fg)
+                .focused($focused)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .background(DS.surface2, in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+        .background {
+            if focused {
+                RoundedRectangle(cornerRadius: DS.Radius.card + 3, style: .continuous).fill(DS.accentSoft).padding(-3)
+            }
+        }
+        .contentShape(.rect)
+        .onTapGesture { focused = true }
+        .task {
+            try? await Task.sleep(for: .milliseconds(60))
+            focused = true
+        }
+    }
+}
+
+/// A category on the left: its name and how many of the search it holds; the chosen one raised.
+private struct DBCategoryRow: View {
+    let title: String
+    let count: Int
+    let on: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(title).ds(DS.Text.body, on ? .medium : .regular).lineLimit(1)
+                Spacer(minLength: 0)
+                Text("\(count)").ds(DS.Text.micro).monospacedDigit().foregroundStyle(DS.fgSubtle)
+            }
+            .foregroundStyle(on || hovering ? DS.fg : DS.fgMuted)
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .background(on ? DS.surface3 : hovering ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+#endif
