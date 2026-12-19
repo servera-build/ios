@@ -95,6 +95,9 @@ struct SvcMonitorsSection: View {
             case .failed(let reason):
                 SvcFailure(text: reason)
             case .loaded(let d):
+                #if os(macOS)
+                macLoaded(d)
+                #else
                 if !d.monitors.isEmpty {
                     CardList {
                         ForEach(d.monitors) { m in row(m) }
@@ -103,6 +106,7 @@ struct SvcMonitorsSection: View {
                 if adding { form(d.metrics) } else {
                     SmallButton(title: "Monitor", systemImage: "plus") { adding = true }
                 }
+                #endif
             }
         }
         .task(id: context.service.id) {
@@ -177,6 +181,85 @@ struct SvcMonitorsSection: View {
         .svcCard(padding: 0)
     }
 
+    #if os(macOS)
+    /// MonitorsSection: the monitors in one card, a hairline between them; the form as one row of
+    /// four fields (metric, when, threshold, minutes), what the metric measures under it.
+    @ViewBuilder
+    private func macLoaded(_ d: SvcMonitors) -> some View {
+        if !d.monitors.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(d.monitors.enumerated()), id: \.element.id) { i, m in
+                    macRow(m).overlay(alignment: .top) { if i > 0 { DS.border.frame(height: 1) } }
+                }
+            }
+            .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+            .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
+        }
+        if adding {
+            macForm(d.metrics)
+        } else {
+            DSButton("Monitor", variant: .outline, size: .sm, icon: .plus) { adding = true }
+        }
+    }
+
+    private func macRow(_ m: SvcMonitor) -> some View {
+        HStack(spacing: 8) {
+            DSIcon(.bellRing, size: 14).foregroundStyle(DS.fgMuted)
+            Text("\(Self.units[m.metric] ?? m.metric) \(m.comparison == "below" ? "<" : ">") \(formatted(m.threshold))\(Text(" for \(m.durationMinutes)m").foregroundStyle(DS.fgSubtle))")
+                .ds(DS.Text.body)
+                .foregroundStyle(DS.fg)
+                .lineLimit(1)
+            DSBadge(m.state, tone: m.state == "alerting" ? .danger : .success)
+            if let last = m.lastValue {
+                Text("now \(String(format: "%.1f", last))").ds(DS.Text.caption).monospacedDigit().foregroundStyle(DS.fgSubtle)
+            }
+            Spacer(minLength: 8)
+            Toggle("Enabled", isOn: Binding(get: { m.enabled }, set: { on in Task { await toggle(m, on) } }))
+                .toggleStyle(.ds)
+                .labelsHidden()
+            DSIconButton(.trash, label: "Delete monitor", size: .sm, iconSize: 14) { Task { await delete(m) } }
+        }
+        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 10)
+        .contextMenu {
+            Button("Delete Monitor", role: .destructive) { Task { await delete(m) } }
+        }
+    }
+
+    private func macForm(_ metrics: [String: String]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // grid-cols-[1.4fr_0.8fr_0.8fr_0.8fr]
+            SvcColumns(weights: [1.4, 0.8, 0.8, 0.8], spacing: 8) {
+                macField("Metric") { DSSelect(selection: $metric, options: metrics.keys.sorted().map { ($0, $0) }) }
+                macField("When") { DSSelect(selection: $comparison, options: [("above", "above"), ("below", "below")]) }
+                macField(Self.units[metric] ?? "Threshold") { SvcTextField(placeholder: "", text: $threshold) }
+                macField("For (min)") { SvcTextField(placeholder: "5", text: $minutes) }
+            }
+            if let description = metrics[metric] {
+                Text(description).ds(DS.Text.caption).foregroundStyle(DS.fgSubtle)
+            }
+            if let failure { SvcFailure(text: failure) }
+            HStack(spacing: 8) {
+                Spacer()
+                DSButton("Cancel", variant: .ghost, size: .sm) { adding = false }
+                    .keyboardShortcut(.cancelAction)
+                DSButton("Add Monitor", variant: .primary, size: .sm, loading: busy) { Task { await create() } }
+                    .disabled(Double(threshold) == nil)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
+    }
+
+    /// Field.tsx: the label over the control.
+    private func macField<Control: View>(_ label: String, @ViewBuilder control: () -> Control) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).ds(DS.Text.caption, .medium).foregroundStyle(DS.fgMuted).lineLimit(1)
+            control()
+        }
+    }
+    #endif
+
     private func load() async {
         do {
             data = .loaded(try await context.client.get("/services/\(context.service.id.uuidString)/monitors", query: context.query))
@@ -216,3 +299,35 @@ struct SvcMonitorsSection: View {
         }
     }
 }
+
+#if os(macOS)
+/// Columns sharing the width by weight, as a CSS grid of fr columns; each as tall as it needs,
+/// lined up at the bottom.
+struct SvcColumns: Layout {
+    let weights: [CGFloat]
+    var spacing: CGFloat = 8
+
+    private func widths(_ total: CGFloat, count: Int) -> [CGFloat] {
+        let w = (0..<count).map { $0 < weights.count ? weights[$0] : 1 }
+        let room = max(0, total - spacing * CGFloat(max(0, count - 1)))
+        let sum = w.reduce(0, +)
+        return w.map { room * $0 / sum }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let total = proposal.width ?? 600
+        let ws = widths(total, count: subviews.count)
+        let height = zip(subviews, ws).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+        return CGSize(width: total, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (view, w) in zip(subviews, widths(bounds.width, count: subviews.count)) {
+            let h = view.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
+            view.place(at: CGPoint(x: x, y: bounds.maxY - h), proposal: ProposedViewSize(width: w, height: h))
+            x += w + spacing
+        }
+    }
+}
+#endif
