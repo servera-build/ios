@@ -52,6 +52,13 @@ struct MacScrollCatcher: NSViewRepresentable {
                 }
                 let point = self.convert(inWindow, from: nil)
                 guard self.bounds.contains(point) else { return event }
+                // Something that scrolls itself is in front there (a palette's list over the
+                // canvas, a panel): the scroll is its own.
+                if let content = window.contentView,
+                   let hit = content.hitTest(content.convert(inWindow, from: nil)),
+                   hit.enclosingScrollView != nil || hit is NSScrollView {
+                    return event
+                }
                 return self.handle?(event, point) == true ? nil : event
             }
         }
