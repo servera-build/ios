@@ -39,15 +39,22 @@ final class DropRun {
     private let plan: DropPlan
     private let target: DropTarget
     private let projectName: String
-    /// The variables the person kept, by service id.
+    /// The variables each service gets, by service id: its .env's, the values asked for, and the
+    /// references to the databases added.
     private let variables: [String: [DropPlan.Variable]]
+    /// The databases to add first, and the Compose file's values.
+    private let databases: [DropPlan.Database]
+    private let composeValues: [String: String]
+    private var databasesMade: Set<String> = []
     /// Created so far, by plan service id: a retry does not make them twice.
     private var created: [String: UUID] = [:]
     private var uploaded: Set<String> = []
     private var composeDone = false
 
     init(client: APIClient, tree: any DropTree, plan: DropPlan, target: DropTarget, projectName: String,
-         variables: [String: [DropPlan.Variable]]) {
+         variables: [String: [DropPlan.Variable]], databases: [DropPlan.Database] = [], composeValues: [String: String] = [:]) {
+        self.databases = databases
+        self.composeValues = composeValues
         self.client = client
         self.tree = tree
         self.plan = plan
@@ -59,6 +66,7 @@ final class DropRun {
         var lines: [Line] = []
         if target.isNewProject { lines.append(Line(id: "project", title: "Create \(projectName)")) }
         if plan.kind == .compose { lines.append(Line(id: "compose", title: "Import the Compose file")) }
+        for d in databases { lines.append(Line(id: "db:\(d.template)", title: "Create \(d.name)")) }
         for s in plan.services {
             if plan.kind != .compose { lines.append(Line(id: "create:\(s.id)", title: "Create \(s.name)")) }
             lines.append(Line(id: "upload:\(s.id)", title: "Upload \(s.name)", detail: DropFormat.bytes(s.bytes)))
@@ -80,6 +88,11 @@ final class DropRun {
             if plan.kind == .compose, !composeDone {
                 try await step("compose") { try await self.importCompose(projectID, environmentID) }
                 composeDone = true
+            }
+            // Databases first: the apps' variables refer to them.
+            for d in databases where !databasesMade.contains(d.template) {
+                try await step("db:\(d.template)") { try await self.createDatabase(d, projectID) }
+                databasesMade.insert(d.template)
             }
             for s in plan.services {
                 if plan.kind != .compose, created[s.id] == nil {
@@ -122,12 +135,19 @@ final class DropRun {
         environmentID = made.environment.id
     }
 
-    private struct ComposeBody: Encodable, Sendable { let content: String }
+    private struct ComposeBody: Encodable, Sendable { let content: String; let values: [String: String]? }
+
+    private struct DatabaseBody: Encodable, Sendable { let name: String; let template: String }
+
+    private func createDatabase(_ d: DropPlan.Database, _ projectID: UUID) async throws {
+        let _: Made = try await client.call("POST", "/projects/\(projectID.uuidString)/services",
+                                            body: DatabaseBody(name: d.name, template: d.template))
+    }
     private struct Made: Decodable, Sendable { let id: UUID; let name: String }
 
     private func importCompose(_ projectID: UUID, _ environmentID: UUID) async throws {
         let made: [Made] = try await client.call("POST", "/projects/\(projectID.uuidString)/compose",
-                                                 body: ComposeBody(content: plan.compose ?? ""))
+                                                 body: ComposeBody(content: plan.compose ?? "", values: composeValues.isEmpty ? nil : composeValues))
         for s in plan.services {
             guard let match = made.first(where: { $0.name == s.name || $0.name == DropPlanner.slug(s.name) }) else {
                 throw DropRunError("The import made no service named \(s.name).")

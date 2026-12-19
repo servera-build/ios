@@ -552,6 +552,14 @@ enum MacDropFixtures {
             files = ["docker-compose.yml": "services:\n  web:\n    build:\n      context: ./web\n      dockerfile: Dockerfile\n  cache:\n    image: redis:7\n",
                      "web/Dockerfile": "FROM python:3.12-slim\nWORKDIR /app\nCOPY . .\nCMD [\"python\",\"-m\",\"http.server\",\"8000\"]\n",
                      "web/index.html": "<h1>compose web</h1>"]
+        case "prisma":
+            files = ["package.json": #"{"name":"prisma-app","scripts":{"start":"node index.js"}}"#,
+                     "prisma/schema.prisma": "datasource db {\n  provider = \"postgresql\"\n  url = env(\"DATABASE_URL\")\n}\n",
+                     ".env.example": "DATABASE_URL=postgresql://user:pass@localhost:5432/db\nAPI_KEY=your-key-here\nPORT=3000\n",
+                     ".env": "PORT=3000\n",
+                     "index.js": #"require("http").createServer((q,s)=>s.end("db="+(process.env.DATABASE_URL||"none").split("@")[1]+" key="+process.env.API_KEY)).listen(process.env.PORT||3000)"#]
+        case "php":
+            files = ["index.php": #"<?php echo "Hello from PHP " . PHP_VERSION;"#]
         default:
             files = ["a.jpg": "not a picture", "b.txt": "nope"]
         }

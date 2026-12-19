@@ -11,6 +11,11 @@ struct MacDropReview: View {
     @State private var name: String
     @State private var keepVariables = true
     @State private var run: DropRun?
+    /// The values typed for what the apps read, by service id and key; the Compose file's by key.
+    @State private var values: [String: [String: String]] = [:]
+    @State private var composeValues: [String: String] = [:]
+    /// The databases offered that the person keeps, by template.
+    @State private var databases: Set<String>
 
     init(installation: Installation, item: MacDropReviewItem, close: @escaping () -> Void, done: @escaping (HomeCreated) -> Void) {
         self.installation = installation
@@ -19,9 +24,24 @@ struct MacDropReview: View {
         self.done = done
         _plan = State(initialValue: item.plan)
         _name = State(initialValue: item.plan.name)
+        _databases = State(initialValue: Set(item.plan.databases.map(\.template)))
     }
 
     private var tooLarge: Bool { plan.bytes > DropArchive.maxBytes }
+    /// What a kept database fills: no field is asked for it.
+    private func filled(_ service: String, _ key: String) -> Bool {
+        plan.databases.contains { databases.contains($0.template) && $0.fills.contains { $0.service == service && $0.key == key } }
+    }
+    private var asked: [(DropPlan.Service, [DropPlan.Needed])] {
+        plan.services.compactMap { s in
+            let open = s.needed.filter { !filled(s.id, $0.key) }
+            return open.isEmpty ? nil : (s, open)
+        }
+    }
+    private var emptyCount: Int {
+        let apps = asked.reduce(0) { n, pair in n + pair.1.filter { (values[pair.0.id]?[$0.key] ?? "").isEmpty }.count }
+        return apps + plan.composeNeeded.filter { (composeValues[$0.key] ?? "").isEmpty }.count
+    }
     private var variableCount: Int { plan.services.reduce(0) { $0 + $1.variables.count } }
     private var canDeploy: Bool {
         !plan.services.isEmpty && !tooLarge && (!item.target.isNewProject || !name.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -88,6 +108,44 @@ struct MacDropReview: View {
                     }
                 }
             }
+            if !plan.databases.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Databases").ds(DS.Text.caption, .medium).foregroundStyle(DS.fgMuted)
+                    CardList {
+                        ForEach(plan.databases) { d in
+                            let what = d.fills.map(\.key)
+                            SetItemRow(title: "Add \(d.name)",
+                                       detail: "For \(Array(Set(what)).sorted().joined(separator: ", ")): set to its address, nothing to type.") {
+                                EmptyView()
+                            } trailing: {
+                                Toggle("Add \(d.name)", isOn: Binding(get: { databases.contains(d.template) },
+                                                                       set: { if $0 { databases.insert(d.template) } else { databases.remove(d.template) } }))
+                                    .toggleStyle(.ds).labelsHidden()
+                            }
+                        }
+                    }
+                }
+            }
+            if !asked.isEmpty || !plan.composeNeeded.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Needs values").ds(DS.Text.caption, .medium).foregroundStyle(DS.fgMuted)
+                    CardList {
+                        ForEach(plan.composeNeeded) { n in
+                            neededRow(n, value: Binding(get: { composeValues[n.key] ?? "" }, set: { composeValues[n.key] = $0 }))
+                        }
+                        ForEach(asked, id: \.0.id) { service, needed in
+                            ForEach(needed) { n in
+                                neededRow(n, service: asked.count > 1 ? service.name : nil,
+                                          value: Binding(get: { values[service.id]?[n.key] ?? "" },
+                                                         set: { values[service.id, default: [:]][n.key] = $0 }))
+                            }
+                        }
+                    }
+                    Text(emptyCount > 0 ? "\(projPlural(emptyCount, "variable")) left empty: not set now, and can be set later under Variables."
+                                         : "Set on the services before their first deploy.")
+                        .ds(DS.Text.caption).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if !plan.leftOutSecrets.isEmpty || !plan.leftOutDirs.isEmpty {
                 HStack(alignment: .top, spacing: 8) {
                     DSIcon(.lock, size: 13).foregroundStyle(DS.fgSubtle).padding(.top, 2)
@@ -105,6 +163,21 @@ struct MacDropReview: View {
                 note("\(DropFormat.bytes(plan.bytes)) to upload: this takes a while.", icon: .triangleExclamationPoint, tone: DS.warning)
             }
         }
+    }
+
+    /// A variable asked for: its name and where it was found, and the field for its value.
+    private func neededRow(_ n: DropPlan.Needed, service: String? = nil, value: Binding<String>) -> some View {
+        let secret = ["SECRET", "TOKEN", "PASSWORD", "KEY", "PRIVATE"].contains { n.key.uppercased().contains($0) }
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(n.key).ds(DS.Text.body, .medium, design: .mono).foregroundStyle(DS.fg).lineLimit(1)
+                Text([service, n.source].compactMap { $0 }.joined(separator: " · ")).ds(DS.Text.caption).foregroundStyle(DS.fgMuted)
+            }
+            Spacer(minLength: 12)
+            DSTextField(secret ? "Value" : (n.hint ?? "Value"), text: value, secure: secret, mono: true)
+                .frame(width: 260)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
     }
 
     private func serviceRow(_ s: DropPlan.Service) -> some View {
@@ -128,7 +201,7 @@ struct MacDropReview: View {
     @ViewBuilder
     private var unclear: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("No Dockerfile, package.json, requirements.txt, go.mod or other app this knows, and no index.html to serve.")
+            Text("No Dockerfile, no app Railpack builds (package.json, index.php, main.py, go.mod and the like) and no index.html to serve.")
                 .ds(DS.Text.body).foregroundStyle(DS.fgMuted).fixedSize(horizontal: false, vertical: true)
             if let dir = plan.staticFallback {
                 CardList {
@@ -211,10 +284,22 @@ struct MacDropReview: View {
 
     private func deploy() {
         guard canDeploy else { return }
-        let kept = Dictionary(plan.services.map { ($0.id, keepVariables ? $0.variables : []) }, uniquingKeysWith: { a, _ in a })
+        let chosen = plan.databases.filter { databases.contains($0.template) }
+        var kept: [String: [DropPlan.Variable]] = [:]
+        for s in plan.services {
+            var list = keepVariables ? s.variables : []
+            func put(_ key: String, _ value: String) {
+                list.removeAll { $0.key == key }
+                list.append(.init(key: key, value: value))
+            }
+            for (key, value) in values[s.id] ?? [:] where !value.isEmpty && !filled(s.id, key) { put(key, value) }
+            for d in chosen { for f in d.fills where f.service == s.id { put(f.key, d.reference) } }
+            kept[s.id] = list
+        }
         let projectName = DropPlanner.slug(name.isEmpty ? plan.name : name)
         let started = DropRun(client: installation.client(), tree: item.tree, plan: plan, target: item.target,
-                              projectName: projectName, variables: kept)
+                              projectName: projectName, variables: kept, databases: chosen,
+                              composeValues: composeValues.filter { !$0.value.isEmpty })
         withAnimation(.dsSoft(DS.Motion.slideIn)) { run = started }
         started.start()
     }

@@ -37,12 +37,41 @@ struct DropPlan: Sendable, Equatable {
         let bytes: Int64
         /// Variables from its .env, offered to the person.
         let variables: [Variable]
+        /// What it reads that has no value here.
+        var needed: [Needed] = []
     }
 
     struct Variable: Sendable, Equatable, Identifiable {
         var id: String { key }
         let key: String
         let value: String
+    }
+
+    /// A variable the app says it reads and the folder gives no value for: asked in the plan.
+    struct Needed: Sendable, Equatable, Identifiable {
+        var id: String { key }
+        let key: String
+        /// The example's value, shown as a hint, never used as the value.
+        let hint: String?
+        /// Where it was found: ".env.example", "schema.prisma", "the Compose file".
+        let source: String
+    }
+
+    /// A database the plan can add for variables that want one (DATABASE_URL, REDIS_URL…).
+    struct Database: Sendable, Equatable, Identifiable {
+        var id: String { template }
+        /// The database template's key and the service's name.
+        let template: String
+        let name: String
+        /// The variable of the database that holds its address.
+        let variable: String
+        /// What it fills: service id and the variable there.
+        let fills: [Fill]
+
+        struct Fill: Sendable, Equatable { let service: String; let key: String }
+
+        /// The value a filled variable takes: a reference to the database's address.
+        var reference: String { "${{\(name).\(variable)}}" }
     }
 
     let name: String
@@ -60,6 +89,10 @@ struct DropPlan: Sendable, Equatable {
     let warnings: [String]
     /// For an unclear drop: a folder of HTML that could be served as it is.
     let staticFallback: String?
+    /// The Compose file's variables without a value or a default.
+    var composeNeeded: [Needed] = []
+    /// Databases offered for the variables that want one.
+    var databases: [Database] = []
 
     static func == (a: DropPlan, b: DropPlan) -> Bool { a.name == b.name && a.services == b.services }
 }
@@ -83,8 +116,15 @@ enum DropPlanner {
     /// output and caches.
     static let prunedDirs: Set<String> = [".git", "node_modules", ".next", ".turbo", ".vercel", ".cache", "__pycache__",
                                           ".venv", "venv", "target", ".svelte-kit", ".nuxt", ".output", ".parcel-cache"]
-    static let markers = ["Dockerfile", "package.json", "requirements.txt", "pyproject.toml", "go.mod", "Gemfile",
-                          "composer.json", "Cargo.toml", "deno.json", "mix.exs", "pom.xml", "build.gradle"]
+    /// What makes a directory an app: a Dockerfile, or what Railpack builds from (its providers'
+    /// own detection rules, railpack.com/languages).
+    static let markers = ["Dockerfile", "package.json",
+                          "requirements.txt", "pyproject.toml", "Pipfile", "main.py", "app.py", "start.py", "bot.py", "server.py",
+                          "go.mod", "go.work", "main.go", "index.php", "composer.json", "Gemfile", "gradlew", "Cargo.toml",
+                          "deno.json", "deno.jsonc", "mix.exs", "gleam.toml", "CMakeLists.txt", "meson.build", "start.sh"]
+    /// Markers matched by their ending: .NET projects and Maven's pom files.
+    static let markerSuffixes = [".csproj"]
+    static let markerPrefixes = ["pom."]
 
     /// Whether a directory is left out of the walk (FolderTree's prune).
     @Sendable static func prune(_ dir: String) -> Bool {
@@ -102,6 +142,12 @@ enum DropPlanner {
     }
 
     static func plan(_ tree: any DropTree, pruned: [String] = []) -> DropPlan {
+        var plan = planBase(tree, pruned: pruned)
+        Needs.fill(&plan, tree: tree)
+        return plan
+    }
+
+    private static func planBase(_ tree: any DropTree, pruned: [String] = []) -> DropPlan {
         let all = tree.entries
         // Directories a zip carries are pruned here; a folder's were never walked.
         var leftDirs = Set(pruned.map { ($0 as NSString).lastPathComponent })
@@ -125,6 +171,27 @@ enum DropPlanner {
         let paths = Set(files.map(\.path))
         let sizes = Dictionary(files.map { ($0.path, $0.size) }, uniquingKeysWith: { a, _ in a })
         func has(_ dir: String, _ file: String) -> Bool { paths.contains(dir.isEmpty ? file : dir + "/" + file) }
+        /// What an app is, with the markers only an ending names (.NET, Maven) seen too.
+        func label(_ dir: String) -> String {
+            let found = stack(dir, has: has, text: text)
+            guard found == "App" else { return found }
+            let prefix = dir.isEmpty ? "" : dir + "/"
+            let own = paths.filter { $0.hasPrefix(prefix) && !$0.dropFirst(prefix.count).contains("/") }.map { String($0.dropFirst(prefix.count)) }
+            if own.contains(where: { $0.hasSuffix(".csproj") }) { return ".NET" }
+            if own.contains(where: { $0.hasPrefix("pom.") }) { return "Java" }
+            return found
+        }
+        /// A directory Railpack or a Dockerfile builds: one of the markers among its own files.
+        func isApp(_ dir: String) -> Bool {
+            if markers.contains(where: { has(dir, $0) }) { return true }
+            let prefix = dir.isEmpty ? "" : dir + "/"
+            return paths.contains { p in
+                guard p.hasPrefix(prefix) else { return false }
+                let name = String(p.dropFirst(prefix.count))
+                guard !name.contains("/") else { return false }
+                return markerSuffixes.contains { name.hasSuffix($0) } || markerPrefixes.contains { name.hasPrefix($0) }
+            }
+        }
         func under(_ dir: String) -> [String] {
             dir.isEmpty ? files.map(\.path) : files.map(\.path).filter { $0.hasPrefix(dir + "/") }
         }
@@ -155,7 +222,7 @@ enum DropPlanner {
                     warnings.append("\(service) builds from \(build.context), which is not in the folder")
                     continue
                 }
-                services.append(.init(name: service, dir: context, stack: build.dockerfile.map { _ in "Dockerfile" } ?? stack(context, has: has, text: text),
+                services.append(.init(name: service, dir: context, stack: build.dockerfile.map { _ in "Dockerfile" } ?? label(context),
                                       builder: nil, staticDir: nil, dockerfile: build.dockerfile, files: list,
                                       stripPrefix: context.isEmpty ? "" : context + "/", rootDir: nil, bytes: bytes(list), variables: []))
             }
@@ -174,18 +241,18 @@ enum DropPlanner {
                 let rest = p.dropFirst(parent.count + 1).split(separator: "/")
                 return rest.count >= 2 ? parent + "/" + rest[0] : nil
             })
-            for dir in children.sorted() where markers.contains(where: { has(dir, $0) }) {
+            for dir in children.sorted() where isApp(dir) {
                 // A package is an app only when it runs: a Dockerfile, or a start script.
                 if parent == "packages", !has(dir, "Dockerfile"),
                    !(text(dir + "/package.json")?.contains("\"start\"") ?? false) { continue }
                 apps.append(dir)
             }
         }
-        if apps.count >= 2 || (apps.count == 1 && !markers.contains(where: { has("", $0) })) {
+        if apps.count >= 2 || (apps.count == 1 && !isApp("")) {
             let services = apps.map { dir -> DropPlan.Service in
                 let list = workspace ? files.map(\.path) : under(dir)
                 let own = variables(dir)
-                return .init(name: slug((dir as NSString).lastPathComponent), dir: dir, stack: stack(dir, has: has, text: text),
+                return .init(name: slug((dir as NSString).lastPathComponent), dir: dir, stack: label(dir),
                              builder: nil, staticDir: nil, dockerfile: nil, files: list,
                              stripPrefix: workspace ? "" : dir + "/", rootDir: workspace ? dir : nil, bytes: bytes(list),
                              variables: merge(rootVariables, own))
@@ -196,9 +263,9 @@ enum DropPlanner {
         }
 
         // 3. One app at the root.
-        if markers.contains(where: { has("", $0) }) {
+        if isApp("") {
             let list = files.map(\.path)
-            let service = DropPlan.Service(name: name, dir: "", stack: stack("", has: has, text: text), builder: nil, staticDir: nil,
+            let service = DropPlan.Service(name: name, dir: "", stack: label(""), builder: nil, staticDir: nil,
                                            dockerfile: nil, files: list, stripPrefix: "", rootDir: nil, bytes: bytes(list),
                                            variables: rootVariables)
             return DropPlan(name: name, kind: .app, services: [service], compose: nil, composeBuilds: [:],
@@ -206,7 +273,8 @@ enum DropPlanner {
         }
 
         // 4. Static files.
-        if let site = ["", "public", "dist", "build", "site", "www", "docs"].first(where: { has($0, "index.html") }) {
+        if let site = ["", "public", "dist", "build", "site", "www", "docs"].first(where: { has($0, "index.html") })
+            ?? (has("", "Staticfile") ? "" : nil) {
             let list = files.map(\.path)
             let service = DropPlan.Service(name: name, dir: "", stack: "Static site", builder: "static",
                                            staticDir: site.isEmpty ? nil : site, dockerfile: nil, files: list, stripPrefix: "",
@@ -248,20 +316,27 @@ enum DropPlanner {
         }
         if has(dir, "Dockerfile") { return "Dockerfile" }
         if has(dir, "package.json") { return "Node.js" }
-        if has(dir, "requirements.txt") || has(dir, "pyproject.toml") {
+        if ["requirements.txt", "pyproject.toml", "Pipfile", "main.py", "app.py", "start.py", "bot.py", "server.py"].contains(where: { has(dir, $0) }) {
             let body = (text(p("requirements.txt")) ?? "") + (text(p("pyproject.toml")) ?? "")
             for (needle, name) in [("django", "Django"), ("fastapi", "FastAPI"), ("flask", "Flask")] where body.lowercased().contains(needle) {
                 return name
             }
             return "Python"
         }
-        if has(dir, "go.mod") { return "Go" }
+        if has(dir, "go.mod") || has(dir, "go.work") || has(dir, "main.go") { return "Go" }
         if has(dir, "Gemfile") { return (text(p("Gemfile"))?.contains("rails") ?? false) ? "Rails" : "Ruby" }
-        if has(dir, "composer.json") { return has(dir, "artisan") ? "Laravel" : "PHP" }
+        if has(dir, "composer.json") || has(dir, "index.php") {
+            if has(dir, "artisan") { return "Laravel" }
+            if text(p("composer.json"))?.contains("symfony/framework-bundle") ?? false { return "Symfony" }
+            return "PHP"
+        }
         if has(dir, "Cargo.toml") { return "Rust" }
-        if has(dir, "deno.json") { return "Deno" }
+        if has(dir, "deno.json") || has(dir, "deno.jsonc") { return "Deno" }
         if has(dir, "mix.exs") { return "Elixir" }
-        if has(dir, "pom.xml") || has(dir, "build.gradle") { return "Java" }
+        if has(dir, "gleam.toml") { return "Gleam" }
+        if has(dir, "gradlew") { return "Java" }
+        if has(dir, "CMakeLists.txt") || has(dir, "meson.build") { return "C++" }
+        if has(dir, "start.sh") { return "Shell" }
         return "App"
     }
 
@@ -417,5 +492,114 @@ enum ComposeBuilds {
             i = j
         }
         return out
+    }
+}
+
+/// What the folder's apps read without a value here (ADR 0083): the keys an example .env names
+/// that the .env does not give, a Prisma schema's env(), a Compose file's ${VAR} without a
+/// default; and the databases that would fill the addresses among them.
+enum Needs {
+    static let examples = [".env.example", ".env.sample", ".env.template", ".env.dist"]
+
+    static func fill(_ plan: inout DropPlan, tree: any DropTree) {
+        let entries = Dictionary(tree.entries.map { ($0.path, $0.size) }, uniquingKeysWith: { a, _ in a })
+        func text(_ path: String) -> String? {
+            guard let size = entries[path], size < 512 * 1024, let data = try? tree.data(path) else { return nil }
+            return String(data: data, encoding: .utf8)
+        }
+        func join(_ dir: String, _ name: String) -> String { dir.isEmpty ? name : dir + "/" + name }
+
+        if plan.kind == .compose, let compose = plan.compose {
+            plan.composeNeeded = composeVariables(compose).map { .init(key: $0, hint: nil, source: "the Compose file") }
+            return
+        }
+        var prismaProvider: [String: String] = [:]
+        for i in plan.services.indices {
+            let s = plan.services[i]
+            let have = Set(s.variables.map(\.key))
+            var needed: [DropPlan.Needed] = []
+            func add(_ key: String, _ hint: String?, _ source: String) {
+                guard !have.contains(key), !needed.contains(where: { $0.key == key }) else { return }
+                needed.append(.init(key: key, hint: hint.flatMap { $0.isEmpty ? nil : $0 }, source: source))
+            }
+            // The app's own example first, then the folder's.
+            for dir in Set([s.dir, ""]).sorted(by: { $0.count > $1.count }) {
+                for name in examples {
+                    guard let body = text(join(dir, name)) else { continue }
+                    for v in DotEnv.parse(body) { add(v.key, v.value, name) }
+                }
+            }
+            for dir in Set([s.dir, ""]) {
+                for path in [join(dir, "prisma/schema.prisma"), join(dir, "schema.prisma")] {
+                    guard let body = text(path) else { continue }
+                    for key in matches(#"env\(\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*\)"#, in: body) { add(key, nil, "schema.prisma") }
+                    if let provider = matches(#"provider\s*=\s*"(postgresql|postgres|mysql|mongodb|sqlite|sqlserver|cockroachdb)""#, in: body).first {
+                        prismaProvider[s.id] = provider
+                    }
+                }
+            }
+            plan.services[i].needed = needed
+        }
+
+        // Addresses a database can give, one database of each kind for every app that wants it.
+        var fills: [String: [DropPlan.Database.Fill]] = [:]
+        for s in plan.services {
+            for n in s.needed {
+                guard let template = database(for: n, prisma: prismaProvider[s.id]) else { continue }
+                fills[template, default: []].append(.init(service: s.id, key: n.key))
+            }
+        }
+        let names = ["postgres": ("Postgres", "DATABASE_URL"), "valkey": ("Redis", "REDIS_URL"),
+                     "mysql": ("MySQL", "MYSQL_URL"), "mongo": ("MongoDB", "MONGO_URL")]
+        plan.databases = fills.keys.sorted().compactMap { template in
+            guard let (name, variable) = names[template] else { return nil }
+            return DropPlan.Database(template: template, name: name, variable: variable, fills: fills[template] ?? [])
+        }
+    }
+
+    /// The database a variable asks for, by its name, its example's scheme, or Prisma's provider.
+    static func database(for n: DropPlan.Needed, prisma: String?) -> String? {
+        let key = n.key.uppercased()
+        let hint = (n.hint ?? "").lowercased()
+        if key.contains("REDIS") || key.contains("VALKEY") || hint.hasPrefix("redis") { return "valkey" }
+        if key.contains("MONGO") || hint.hasPrefix("mongodb") { return "mongo" }
+        if key.contains("MYSQL") || hint.hasPrefix("mysql") { return "mysql" }
+        let address = key == "DATABASE_URL" || key.hasPrefix("POSTGRES") && key.hasSuffix("URL") || key == "PG_URL"
+        guard address || hint.hasPrefix("postgres") else { return nil }
+        switch prisma {
+        case "mysql"?: return "mysql"
+        case "mongodb"?: return "mongo"
+        case "sqlite"?, "sqlserver"?: return nil
+        default: return "postgres"
+        }
+    }
+
+    /// A Compose file's ${NAME} and $NAME without a default (${NAME:-x}, ${NAME-x} have one).
+    static func composeVariables(_ text: String) -> [String] {
+        var out: [String] = []
+        for line in text.components(separatedBy: .newlines) where !line.trimmingCharacters(in: .whitespaces).hasPrefix("#") {
+            for key in matches(#"\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[-?])[^}]*)?\}"#, in: line, keepingDefaults: true) where !out.contains(key) {
+                out.append(key)
+            }
+            for key in matches(#"(?<![$\\])\$([A-Za-z_][A-Za-z0-9_]*)"#, in: line) where !out.contains(key) {
+                out.append(key)
+            }
+        }
+        return out
+    }
+
+    /// The first group of every match; with `keepingDefaults`, matches with a default (group 2 is
+    /// "-" or ":-") are left out, and those that demand a value ("?", ":?") kept.
+    static func matches(_ pattern: String, in text: String, keepingDefaults: Bool = false) -> [String] {
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let ns = text as NSString
+        return re.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { m in
+            guard m.numberOfRanges > 1, m.range(at: 1).location != NSNotFound else { return nil }
+            if keepingDefaults, m.numberOfRanges > 2, m.range(at: 2).location != NSNotFound {
+                let op = ns.substring(with: m.range(at: 2))
+                if op.hasSuffix("-") { return nil }
+            }
+            return ns.substring(with: m.range(at: 1))
+        }
     }
 }
