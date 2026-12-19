@@ -404,18 +404,31 @@ struct ProjectView: View {
 /// both ways, once round the edge every 1.8 seconds.
 struct NodeBusyRing: View {
     var body: some View {
+        // Drawn afresh each frame: a gradient shape whose angle changes every frame is handed to a
+        // layer that eases between old and new values, so the arc jumped back and forth.
         TimelineView(.animation) { timeline in
-            let turn = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
-            RoundedRectangle(cornerRadius: Theme.card + 2, style: .continuous)
-                .strokeBorder(
-                    AngularGradient(stops: [.init(color: .clear, location: 0), .init(color: Theme.warning, location: 70.0 / 360),
-                                            .init(color: .clear, location: 150.0 / 360), .init(color: .clear, location: 1)],
-                                    center: .center, angle: .degrees(turn * 360 - 90)),
-                    lineWidth: 2)
-                .padding(-2)
+            NodeBusyArc(turn: timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8)
         }
+        .padding(-2)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// The arc at one moment of its turn: two points outside the card, corners concentric with its.
+private struct NodeBusyArc: View {
+    let turn: Double
+
+    var body: some View {
+        let gradient = Gradient(stops: [Gradient.Stop(color: .clear, location: 0), Gradient.Stop(color: Theme.warning, location: 70.0 / 360),
+                                        Gradient.Stop(color: .clear, location: 150.0 / 360), Gradient.Stop(color: .clear, location: 1)])
+        let radius = CGFloat(Theme.card) + 1
+        let angle = Angle.degrees(turn * 360 - 90)
+        return SwiftUI.Canvas { context, size in
+            let path = RoundedRectangle(cornerRadius: radius).path(in: CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1))
+            context.stroke(path, with: .conicGradient(gradient, center: CGPoint(x: size.width / 2, y: size.height / 2), angle: angle),
+                           lineWidth: 2)
+        }
     }
 }
 
