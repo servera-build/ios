@@ -37,6 +37,8 @@ struct MacDropReviewItem: Identifiable {
     let tree: any DropTree
     let plan: DropPlan
     let target: DropTarget
+    /// The repository the folder is a clone of, when it is one.
+    let git: DropGit?
     /// The dropped file, kept open for reading until the review ends.
     let url: URL
     let scoped: Bool
@@ -195,17 +197,17 @@ private struct MacFolderDrop: ViewModifier {
         let finalTarget = target
         Task {
             do {
-                let (tree, plan) = try await Task.detached(priority: .userInitiated) { () throws -> (any DropTree, DropPlan) in
+                let (tree, plan, git) = try await Task.detached(priority: .userInitiated) { () throws -> (any DropTree, DropPlan, DropGit?) in
                     let isZip = url.pathExtension.lowercased() == "zip"
                     if isZip {
                         let tree = try ZipTree(url: url)
-                        return (tree, DropPlanner.plan(tree))
+                        return (tree, DropPlanner.plan(tree), DropGit.read(folder: nil, tree: tree))
                     }
                     let tree = try FolderTree(url: url, prune: DropPlanner.prune)
-                    return (tree, DropPlanner.plan(tree, pruned: tree.pruned))
+                    return (tree, DropPlanner.plan(tree, pruned: tree.pruned), DropGit.read(folder: url, tree: tree))
                 }.value
                 withAnimation(.dsSoft(DS.Motion.slideIn)) { reading = false }
-                review = MacDropReviewItem(tree: tree, plan: plan, target: finalTarget, url: url, scoped: scoped)
+                review = MacDropReviewItem(tree: tree, plan: plan, target: finalTarget, git: git, url: url, scoped: scoped)
             } catch {
                 withAnimation(.dsSoft(DS.Motion.slideIn)) { reading = false }
                 if scoped { url.stopAccessingSecurityScopedResource() }
@@ -558,6 +560,12 @@ enum MacDropFixtures {
                      ".env.example": "DATABASE_URL=postgresql://user:pass@localhost:5432/db\nAPI_KEY=your-key-here\nPORT=3000\n",
                      ".env": "PORT=3000\n",
                      "index.js": #"require("http").createServer((q,s)=>s.end("db="+(process.env.DATABASE_URL||"none").split("@")[1]+" key="+process.env.API_KEY)).listen(process.env.PORT||3000)"#]
+        case "git":
+            files = ["package.json": #"{"name":"dijital-gardirop","scripts":{"start":"node index.js"}}"#, "index.js": "console.log(1)",
+                     ".git/config": "[remote \"origin\"]\n\turl = git@github.com:tayfunerbilen/dijital-gardirop.git\n",
+                     ".git/HEAD": "ref: refs/heads/main\n",
+                     ".git/refs/heads/main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+                     ".git/refs/remotes/origin/main": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"]
         case "php":
             files = ["index.php": #"<?php echo "Hello from PHP " . PHP_VERSION;"#]
         default:

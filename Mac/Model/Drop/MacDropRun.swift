@@ -46,13 +46,18 @@ final class DropRun {
     private let databases: [DropPlan.Database]
     private let composeValues: [String: String]
     private var databasesMade: Set<String> = []
+    /// Built from this repository instead of the files on the Mac: its source.repo and branch.
+    private let repo: (source: String, name: String, branch: String?)?
+    private var deployed: Set<String> = []
     /// Created so far, by plan service id: a retry does not make them twice.
     private var created: [String: UUID] = [:]
     private var uploaded: Set<String> = []
     private var composeDone = false
 
     init(client: APIClient, tree: any DropTree, plan: DropPlan, target: DropTarget, projectName: String,
-         variables: [String: [DropPlan.Variable]], databases: [DropPlan.Database] = [], composeValues: [String: String] = [:]) {
+         variables: [String: [DropPlan.Variable]], databases: [DropPlan.Database] = [], composeValues: [String: String] = [:],
+         repo: (source: String, name: String, branch: String?)? = nil) {
+        self.repo = repo
         self.databases = databases
         self.composeValues = composeValues
         self.client = client
@@ -69,7 +74,11 @@ final class DropRun {
         for d in databases { lines.append(Line(id: "db:\(d.template)", title: "Create \(d.name)")) }
         for s in plan.services {
             if plan.kind != .compose { lines.append(Line(id: "create:\(s.id)", title: "Create \(s.name)")) }
-            lines.append(Line(id: "upload:\(s.id)", title: "Upload \(s.name)", detail: DropFormat.bytes(s.bytes)))
+            if let repo {
+                lines.append(Line(id: "deploy:\(s.id)", title: "Deploy \(s.name) from \(repo.name)"))
+            } else {
+                lines.append(Line(id: "upload:\(s.id)", title: "Upload \(s.name)", detail: DropFormat.bytes(s.bytes)))
+            }
         }
         self.lines = lines
     }
@@ -98,7 +107,12 @@ final class DropRun {
                 if plan.kind != .compose, created[s.id] == nil {
                     try await step("create:\(s.id)") { try await self.createService(s, projectID, environmentID) }
                 }
-                if !uploaded.contains(s.id) {
+                if repo != nil {
+                    if !deployed.contains(s.id) {
+                        try await step("deploy:\(s.id)") { try await self.deployFromRepo(s, environmentID) }
+                        deployed.insert(s.id)
+                    }
+                } else if !uploaded.contains(s.id) {
                     try await step("upload:\(s.id)") { try await self.upload(s, environmentID) }
                     uploaded.insert(s.id)
                 }
@@ -160,7 +174,13 @@ final class DropRun {
     }
 
     private struct ServiceBody: Encodable, Sendable {
-        struct Source: Encodable, Sendable { let rootDir: String? }
+        struct Source: Encodable, Sendable {
+            var type: String?
+            var repo: String?
+            var branch: String?
+            var rootDir: String?
+            var autoDeploy: Bool?
+        }
         let name: String
         let source: Source?
         let variables: [String: String]?
@@ -169,7 +189,14 @@ final class DropRun {
 
     private func createService(_ s: DropPlan.Service, _ projectID: UUID, _ environmentID: UUID) async throws {
         let kept = variables[s.id] ?? []
-        let body = ServiceBody(name: s.name, source: s.rootDir.map { .init(rootDir: $0) },
+        // From the repository: the app's directory in it, redeployed on every push. From the files:
+        // a workspace's app keeps its directory as its root.
+        let source: ServiceBody.Source? = if let repo {
+            .init(type: "repo", repo: repo.source, branch: repo.branch, rootDir: s.dir.isEmpty ? nil : s.dir, autoDeploy: true)
+        } else {
+            s.rootDir.map { .init(rootDir: $0) }
+        }
+        let body = ServiceBody(name: s.name, source: source,
                                variables: kept.isEmpty ? nil : Dictionary(kept.map { ($0.key, $0.value) }, uniquingKeysWith: { _, b in b }),
                                deploy: false)
         let made: Made = try await client.call("POST", "/projects/\(projectID.uuidString)/services", body: body)
@@ -181,6 +208,21 @@ final class DropRun {
                 if let dockerfile = s.dockerfile { config["build.dockerfilePath"] = .string(dockerfile) }
             }
         }
+    }
+
+    /// The repository's build: a Compose service gets the repository as its source first.
+    private func deployFromRepo(_ s: DropPlan.Service, _ environmentID: UUID) async throws {
+        guard let serviceID = created[s.id], let repo else { throw DropRunError("\(s.name) was not created.") }
+        if plan.kind == .compose {
+            try await configure(serviceID, environmentID) { config in
+                config["source.type"] = .string("repo")
+                config["source.repo"] = .string(repo.source)
+                if let branch = repo.branch { config["source.branch"] = .string(branch) }
+                if !s.dir.isEmpty { config["source.rootDir"] = .string(s.dir) }
+                config["source.autoDeploy"] = .bool(true)
+            }
+        }
+        try await client.send("POST", "/services/\(serviceID.uuidString)/deployments", query: ["environment": environmentID.uuidString])
     }
 
     private func configure(_ serviceID: UUID, _ environmentID: UUID, _ change: (inout JSONValue) -> Void) async throws {

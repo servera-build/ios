@@ -17,7 +17,7 @@ import UserNotifications
 ///   real pointer pass, so captures show no hover.
 /// - `-macSettings <pane>|mac.<notifications|appearance|installations>` opens Settings on a pane.
 /// - `-macPalette add|all` opens the command palette.
-/// - `-macDropFixture static|node|mono|compose|prisma|php|photos` drops a folder written in the app's container
+/// - `-macDropFixture static|node|mono|compose|prisma|php|git|photos` drops a folder written in the app's container
 ///   on the projects page, as if from Finder (MacFolderDrop); `-macDropSimulate YES` makes the
 ///   pointer drag a folder while it is over the page, to look at the liquid without Finder.
 /// - `-macDeliveredNotifications YES` logs the notifications Notification Center holds for the app
