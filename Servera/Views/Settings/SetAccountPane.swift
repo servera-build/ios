@@ -125,37 +125,39 @@ struct SetAccountPane: View {
         }
     }
 
-    // MARK: Phones
+    // MARK: Apps
 
+    /// The apps paired with the account, on an iPhone, an iPad or a Mac (DevicesCard.tsx).
     private var phones: some View {
-        SetSection(title: "Phones", count: devices.value.flatMap { $0.isEmpty ? nil : $0.count },
-                   info: "The Servera app on your iPhone. Each phone signs in on its own, and stops the moment you unpair it.") {
-            SmallButton(title: "Connect a Phone") { dashboard = SetDashboardOnly(title: "Connect a Phone", pane: "account") }
+        SetSection(title: "Apps", count: devices.value.flatMap { $0.isEmpty ? nil : $0.count },
+                   info: "The Servera app on your iPhone or Mac. Each signs in on its own, and stops the moment you unpair it.") {
+            SmallButton(title: "Connect an App") { dashboard = SetDashboardOnly(title: "Connect an App", pane: "account") }
         } content: {
             LoadableView(state: devices, skeletonRows: 1, retry: load) { list in
                 CardList {
-                    if list.isEmpty { EmptyRow(text: "No phone yet.") }
+                    if list.isEmpty { EmptyRow(text: "No app yet.") }
                     ForEach(sorted(list)) { d in deviceRow(d) }
                 }
             }
         }
     }
 
-    /// This iPhone first, then the others as the server lists them (newest first).
+    /// This device first, then the others as the server lists them (newest first).
     private func sorted(_ list: [SetDevice]) -> [SetDevice] {
         list.filter { $0.id == session.installation.deviceID } + list.filter { $0.id != session.installation.deviceID }
     }
 
     private func deviceRow(_ d: SetDevice) -> some View {
         let mine = d.id == session.installation.deviceID
+        let kind = Self.kind(of: d)
         let used = mine ? nil : d.lastUsedAt.map { "Active \(setRelative($0))" } ?? "Not used yet"
         let detail = [d.model, "paired \(setRelative(d.createdAt))"].filter { !$0.isEmpty }.joined(separator: " · ") + (used.map { "\n\($0)" } ?? "")
         return SetItemRow(title: d.name, detail: detail) {
-            SetMark(name: "iphone", size: 18, tone: Theme.fgMuted)
+            SetMark(name: kind == "Mac" ? "laptopcomputer" : "iphone", size: 18, tone: Theme.fgMuted)
         } trailing: {
-            if mine { SetStateLabel(text: "This iPhone", tone: Theme.success) }
+            if mine { SetStateLabel(text: "This \(kind)", tone: Theme.success) }
             SetMoreMenu(label: "More for \(d.name)") {
-                Button(mine ? "Unpair This iPhone…" : "Unpair…", systemImage: "iphone.slash", role: .destructive) { unpairing = d }
+                Button(mine ? "Unpair This \(kind)…" : "Unpair…", systemImage: "iphone.slash", role: .destructive) { unpairing = d }
             }
         }
         .accessibilityIdentifier(mine ? "device-this" : "device-\(d.id.uuidString)")
@@ -164,6 +166,12 @@ struct SetAccountPane: View {
                         : "The app on it signs out at once. You can connect it again with a new code.") {
             Task { await unpair(d) }
         }
+    }
+
+    /// What an app runs on, from the model it paired with (Mac15,14, iPad17,2, iPhone19,4).
+    private static func kind(of d: SetDevice) -> String {
+        if d.model.hasPrefix("Mac") || d.model.hasPrefix("iMac") { return "Mac" }
+        return d.model.hasPrefix("iPad") ? "iPad" : "iPhone"
     }
 
     private func load() async {

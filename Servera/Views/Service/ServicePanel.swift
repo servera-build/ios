@@ -380,6 +380,7 @@ extension DSIcons {
     /// The dashboard's icon for an SF Symbol name the shared views use.
     init?(symbol: String) {
         let map: [String: DSIcons] = [
+            "iphone": .smartphone, "laptopcomputer": .laptop,
             "plus": .plus, "arrow.clockwise": .rotateCw, "arrow.counterclockwise": .rotateCcw, "arrow.up.right": .arrowUpRight, "arrow.up.right.square": .externalLink,
             "play.fill": .play, "arrow.uturn.backward": .undo2, "arrow.up.left.and.arrow.down.right": .expand,
             "archivebox": .archive, "trash": .trash, "text.alignleft": .scrollText, "sparkles": .sparkles,

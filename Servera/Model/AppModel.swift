@@ -4,6 +4,7 @@ import Observation
 import UIKit
 #else
 import AppKit
+import IOKit
 #endif
 import WidgetKit
 
@@ -136,9 +137,19 @@ final class AppModel {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    /// The hardware model, as "iPhone17,1"; the simulator says so. On a Mac, as "Mac16,1".
+    /// The hardware model, as "iPhone17,1", which the installation lists by its product name; the
+    /// simulator says so. A Mac with Apple silicon names itself, as "Mac Studio (2025)"; another
+    /// Mac sends its identifier, as "MacBookPro16,1".
     private static func modelName() -> String {
         #if os(macOS)
+        let product = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/product")
+        defer { if product != 0 { IOObjectRelease(product) } }
+        if product != 0,
+           let value = IORegistryEntryCreateCFProperty(product, "product-name" as CFString, kCFAllocatorDefault, 0)?
+               .takeRetainedValue() as? Data,
+           case let name = String(decoding: value.prefix { $0 != 0 }, as: UTF8.self), !name.isEmpty {
+            return name
+        }
         var size = 0
         sysctlbyname("hw.model", nil, &size, nil, 0)
         var model = [CChar](repeating: 0, count: max(size, 1))
