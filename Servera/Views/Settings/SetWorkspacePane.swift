@@ -94,8 +94,7 @@ private struct SetLogoRow: View {
     let workspace: Session.Workspace
     @Binding var toast: Toast?
     @Environment(Session.self) private var session
-    @State private var picked: PhotosPickerItem?
-    /// The Mac's open panel for the logo file.
+    /// The picker for the logo: the Mac's open panel, a phone's photo library or Files.
     @State private var choosing = false
     @State private var image: UIImage?
     @State private var uploading = false
@@ -115,7 +114,8 @@ private struct SetLogoRow: View {
             HStack(spacing: 14) {
                 logo
                     .overlay {
-                        PhotosPicker(selection: $picked, matching: .images) { Color.clear.contentShape(.rect) }
+                        Button { choosing = true } label: { Color.clear.contentShape(.rect) }
+                            .buttonStyle(.plain)
                             .accessibilityLabel(workspace.logo == nil ? "Upload a logo" : "Replace the logo")
                     }
                 VStack(alignment: .leading, spacing: 2) {
@@ -125,7 +125,7 @@ private struct SetLogoRow: View {
                 }
             }
             HStack(spacing: 8) {
-                PhotosPicker(selection: $picked, matching: .images) {
+                Button { choosing = true } label: {
                     Text(pick)
                         .font(.ui.subheadline.weight(.medium))
                         .foregroundStyle(Theme.fg)
@@ -151,10 +151,7 @@ private struct SetLogoRow: View {
             guard let address = workspace.logo, !address.isEmpty else { image = nil; return }
             if let data = try? await session.client.data(at: address) { image = UIImage(data: data) }
         }
-        .onChange(of: picked) {
-            guard let picked else { return }
-            Task { await upload(try? await picked.loadTransferable(type: Data.self)) }
-        }
+        .imagePicker(isPresented: $choosing) { data in Task { await upload(data) } }
     }
 
     private var logo: some View {
@@ -185,7 +182,7 @@ private struct SetLogoRow: View {
     /// The picture's centre as a 256-pixel square PNG: what the server keeps as the logo.
     private func upload(_ data: Data?) async {
         uploading = true
-        defer { uploading = false; picked = nil }
+        defer { uploading = false }
         guard let data, let source = UIImage(data: data),
               let png = Self.square(source) else {
             toast = Toast(text: "This image cannot be read. Choose a PNG, JPEG or WebP file.", failed: true)
@@ -410,7 +407,7 @@ extension SetLogoRow {
             guard let address = workspace.logo, !address.isEmpty else { image = nil; return }
             if let data = try? await session.client.data(at: address) { image = UIImage(data: data) }
         }
-        .imageFileImporter(isPresented: $choosing) { data in Task { await upload(data) } }
+        .imagePicker(isPresented: $choosing) { data in Task { await upload(data) } }
     }
 }
 

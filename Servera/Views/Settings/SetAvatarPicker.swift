@@ -1,13 +1,12 @@
-import PhotosUI
 import SwiftUI
 
-/// The account's picture (ADR 0084): a tap picks a photo, cropped to a square from its centre and
-/// sent as a 256-pixel JPEG; Change on the picture, Remove under it. Without one, the initials.
+/// The account's picture (ADR 0084): a tap picks an image (a file on the Mac; the photo library or
+/// Files on a phone), cropped to a square from its centre and sent as a 256-pixel JPEG; Change on
+/// the picture, Remove under it. Without one, the initials.
 struct SetAvatarPicker: View {
     @Environment(Session.self) private var session
     let name: String
     var size: CGFloat = 48
-    @State private var picked: PhotosPickerItem?
     @State private var choosing = false
     @State private var uploading = false
     @State private var removing = false
@@ -37,7 +36,7 @@ struct SetAvatarPicker: View {
                 .contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .photosPicker(isPresented: $choosing, selection: $picked, matching: .images)
+            .imagePicker(isPresented: $choosing) { data in Task { await upload(data) } }
             .onHover { hovering = $0 }
             .accessibilityLabel(avatar == nil ? "Upload a picture" : "Change your picture")
             if avatar != nil {
@@ -48,16 +47,12 @@ struct SetAvatarPicker: View {
                     .disabled(removing)
             }
         }
-        .onChange(of: picked) {
-            guard let picked else { return }
-            Task { await upload(try? await picked.loadTransferable(type: Data.self)) }
-        }
         .toast($toast)
     }
 
     private func upload(_ data: Data?) async {
         uploading = true
-        defer { uploading = false; picked = nil }
+        defer { uploading = false }
         guard let data, let source = UIImage(data: data), let jpeg = Self.square(source) else {
             toast = Toast(text: "This image cannot be read. Choose a PNG, JPEG or HEIC photo.", failed: true)
             return

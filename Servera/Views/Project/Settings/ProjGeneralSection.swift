@@ -124,7 +124,6 @@ struct ProjLogoPicker: View {
     let logo: String?
     let label: String
     let changed: () async -> Void
-    @State private var item: PhotosPickerItem?
     @State private var choosing = false
     @State private var busy = false
     @State private var failure: String?
@@ -175,16 +174,7 @@ struct ProjLogoPicker: View {
         .fixedSize()
         #endif
         .accessibilityLabel(logo == nil ? "Upload a logo for \(label)" : "Change the logo of \(label)")
-        #if os(macOS)
-        .imageFileImporter(isPresented: $choosing) { data in Task { await upload(data) } }
-        #else
-        .photosPicker(isPresented: $choosing, selection: $item, matching: .images)
-        .onChange(of: item) {
-            guard let item else { return }
-            self.item = nil
-            Task { await upload(try? await item.loadTransferable(type: Data.self)) }
-        }
-        #endif
+        .imagePicker(isPresented: $choosing) { data in Task { await upload(data) } }
         .alert("Logo not changed", isPresented: Binding(present: $failure)) {
             Button("OK", role: .cancel) {}
         } message: {
