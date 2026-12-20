@@ -128,6 +128,8 @@ final class HostService: @unchecked Sendable {
                 defer { self.locked { self.busy = false } }
                 guard self.powerOff() else { return self.fail("The VM did not stop") }
                 _ = self.lima(["delete", "--force", self.vm])
+                // And the Ubuntu image it was made from: nothing of the server is left.
+                _ = self.lima(["prune"])
                 self.locked {
                     self.wanted = false
                     self.status = HostStatus(version: self.status.version)
