@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// Settings → Profile & security (AccountSection.tsx, DevicesCard.tsx): who you are, how you sign
-/// in, where you are signed in, and the phones paired with the account. The server lets only a
-/// dashboard session change how an account signs in (and read its sessions), so those actions open
-/// the dashboard; the phones are managed here.
+/// in, where you are signed in, and the apps paired with the account. On the Mac all of it is done
+/// here, confirming the password where the installation asks (ADR 0079, `MacAccountSecurity.swift`);
+/// the iPhone 1.0 opens the dashboard for the name, how the account signs in and its sessions.
 struct SetAccountPane: View {
     @Environment(Session.self) private var session
     @Environment(AppModel.self) private var model
@@ -11,6 +11,13 @@ struct SetAccountPane: View {
     @State private var unpairing: SetDevice?
     @State private var dashboard: SetDashboardOnly?
     @State private var toast: Toast?
+    #if os(macOS)
+    @State private var accountSecurity: Loadable<MacAccountSecurity> = .loading
+    @State private var gate = MacIdentityGate()
+    @State private var changingPassword = false
+    @State private var pairing: MacPairing?
+    @State private var connectingApp = false
+    #endif
 
     var body: some View {
         SetPaneBody(pane: .account) {
@@ -23,6 +30,34 @@ struct SetAccountPane: View {
         .task { await load() }
         .dashboardOnly($dashboard)
         .toast($toast)
+        #if os(macOS)
+        .macConfirmIdentity(gate, twoStep: accountSecurity.value?.twoStep ?? session.user?.twoStep == true, client: session.client)
+        .dsDialog(isPresented: $changingPassword) {
+            MacChangePasswordDialog(twoStep: accountSecurity.value?.twoStep ?? session.user?.twoStep == true) {
+                changingPassword = false
+            } changed: {
+                changingPassword = false
+                toast = Toast(text: "Password changed. Your browser sessions were signed out.")
+                Task { await load() }
+            }
+        }
+        #if DEBUG
+        // -macAccountPreview pairing: the Connect an App dialog with a made-up code.
+        .task {
+            if UserDefaults.standard.string(forKey: "macAccountPreview") == "pairing" {
+                try? await Task.sleep(for: .seconds(1))
+                pairing = MacPairing(link: "servera://pair?code=preview&id=0&url=http%3A%2F%2Fservera.localhost", expiresAt: .now.addingTimeInterval(120))
+            }
+        }
+        #endif
+        .dsDialog(item: $pairing) { first in
+            MacConnectAppDialog(first: first, known: devices.value?.map(\.id) ?? []) { device in
+                pairing = nil
+                toast = Toast(text: "\(device.name) connected")
+                Task { await load() }
+            }
+        }
+        #endif
     }
 
     // MARK: Profile
@@ -42,8 +77,7 @@ struct SetAccountPane: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(user?.name ?? "").ds(DS.Text.body).foregroundStyle(DS.fg).lineLimit(1)
-                SmallButton(title: "Change") { dashboard = SetDashboardOnly(title: "Change Your Name", pane: "account") }
+                MacNameField(toast: $toast)
             }
             .padding(.horizontal, KitInset.row)
             .padding(.vertical, KitInset.settingRow)
@@ -71,6 +105,21 @@ struct SetAccountPane: View {
     // MARK: Security
 
     private var security: some View {
+        #if os(macOS)
+        SetSection("Security") {
+            CardList {
+                MacTwoStepRow(security: accountSecurity.value, gate: gate, changed: load, toast: $toast)
+                FormRow(label: "Password", detail: "At least 12 characters. Changing it signs you out everywhere but here.") {
+                    SmallButton(title: "Change Password") { changingPassword = true }
+                }
+            }
+        }
+        #else
+        iosSecurity
+        #endif
+    }
+
+    private var iosSecurity: some View {
         let on = session.user?.twoStep == true
         return SetSection("Security") {
             CardList {
@@ -113,6 +162,14 @@ struct SetAccountPane: View {
     // MARK: Sessions
 
     private var sessions: some View {
+        #if os(macOS)
+        MacSessionsSection(security: accountSecurity, retry: load, changed: load, toast: $toast)
+        #else
+        iosSessions
+        #endif
+    }
+
+    private var iosSessions: some View {
         SetSection("Sessions",
                    info: "Browsers signed in to this installation. Signing in from the command line makes an API token instead, listed under API Tokens.") {
             CardList {
@@ -131,7 +188,11 @@ struct SetAccountPane: View {
     private var phones: some View {
         SetSection(title: "Apps", count: devices.value.flatMap { $0.isEmpty ? nil : $0.count },
                    info: "The Servera app on your iPhone or Mac. Each signs in on its own, and stops the moment you unpair it.") {
+            #if os(macOS)
+            SmallButton(title: "Connect an App", busy: connectingApp) { connectApp() }
+            #else
             SmallButton(title: "Connect an App") { dashboard = SetDashboardOnly(title: "Connect an App", pane: "account") }
+            #endif
         } content: {
             LoadableView(state: devices, skeletonRows: 1, retry: load) { list in
                 CardList {
@@ -151,13 +212,14 @@ struct SetAccountPane: View {
         let mine = d.id == session.installation.deviceID
         let kind = Self.kind(of: d)
         let used = mine ? nil : d.lastUsedAt.map { "Active \(setRelative($0))" } ?? "Not used yet"
-        let detail = [d.model, "paired \(setRelative(d.createdAt))"].filter { !$0.isEmpty }.joined(separator: " · ") + (used.map { "\n\($0)" } ?? "")
+        let detail = [d.model, "paired \(setRelative(d.createdAt))", d.notifications == true ? "notifications on" : ""].filter { !$0.isEmpty }.joined(separator: " · ") + (used.map { "\n\($0)" } ?? "")
         return SetItemRow(title: d.name, detail: detail) {
             SetMark(name: kind == "Mac" ? "laptopcomputer" : "iphone", size: 18, tone: Theme.fgMuted)
         } trailing: {
             if mine { SetStateLabel(text: "This \(kind)", tone: Theme.success) }
             SetMoreMenu(label: "More for \(d.name)") {
-                Button(mine ? "Unpair This \(kind)…" : "Unpair…", systemImage: "iphone.slash", role: .destructive) { unpairing = d }
+                Button(mine ? "Unpair This \(kind)…" : "Unpair…", systemImage: kind == "Mac" ? "laptopcomputer.slash" : "iphone.slash",
+                       role: .destructive) { unpairing = d }
             }
         }
         .accessibilityIdentifier(mine ? "device-this" : "device-\(d.id.uuidString)")
@@ -176,8 +238,24 @@ struct SetAccountPane: View {
 
     private func load() async {
         devices = setApply(await setFetch(session.client, "/account/devices"), to: devices)
+        #if os(macOS)
+        accountSecurity = setApply(await setFetch(session.client, "/me/security"), to: accountSecurity)
+        #endif
         await session.load()
     }
+
+    #if os(macOS)
+    /// The first code, after the password is confirmed when the installation asks; then the dialog.
+    private func connectApp() {
+        connectingApp = true
+        Task {
+            await gate.run("Connecting an app", failed: { toast = Toast(text: $0.localizedDescription, failed: true) }) {
+                pairing = try await session.client.call("POST", "/account/devices/pairing")
+            }
+            connectingApp = false
+        }
+    }
+    #endif
 
     private func unpair(_ d: SetDevice) async {
         if d.id == session.installation.deviceID {

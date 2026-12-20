@@ -67,7 +67,7 @@ struct WelcomeView: View {
                         form.padding(.top, 32)
                         HStack(spacing: 8) {
                             MacQuietLink(title: "Paste Pairing Link", action: paste)
-                                .dsTooltip("Account → Phones → Connect on your dashboard copies one.")
+                                .dsTooltip("Account → Apps → Connect an App on your dashboard copies one.")
                             Text("·").ds(DS.Text.caption).foregroundStyle(DS.fgSubtle)
                             MacQuietLink(title: "Try the Demo", action: onDemo)
                                 .accessibilityIdentifier("try-demo")

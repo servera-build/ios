@@ -352,6 +352,8 @@ struct SetDevice: Decodable, Sendable, Identifiable, Equatable {
     let model: String
     let createdAt: Date
     let lastUsedAt: Date?
+    /// Whether the app on it has turned notifications on for this installation.
+    var notifications: Bool?
 }
 
 struct SetToken: Decodable, Sendable, Identifiable, Equatable {

@@ -67,6 +67,9 @@ private struct MacFolderDrop: ViewModifier {
                                 MacLiquidLayer(sim: sim, frame: sim.time)
                                 dockLabel
                                 cardLabel
+                                #if DEBUG
+                                simulatedDragImage
+                                #endif
                             }
                         }
                     }
@@ -91,6 +94,19 @@ private struct MacFolderDrop: ViewModifier {
             }
             .toast($problem)
             #if DEBUG
+            // A click while simulating drops the fixture "my-site" where the pointer is, as a release
+            // from Finder would: for recordings, which cannot drag between apps. Inside the
+            // hover below, so covering the page does not end the drag.
+            .overlay {
+                if UserDefaults.standard.bool(forKey: "macDropSimulate"), sim.dragging {
+                    Color.clear.contentShape(.rect).onTapGesture {
+                        let card = sim.snappedCard
+                        let landed = sim.snappedDock || card != nil
+                        sim.end(landed: landed)
+                        if landed, let url = try? MacDropFixtures.write("my-site") { dropped(url, cardID: card) }
+                    }
+                }
+            }
             // -macDropSimulate YES: the pointer drags a folder named "my-site" while over the page.
             .onContinuousHover { phase in
                 guard UserDefaults.standard.bool(forKey: "macDropSimulate") else { return }
@@ -168,6 +184,23 @@ private struct MacFolderDrop: ViewModifier {
                 .position(x: rect.midX, y: rect.maxY - 22)
         }
     }
+
+    #if DEBUG
+    /// What Finder draws under the pointer while a folder is dragged, for -macDropSimulate recordings.
+    @ViewBuilder
+    private var simulatedDragImage: some View {
+        if UserDefaults.standard.bool(forKey: "macDropSimulate"), sim.dragging {
+            VStack(spacing: 3) {
+                Image(nsImage: NSWorkspace.shared.icon(for: .folder)).resizable().frame(width: 64, height: 64)
+                Text(sim.itemName).font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Color.accentColor, in: .rect(cornerRadius: 4))
+            }
+            .opacity(0.8)
+            .position(x: sim.cursor.x, y: sim.cursor.y + 12)
+        }
+    }
+    #endif
 
     // MARK: Drop
 
@@ -566,6 +599,12 @@ enum MacDropFixtures {
                      ".git/HEAD": "ref: refs/heads/main\n",
                      ".git/refs/heads/main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
                      ".git/refs/remotes/origin/main": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"]
+        case "my-site":
+            files = ["index.html": """
+                <!doctype html><html><head><meta charset="utf-8"><title>My site</title>
+                <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0b0c;color:#f4f4f5;font:500 20px system-ui}</style>
+                </head><body><h1>Deployed from a folder</h1></body></html>
+                """]
         case "php":
             files = ["index.php": #"<?php echo "Hello from PHP " . PHP_VERSION;"#]
         default:

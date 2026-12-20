@@ -605,6 +605,13 @@ extension View {
 }
 
 /// The dashboard's Settings pane on the installation, for the system's browser.
+/// What a person does to a control, in a sentence: "click" on the Mac, "tap" on a phone.
+#if os(macOS)
+let setPress = "click"
+#else
+let setPress = "tap"
+#endif
+
 func setDashboardURL(_ installation: Installation, pane: String) -> URL {
     var components = URLComponents(url: installation.server, resolvingAgainstBaseURL: false) ?? URLComponents()
     components.path = "/settings"

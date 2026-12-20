@@ -38,7 +38,7 @@ struct DBHighAvailabilitySetting: View {
         PaneSection(title: "High availability",
                     detail: status?.takeover?.automatic == true
                         ? "A standby on another server follows this database. If this server is lost, the standby takes over by itself; while it is in sync, no committed write is lost. It doubles the database's memory and disk."
-                        : "A standby on another server follows this database. If this server is lost, one confirmed tap makes the standby the database; while it is in sync, no committed write is lost. It doubles the database's memory and disk.") {
+                        : "A standby on another server follows this database. If this server is lost, one confirmed \(setPress) makes the standby the database; while it is in sync, no committed write is lost. It doubles the database's memory and disk.") {
             if session.isAdmin, let s = status, !has {
                 SmallButton(title: "Add Standby", systemImage: "checkmark.shield", busy: adding) { Task { await add() } }
                     .disabled(!s.canAdd)

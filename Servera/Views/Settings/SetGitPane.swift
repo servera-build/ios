@@ -257,7 +257,7 @@ struct SetGitPane: View {
         let accounts = SetGit.accounts(st, connections ?? [])
         if !accounts.isEmpty, let workspaces = st.workspaces, !workspaces.isEmpty {
             SetSection("Workspaces",
-                       info: "Whose private repositories each workspace's members can list, build and deploy on every push. Public repositories work in every workspace. A tap saves.") {
+                       info: "Whose private repositories each workspace's members can list, build and deploy on every push. Public repositories work in every workspace. A \(setPress) saves.") {
                 #if os(macOS)
                 macAccessGrid(workspaces, accounts)
                 #else
