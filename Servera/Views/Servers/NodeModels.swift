@@ -33,14 +33,28 @@ struct NodeInfo: Decodable, Sendable, Identifiable, Equatable {
     let services: Int?
     let volumes: Int?
     let controlPlane: Bool?
+    /// False for a server behind a router (ADR 0085).
+    var `public`: Bool? = nil
+    /// The installation runs through a Cloudflare Tunnel (ADR 0086).
+    var tunnel: Bool? = nil
 
     /// The address a server is reached at from outside: its own, else the mesh endpoint's host.
+    /// Behind a router (ADR 0085), or the whole installation behind a Cloudflare Tunnel (ADR 0086):
+    /// no address of its own reaches it from outside.
+    var behindRouter: Bool { `public` == false }
+
     var publicAddress: String {
+        if behindRouter || tunnel == true { return "" }
         if let address, !address.isEmpty { return address }
         return meshEndpoint?.replacing(/:\d+$/, with: "") ?? ""
     }
 
     var meshAddress: String { meshIndex.map { "10.127.0.\($0)" } ?? "" }
+
+    /// Where the server is, in a list: its public address, else how it is reached (node.ts's whereText).
+    var whereText: String {
+        tunnel == true ? "Cloudflare Tunnel" : behindRouter ? "Behind a router" : publicAddress.homeNonEmpty ?? meshAddress
+    }
 
     /// CPU, memory and disk in use, in percent, and the disk's bytes in use.
     var usage: (cpu: Double?, memory: Double?, disk: Double?, diskUsed: Double?) {

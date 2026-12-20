@@ -68,7 +68,7 @@ struct NodeScreen: View {
     @ViewBuilder
     private func subtitle(_ n: NodeInfo) -> some View {
         Text([n.controlPlane == true ? "Runs Servera and your services" : "Runs your services",
-              n.publicAddress.homeNonEmpty ?? n.meshAddress.homeNonEmpty].compactMap { $0 }.joined(separator: " · "))
+              n.whereText.homeNonEmpty].compactMap { $0 }.joined(separator: " · "))
             .font(.ui.subheadline)
             .foregroundStyle(Theme.fgMuted)
     }
@@ -140,8 +140,14 @@ private struct NodeFacts: View {
         HomeSection("Details") {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .topLeading), count: sizeClass == .regular ? 4 : 2),
                       alignment: .leading, spacing: 18) {
-                fact("Public address", node.publicAddress.homeNonEmpty ?? "—", mono: true,
-                     info: "Apps on this server also reach the internet from this address: give it to services that only accept known addresses.")
+                if node.tunnel == true {
+                    fact("Public address", "None", info: "Reached through a Cloudflare Tunnel: Cloudflare serves its domains and sends their requests over a connection this server opened. HTTP only.")
+                } else if node.behindRouter {
+                    fact("Public address", "None", info: "Behind a router: it reaches the other servers, and nothing on the internet reaches it. It runs only the services moved to it, and they wait for it while it is off instead of moving.")
+                } else {
+                    fact("Public address", node.publicAddress.homeNonEmpty ?? "—", mono: true,
+                         info: "Apps on this server also reach the internet from this address: give it to services that only accept known addresses.")
+                }
                 fact("Private address", node.meshAddress.homeNonEmpty ?? "—", mono: true)
                 fact("System", [c?.os, c?.arch].compactMap { $0 }.joined(separator: " · ").homeNonEmpty ?? "—")
                 fact("Size", c?.cpus.map { "\($0) vCPU · \(homeBytes(c?.memoryBytes ?? 0)) · \(homeBytes(c?.diskBytes ?? 0))" } ?? "—")

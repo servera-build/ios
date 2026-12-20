@@ -140,6 +140,8 @@ struct NodeAddSheet: View {
     @State private var busy = false
     @State private var failure: String?
     @State private var join: NodeJoin?
+    /// At home or in an office, with no address of its own (ADR 0085): its command says so.
+    @State private var behindRouter = false
 
     var body: some View {
         NavigationStack {
@@ -148,9 +150,10 @@ struct NodeAddSheet: View {
                     NodeJoinCommand(join: join)
                 } else {
                     CardList {
-                        FieldRow(label: "Name", detail: "Lowercase letters, digits and dashes", text: $name, placeholder: "worker-2", mono: true)
+                        FieldRow(label: "Name", detail: "Lowercase letters, digits and dashes", text: $name, placeholder: behindRouter ? "home-box" : "worker-2", mono: true)
+                        ToggleRow(label: "Behind a router", detail: "At home or in an office. Nothing to open.", isOn: $behindRouter)
                     }
-                    NodeRequirements()
+                    NodeRequirements(behindRouter: behindRouter)
                     if let failure { HomeErrorLine(text: failure) }
                     Button { Task { await create() } } label: {
                         HStack(spacing: 8) {
@@ -177,11 +180,11 @@ struct NodeAddSheet: View {
     }
 
     private func create() async {
-        struct Body: Encodable, Sendable { let name: String }
+        struct Body: Encodable, Sendable { let name: String; let noPublicAddress: Bool }
         busy = true
         defer { busy = false }
         do {
-            join = try await session.client.post("/nodes", body: Body(name: name.trimmingCharacters(in: .whitespaces)))
+            join = try await session.client.post("/nodes", body: Body(name: name.trimmingCharacters(in: .whitespaces), noPublicAddress: behindRouter))
         } catch {
             failure = homeMessage(error)
         }
@@ -190,12 +193,16 @@ struct NodeAddSheet: View {
 
 /// What a machine needs before it can join.
 struct NodeRequirements: View {
+    var behindRouter = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("The machine needs").font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg)
-            ForEach(["Ubuntu 24.04 or 26.04, freshly installed, with root or sudo",
-                     "UDP 51820 open to the other servers, for the private network",
-                     "TCP 80 and 443 open to the internet, so it can serve domains"], id: \.self) { line in
+            ForEach(["Ubuntu 24.04 or 26.04, freshly installed, with root or sudo"]
+                    + (behindRouter ? ["An internet connection that lets UDP out; no port forwarding",
+                                       "To be on when its services should be: they do not move off it"]
+                                    : ["UDP 51820 open to the other servers, for the private network",
+                                       "TCP 80 and 443 open to the internet, so it can serve domains"]), id: \.self) { line in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("•").foregroundStyle(Theme.fgSubtle)
                     Text(line).foregroundStyle(Theme.fgMuted).fixedSize(horizontal: false, vertical: true)
@@ -231,7 +238,7 @@ struct NodeJoinCommand: View {
                 Text("The command holds a token that is shown only now; it lets that machine join as \(join.node.name).")
                     .font(.ui.caption).foregroundStyle(Theme.fgMuted)
             }
-            if !joined { NodeRequirements() }
+            if !joined { NodeRequirements(behindRouter: join.joinCommand.contains("--no-public-address")) }
         }
         .sensoryFeedback(.success, trigger: joined)
         .task {

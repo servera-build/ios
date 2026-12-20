@@ -155,7 +155,7 @@ struct NodeRow: View {
         let state = node.state
         let u = node.usage
         let c = node.capacity
-        let place = [node.controlPlane == true ? "runs Servera" : nil, node.publicAddress.homeNonEmpty ?? node.meshAddress.homeNonEmpty]
+        let place = [node.controlPlane == true ? "runs Servera" : nil, node.whereText.homeNonEmpty]
             .compactMap { $0 }.joined(separator: " · ")
         HStack(spacing: 14) {
             StatusDot(tone: state.tone, pulsing: state.id == .pending)
@@ -388,7 +388,7 @@ struct MacNodeRow: View {
         let state = node.state
         let u = node.usage
         let c = node.capacity
-        let place = [node.controlPlane == true ? "runs Servera" : nil, node.publicAddress.homeNonEmpty ?? node.meshAddress.homeNonEmpty]
+        let place = [node.controlPlane == true ? "runs Servera" : nil, node.whereText.homeNonEmpty]
             .compactMap { $0 }.joined(separator: " · ")
         MacNodeColumns {
             HStack(spacing: 12) {
