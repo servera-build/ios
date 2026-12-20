@@ -18,6 +18,7 @@
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER)-spks</string>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER)-spki</string>
+		<string>build.servera.vm</string>
 	</array>
 	<key>keychain-access-groups</key>
 	<array>

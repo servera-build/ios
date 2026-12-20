@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Servera Host's launch agent (ADR 0088), registered by the app with SMAppService. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>build.servera.vm</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/ServeraHost</string>
+	<key>MachServices</key>
+	<dict>
+		<key>build.servera.vm</key>
+		<true/>
+	</dict>
+	<!-- At login: a Mac that serves starts its VM. -->
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ProcessType</key>
+	<string>Standard</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>build.servera.mac</string>
+	</array>
+</dict>
+</plist>

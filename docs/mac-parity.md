@@ -479,7 +479,8 @@ Web: `features/nodes/*`. iPhone: `Servers/*`.
 
 - **Servers list:** no gaps.
 - **Server detail:** no gaps. **Nits:** the restart count and the joined date are tooltips on the web.
-- **Add server:** no gaps.
+- **Add server:** no gaps (Behind a router included, with its own requirements).
+- **Mac only:** This Mac → Use This Mac makes the Mac itself a server (ADR 0088); the web cannot.
 
 ## 16. Agents
 

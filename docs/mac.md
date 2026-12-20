@@ -82,6 +82,33 @@ project or services in one (ADR 0083 in the main repository, `docs/guides/drop-a
 
 The Metal file needs Xcode's Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
 
+## This Mac as a server
+
+Servers → This Mac → **Use This Mac** makes the Mac a server of the installation, behind a router
+(ADR 0088 in the main repository; its guide is "Servera on your own computer").
+
+- `Host/`: **Servera Host**, a command-line tool embedded in `Contents/MacOS/ServeraHost`, registered
+  by the app as a launch agent with `SMAppService` (`Host/build.servera.vm.plist`, copied to
+  `Contents/Library/LaunchAgents`). It is sandboxed, as macOS requires of a sandboxed app's agent,
+  with the virtualization and network entitlements. It runs one Linux VM with Lima, joins it with the
+  installation's join command, starts it at login, holds a power assertion while it serves, and
+  stops it from inside (Docker, then `poweroff`): a sandboxed helper cannot signal what an earlier
+  run of itself started. Its state is `state.json` in Lima's home, in its container.
+- `HostShared/HostProtocol.swift`: the XPC protocol and the JSON status both sides read; every field
+  may be missing, so an app and a helper of different versions still talk.
+- `Mac/Model/HostClient.swift` registers the helper and calls it; `Mac/Screens/MacThisMac.swift` is
+  the section and the resources dialog.
+- **Lima** is fetched by `scripts/fetch-lima.sh` (a pinned version, checked against its SHA-256
+  sums, `limactl` made universal with `lipo`, cached in `~/Library/Caches/servera-build`) into
+  `build/lima`, and the build's **Embed Lima** phase (`scripts/embed-lima.sh`) copies it into
+  `Contents/Resources/lima` and signs `limactl` with `Host/limactl.entitlements`. To update Lima,
+  change the version and both sums in `fetch-lima.sh`.
+- The helper's bundle identifier, `build.servera.vm`, is short on purpose: it names the container
+  that holds Lima's Unix sockets, whose paths may not pass 104 bytes.
+- After rebuilding, the running helper is the old one: `launchctl kickstart -k gui/$(id -u)/build.servera.vm`.
+  Its VM, cache and state are in `~/Library/Containers/build.servera.vm`; **Remove** in the app
+  deletes the VM and unregisters the helper.
+
 ## Signing in
 
 The Mac pairs with an installation as a phone does (ADR 0075), in one step: the person's address,
@@ -140,7 +167,8 @@ the app and "Servera Mac Notifications Developer ID" for the extension, made for
 certificate in the team's developer account and installed in `~/Library/MobileDevice/Provisioning
 Profiles`. They expire with the certificate and are made again with it. A Debug build needs them
 too. Sparkle's installer runs as its own service outside the sandbox; the app
-may look it up by name (`build.servera.mac-spks`, `-spki`), the one temporary exception it has.
+may look it up by name (`build.servera.mac-spks`, `-spki`), and Servera Host by its own
+(`build.servera.vm`): the temporary exceptions it has.
 
 ## Installing
 

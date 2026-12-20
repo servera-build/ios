@@ -253,6 +253,7 @@ extension ServersScreen {
                                 } content: {
                                     MacNodeTable(nodes: list)
                                 }
+                                MacThisMac(tunnel: list.contains { $0.tunnel == true }) { await load() }
                             }
                         }
                     }

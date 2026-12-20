@@ -1,0 +1,44 @@
+import Foundation
+
+/// Servera Host (ADR 0088): the launch agent that makes this Mac a server. launchd starts it at login
+/// and when the app connects to its Mach service; it answers the app over XPC and keeps the VM up.
+
+final class HostXPC: NSObject, HostProtocol {
+    func status(reply: @escaping (Data) -> Void) {
+        reply((try? JSONEncoder().encode(HostService.shared.currentStatus())) ?? Data())
+    }
+
+    func setUp(_ setup: Data, reply: @escaping (String?) -> Void) {
+        guard let s = try? JSONDecoder().decode(HostSetup.self, from: setup) else { return reply("The setup could not be read") }
+        reply(HostService.shared.setUp(s))
+    }
+
+    func setRunning(_ running: Bool, reply: @escaping (String?) -> Void) { reply(HostService.shared.setRunning(running)) }
+    func setKeepAwake(_ on: Bool, reply: @escaping (String?) -> Void) { reply(HostService.shared.setKeepAwake(on)) }
+    func remove(reply: @escaping (String?) -> Void) { reply(HostService.shared.remove()) }
+}
+
+final class Listener: NSObject, NSXPCListenerDelegate {
+    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+        // Only Servera for Mac, signed by Servera's team: the helper runs commands in its VM.
+        connection.setCodeSigningRequirement(HostLink.clientRequirement)
+        connection.exportedInterface = NSXPCInterface(with: HostProtocol.self)
+        connection.exportedObject = HostXPC()
+        connection.resume()
+        return true
+    }
+}
+
+let delegate = Listener()
+let listener = NSXPCListener(machServiceName: HostLink.machService)
+listener.delegate = delegate
+listener.resume()
+
+// At login: a Mac that serves starts its VM; then every minute, one that should run, runs.
+HostService.shared.keepUp()
+let timer = DispatchSource.makeTimerSource(queue: .main)
+timer.schedule(deadline: .now() + 60, repeating: 60)
+timer.setEventHandler { HostService.shared.keepUp() }
+timer.resume()
+
+RunLoop.main.run()
