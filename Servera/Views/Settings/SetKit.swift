@@ -112,11 +112,16 @@ extension SetStatus where Action == EmptyView {
     }
 }
 
-/// A person's initials on a quiet circle, as the dashboard marks members and authors.
+/// A person, as the dashboard marks members and authors: their picture filling the circle edge
+/// to edge (ADR 0084), or their initials on a quiet circle without one.
 struct SetInitials: View {
     let name: String
     var size: CGFloat = 34
     var outlined = false
+    /// Their picture's address on the installation, when they have one.
+    var avatar: String?
+    @Environment(Session.self) private var session: Session?
+    @State private var image: UIImage?
 
     private var text: String {
         let parts = name.contains("@") ? [name.trimmingCharacters(in: .whitespaces)]
@@ -127,13 +132,40 @@ struct SetInitials: View {
     }
 
     var body: some View {
-        Text(text)
-            .font(.system(size: size * 0.36, weight: .semibold))
-            .foregroundStyle(Theme.fgMuted)
-            .frame(width: size, height: size)
-            .background(outlined ? Color.clear : Theme.surface3, in: .circle)
-            .overlay { if outlined { Circle().strokeBorder(Theme.borderStrong, lineWidth: 1.5) } }
-            .accessibilityHidden(true)
+        Group {
+            if let image, avatar != nil {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: size, height: size)
+                    .background(Theme.surface3)
+                    .clipShape(.circle)
+            } else {
+                Text(text)
+                    .font(.system(size: size * 0.36, weight: .semibold))
+                    .foregroundStyle(Theme.fgMuted)
+                    .frame(width: size, height: size)
+                    .background(outlined ? Color.clear : Theme.surface3, in: .circle)
+                    .overlay { if outlined { Circle().strokeBorder(Theme.borderStrong, lineWidth: 1.5) } }
+            }
+        }
+        .accessibilityHidden(true)
+        .task(id: avatar) {
+            guard let avatar, !avatar.isEmpty, let client = session?.client else { image = nil; return }
+            image = await AvatarImages.image(avatar, client: client)
+        }
+    }
+}
+
+/// People's pictures, kept by address while the app runs: the address changes with each upload,
+/// so a kept picture is never stale, and a list of members asks for each one once.
+@MainActor
+enum AvatarImages {
+    private static var kept: [String: UIImage] = [:]
+
+    static func image(_ address: String, client: APIClient) async -> UIImage? {
+        if let image = kept[address] { return image }
+        guard let data = try? await client.data(at: address), let image = UIImage(data: data) else { return nil }
+        kept[address] = image
+        return image
     }
 }
 

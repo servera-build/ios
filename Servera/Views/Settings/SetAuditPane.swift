@@ -105,7 +105,8 @@ struct SetAuditPane: View {
                 withAnimation(.snappy) { if expanded { open.remove(e.id) } else { open.insert(e.id) } }
             } label: {
                 HStack(alignment: KitInset.centered ? .center : .top, spacing: 12) {
-                    SetInitials(name: e.actor.kind == "system" ? "Servera" : (e.actor.name.flatMap { $0.isEmpty ? nil : $0 } ?? e.actor.email ?? "?"), size: KitInset.avatar)
+                    SetInitials(name: e.actor.kind == "system" ? "Servera" : (e.actor.name.flatMap { $0.isEmpty ? nil : $0 } ?? e.actor.email ?? "?"), size: KitInset.avatar,
+                                avatar: e.actor.avatar)
                     Text("\(Text(SetAudit.actor(e)).fontWeight(.medium)) \(SetAudit.sentence(e))\(Text(e.project.map { " in \($0)" } ?? "").foregroundStyle(Theme.fgMuted))")
                         .font(.ui.subheadline)
                         .foregroundStyle(Theme.fg)
@@ -209,6 +210,8 @@ enum SetAudit {
         "project.import.railway": "imported {t} from Railway",
         "project.move": "moved {t} to another workspace",
         "project.logo": "changed the logo of {t}",
+        "user.avatar": "changed their picture",
+        "user.avatar.delete": "removed their picture",
         "project.logo.delete": "removed the logo of {t}",
         "compose.import": "imported a Compose file into {t}",
         "stack.create": "added the template {t}",

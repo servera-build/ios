@@ -34,7 +34,7 @@ struct SetAccountPane: View {
             // SettingRow: the avatar, what the name is for, the name and how to change it.
             HStack(spacing: 24) {
                 HStack(spacing: 14) {
-                    SetInitials(name: (user?.name).flatMap { $0.isEmpty ? nil : $0 } ?? user?.email ?? "?", size: 48)
+                    SetAvatarPicker(name: (user?.name).flatMap { $0.isEmpty ? nil : $0 } ?? user?.email ?? "?", size: 48)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Name").ds(DS.Text.lead, .semibold).foregroundStyle(DS.fg)
                         Text("What the people in your workspaces see, on members and invitations.")
@@ -49,7 +49,7 @@ struct SetAccountPane: View {
             .padding(.vertical, KitInset.settingRow)
             #else
             HStack(spacing: 14) {
-                SetInitials(name: (user?.name).flatMap { $0.isEmpty ? nil : $0 } ?? user?.email ?? "?", size: 48)
+                SetAvatarPicker(name: (user?.name).flatMap { $0.isEmpty ? nil : $0 } ?? user?.email ?? "?", size: 48)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Name").font(.ui.caption).foregroundStyle(Theme.fgMuted)
                     Text(user?.name ?? " ").font(.ui.body.weight(.medium)).foregroundStyle(Theme.fg)

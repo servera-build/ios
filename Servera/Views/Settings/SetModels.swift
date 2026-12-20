@@ -33,6 +33,8 @@ struct SetMember: Decodable, Sendable, Identifiable, Equatable {
     let joinedAt: Date
     let disabled: Bool?
     let managed: Bool?
+    /// Their picture's address (ADR 0084), or nil.
+    let avatar: String?
     var id: UUID { userId }
 }
 
@@ -80,6 +82,7 @@ struct SetAuditActor: Decodable, Sendable, Hashable {
     let kind: String
     let name: String?
     let email: String?
+    let avatar: String?
 }
 
 struct SetAuditEntry: Decodable, Sendable, Identifiable {

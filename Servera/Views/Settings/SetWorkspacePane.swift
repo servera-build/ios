@@ -38,7 +38,7 @@ struct SetWorkspacePane: View {
                 HStack(spacing: 12) {
                     HStack(spacing: -8) {
                         ForEach((members?.members ?? []).prefix(4)) { m in
-                            SetInitials(name: m.name.isEmpty ? m.email : m.name, size: 32)
+                            SetInitials(name: m.name.isEmpty ? m.email : m.name, size: 32, avatar: m.avatar)
                                 .overlay(Circle().strokeBorder(DS.bg, lineWidth: 2))
                         }
                     }
@@ -55,7 +55,7 @@ struct SetWorkspacePane: View {
                 Spacer(minLength: 8)
                 HStack(spacing: -8) {
                     ForEach((members?.members ?? []).prefix(4)) { m in
-                        SetInitials(name: m.name.isEmpty ? m.email : m.name, size: 28)
+                        SetInitials(name: m.name.isEmpty ? m.email : m.name, size: 28, avatar: m.avatar)
                             .overlay(Circle().strokeBorder(Theme.bg, lineWidth: 2))
                     }
                 }

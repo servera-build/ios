@@ -13,6 +13,8 @@ final class Session {
         let twoStep: Bool?
         /// An administrator of the installation (servers, settings, upgrades).
         let admin: Bool?
+        /// Their picture's address (ADR 0084), or nil: the initials show instead.
+        let avatar: String?
     }
 
     struct Workspace: Decodable, Sendable, Identifiable, Hashable {

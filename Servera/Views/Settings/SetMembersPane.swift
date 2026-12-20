@@ -59,7 +59,7 @@ struct SetMembersPane: View {
             + (m.disabled == true ? "disabled by the identity provider" : "joined \(setRelative(m.joinedAt))")
             + (m.managed == true ? " · from a group" : "")
         return HStack(spacing: 12) {
-            SetInitials(name: who)
+            SetInitials(name: who, avatar: m.avatar)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(who).font(.ui.subheadline.weight(.medium)).foregroundStyle(Theme.fg).lineLimit(1)

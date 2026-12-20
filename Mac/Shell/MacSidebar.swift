@@ -365,6 +365,36 @@ struct MacWorkspaceLogo: View {
 
 // MARK: - Account
 
+/// The account's mark: its picture filling the circle (ADR 0084), or the initials on the
+/// foreground's circle as the dashboard's account menu draws them.
+private struct MacAccountMark: View {
+    let initials: String
+    let size: CGFloat
+    @Environment(Session.self) private var session: Session?
+    @State private var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image, session?.user?.avatar != nil {
+                Image(nsImage: image).resizable().scaledToFill()
+                    .frame(width: size, height: size)
+                    .background(DS.surface3)
+                    .clipShape(.circle)
+            } else {
+                Text(initials.isEmpty ? "?" : initials)
+                    .ds(DS.Text.micro, .semibold, leading: .none)
+                    .foregroundStyle(DS.bg)
+                    .frame(width: size, height: size)
+                    .background(DS.fg, in: .circle)
+            }
+        }
+        .task(id: session?.user?.avatar) {
+            guard let address = session?.user?.avatar, let client = session?.client else { image = nil; return }
+            image = await AvatarImages.image(address, client: client)
+        }
+    }
+}
+
 /// Who is signed in, at the foot: the dashboard's initials circle and the name, a native menu with
 /// the appearance, Settings, the shortcuts, the other installations and Sign Out.
 struct MacAccountRow: View {
@@ -403,21 +433,13 @@ struct MacAccountRow: View {
             Button(installation.isDemo ? "Leave Demo" : "Sign Out…", role: .destructive, action: actions.signOut)
         } label: {
             if compact {
-                Text(initials.isEmpty ? "?" : initials)
-                    .ds(DS.Text.micro, .semibold, leading: .none)
-                    .foregroundStyle(DS.bg)
-                    .frame(width: 28, height: 28)
-                    .background(DS.fg, in: .circle)
+                MacAccountMark(initials: initials, size: 28)
                     .frame(width: 40, height: 40)
                     .background(hovering ? DS.surface2 : .clear, in: .rect(cornerRadius: DS.Radius.control, style: .continuous))
                     .contentShape(.rect)
             } else {
             HStack(spacing: 10) {
-                Text(initials.isEmpty ? "?" : initials)
-                    .ds(DS.Text.micro, .semibold, leading: .none)
-                    .foregroundStyle(DS.bg)
-                    .frame(width: 24, height: 24)
-                    .background(DS.fg, in: .circle)
+                MacAccountMark(initials: initials, size: 24)
                     .padding(.horizontal, -4)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name).ds(DS.Text.body, .medium, leading: .tight).foregroundStyle(DS.fg).lineLimit(1)
