@@ -85,6 +85,42 @@ struct SvcScaleSettings: View {
     @State private var choice: UUID?
     #endif
 
+    /// A move under way (ADR 0090): its deployment is on the target already, and says each step.
+    private var movingDeployment: Deployment? {
+        context.item.deployment?.status == .moving ? context.item.deployment : nil
+    }
+
+    /// Where it moves, its step, and how far the copy got.
+    private func movingRow(to: String?, detail: String?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Circle().fill(Theme.fg).frame(width: 8, height: 8).phaseAnimator([1.0, 0.35]) { $0.opacity($1) } animation: { _ in .easeInOut(duration: 0.8) }
+                Text("Moving to \(to ?? "another server")").font(.ui.body).foregroundStyle(Theme.fg).lineLimit(1)
+            }
+            if let detail, !detail.isEmpty {
+                Text(detail).font(.ui.caption).foregroundStyle(Theme.fgMuted).padding(.leading, 18)
+            }
+            if let share = moveProgress(detail) {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.surface3)
+                        Capsule().fill(Theme.fg).frame(width: g.size.width * share)
+                    }
+                }
+                .frame(height: 4)
+                .padding(.leading, 18)
+                .animation(.easeOut(duration: 0.7), value: share)
+                .accessibilityElement()
+                .accessibilityLabel("Data copied")
+                .accessibilityValue("\(Int((share * 100).rounded())) percent")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .svcCard(padding: 0)
+    }
+
     @ViewBuilder
     private func server(_ current: SvcNode?) -> some View {
         let candidates = (nodes ?? []).filter { $0.id != current?.id && $0.online == true && $0.schedulable == true }
@@ -92,6 +128,8 @@ struct SvcScaleSettings: View {
                    keywords: "node move host machine") {
             if nodes == nil {
                 SkeletonBlock(radius: Theme.card).frame(height: 52)
+            } else if let mv = movingDeployment {
+                movingRow(to: current?.name, detail: mv.statusDetail)
             } else {
                 HStack(spacing: 10) {
                     Circle().fill(current?.online == true ? Theme.success : Theme.fgSubtle).frame(width: 8, height: 8)

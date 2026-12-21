@@ -577,6 +577,14 @@ struct ServiceNode: View {
                     .lineLimit(2)
                     .padding(.top, 8)
             }
+            // A move's step, while it copies the data (ADR 0090).
+            if let d = item.next ?? item.deployment, d.status == .moving, let detail = d.statusDetail, !detail.isEmpty {
+                Text(detail)
+                    .font(.ui.caption)
+                    .foregroundStyle(Theme.fgMuted)
+                    .lineLimit(2)
+                    .padding(.top, 8)
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 20)

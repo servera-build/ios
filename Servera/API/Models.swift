@@ -228,7 +228,7 @@ struct Deployment: Decodable, Sendable, Hashable, Identifiable {
     let finishedAt: Date?
     let liveAt: Date?
 
-    var inProgress: Bool { [.waiting, .queued, .building, .deploying].contains(status) }
+    var inProgress: Bool { [.waiting, .moving, .queued, .building, .deploying].contains(status) }
 
     /// What it deployed, as its title: the commit's first line, the commit, or the image.
     var title: String {
@@ -241,7 +241,7 @@ struct Deployment: Decodable, Sendable, Hashable, Identifiable {
 }
 
 enum DeploymentStatus: String, Decodable, Sendable {
-    case waiting, queued, building, deploying, active, failed, crashed, removed, cancelled, skipped
+    case waiting, moving, queued, building, deploying, active, failed, crashed, removed, cancelled, skipped
     case unknown
 
     init(from decoder: Decoder) throws {

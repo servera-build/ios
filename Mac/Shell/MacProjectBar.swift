@@ -325,7 +325,7 @@ struct MacActivityFeed: View {
         var at: Date { switch self { case .set(let s): s.createdAt; case .deploy(_, let d): d.createdAt } }
     }
 
-    private static let order = ["failed", "crashed", "queued", "waiting", "building", "deploying", "active", "removed"]
+    private static let order = ["failed", "crashed", "queued", "waiting", "moving", "building", "deploying", "active", "removed"]
 
     var body: some View {
         Group {

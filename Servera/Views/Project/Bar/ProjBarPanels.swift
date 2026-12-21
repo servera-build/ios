@@ -152,7 +152,7 @@ struct ProjActivityFeed: View {
     }
 
     // The status a change set shows: the one that needs a look first.
-    private static let order = ["failed", "crashed", "queued", "waiting", "building", "deploying", "active", "removed"]
+    private static let order = ["failed", "crashed", "queued", "waiting", "moving", "building", "deploying", "active", "removed"]
 
     private func setRow(_ set: ProjChangeSets.ChangeSet) -> some View {
         let status = set.deployments.map(\.status).min { (Self.order.firstIndex(of: $0) ?? 99) < (Self.order.firstIndex(of: $1) ?? 99) } ?? "removed"

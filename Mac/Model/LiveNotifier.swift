@@ -102,7 +102,7 @@ final class LiveNotifier {
         }
     }
 
-    private static let moving: Set<String> = ["waiting", "queued", "building", "deploying"]
+    private static let moving: Set<String> = ["waiting", "moving", "queued", "building", "deploying"]
 
     private func changed(_ service: ServicePreview, in project: ProjectSummary, installation: Installation, from before: String, to now: String) {
         // With notifications through the relay on (ADR 0082), the installation says it itself,

@@ -156,7 +156,9 @@ struct MacDeploySteps: View {
     let deployment: Deployment
 
     var body: some View {
-        let steps = deployment.status == .waiting ? ["Waiting for CI", "Building", "Deploying"] : ["Queued", "Building", "Deploying"]
+        // A move copies the data first (ADR 0090), then starts like any deployment.
+        let steps = deployment.status == .waiting ? ["Waiting for CI", "Building", "Deploying"]
+            : deployment.trigger == "move" ? ["Moving the data", "Building", "Deploying"] : ["Queued", "Building", "Deploying"]
         let current = deployment.status == .deploying ? 2 : deployment.status == .building ? 1 : 0
         HStack(spacing: 6) {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in

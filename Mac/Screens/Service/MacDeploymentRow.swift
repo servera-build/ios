@@ -108,6 +108,7 @@ struct MacDeploymentRow<Menu: View>: View {
         case .skipped: ("Skipped", DS.fgMuted)
         case .cancelled: ("Cancelled", DS.fgMuted)
         case .waiting: ("Waiting for CI", DS.fg)
+        case .moving: ("Moving", DS.fg)
         case .queued: ("Queued", DS.fg)
         case .building: ("Building", DS.fg)
         case .deploying: ("Deploying", DS.fg)

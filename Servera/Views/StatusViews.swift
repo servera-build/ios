@@ -39,6 +39,7 @@ struct NodeStatus: Equatable {
         switch current?.status {
         case .active?: self.init(label: "Running", tone: Theme.success)
         case .waiting?: self.init(label: "Waiting", tone: Theme.fgMuted, busy: true)
+        case .moving?: self.init(label: "Moving", tone: Theme.fgMuted, busy: true)
         case .queued?: self.init(label: "Queued", tone: Theme.warning, busy: true)
         case .building?: self.init(label: "Building", tone: Theme.warning, busy: true)
         case .deploying?: self.init(label: "Deploying", tone: Theme.warning, busy: true)
@@ -80,4 +81,13 @@ struct StatusDot: View {
             withAnimation(.easeInOut(duration: 0.7).repeatForever()) { dim = true }
         }
     }
+}
+
+/// How far a move's copy got, from its step ("Copying the data to mac: 72.1 MB of 118.0 MB",
+/// ADR 0090; lib/status.ts moveProgress): 0 to 1, or nil when the step says no amounts.
+func moveProgress(_ detail: String?) -> Double? {
+    guard let detail, let m = detail.firstMatch(of: /([\d.]+) (bytes|KB|MB|GB) of ([\d.]+) (bytes|KB|MB|GB)/) else { return nil }
+    let unit: [Substring: Double] = ["bytes": 1, "KB": 1024, "MB": 1_048_576, "GB": 1_073_741_824]
+    guard let a = Double(m.1), let b = Double(m.3), let ua = unit[m.2], let ub = unit[m.4], b * ub > 0 else { return nil }
+    return min(1, a * ua / (b * ub))
 }

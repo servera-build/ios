@@ -135,7 +135,7 @@ enum MacTone {
         switch status {
         case .active: .success
         case .failed, .crashed: .danger
-        case .queued, .waiting, .building, .deploying: .warning
+        case .queued, .waiting, .moving, .building, .deploying: .warning
         default: .neutral
         }
     }

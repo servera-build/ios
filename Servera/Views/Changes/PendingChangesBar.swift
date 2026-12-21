@@ -29,7 +29,7 @@ struct PendingChangesBar: View {
     }
 
     private func inProgress(_ status: DeploymentStatus?) -> Bool {
-        [.waiting, .queued, .building, .deploying].contains(status)
+        [.waiting, .moving, .queued, .building, .deploying].contains(status)
     }
 
     /// The canvas cards' state, so the bar looks again when a deploy starts or ends.

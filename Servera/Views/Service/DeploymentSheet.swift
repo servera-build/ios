@@ -344,7 +344,7 @@ struct DeploymentSheet: View {
         let (text, tone): (String, Color) = switch d.status {
         case .active: ("Deployment successful", Theme.success)
         case .failed, .crashed: (d.statusDetail.flatMap { $0.isEmpty ? nil : $0 } ?? "\(DeploymentTone.label(d.status)) without a message", Theme.danger)
-        case .queued, .building, .deploying, .waiting: ("\(DeploymentTone.label(d.status))…", Theme.warning)
+        case .queued, .building, .deploying, .waiting, .moving: ("\(DeploymentTone.label(d.status))…", Theme.warning)
         default: (d.statusDetail.flatMap { $0.isEmpty ? nil : $0 } ?? DeploymentTone.label(d.status), Theme.fgMuted)
         }
         let showLogs = [.failed, .crashed].contains(d.status) || d.inProgress

@@ -121,7 +121,7 @@ enum DeploymentTone {
         switch status {
         case .active: Theme.success
         case .queued, .building, .deploying: Theme.warning
-        case .waiting: Theme.fgMuted
+        case .waiting, .moving: Theme.fgMuted
         case .failed, .crashed: Theme.danger
         default: Theme.fgSubtle
         }
@@ -130,6 +130,7 @@ enum DeploymentTone {
     static func label(_ status: DeploymentStatus) -> String {
         switch status {
         case .waiting: "Waiting"
+        case .moving: "Moving"
         case .queued: "Queued"
         case .building: "Building"
         case .deploying: "Deploying"

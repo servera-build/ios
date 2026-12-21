@@ -541,6 +541,7 @@ func projDeploymentStatus(_ status: String) -> (label: String, tone: ProjTone, b
     switch status {
     case "active": ("Running", .success, false)
     case "waiting": ("Waiting", .info, true)
+    case "moving": ("Moving", .info, true)
     case "queued": ("Queued", .warning, true)
     case "building": ("Building", .warning, true)
     case "deploying": ("Deploying", .warning, true)
