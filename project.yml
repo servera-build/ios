@@ -21,8 +21,8 @@ settings:
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "12"
     # The Mac app's version, for the app and its extension alike (docs/mac.md).
-    MAC_MARKETING_VERSION: "1.3"
-    MAC_PROJECT_VERSION: "7"
+    MAC_MARKETING_VERSION: "1.4"
+    MAC_PROJECT_VERSION: "8"
     # The notification relay's address (servera-build/push); empty, notifications cannot be
     # turned on.
     SERVERA_PUSH_RELAY: https://relay.servera.build
