@@ -169,7 +169,7 @@ private struct SvcPublicNetworking: View {
                 if !list.isEmpty || !proxies.isEmpty {
                     CardList {
                         ForEach(list) { domain in
-                            SvcDomainRow(client: context.client, domain: domain, isOwner: session?.isAdmin == true, cloudflareConnected: cloudflareConnected,
+                            SvcDomainRow(client: context.client, installation: context.installation, domain: domain, isOwner: session?.isAdmin == true, cloudflareConnected: cloudflareConnected,
                                          replace: replace, remove: { removing = Removal(id: domain.id, tcp: false, name: domain.hostname) })
                         }
                         ForEach(proxies) { proxy in

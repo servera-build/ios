@@ -29,6 +29,13 @@ enum MacDebug {
     static var settings: String? { UserDefaults.standard.string(forKey: "macSettings") }
     static var palette: String? { UserDefaults.standard.string(forKey: "macPalette") }
 
+    /// `-macInstall "installer URL|images URL|version|names service URL"`: what Use This Mac installs, in
+    /// place of the newest release (docs/mac.md).
+    static var install: HostInstall.Dev? {
+        let parts = (UserDefaults.standard.string(forKey: "macInstall") ?? "").split(separator: "|").map(String.init)
+        return parts.count == 4 ? .init(installer: parts[0], images: parts[1], version: parts[2], names: parts[3]) : nil
+    }
+
     static func launched(model: AppModel) {
         if let appearance = UserDefaults.standard.string(forKey: "macAppearance") {
             NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)

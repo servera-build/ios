@@ -85,6 +85,12 @@ final class LiveNotifier {
 
     private func check() async {
         for installation in installations() {
+            // This Mac's own answers only while its VM runs; what is at its port otherwise is not it.
+            guard installation.local == nil || MacHome.shared.running else {
+                projects[installation.id] = nil
+                checkedAt[installation.id] = nil
+                continue
+            }
             guard let rows: [HomeProjectRow] = try? await installation.client().get("/projects") else { continue }
             let list = rows.map(\.summary)
             let first = projects[installation.id] == nil

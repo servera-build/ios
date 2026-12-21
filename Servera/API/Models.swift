@@ -23,6 +23,11 @@ struct Me: Decodable, Sendable {
     let user: User
 }
 
+extension Installation {
+    /// It answers on this Mac only (ADR 0099): another device would not find it.
+    var isPrivate: Bool { local != nil }
+}
+
 struct EnvironmentSummary: Decodable, Sendable, Identifiable, Hashable {
     let id: UUID
     let name: String
@@ -146,11 +151,14 @@ struct DomainSummary: Decodable, Sendable, Identifiable {
     /// generated or custom.
     let kind: String?
     let dns: DNS?
+    /// Its name on the computer a private installation runs on (ADR 0099), until it is published.
+    let localHostname: String?
     var identity: String { hostname }
     var openable: Bool { !hostname.hasPrefix("*.") }
-    var url: URL? {
-        URL(string: "\(hostname.hasSuffix(".localhost") ? "http" : "https")://\(hostname)")
-    }
+    /// The name it opens under now.
+    var shown: String { localHostname ?? hostname }
+    func url(_ installation: Installation) -> URL? { installation.url(hostname, localHostname: localHostname) }
+    func address(_ installation: Installation) -> String { installation.address(hostname, localHostname: localHostname) }
     /// Whether requests to it reach the service: its DNS points here, or it is a local address.
     var serves: Bool { ["live", "local", "proxied"].contains(dns?.state ?? "") }
 }

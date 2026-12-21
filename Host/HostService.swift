@@ -2,7 +2,8 @@ import Foundation
 import IOKit.pwr_mgt
 
 /// Servera Host's work (ADR 0088): a Linux VM, run with the Lima bundled in the app, joined to an
-/// installation as a server behind a router, started at login and kept from idle sleep while it serves.
+/// installation as a server behind a router or holding a whole installation (ADR 0099), started at
+/// login and kept from idle sleep while it serves.
 /// One VM, `vm`, in the helper's container. Steps run one at a time on `queue`; the status is read and
 /// written under `lock`, so the app can ask for it while a step runs for minutes.
 final class HostService: @unchecked Sendable {
@@ -13,22 +14,31 @@ final class HostService: @unchecked Sendable {
     /// Lima's home, in the helper's container: inside the sandbox it may bind Unix sockets only
     /// there. A socket path may not pass 104 bytes, ssh's control socket with its 17-byte suffix the
     /// longest (<home>/vm/ssh.sock.XXXXXXXXXXXXXXXX): the container itself when lima/ would pass it.
-    private let home: URL = {
+    let home: URL = {
         let data = FileManager.default.homeDirectoryForCurrentUser
         let lima = data.appendingPathComponent("lima")
         return lima.path.utf8.count + "/vm/ssh.sock.1234567890123456".utf8.count < 104 ? lima : data
     }()
     private var statePath: URL { home.appendingPathComponent("state.json") }
-    private let vm = "vm"
-    private var status = HostStatus()
+    let vm = "vm"
+    var status = HostStatus()
     /// Whether the person wants the VM running (Start / Stop); kept with the setup.
     private var wanted = false
     private var assertion: IOPMAssertionID = 0
-    private var busy = false
+    var busy = false
+    /// An installation that was interrupted goes on by itself, once per run of the helper.
+    private var resume = false
+    /// What a development build installs (HostInstall).
+    var dev: HostInstall.Dev?
+    /// A VM that did not start is tried again, each time after a longer pause.
+    var startTries = 0
+    private var nextTry = Date.distantPast
+    /// This helper made the VM for a server that joins: no need to look inside before deleting it.
+    private var madeNode = false
 
     /// limactl, in the app bundle next to this helper: Contents/MacOS/ServeraHost → Contents/Resources/lima,
     /// with Lima's templates and guest agents in its share/lima (data, which Contents/Helpers may not hold).
-    private var limactl: URL {
+    var limactl: URL {
         Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/lima/bin/limactl")
     }
@@ -36,26 +46,58 @@ final class HostService: @unchecked Sendable {
     private struct Saved: Codable {
         var status: HostStatus
         var wanted: Bool
+        var dev: HostInstall.Dev?
+        var madeNode: Bool?
     }
 
     private init() {
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        #if DEBUG
+        // A check that the VM is recognised without it (docs/mac.md).
+        if ProcessInfo.processInfo.environment["SERVERA_FORGET_STATE"] != nil { try? FileManager.default.removeItem(at: statePath) }
+        #endif
         if let data = try? Data(contentsOf: statePath), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             status = saved.status
             wanted = saved.wanted
+            dev = saved.dev
+            madeNode = saved.madeNode ?? false
+        }
+        // The state may be lost or of a version this one cannot read; the VM says itself that it holds
+        // an installation, and is never taken for a leftover.
+        if status.mode != .installation, let mark = readMark() {
+            status = HostStatus()
+            status.mode = .installation
+            (status.nodeName, status.cpus, status.memoryGB, status.diskGB) = (mark.nodeName, mark.cpus, mark.memoryGB, mark.diskGB)
+            (status.panelPort, status.appsPort, status.installed) = (mark.panelPort, mark.appsPort, mark.installed)
+            status.phase = mark.installed ? .stopped : .installing
+            wanted = true
         }
         status.version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         status.log = []
         // A step the helper did not finish (it quit, or the Mac restarted): setting up is asked for
         // again; starting and stopping are settled by keepUp, from what the VM is doing.
         switch status.phase {
-        case .creating, .joining:
+        case .creating, .starting, .installing:
+            if status.mode == .installation && !status.installed {
+                resume = true
+                status.phase = .installing
+            } else if status.phase == .starting {
+                status.phase = .stopped
+            } else if status.phase == .creating {
+                status.phase = .failed
+                status.detail = "Setting up was interrupted"
+            }
+        case .joining:
             status.phase = .failed
             status.detail = "Setting up was interrupted"
+        case .removing where !FileManager.default.fileExists(atPath: home.appendingPathComponent(vm).path):
+            status = HostStatus() // it was gone, and only the last word is missing
+            wanted = false
         case .removing:
+            wanted = false
             status.phase = .failed
             status.detail = "Removing was interrupted"
-        case .starting, .stopping:
+        case .stopping:
             status.phase = .stopped
         default:
             break
@@ -66,7 +108,7 @@ final class HostService: @unchecked Sendable {
 
     func currentStatus() -> HostStatus { locked { status } }
 
-    private func locked<T>(_ body: () -> T) -> T {
+    func locked<T>(_ body: () -> T) -> T {
         lock.lock()
         defer { lock.unlock() }
         return body()
@@ -75,6 +117,7 @@ final class HostService: @unchecked Sendable {
     func setUp(_ setup: HostSetup) -> String? {
         locked {
             if busy { return "Servera Host is busy with another step" }
+            if status.mode == .installation && status.phase != .none { return "This Mac runs a Servera of its own" }
             if status.phase != .none && status.phase != .failed { return "This Mac is already a server of \(status.installationURL ?? "an installation")" }
             status.installationURL = setup.installationURL
             status.nodeID = setup.nodeID
@@ -94,11 +137,43 @@ final class HostService: @unchecked Sendable {
         }
     }
 
+    func install(_ setup: HostInstall) -> String? {
+        locked {
+            if busy { return "Servera Host is busy with another step" }
+            switch (status.mode, status.phase) {
+            case (_, .none):
+                let version = status.version
+                status = HostStatus()
+                status.version = version
+                status.mode = .installation
+                (status.nodeName, status.cpus, status.memoryGB, status.diskGB) = (setup.nodeName, setup.cpus, setup.memoryGB, setup.diskGB)
+                status.keepAwake = setup.keepAwake
+            case (.installation, .failed) where !status.installed:
+                break // goes on where it stopped, in the VM it made
+            case (.installation, _):
+                return "Servera is already on this Mac"
+            case (.node, _):
+                return "This Mac is already a server of \(status.installationURL ?? "an installation")"
+            }
+            wanted = true
+            busy = true
+            resume = false
+            beginLocked(.installing, "Setting up")
+            dev = setup.dev
+            queue.async { self.runInstall() }
+            return nil
+        }
+    }
+
+    /// Whether there is a server here to start and stop; the caller holds `lock`.
+    private var madeLocked: Bool { status.mode == .installation ? status.installed : status.nodeID != nil }
+
     func setRunning(_ running: Bool) -> String? {
         locked {
             if busy { return "Servera Host is busy with another step" }
-            guard status.nodeID != nil, status.phase != .none else { return "This Mac is not a server" }
+            guard madeLocked, status.phase != .none else { return "This Mac is not a server" }
             wanted = running
+            startTries = 0
             busy = true
             beginLocked(running ? .starting : .stopping, running ? "Starting the VM" : "Stopping the VM")
             queue.async {
@@ -118,21 +193,36 @@ final class HostService: @unchecked Sendable {
         return nil
     }
 
-    func remove() -> String? {
+    /// Deletes the VM. The caller names what it believes is in it: Remove This Mac on an installation
+    /// elsewhere must never delete an installation that lives here.
+    func remove(_ mode: HostStatus.Mode) -> String? {
         locked {
             if busy { return "Servera Host is busy with another step" }
+            guard status.mode == mode, mode == .node || status.phase != .none else {
+                return mode == .node ? "This Mac runs a Servera of its own: remove that one from its own page" : "There is no Servera of its own on this Mac"
+            }
             busy = true
+            wanted = false
             // Already removing when the call returns: the app waits for it to be done.
             beginLocked(.removing, "Removing the VM")
             queue.async {
                 defer { self.locked { self.busy = false } }
                 guard self.powerOff() else { return self.fail("The VM did not stop") }
-                _ = self.lima(["delete", "--force", self.vm])
+                if self.vmExists() {
+                    // A server that joined, or that this helper made, is known without starting it,
+                    // which it may not do any more. The mark counts whatever is known.
+                    let known = self.locked { self.status.joined || self.madeNode }
+                    if mode == .node, let why = known ? (self.readMark() == nil ? nil : Self.holdsInstallation) : self.keepReason() { return self.fail(why) }
+                    _ = self.lima(["unprotect", self.vm])
+                    guard self.lima(["delete", "--force", self.vm]) == 0 else { return self.fail("The VM could not be deleted") }
+                }
                 // And the Ubuntu image it was made from: nothing of the server is left.
                 _ = self.lima(["prune"])
                 self.locked {
-                    self.wanted = false
-                    self.status = HostStatus(version: self.status.version)
+                    self.madeNode = false
+                    let version = self.status.version
+                    self.status = HostStatus()
+                    self.status.version = version
                     self.saveLocked()
                 }
                 self.applyAssertion()
@@ -146,8 +236,19 @@ final class HostService: @unchecked Sendable {
     /// At login, and every minute: a VM that should run, runs, and one that should not, does not.
     func keepUp() {
         queue.async {
+            if self.locked({ self.resume && !self.busy }) {
+                self.locked {
+                    self.resume = false
+                    self.busy = true
+                }
+                return self.runInstall()
+            }
             let go = self.locked { () -> Bool in
-                guard !self.busy, [.running, .stopped].contains(self.status.phase), self.status.nodeID != nil else { return false }
+                // One that did not start, at login say, is tried again: everything it serves is down.
+                // A server whose setup failed has nothing to serve yet, and waits for the person.
+                let again = self.status.phase == .failed && self.wanted && (self.status.mode == .installation || self.status.joined)
+                    && Date.now >= self.nextTry
+                guard !self.busy, [.running, .stopped].contains(self.status.phase) || again, self.madeLocked else { return false }
                 self.busy = true
                 return true
             }
@@ -159,7 +260,8 @@ final class HostService: @unchecked Sendable {
             let (wanted, phase) = self.locked { (self.wanted, self.status.phase) }
             switch (wanted, self.vmRunning()) {
             case (true, true):
-                if phase != .running { self.set(.running, "Serving") }
+                // Up, but not known to serve: an installation says so only when it answers.
+                if phase != .running { self.start() }
             case (true, false):
                 self.start()
             case (false, true):
@@ -175,16 +277,13 @@ final class HostService: @unchecked Sendable {
 
     private func runSetUp(joinCommand: String, fresh: Bool) {
         defer { locked { busy = false } }
-        if fresh && vmExists() {
-            set(.removing, "Removing an earlier VM")
-            guard powerOff() else { return fail("An earlier VM did not stop") }
-            _ = lima(["delete", "--force", vm])
-        }
+        if readMark() != nil { return fail(Self.holdsInstallation) }
+        if fresh, let why = clearEarlier(as: .removing) { return fail(why) }
         if !vmExists() {
             set(.creating, "Creating the VM (the first time, Ubuntu is downloaded)")
             let st = currentStatus()
             let spec = """
-            base: template:ubuntu-24.04
+            base: template:_images/ubuntu-24.04
             cpus: \(st.cpus ?? 4)
             memory: "\(st.memoryGB ?? 8)GiB"
             disk: "\(st.diskGB ?? 100)GiB"
@@ -195,8 +294,7 @@ final class HostService: @unchecked Sendable {
               system: false
               user: false
             portForwards:
-              - guestPortRange: [1, 65535]
-                ignore: true
+            \(Self.ignoreOtherPorts)
             """ + (Self.devHost(joinCommand).map {
                 // A development installation at *.localhost is the Mac itself: Lima's resolver
                 // answers its name for the VM and its containers.
@@ -207,9 +305,10 @@ final class HostService: @unchecked Sendable {
             guard lima(["create", "--name", vm, "--tty=false", specURL.path]) == 0 else {
                 return fail("The VM could not be created")
             }
+            locked { madeNode = true }
         }
         set(.starting, "Starting the VM")
-        guard vmRunning() || lima(["start", vm, "--tty=false"]) == 0 else { return fail("The VM did not start") }
+        guard startNode() else { return fail("The VM did not start") }
         set(.joining, "Installing Servera in the VM and joining \(currentStatus().installationURL ?? "the installation")")
         guard lima(["shell", vm, "--", "bash", "-c", Self.inVM(joinCommand)]) == 0 else {
             return fail("Joining the installation failed")
@@ -221,9 +320,22 @@ final class HostService: @unchecked Sendable {
 
     private func start() {
         set(.starting, "Starting the VM")
-        guard vmRunning() || lima(["start", vm, "--tty=false"]) == 0 else { return fail("The VM did not start") }
+        if currentStatus().mode == .installation {
+            if let why = startInstallation() { return fail(why) }
+        } else {
+            guard startNode() else { return fail("The VM did not start") }
+        }
+        locked { startTries = 0 }
         set(.running, "Serving")
         applyAssertion()
+    }
+
+    /// Earlier versions made the VM with Lima's default mount, this helper's own container, and with
+    /// what listens on every address of the VM forwarded to this Mac: neither is meant (ADR 0085).
+    private func startNode() -> Bool {
+        if vmRunning() { return true }
+        let closed = #".mounts = [] | .portForwards = [{"guestIP": "0.0.0.0", "guestIPMustBeZero": false, "proto": "any", "ignore": true}]"#
+        return lima(["start", vm, "--tty=false", "--set", closed]) == 0
     }
 
     private func stop() {
@@ -236,19 +348,53 @@ final class HostService: @unchecked Sendable {
     /// Shuts the VM down from inside. A sandboxed helper may not signal what an earlier run of
     /// itself started (after a crash, an update, a restart of the helper), and limactl stops a VM
     /// by signalling its host agent; a VM powered off from inside stops its host agent itself.
-    /// Docker goes first: the daemon stops its containers within its own timeouts and, unlike
-    /// `docker stop`, leaves them to start again with it.
-    private func powerOff() -> Bool {
-        guard vmRunning() else { return true }
-        _ = lima(["shell", vm, "--", "sudo", "bash", "-c",
-                  "timeout 60 systemctl stop docker.socket docker.service; systemctl poweroff"])
-        for _ in 0..<90 {
-            if !vmRunning() { return true }
+    /// Docker goes first: the daemon stops its containers with their own signals and timeouts, a
+    /// database writing its last checkpoint, and unlike `docker stop` leaves them to start again with
+    /// it. The installer has containers outlive the daemon (live-restore), which would leave them to
+    /// be killed with the machine: off for this stop, back on for the next start.
+    func powerOff() -> Bool {
+        var state = vmState()
+        if state == "Stopped" || (state != "Running" && !vmExists()) { return true }
+        // Broken may be a host agent that was slow to answer: forcing it would be a power cut.
+        for _ in 0..<15 where state != "Running" {
+            Thread.sleep(forTimeInterval: 2)
+            state = vmState()
+            if state == "Stopped" { return true }
+        }
+        let agents = agentPIDs()
+        _ = lima(["shell", vm, "--", "sudo", "bash", "-c", """
+            f=/etc/docker/daemon.json
+            if grep -q '"live-restore": true' $f 2>/dev/null; then
+              sed -i 's/"live-restore": true/"live-restore": false/' $f && systemctl reload docker && sleep 1
+            fi
+            timeout 120 systemctl stop docker.socket docker.service
+            sed -i 's/"live-restore": false/"live-restore": true/' $f 2>/dev/null
+            sync; systemctl poweroff
+            """])
+        for _ in 0..<(state == "Running" ? 150 : 30) {
+            if vmState() == "Stopped" { return true }
             Thread.sleep(forTimeInterval: 2)
         }
-        // Still up: limactl's own way, which works when this run of the helper started it.
+        // Still up: limactl's own way, which works when this run of the helper started it. It clears
+        // its files away even when the signal was refused, so the processes themselves are asked.
         _ = lima(["stop", "--force", vm])
-        return !vmRunning()
+        return vmState() == "Stopped" && !agents.contains(where: Self.isLimactl)
+    }
+
+    /// The processes of the VM, as Lima noted them.
+    private func agentPIDs() -> [pid_t] {
+        ["ha.pid", "vz.pid"].compactMap {
+            (try? String(contentsOf: home.appendingPathComponent(vm).appendingPathComponent($0), encoding: .utf8))
+                .flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
+    }
+
+    /// Whether the process still runs and is a limactl: its number may have gone to another program.
+    static func isLimactl(_ pid: pid_t) -> Bool {
+        guard kill(pid, 0) == 0 || errno == EPERM else { return false }
+        var path = [UInt8](repeating: 0, count: 4096)
+        let length = Int(proc_pidpath(pid, &path, UInt32(path.count)))
+        return length <= 0 || String(decoding: path[..<length], as: UTF8.self).hasSuffix("/limactl")
     }
 
     /// A development installation at *.localhost is the Mac itself: the VM reaches it at
@@ -269,19 +415,27 @@ final class HostService: @unchecked Sendable {
         return script + joinCommand
     }
 
-    private func vmExists() -> Bool { limaOutput(["list", "--quiet"]).split(separator: "\n").contains { $0 == vm } }
+    func vmExists() -> Bool { limaOutput(["list", "--quiet"]).split(separator: "\n").contains { $0 == vm } }
 
-    private func vmRunning() -> Bool {
-        limaOutput(["list", "--format", "{{.Status}}", vm]).trimmingCharacters(in: .whitespacesAndNewlines) == "Running"
+    /// Running, Stopped, or Broken: a VM whose host agent does not answer, which is not stopped.
+    private func vmState() -> String {
+        limaOutput(["list", "--format", "{{.Status}}", vm]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func fail(_ what: String) {
-        let last = currentStatus().log.last(where: { !$0.isEmpty }) ?? ""
+    func vmRunning() -> Bool { vmState() == "Running" }
+
+    func fail(_ what: String) {
+        // A sentence says it all; a word or two are followed by what the step printed last.
+        let last = what.hasSuffix(".") ? "" : currentStatus().log.last(where: { !$0.isEmpty }) ?? ""
+        locked {
+            startTries += 1
+            nextTry = Date.now.addingTimeInterval(min(900, 60 * pow(2, Double(startTries - 1))))
+        }
         set(.failed, last.isEmpty ? what : "\(what): \(last)")
         applyAssertion()
     }
 
-    private func set(_ phase: HostStatus.Phase, _ detail: String) {
+    func set(_ phase: HostStatus.Phase, _ detail: String) {
         locked {
             status.phase = phase
             status.detail = detail
@@ -299,16 +453,14 @@ final class HostService: @unchecked Sendable {
     }
 
     /// Writes the setup to disk; the caller holds `lock`.
-    private func saveLocked() {
-        let saved = Saved(status: HostStatus(phase: status.phase, detail: status.detail, log: [], installationURL: status.installationURL,
-                                             nodeID: status.nodeID, nodeName: status.nodeName, cpus: status.cpus, memoryGB: status.memoryGB,
-                                             diskGB: status.diskGB, keepAwake: status.keepAwake, joined: status.joined, version: status.version),
-                          wanted: wanted)
+    func saveLocked() {
+        var saved = Saved(status: status, wanted: wanted, dev: dev, madeNode: madeNode)
+        saved.status.log = []
         if let data = try? JSONEncoder().encode(saved) { try? data.write(to: statePath, options: .atomic) }
     }
 
     /// Holds a power assertion against idle sleep while the VM serves and the person wants it (ADR 0088).
-    private func applyAssertion() {
+    func applyAssertion() {
         let st = currentStatus()
         let want = st.phase == .running && st.keepAwake
         if want && assertion == 0 {
@@ -322,10 +474,16 @@ final class HostService: @unchecked Sendable {
 
     // MARK: - limactl
 
+    /// With `output`, the lines limactl prints go there, and what it says on the side (its warnings)
+    /// is dropped, so an answer is only ever the answer; without, both are the step's log.
     @discardableResult
-    private func lima(_ args: [String], quiet: Bool = false, output: ((String) -> Void)? = nil) -> Int32 {
+    func lima(_ args: [String], quiet: Bool = false, output: ((String) -> Void)? = nil) -> Int32 {
+        run(limactl, args, quiet: quiet, output: output)
+    }
+
+    func run(_ program: URL, _ args: [String], quiet: Bool = false, pidFile: URL? = nil, output: ((String) -> Void)? = nil) -> Int32 {
         let p = Process()
-        p.executableURL = limactl
+        p.executableURL = program
         p.arguments = args
         var env = ProcessInfo.processInfo.environment
         env["LIMA_HOME"] = home.path
@@ -333,13 +491,15 @@ final class HostService: @unchecked Sendable {
         p.environment = env
         let pipe = Pipe()
         p.standardOutput = pipe
-        p.standardError = pipe
+        p.standardError = output == nil ? pipe : FileHandle.nullDevice
         do {
             try p.run()
         } catch {
-            appendLog("could not run limactl: \(error.localizedDescription)")
+            appendLog("could not run \(program.lastPathComponent): \(error.localizedDescription)")
             return -1
         }
+        if let pidFile { try? String(p.processIdentifier).write(to: pidFile, atomically: true, encoding: .utf8) }
+        defer { if let pidFile { try? FileManager.default.removeItem(at: pidFile) } }
         // Read on this thread until limactl closes its output: its lines as they come.
         let handle = pipe.fileHandleForReading
         var buffer = Data()
@@ -360,17 +520,17 @@ final class HostService: @unchecked Sendable {
         return p.terminationStatus
     }
 
-    private func limaOutput(_ args: [String]) -> String {
+    func limaOutput(_ args: [String]) -> String {
         var lines: [String] = []
         lima(args, quiet: true) { lines.append($0) }
         return lines.joined(separator: "\n")
     }
 
     /// Keeps the last lines a step printed, without Lima's log prefixes.
-    private func appendLog(_ raw: String) {
+    func appendLog(_ raw: String) {
         var line = raw
         if let m = raw.firstMatch(of: /msg="((?:[^"\\]|\\.)*)"/) { line = String(m.1).replacingOccurrences(of: "\\\"", with: "\"") }
-        line = line.replacing(/\u{1B}\[[0-9;]*[A-Za-z]/, with: "").trimmingCharacters(in: .whitespaces)
+        line = line.replacing(/\u{1B}\[[0-9;]*[A-Za-z]/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !line.isEmpty else { return }
         locked {
             status.log.append(String(line.prefix(300)))

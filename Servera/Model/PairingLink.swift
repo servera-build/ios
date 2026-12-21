@@ -7,6 +7,8 @@ struct PairingLink: Equatable, Sendable {
     let server: URL
     let installationID: UUID
     let code: String
+    /// The address the installation calls itself, when the link was asked for at another one.
+    var publicURL: URL?
 
     init?(_ link: URL) {
         guard link.scheme == "servera", link.host() == "pair",

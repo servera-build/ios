@@ -480,7 +480,7 @@ Web: `features/nodes/*`. iPhone: `Servers/*`.
 - **Servers list:** no gaps.
 - **Server detail:** no gaps. **Nits:** the restart count and the joined date are tooltips on the web.
 - **Add server:** no gaps (Behind a router included, with its own requirements).
-- **Mac only:** This Mac → Use This Mac makes the Mac itself a server (ADR 0088); the web cannot.
+- **Mac only:** This Mac → Use This Mac makes the Mac itself a server (ADR 0088), and Use This Mac on the first screen a whole private installation (ADR 0099); the web cannot.
 
 ## 16. Agents
 
@@ -501,7 +501,7 @@ The iPhone never signs in with credentials. It pairs through a `servera://pair` 
   - "Continue with <provider>" buttons (OIDC, SAML, GitHub), auto-redirect to the last provider used, the `sso_error` message; an account that signs in only through a provider pairs the Mac with a pasted pairing link, which the dashboard's Connect an App dialog gives with Open on This Mac and Copy Link (ADR 0079);
   - providers-only mode;
   - the six-digit field submitting on its own.
-- **Missing: first-run setup** (`SetupPage.tsx`):
+- **Partial: first-run setup** (`SetupPage.tsx`). For an installation on this Mac the app creates the owner's account itself (`Mac/Model/MacHome.swift`). Missing for any other installation:
   - a setup token (filled from `#token=`);
   - name, email, password, confirm;
   - Create Account, which leads to the welcome steps.

@@ -13,7 +13,7 @@ struct MacProjectsPage: View {
     let open: (ProjectSummary) -> Void
     let openService: (ProjectSummary, UUID) -> Void
     let openWindow: (ProjectSummary) -> Void
-    let newProject: () -> Void
+    let newProject: (HomeNewRoute?) -> Void
     let toggleStar: (ProjectSummary) -> Void
     let retry: () -> Void
     var notices: AnyView = AnyView(EmptyView())
@@ -44,7 +44,8 @@ struct MacProjectsPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                notices
+                // This Mac's own begins with the drop and nothing else.
+                if installation.local == nil || !all.isEmpty { notices }
                 if !all.isEmpty { toolbar.padding(.bottom, 32) }
                 content
             }
@@ -137,7 +138,11 @@ struct MacProjectsPage: View {
                 .padding(.top, 68)
                 .accessibilityLabel("Loading projects")
         } else if all.isEmpty {
-            MacFirstRun(workspace: elsewhere ? session.workspace?.name : nil, newProject: newProject)
+            if installation.local != nil, !elsewhere {
+                MacFirstDrop(newProject: newProject)
+            } else {
+                MacFirstRun(workspace: elsewhere ? session.workspace?.name : nil, newProject: { newProject(nil) })
+            }
         } else if list.isEmpty {
             Text("No projects match “\(query)”.").ds(DS.Text.lead).foregroundStyle(DS.fgMuted)
                 .frame(maxWidth: .infinity).padding(.vertical, 80)
@@ -663,6 +668,39 @@ private struct MacProjectTableRow: View {
 }
 
 // MARK: - First run
+
+/// This Mac's own Servera, with nothing on it yet: a folder is the way in.
+private struct MacFirstDrop: View {
+    let newProject: (HomeNewRoute?) -> Void
+    @Environment(\.macOpenFolder) private var openFolder
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DSIcon(.folderDown, size: 32, stroke: 1.5).foregroundStyle(DS.fgMuted)
+            Text("Drop a project folder here")
+                .ds(DS.Text.title, .semibold, tracking: -0.01).foregroundStyle(DS.fg).padding(.top, 20)
+            Text("It runs on this Mac.").ds(DS.Text.body).foregroundStyle(DS.fgMuted).padding(.top, 4)
+            HStack(spacing: 8) {
+                DSButton("Choose Folder", variant: .outline) { choose() }
+                DSButton("From GitHub", variant: .outline) { newProject(.repo("")) }
+                DSButton("Database", variant: .outline) { newProject(.database) }
+            }
+            .padding(.top, 20)
+        }
+        .frame(maxWidth: .infinity)
+        .containerRelativeFrame(.vertical) { height, _ in max(360, height - 120) }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "Choose"
+        panel.message = "Choose the project’s folder."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        openFolder(url)
+    }
+}
 
 /// FirstRun: an empty installation or workspace, one way in.
 private struct MacFirstRun: View {

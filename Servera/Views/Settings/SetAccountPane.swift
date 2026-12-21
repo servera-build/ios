@@ -190,6 +190,8 @@ struct SetAccountPane: View {
                    info: "The Servera app on your iPhone or Mac. Each signs in on its own, and stops the moment you unpair it.") {
             #if os(macOS)
             SmallButton(title: "Connect an App", busy: connectingApp) { connectApp() }
+                .disabled(session.installation.isPrivate)
+                .dsTooltip(session.installation.isPrivate ? "An app can connect once this installation is published." : nil)
             #else
             SmallButton(title: "Connect an App") { dashboard = SetDashboardOnly(title: "Connect an App", pane: "account") }
             #endif

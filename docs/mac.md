@@ -109,6 +109,41 @@ Servers → This Mac → **Use This Mac** makes the Mac a server of the installa
   Its VM, cache and state are in `~/Library/Containers/build.servera.vm`; **Remove** in the app
   deletes the VM and unregisters the helper.
 
+## A whole installation on this Mac
+
+**Use This Mac** on the first screen makes a private installation in the helper's VM (ADR 0099 in
+the main repository). A Mac is either this or a server of another installation, never both.
+
+- `Host/HostInstallation.swift` does the steps: Linux downloaded, the VM made and started, the
+  installer run inside with `--private`, the dashboard answering. Each step looks whether it is done
+  before doing it, so a helper that was killed goes on when launchd starts it again.
+  `Host/HostDownload.swift` downloads with ranges and continues a part file.
+- A mark beside the VM's disk says that it holds an installation. Only **Remove** deletes such a VM;
+  losing `state.json` does not.
+- The dashboard and the apps are forwarded to two free ports of the Mac's loopback, from 4081 and
+  4080 up. They can change at a start; the app takes them from the helper's status.
+- `Mac/Model/MacHome.swift` is the app's side: it follows the helper, creates the owner's account with
+  the setup token, pairs the Mac and keeps the recovery keys in the Keychain.
+  `Mac/Views/MacWelcomeView.swift` and `MacHomeSetup.swift` are the screens until then;
+  `Mac/Screens/MacHomePage.swift` is This Mac in the sidebar, and what stands in the window's place
+  while the installation is stopped.
+- `Installation.local` marks this installation in the app: its addresses open under `.localhost`.
+
+### Trying it without touching the real helper
+
+The `DebugHost` configuration builds **Servera Dev**, whose helper has its own label and container
+(`build.servera.vmd`), so the released app's VM on the same Mac is left alone. Never try the
+helper with another configuration on a Mac that serves.
+
+```sh
+xcodebuild -project Servera.xcodeproj -scheme ServeraMac -configuration DebugHost -derivedDataPath build/mac-host build
+```
+
+`-macInstall "<installer URL>|<images URL>|<version>|<names service URL>"` installs from a local web
+server instead of the newest release. `SERVERA_FORGET_STATE` in the development helper's environment
+(`launchctl setenv`) makes it start without its state file; unset it afterwards. **Remove** in the
+app takes the VM and the helper's registration away.
+
 ## Signing in
 
 The Mac pairs with an installation as a phone does (ADR 0075), in one step: the person's address,

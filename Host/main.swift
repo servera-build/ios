@@ -13,9 +13,17 @@ final class HostXPC: NSObject, HostProtocol {
         reply(HostService.shared.setUp(s))
     }
 
+    func install(_ setup: Data, reply: @escaping (String?) -> Void) {
+        guard let s = try? JSONDecoder().decode(HostInstall.self, from: setup) else { return reply("The setup could not be read") }
+        reply(HostService.shared.install(s))
+    }
+
+    func setupToken(reply: @escaping (String?, String?) -> Void) { HostService.shared.setupToken(reply) }
+    func recoveryFile(reply: @escaping (Data?, String?) -> Void) { HostService.shared.recoveryFile(reply) }
+    func removeInstallation(reply: @escaping (String?) -> Void) { reply(HostService.shared.remove(.installation)) }
     func setRunning(_ running: Bool, reply: @escaping (String?) -> Void) { reply(HostService.shared.setRunning(running)) }
     func setKeepAwake(_ on: Bool, reply: @escaping (String?) -> Void) { reply(HostService.shared.setKeepAwake(on)) }
-    func remove(reply: @escaping (String?) -> Void) { reply(HostService.shared.remove()) }
+    func remove(reply: @escaping (String?) -> Void) { reply(HostService.shared.remove(.node)) }
 }
 
 final class Listener: NSObject, NSXPCListenerDelegate {

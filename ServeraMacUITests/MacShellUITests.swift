@@ -11,12 +11,17 @@ final class MacShellUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchDemo() {
+    private func launch() {
         app = XCUIApplication()
         // No window comes back from an earlier run.
         app.launchArguments = ["-macStore", "uitest", "-macAppearance", ProcessInfo.processInfo.environment["APPEARANCE"] ?? "light",
                                "-ApplePersistenceIgnoreState", "YES", "-macSize", "1320x860"]
         app.launch()
+    }
+
+    @MainActor
+    private func launchDemo() {
+        launch()
         let demo = app.buttons["try-demo"]
         XCTAssertTrue(demo.waitForExistence(timeout: 20), "no welcome screen")
         demo.click()
@@ -50,6 +55,17 @@ final class MacShellUITests: XCTestCase {
         ("settings", "Profile & security"),
         ("projects", "storefront"),
     ]
+
+    /// The first screen offers the three ways in. Use This Mac is only looked at: it starts a VM.
+    @MainActor
+    func testWelcome() throws {
+        launch()
+        XCTAssertTrue(app.buttons["use-this-mac"].waitForExistence(timeout: 20), "Use This Mac is not offered")
+        XCTAssertTrue(app.buttons["try-demo"].exists, "the demo is not offered")
+        app.buttons["sign-in"].click()
+        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 5), "no password field to sign in with")
+        XCTAssertFalse(app.buttons["use-this-mac"].exists, "the first screen stayed under the sign-in form")
+    }
 
     /// The sidebar's places each show their page.
     @MainActor

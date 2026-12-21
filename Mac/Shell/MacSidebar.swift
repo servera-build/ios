@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The main window's places (the dashboard's Projects, Servers, Agents, Settings).
 enum MacHomeTab: Hashable {
-    case projects, servers, agents, settings
+    case projects, servers, agents, thisMac, settings
 }
 
 /// What the window's sidebar and toolbar can ask of the main view.
@@ -37,6 +37,8 @@ struct MacSidebar: View {
     private var sorted: [ProjectSummary] {
         (projects ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
+
+    @State private var home = MacHome.shared
 
     /// Where Back in Settings returns to: the place in view before Settings.
     @State private var back: MacNav = .projects
@@ -91,7 +93,7 @@ struct MacSidebar: View {
                         place(.servers, "Servers", .server, also: { if case .node = $0 { true } else { false } })
                     }
                     place(.agents, "Agents", .bot, ai: true)
-                    place(.settings, "Settings", .settings, dot: updateAvailable)
+                    if installation.local == nil { place(.settings, "Settings", .settings, dot: updateAvailable) }
                 }
                 let favorites = sorted.filter { $0.favorite == true }
                 if !favorites.isEmpty {
@@ -116,10 +118,17 @@ struct MacSidebar: View {
             .padding(.horizontal, 10).padding(.bottom, 16)
         }
         .scrollIndicators(.never)
+        if installation.local != nil {
+            VStack(spacing: 2) {
+                place(.thisMac, "This Mac", .laptop, running: home.running)
+                place(.settings, "Settings", .settings, dot: updateAvailable)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 10)
+        }
     }
 
     private func place(_ nav: MacNav, _ title: String, _ icon: DSIcons, trailing: String? = nil, ai: Bool = false,
-                       dot: Bool = false, also: (MacNav) -> Bool = { _ in false }) -> some View {
+                       dot: Bool = false, running: Bool? = nil, also: (MacNav) -> Bool = { _ in false }) -> some View {
         let on = selection == nav || selection.map(also) == true
         return MacSidebarRow(selected: on, action: { selection = nav }) {
             DSIcon(icon, size: 16, stroke: 1.75).foregroundStyle(on ? DS.fg : DS.fgSubtle)
@@ -127,6 +136,7 @@ struct MacSidebar: View {
             if ai { DSAIDot() }
             if dot { Circle().fill(DS.change).frame(width: 6, height: 6) }
             Spacer(minLength: 4)
+            if let running { Circle().fill(running ? DS.success : DS.fgSubtle).frame(width: 6, height: 6) }
             if let trailing {
                 Text(trailing).ds(DS.Text.caption, leading: .none).monospacedDigit().foregroundStyle(DS.fgSubtle)
             }

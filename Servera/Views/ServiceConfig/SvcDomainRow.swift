@@ -5,6 +5,7 @@ import SwiftUI
 /// in its menu.
 struct SvcDomainRow: View {
     let client: APIClient
+    let installation: Installation
     let domain: SvcDomain
     let isOwner: Bool
     let cloudflareConnected: Bool?
@@ -84,11 +85,11 @@ struct SvcDomainRow: View {
         return HStack(spacing: 12) {
             macStateIcon
             VStack(alignment: .leading, spacing: 0) {
-                if domain.hostname.hasPrefix("*.") || domain.url == nil {
-                    Text(domain.hostname).ds(DS.Text.lead).foregroundStyle(DS.fg).lineLimit(1).truncationMode(.middle)
-                } else if let url = domain.url {
+                if domain.hostname.hasPrefix("*.") || domain.url(installation) == nil {
+                    Text(domain.shown).ds(DS.Text.lead).foregroundStyle(DS.fg).lineLimit(1).truncationMode(.middle)
+                } else if let url = domain.url(installation) {
                     Link(destination: url) {
-                        Text(domain.hostname).ds(DS.Text.lead).foregroundStyle(DS.fg).lineLimit(1).truncationMode(.middle)
+                        Text(domain.shown).ds(DS.Text.lead).foregroundStyle(DS.fg).lineLimit(1).truncationMode(.middle)
                     }
                 }
                 meta(state).ds(DS.Text.caption)
@@ -99,7 +100,7 @@ struct SvcDomainRow: View {
                     .accessibilityAddTraits(open ? .isSelected : [])
             }
             HStack(spacing: 0) {
-                DSCopyButton(value: domain.hostname, label: "Copy \(domain.hostname)")
+                DSCopyButton(value: domain.address(installation), label: "Copy \(domain.hostname)")
                 DSIconButton(domain.isProtected ? .lockKeyholeOpen : .lockKeyhole,
                              label: domain.isProtected ? "Open to Everyone" : "Only This Project’s Team", size: .sm, iconSize: 14) {
                     Task { await setProtected(!domain.isProtected) }
@@ -135,8 +136,8 @@ struct SvcDomainRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 if domain.hostname.hasPrefix("*.") {
                     Text(domain.hostname).font(.ui.subheadline).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
-                } else if let url = domain.url {
-                    Link(domain.hostname, destination: url)
+                } else if let url = domain.url(installation) {
+                    Link(domain.shown, destination: url)
                         .font(.ui.subheadline)
                         .foregroundStyle(Theme.fg)
                         .lineLimit(1)
@@ -176,7 +177,7 @@ struct SvcDomainRow: View {
 
     @ViewBuilder
     private var actions: some View {
-        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = domain.hostname }
+        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = domain.address(installation) }
         Button(domain.isProtected ? "Open to Everyone" : "Only This Project’s Team", systemImage: domain.isProtected ? "lock.open" : "lock") {
             Task { await setProtected(!domain.isProtected) }
         }

@@ -43,6 +43,19 @@ extension PairingLink: Identifiable {
 struct MacInstallationScope<Content: View>: View {
     let installation: Installation
     @ViewBuilder var content: Content
+
+    var body: some View {
+        MacHomeGate(installation: installation) {
+            MacInstallationState(installation: installation) { content }
+                // Everything below keeps the address it was made with.
+                .id(installation.server)
+        }
+    }
+}
+
+private struct MacInstallationState<Content: View>: View {
+    let installation: Installation
+    @ViewBuilder var content: Content
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @State private var session: Session

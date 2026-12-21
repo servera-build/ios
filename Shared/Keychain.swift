@@ -61,6 +61,36 @@ enum Keychain {
         return item as? Data
     }
 
+    // MARK: This Mac's own installation
+
+    private static let recoveryService = "build.servera.recovery"
+
+    /// The keys of the installation this Mac runs itself (ADR 0099), kept apart from its disk: its
+    /// backups cannot be read without them.
+    static func saveRecovery(_ file: Data, for installation: UUID) {
+        deleteRecovery(for: installation)
+        SecItemAdd([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: recoveryService,
+            kSecAttrAccount as String: installation.uuidString,
+            kSecAttrLabel as String: "Servera on this Mac: recovery keys",
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecValueData as String: file,
+        ] as CFDictionary, nil)
+    }
+
+    static func hasRecovery(for installation: UUID) -> Bool {
+        read(service: recoveryService, account: installation.uuidString, group: nil) != nil
+    }
+
+    static func deleteRecovery(for installation: UUID) {
+        SecItemDelete([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: recoveryService,
+            kSecAttrAccount as String: installation.uuidString,
+        ] as CFDictionary)
+    }
+
     // MARK: The installations, for the widgets
 
     /// What a widget needs to reach an installation: its address, and which one the app shows.

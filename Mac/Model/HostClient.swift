@@ -18,9 +18,10 @@ final class HostClient {
 
     /// Registers the helper. False when macOS wants the person's approval in Login Items first.
     func register() throws -> Bool {
+        // Read again also when macOS refuses: the status then says that it wants the person's OK.
+        defer { agent = service.status }
         if service.status != .enabled { try service.register() }
-        agent = service.status
-        return agent == .enabled
+        return service.status == .enabled
     }
 
     func openLoginItems() { SMAppService.openSystemSettingsLoginItems() }
@@ -28,7 +29,7 @@ final class HostClient {
     func unregister() async {
         connection?.invalidate()
         connection = nil
-        try? await service.unregister()
+        do { try await service.unregister() } catch { NSLog("Servera Host was not unregistered: \(error)") }
         agent = service.status
         status = nil
     }
@@ -47,6 +48,25 @@ final class HostClient {
     func setUp(_ setup: HostSetup) async -> String? {
         guard let data = try? JSONEncoder().encode(setup) else { return "The setup could not be written" }
         return await reply { proxy, done in proxy.setUp(data) { done($0) } }
+    }
+
+    func install(_ setup: HostInstall) async -> String? {
+        guard let data = try? JSONEncoder().encode(setup) else { return "The setup could not be written" }
+        return await reply { proxy, done in proxy.install(data) { done($0) } }
+    }
+
+    func removeInstallation() async -> String? { await reply { proxy, done in proxy.removeInstallation { done($0) } } }
+
+    /// The one-time token this Mac's own installation makes its owner with.
+    func setupToken() async throws -> String {
+        let answer: HostAnswer<String>? = await call { proxy, done in proxy.setupToken { done(HostAnswer(value: $0, error: $1)) } }
+        guard let token = answer?.value else { throw APIError(status: 0, message: answer?.error ?? "Servera Host did not answer") }
+        return token
+    }
+
+    func recoveryFile() async -> Data? {
+        let answer: HostAnswer<Data>? = await call { proxy, done in proxy.recoveryFile { done(HostAnswer(value: $0, error: $1)) } }
+        return answer?.value
     }
 
     func setRunning(_ on: Bool) async -> String? { await reply { proxy, done in proxy.setRunning(on) { done($0) } } }
@@ -91,6 +111,11 @@ final class HostClient {
         connection = c
         return c
     }
+}
+
+private struct HostAnswer<T: Sendable>: Sendable {
+    let value: T?
+    let error: String?
 }
 
 /// Resumes a continuation once, whichever of the reply and the error handler comes first.

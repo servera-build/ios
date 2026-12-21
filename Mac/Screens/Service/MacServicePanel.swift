@@ -77,9 +77,9 @@ struct MacServicePanel: View {
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     Text(serviceKindLabel(context.item)).fixedSize()
-                    if let domain = (context.item.domains ?? []).primary, let url = domain.url {
+                    if let domain = (context.item.domains ?? []).primary, let url = domain.url(context.installation) {
                         Text("·")
-                        MacDomainLink(hostname: domain.hostname, url: url)
+                        MacDomainLink(hostname: domain.shown, url: url)
                     }
                 }
                 .ds(DS.Text.body)
@@ -159,7 +159,7 @@ struct MacDomainLink: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .contextMenu {
-            Button("Copy Address") { dsCopy(hostname) }
+            Button("Copy Address") { dsCopy(url.port == nil ? hostname : url.absoluteString) }
             Button("Open in Browser") { NSWorkspace.shared.open(url) }
         }
     }

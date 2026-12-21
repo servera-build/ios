@@ -19,7 +19,10 @@ struct HomeNotices: View {
             if session.isAdmin {
                 if let version { HomeUpdateNotice(version: version, openUpdates: { openSettings(.updates) }) { self.version = $0 } }
                 if let checklist {
-                    HomeSetupChecklist(checklist: checklist, openStep: openStep) { self.checklist = $0 }
+                    // This Mac's own installation (ADR 0099) is asked for none of it to begin with.
+                    if session.installation.local == nil {
+                        HomeSetupChecklist(checklist: checklist, openStep: openStep) { self.checklist = $0 }
+                    }
                     HomeOffsiteNotice(checklist: checklist, openBackups: { openSettings(.backups) }) { self.checklist = $0 }
                 }
             }

@@ -31,6 +31,16 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// Opens a folder as if it had been dropped on the page around it.
+    @Entry var macOpenFolder = MacOpenFolder()
+}
+
+struct MacOpenFolder {
+    fileprivate var open: (@MainActor (URL) -> Void)?
+    @MainActor func callAsFunction(_ url: URL) { open?(url) }
+}
+
 /// A drop read and planned, waiting for the person's word.
 struct MacDropReviewItem: Identifiable {
     let id = UUID()
@@ -58,6 +68,7 @@ private struct MacFolderDrop: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .environment(\.macOpenFolder, MacOpenFolder(open: { dropped($0, cardID: nil) }))
             .overlayPreferenceValue(MacDropCardKey.self) { anchors in
                 GeometryReader { proxy in
                     if active {

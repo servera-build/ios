@@ -149,9 +149,10 @@ func homeBytes(_ n: Double?) -> String {
     return i == 0 ? "\(Int(v)) B" : String(format: "%.1f %@", v, units[i])
 }
 
-/// The address the installation is reached at, as the dashboard's own origin: no trailing slash.
+/// The address the installation is reached at, as the dashboard's own origin: no trailing slash. For
+/// this Mac's own the one whose links to the apps work in a browser too.
 func homeOrigin(_ installation: Installation) -> String {
-    var text = installation.server.absoluteString
+    var text = installation.dashboardURL.absoluteString
     while text.hasSuffix("/") { text.removeLast() }
     return text
 }

@@ -50,7 +50,7 @@ struct MacStatusMenu: View {
                     Text(at, style: .relative).font(.caption).foregroundStyle(Theme.fgSubtle)
                 }
             }
-            Text(statusLine(projects: projects, failing: failing.count, deploying: deploying.count))
+            Text(installation.local != nil && !MacHome.shared.running ? MacHome.shared.stateLine : statusLine(projects: projects, failing: failing.count, deploying: deploying.count))
                 .font(.caption)
                 .foregroundStyle(Theme.fgMuted)
             ForEach(failing + deploying) { project in

@@ -638,7 +638,7 @@ struct ServiceNode: View {
     }
 
     private var subtitle: String? {
-        if let host = (item.domains ?? []).primary?.hostname ?? item.domains?.first?.hostname { return host }
+        if let host = (item.domains ?? []).primary?.shown ?? item.domains?.first?.shown { return host }
         if item.service.kind == "app", item.config?.source?.type == nil { return "No source yet" }
         return nil
     }

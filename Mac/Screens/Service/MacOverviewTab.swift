@@ -241,7 +241,7 @@ private struct MacStatusHero: View {
                 if let d, !d.inProgress {
                     DSButton("Redeploy", variant: .outline, size: .sm, icon: .rotateCcw, loading: busy == "redeploy") { Task { await redeploy(d) } }
                 }
-                if d?.status == .active, let url = (item.domains ?? []).primary?.url {
+                if d?.status == .active, let url = (item.domains ?? []).primary?.url(context.installation) {
                     MacOpenButton(url: url)
                 }
             }
@@ -395,12 +395,12 @@ private struct MacFacts: View {
                 }
             }
             ForEach(Array(shown.enumerated()), id: \.element.hostname) { index, domain in
-                row(index == 0 ? "Public" : "", copy: domain.hostname) {
+                row(index == 0 ? (domain.localHostname == nil ? "Public" : "This Mac") : "", copy: domain.address(context.installation)) {
                     HStack(spacing: 8) {
-                        if let url = domain.url, domain.openable {
-                            MacDomainLink(hostname: domain.hostname, url: url, showsArrow: false)
+                        if let url = domain.url(context.installation), domain.openable {
+                            MacDomainLink(hostname: domain.shown, url: url, showsArrow: false)
                         } else {
-                            Text(domain.hostname).lineLimit(1)
+                            Text(domain.shown).lineLimit(1)
                         }
                         // The dashboard's words for the state (domainState.ts), "Waiting for certificate" among them.
                         if domain.dns?.state != "live", domain.dns?.state != "local", domain.dns?.state != "unchecked" {

@@ -70,6 +70,12 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
         MacAppearance.apply()
         UNUserNotificationCenter.current().delegate = self
         let model = self.model
+        #if DEBUG
+        // Checks with a list of installations of their own start at the plain first screen.
+        if UserDefaults.standard.string(forKey: "macStore") == nil { MacHome.shared.start(model: model) }
+        #else
+        MacHome.shared.start(model: model)
+        #endif
         LiveNotifier.shared.start { model.installations.filter { !$0.isDemo } }
         // Apple wants the token asked for at every launch, and says when it changed.
         model.push.refresh(installations: model.installations.filter { !$0.isDemo }.map(\.id))

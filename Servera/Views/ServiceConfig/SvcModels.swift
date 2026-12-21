@@ -174,7 +174,11 @@ struct SvcDomain: Decodable, Sendable, Identifiable {
     let cloudflareZone: String?
 
     var isProtected: Bool { protected == true }
-    var url: URL? { URL(string: "\(hostname.hasSuffix(".localhost") ? "http" : "https")://\(hostname)") }
+    /// Its name on the computer a private installation runs on (ADR 0099), until it is published.
+    let localHostname: String?
+    var shown: String { localHostname ?? hostname }
+    func url(_ installation: Installation) -> URL? { installation.url(hostname, localHostname: localHostname) }
+    func address(_ installation: Installation) -> String { installation.address(hostname, localHostname: localHostname) }
 }
 
 /// What Servera would change in Cloudflare to set a domain up (GET /domains/{id}/cloudflare).

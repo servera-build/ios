@@ -29,8 +29,11 @@ struct MacDashboardLink: Equatable {
     init?(_ url: URL, installations: [Installation]) {
         guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), let host = url.host()?.lowercased(),
               let installation = installations.first(where: { installation in
-                  installation.server.host()?.lowercased() == host && (installation.server.port ?? Self.defaultPort(installation.server.scheme))
-                      == (url.port ?? Self.defaultPort(scheme))
+                  // This Mac's own has three: the API's, the one its dashboard opens at, and its public one.
+                  [installation.server, installation.dashboardURL, installation.local?.publicURL].compactMap { $0 }.contains { address in
+                      address.host()?.lowercased() == host
+                          && (address.port ?? Self.defaultPort(address.scheme)) == (url.port ?? Self.defaultPort(scheme))
+                  }
               })
         else { return nil }
         installationID = installation.id

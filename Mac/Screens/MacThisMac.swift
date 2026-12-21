@@ -20,6 +20,11 @@ struct MacThisMac: View {
     }
 
     var body: some View {
+        // The installation this Mac runs itself has a page of its own (MacHomePage).
+        if session.installation.local == nil { section }
+    }
+
+    private var section: some View {
         DSSection(title: "This Mac",
                   info: "This Mac can be a server of the installation: a Linux VM on it runs services, and the installation reaches them through its servers with a public address. It serves while it is on and awake.") {
             EmptyView()
@@ -47,6 +52,11 @@ struct MacThisMac: View {
             DSStatusLine(tone: .warning, line: "Allow Servera in Login Items",
                          detail: "Servera Host runs this Mac’s server in the background once you allow it.") {
                 DSButton("Open Login Items") { host.openLoginItems() }
+            }
+        } else if let status, status.mode == .installation, status.phase != .none {
+            DSStatusLine(tone: .neutral, line: "Runs a Servera of its own", detail: "A Mac is one or the other.") {
+                // Signed in to it, its own page does this.
+                if MacHome.shared.paired == nil { MacHomeRemove(home: .shared, bordered: true) }
             }
         } else if let status, status.phase != .none {
             if !mine {

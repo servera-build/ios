@@ -288,7 +288,7 @@ private struct StatusHero: View {
     }
 
     private var openURL: URL? {
-        (item.domains ?? []).primary?.url
+        (item.domains ?? []).primary?.url(context.installation)
     }
 
     private func heading(_ status: NodeStatus, _ d: Deployment?) -> String {
@@ -440,7 +440,7 @@ private struct Facts: View {
             ForEach(Array(shown.enumerated()), id: \.element.hostname) { index, domain in
                 row(index == 0 ? "Public" : "", copy: domain.hostname) {
                     HStack(spacing: 8) {
-                        if let url = domain.url, domain.openable {
+                        if let url = domain.url(context.installation), domain.openable {
                             Link(domain.hostname, destination: url).foregroundStyle(Theme.fg)
                         } else {
                             Text(domain.hostname)

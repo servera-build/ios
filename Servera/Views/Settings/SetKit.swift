@@ -613,10 +613,10 @@ let setPress = "tap"
 #endif
 
 func setDashboardURL(_ installation: Installation, pane: String) -> URL {
-    var components = URLComponents(url: installation.server, resolvingAgainstBaseURL: false) ?? URLComponents()
+    var components = URLComponents(url: installation.dashboardURL, resolvingAgainstBaseURL: false) ?? URLComponents()
     components.path = "/settings"
     components.fragment = pane
-    return components.url ?? installation.server
+    return components.url ?? installation.dashboardURL
 }
 
 // MARK: - Time and sizes, in the dashboard's words

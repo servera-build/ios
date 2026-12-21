@@ -16,9 +16,37 @@ struct Installation: Codable, Equatable, Identifiable, Sendable {
     var userName: String
     var userEmail: String
     var version: String
+    /// Set for the installation this Mac runs itself (ADR 0099); optional, as every field added
+    /// later must be: a list saved without it still reads.
+    var local: Local?
+
+    struct Local: Codable, Equatable, Sendable {
+        /// The address it has once it is published.
+        var publicURL: URL
+        /// The port on this Mac's loopback its apps are at, by their names under .localhost.
+        var appsPort: Int
+    }
 
     /// How the installation is named in the app: its host.
-    var title: String { server.host() ?? server.absoluteString }
+    var title: String { local != nil ? "This Mac" : server.host() ?? server.absoluteString }
+
+    /// Where its dashboard opens in a browser. This Mac's own has a name under .localhost, at the
+    /// apps' port: its links to the apps work from there.
+    var dashboardURL: URL {
+        guard let local, let host = local.publicURL.host() else { return server }
+        return URL(string: "http://\(host).localhost:\(local.appsPort)") ?? server
+    }
+
+    /// What is copied for a domain: its name, or where it opens while only this Mac knows it.
+    func address(_ hostname: String, localHostname: String?) -> String {
+        localHostname == nil ? hostname : url(hostname, localHostname: localHostname)?.absoluteString ?? hostname
+    }
+
+    /// Where a domain opens: on this Mac's own installation, while it is private, under .localhost.
+    func url(_ hostname: String, localHostname: String?) -> URL? {
+        if let local, let localHostname { return URL(string: "http://\(localHostname):\(local.appsPort)") }
+        return URL(string: "\(hostname.hasSuffix(".localhost") ? "http" : "https")://\(hostname)")
+    }
 
     func client() -> APIClient { APIClient(server: server, token: Keychain.token(for: id)) }
 }
@@ -75,7 +103,8 @@ final class AppModel {
     }
 
     /// Pairs with the installation a QR code names: the code becomes this iPhone's device token.
-    func pair(_ link: PairingLink) async throws {
+    /// `appsPort`: the installation is this Mac's own, and its apps are at that port.
+    func pair(_ link: PairingLink, appsPort: Int? = nil, select: Bool = true) async throws {
         #if os(iOS)
         let name = UIDevice.current.name
         #else
@@ -88,11 +117,21 @@ final class AppModel {
         try Keychain.save(paired.token, for: paired.installationId)
         let me: Me = try await APIClient(server: link.server, token: paired.token).get("/me")
         let installation = Installation(id: paired.installationId, server: link.server, deviceID: paired.deviceId,
-                                        userName: me.user.name, userEmail: me.user.email, version: paired.version)
+                                        userName: me.user.name, userEmail: me.user.email, version: paired.version,
+                                        local: appsPort.map { .init(publicURL: link.publicURL ?? link.server, appsPort: $0) })
         installations.removeAll { $0.id == installation.id }
         installations.append(installation)
         save()
-        select(installation.id)
+        if select || current == nil { self.select(installation.id) }
+    }
+
+    /// This Mac's own installation answers at other ports than before.
+    func moveLocal(_ id: UUID, server: URL, appsPort: Int) {
+        guard let i = installations.firstIndex(where: { $0.id == id }), installations[i].local != nil,
+              installations[i].server != server || installations[i].local?.appsPort != appsPort else { return }
+        installations[i].server = server
+        installations[i].local?.appsPort = appsPort
+        save()
     }
 
     /// Opens the demo (Demo.swift): an installation that answers from the app itself. It is not

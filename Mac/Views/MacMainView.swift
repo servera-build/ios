@@ -7,6 +7,8 @@ enum MacNav: Hashable {
     case servers
     case node(UUID)
     case agents
+    /// The installation this Mac runs itself (ADR 0099).
+    case thisMac
     case settings
 
     var tab: MacHomeTab? {
@@ -14,6 +16,7 @@ enum MacNav: Hashable {
         case .projects: .projects
         case .servers, .node: .servers
         case .agents: .agents
+        case .thisMac: .thisMac
         case .settings: .settings
         case .project: nil
         }
@@ -91,6 +94,7 @@ struct MacMainView: View {
             case .projects: selection = .projects
             case .servers: selection = .servers
             case .agents: selection = .agents
+            case .thisMac: selection = .thisMac
             case .settings: selection = .settings
             }
         })
@@ -209,6 +213,7 @@ struct MacMainView: View {
                 switch nav {
                 case "servers": selection = .servers
                 case "agents": selection = .agents
+                case "this-mac": selection = .thisMac
                 case "projects": selection = .projects
                 default:
                     let name = nav.replacingOccurrences(of: "project:", with: "")
@@ -234,19 +239,7 @@ struct MacMainView: View {
                 .frame(minWidth: 480, minHeight: 360)
         }
         .sheet(isPresented: $addingAnother) {
-            WelcomeView(onLink: { link in
-                addingAnother = false
-                MacLinks.shared.offered = link
-            }, onDemo: {
-                addingAnother = false
-                model.startDemo()
-            })
-            .frame(width: 620, height: 700)
-            .overlay(alignment: .topTrailing) {
-                Button("Cancel") { addingAnother = false }
-                    .keyboardShortcut(.cancelAction)
-                    .padding(16)
-            }
+            MacConnectAnother { addingAnother = false }
         }
         .confirmationDialog(installation.isDemo ? "Leave the demo?" : "Sign out of \(installation.title)?",
                             isPresented: $confirmUnpair, titleVisibility: .visible) {
@@ -255,6 +248,7 @@ struct MacMainView: View {
             }
         } message: {
             Text(installation.isDemo ? "Connect your own installation to see its projects."
+                                     : installation.local != nil ? "Your projects keep running. Sign in again to see them."
                                      : "This Mac's token stops working at once. Sign in again to connect it.")
         }
     }
@@ -264,6 +258,7 @@ struct MacMainView: View {
         case .project(let id): projects?.first { $0.id == id }?.name ?? "Project"
         case .servers, .node: "Servers"
         case .agents: "Agents"
+        case .thisMac: "This Mac"
         case .settings: "Settings"
         default: "Projects"
         }
@@ -361,6 +356,8 @@ struct MacMainView: View {
         switch selection {
         case .settings:
             MacSettingsPage()
+        case .thisMac:
+            MacHomePage(installation: installation, projects: projects?.count)
         case .project(let id):
             if let project = projects?.first(where: { $0.id == id }) {
                 MacProjectDetail(installation: installation, project: project, projects: visible ?? [], actions: actions,
@@ -381,7 +378,7 @@ struct MacMainView: View {
                             open: { selection = .project($0.id) },
                             openService: { p, s in actions.openProject(p.id, s) },
                             openWindow: { openWindow(id: "project", value: MacProjectRef(installationID: installation.id, projectID: $0.id)) },
-                            newProject: { newProject = InstallationNewRequest() },
+                            newProject: { newProject = InstallationNewRequest(start: $0) },
                             toggleStar: toggleStar,
                             retry: { Task { await load() } },
                             notices: AnyView(HomeNotices(refresh: loads, openSettings: { actions.settings($0) }, openStep: { welcome = $0 })))

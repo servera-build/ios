@@ -145,7 +145,7 @@ struct ServicePanel: View {
                         .foregroundStyle(Theme.fgMuted)
                         .lineLimit(1)
                         .fixedSize()
-                    if let domain = (context.item.domains ?? []).primary, let url = domain.url {
+                    if let domain = (context.item.domains ?? []).primary, let url = domain.url(context.installation) {
                         Text("·").foregroundStyle(Theme.fgSubtle)
                         Link(destination: url) {
                             HStack(spacing: 3) {
