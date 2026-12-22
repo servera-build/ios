@@ -2,11 +2,15 @@
 import AppKit
 import SwiftUI
 
-/// What the editor shares with the bar under it: the variable names to offer after process.env.
-/// and its kin, and a way to put text where the caret is.
+/// What the page has of its editor: the variable names to offer after process.env. and its kin and where
+/// the caret is, a way to put text there, the search, and the way to a line.
 @MainActor @Observable
 final class FnEditorBridge {
-    var suggestions: [String] = []
+    var suggestions: [String] = [] { didSet { chosen = 0 } }
+    /// The one Return or Tab takes.
+    var chosen = 0
+    /// Under the caret, from the editor's top left.
+    var caret = CGPoint.zero
     @ObservationIgnored weak var textView: NSTextView?
     @ObservationIgnored var completing: NSRange?
     /// A file just added: the caret goes into it as it shows.
@@ -22,8 +26,75 @@ final class FnEditorBridge {
         replace(textView.selectedRange(), with: text, in: textView)
     }
 
-    func endEditing() {
-        textView?.window?.makeFirstResponder(nil)
+    func endEditing() { textView?.window?.makeFirstResponder(nil) }
+
+    // MARK: The search in this file
+
+    private(set) var finding = false
+    var word = "" { didSet { if word != oldValue { look(from: textView?.selectedRange().location ?? 0) } } }
+    private(set) var found: [NSRange] = []
+    private(set) var current = 0
+
+    /// Opens the search, for the selected word when there is one.
+    func find() {
+        guard let textView else { return }
+        let picked = textView.selectedRange()
+        let text = (textView.string as NSString).substring(with: picked)
+        finding = true
+        if picked.length > 0, !text.contains("\n") { word = text }
+        look(from: picked.location)
+    }
+
+    func stopFinding() {
+        guard finding else { return }
+        finding = false
+        found = []
+        paint()
+        guard let textView else { return }
+        textView.window?.makeFirstResponder(textView)
+    }
+
+    func next(_ by: Int) {
+        guard !found.isEmpty else { return }
+        current = (current + by + found.count) % found.count
+        paint()
+        textView?.setSelectedRange(found[current])
+        textView?.scrollRangeToVisible(found[current])
+    }
+
+    /// Looks for the word again: it, or the text, is another.
+    func look(from place: Int? = nil) {
+        guard finding, let textView else { return }
+        let source = textView.string as NSString, from = place ?? (found.indices.contains(current) ? found[current].location : 0)
+        var hits: [NSRange] = [], at = 0
+        while !word.isEmpty, at < source.length, hits.count < 5000 {
+            let hit = source.range(of: word, options: .caseInsensitive, range: NSRange(location: at, length: source.length - at))
+            guard hit.location != NSNotFound else { break }
+            hits.append(hit)
+            at = NSMaxRange(hit)
+        }
+        found = hits
+        current = hits.firstIndex { $0.location >= from } ?? 0
+        paint()
+        if place != nil, let hit = hits.isEmpty ? nil : hits[current] { textView.scrollRangeToVisible(hit) }
+    }
+
+    private func paint() {
+        guard let textView, let layout = textView.layoutManager else { return }
+        layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: (textView.string as NSString).length))
+        for (i, hit) in found.enumerated() {
+            layout.addTemporaryAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(i == current ? 0.55 : 0.2), forCharacterRange: hit)
+        }
+    }
+
+    /// Shows a line, the caret at its column, both from 1.
+    func go(line: Int, column: Int) {
+        guard let textView else { return }
+        let range = textView.string.lineRange(line, column)
+        textView.window?.makeFirstResponder(textView)
+        textView.setSelectedRange(range)
+        textView.scrollRangeToVisible(range)
+        textView.showFindIndicator(for: (textView.string as NSString).lineRange(for: range))
     }
 
     private func replace(_ range: NSRange, with text: String, in textView: NSTextView) {
@@ -34,9 +105,8 @@ final class FnEditorBridge {
     }
 }
 
-/// A function file's editor (CodeEditor.tsx), as the iPhone's: monospaced, line numbers in a
-/// gutter, the dashboard's syntax colours, no substitutions, a new line keeps the indent of the
-/// one before. On the Mac it is an NSTextView with a ruler for the numbers.
+/// A function file's editor, as the iPhone's: monospaced, line numbers in a gutter, the dashboard's
+/// syntax colours, no substitutions, a new line keeps the indent of the one before.
 struct FnEditor: NSViewRepresentable {
     let path: String
     @Binding var text: String
@@ -54,6 +124,10 @@ struct FnEditor: NSViewRepresentable {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        // The last line can stand clear of what floats at the foot.
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 80, right: 0)
         view.autoresizingMask = [.width]
         view.delegate = context.coordinator
         view.drawsBackground = false
@@ -69,9 +143,8 @@ struct FnEditor: NSViewRepresentable {
         view.smartInsertDeleteEnabled = false
         view.isRichText = false
         view.allowsUndo = true
-        view.usesFindBar = true
-        view.isIncrementalSearchingEnabled = true
-        view.textContainerInset = NSSize(width: 0, height: 12)
+        view.insertionPointColor = FnSyntax.text
+        view.textContainerInset = NSSize(width: 0, height: 8)
         view.setAccessibilityIdentifier("code-editor")
         bridge.textView = view
         context.coordinator.show(path: path, text: text, in: view)
@@ -116,6 +189,8 @@ struct FnEditor: NSViewRepresentable {
                 view.setSelectedRange(selection)
             }
             complete(view)
+            // While a view is updated, what others read of the bridge must stay as it is.
+            if parent.bridge.finding { Task { parent.bridge.look() } }
         }
 
         func textDidChange(_ notification: Notification) {
@@ -126,6 +201,7 @@ struct FnEditor: NSViewRepresentable {
             view.typingAttributes = FnSyntax.base
             view.needsDisplay = true
             parent.text = view.string
+            parent.bridge.look()
             complete(view)
         }
 
@@ -143,7 +219,7 @@ struct FnEditor: NSViewRepresentable {
         private static let closers: Set<String> = [")", "]", "}", "\"", "'", "`"]
 
         /// Brackets and quotes close themselves, and typing the closer that is already next steps
-        /// over it (CodeMirror's closeBrackets).
+        /// over it.
         func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
             guard let text, (text as NSString).length == 1, !parent.readOnly,
                   textView.window?.firstResponder === textView else { return true }
@@ -173,12 +249,24 @@ struct FnEditor: NSViewRepresentable {
         /// A new line keeps the indent of the one it breaks; tab types the file's indent.
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             if selector == #selector(NSResponder.insertTab(_:)) {
-                if parent.bridge.completing != nil, let first = parent.bridge.suggestions.first {
-                    parent.bridge.accept(first)
-                } else {
+                if !accept() {
                     parent.bridge.insert(parent.indent)
                 }
                 return true
+            }
+            let bridge = parent.bridge
+            if bridge.finding, bridge.suggestions.isEmpty, selector == #selector(NSResponder.cancelOperation(_:)) {
+                bridge.stopFinding()
+                return true
+            }
+            if !bridge.suggestions.isEmpty {
+                switch selector {
+                case #selector(NSResponder.moveDown(_:)): bridge.chosen = min(bridge.chosen + 1, bridge.suggestions.count - 1); return true
+                case #selector(NSResponder.moveUp(_:)): bridge.chosen = max(bridge.chosen - 1, 0); return true
+                case #selector(NSResponder.cancelOperation(_:)): bridge.suggestions = []; return true
+                case #selector(NSResponder.insertNewline(_:)): return accept()
+                default: break
+                }
             }
             guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
             let source = textView.string as NSString
@@ -188,6 +276,13 @@ struct FnEditor: NSViewRepresentable {
             let indent = String(before.prefix { $0 == " " || $0 == "\t" })
             guard !indent.isEmpty else { return false }
             parent.bridge.insert("\n" + indent)
+            return true
+        }
+
+        private func accept() -> Bool {
+            let bridge = parent.bridge
+            guard bridge.completing != nil, bridge.suggestions.indices.contains(bridge.chosen) else { return false }
+            bridge.accept(bridge.suggestions[bridge.chosen])
             return true
         }
 
@@ -211,6 +306,11 @@ struct FnEditor: NSViewRepresentable {
             bridge.completing = NSRange(location: caret.location - (typed as NSString).length, length: (typed as NSString).length)
             let matches = parent.variables.filter { typed.isEmpty || ($0.lowercased().hasPrefix(typed.lowercased()) && $0 != typed) }
             if bridge.suggestions != matches { bridge.suggestions = matches }
+            if !matches.isEmpty, let window = textView.window, let scroll = textView.enclosingScrollView {
+                let screen = textView.firstRect(forCharacterRange: NSRange(location: bridge.completing?.location ?? caret.location, length: 0), actualRange: nil)
+                let point = scroll.convert(window.convertPoint(fromScreen: screen.origin), from: nil)
+                bridge.caret = CGPoint(x: point.x, y: scroll.isFlipped ? point.y : scroll.bounds.height - point.y)
+            }
         }
 
         private static let trigger = try! NSRegularExpression(
@@ -297,7 +397,7 @@ final class FnMacTextView: NSTextView {
         let caret = min(selectedRange().location, source.length)
         let caretLine = source.substring(to: caret).reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
         let origin = textContainerOrigin
-        // The caret's line, faintly lit while typing (CodeMirror's active line).
+        // The caret's line, faintly lit while typing.
         if window?.firstResponder === self, selectedRange().length == 0 {
             var band: NSRect?
             if caret == source.length, source.length == 0 || source.character(at: source.length - 1) == 10 {
@@ -312,7 +412,7 @@ final class FnMacTextView: NSTextView {
                 FnSyntax.text.withAlphaComponent(0.06).setFill()
                 NSRect(x: gutter - 4, y: origin.y + band.minY, width: bounds.width - gutter + 4, height: band.height).fill()
             }
-            // The bracket at the caret and its partner (CodeMirror's bracketMatching).
+            // The bracket at the caret and its partner.
             if let pair = Self.matchingBrackets(in: source, at: caret) {
                 FnSyntax.text.withAlphaComponent(0.16).setFill()
                 for index in [pair.0, pair.1] {
@@ -324,7 +424,7 @@ final class FnMacTextView: NSTextView {
         }
         let visible = NSRect(x: 0, y: rect.minY - origin.y, width: container.size.width, height: rect.height)
         let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
-        // The other places a selected word appears (CodeMirror's highlightSelectionMatches).
+        // The other places a selected word appears.
         let picked = selectedRange()
         if picked.length > 0, picked.length <= 60 {
             let word = source.substring(with: picked)
