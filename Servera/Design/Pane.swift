@@ -140,8 +140,8 @@ struct Row<Trail: View, Lead: View>: View {
     let lead: Lead
     @Environment(\.isWide) private var wide
 
-    init(_ title: String, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, stacks: Bool = false,
-         action: (() -> Void)? = nil, @ViewBuilder trail: () -> Trail, @ViewBuilder lead: () -> Lead) {
+    init(_ title: String, lead: Lead, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, stacks: Bool = false,
+         action: (() -> Void)? = nil, @ViewBuilder trail: () -> Trail) {
         self.title = title
         self.note = note
         self.tone = tone
@@ -150,7 +150,7 @@ struct Row<Trail: View, Lead: View>: View {
         self.stacks = stacks
         self.action = action
         self.trail = trail()
-        self.lead = lead()
+        self.lead = lead
     }
 
     var body: some View {
@@ -204,20 +204,17 @@ struct Row<Trail: View, Lead: View>: View {
 extension Row where Lead == EmptyView {
     init(_ title: String, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, stacks: Bool = false,
          action: (() -> Void)? = nil, @ViewBuilder trail: () -> Trail) {
-        self.init(title, note: note, tone: tone, value: value, chevron: chevron, stacks: stacks, action: action, trail: trail, lead: { EmptyView() })
+        self.init(title, lead: EmptyView(), note: note, tone: tone, value: value, chevron: chevron, stacks: stacks, action: action, trail: trail)
     }
 }
-
 extension Row where Trail == EmptyView {
-    init(_ title: String, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true,
-         action: (() -> Void)? = nil, @ViewBuilder lead: () -> Lead) {
-        self.init(title, note: note, tone: tone, value: value, chevron: chevron, action: action, trail: { EmptyView() }, lead: lead)
+    init(_ title: String, lead: Lead, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, action: (() -> Void)? = nil) {
+        self.init(title, lead: lead, note: note, tone: tone, value: value, chevron: chevron, action: action, trail: { EmptyView() })
     }
 }
-
 extension Row where Trail == EmptyView, Lead == EmptyView {
     init(_ title: String, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, action: (() -> Void)? = nil) {
-        self.init(title, note: note, tone: tone, value: value, chevron: chevron, action: action, trail: { EmptyView() }, lead: { EmptyView() })
+        self.init(title, lead: EmptyView(), note: note, tone: tone, value: value, chevron: chevron, action: action, trail: { EmptyView() })
     }
 }
 

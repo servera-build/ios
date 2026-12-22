@@ -106,7 +106,6 @@ struct Canvas: Decodable, Sendable {
 struct Connection: Decodable, Sendable, Hashable {
     let from: UUID
     let to: UUID
-    let keys: [String]
 }
 
 struct CanvasService: Decodable, Sendable, Identifiable {

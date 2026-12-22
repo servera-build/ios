@@ -36,6 +36,11 @@ final class InstallationModel {
 
     func project(_ id: UUID?) -> ProjectSummary? { projects?.first { $0.id == id } }
 
+    /// A service as the list of projects knows it, before its project has answered.
+    func preview(_ service: UUID?, in project: UUID) -> ServicePreview? {
+        service.flatMap { id in self.project(project)?.preview?.first { $0.id == id } }
+    }
+
     func open(_ id: UUID) -> ProjectModel {
         if let found = opened[id] { return found }
         let project = ProjectModel(installation, id: id)

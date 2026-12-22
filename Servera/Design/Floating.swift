@@ -226,6 +226,42 @@ extension View {
     func dialogButton() -> some View { modifier(DialogButton()) }
 }
 
+// MARK: - Over a laptop's page
+
+/// What floats over a laptop's page without a window of its own: Search, the list of what needs
+/// someone. A click beside it, or Esc, closes it.
+struct FloatLayer<Content: View>: View {
+    var alignment: Alignment = .top
+    /// How far from the edges it floats.
+    var inset = EdgeInsets()
+    let close: () -> Void
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ZStack(alignment: alignment) {
+            Color.black.opacity(0.001).contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true)
+            content
+                .clipShape(.rect(cornerRadius: Corner.panel, style: .continuous))
+                .background { RoundedRectangle(cornerRadius: Corner.panel, style: .continuous).fill(.surface).depth(.float, radius: Corner.panel) }
+                .onOver()
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .padding(inset)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+        #if os(macOS)
+        .onExitCommand(perform: close)
+        #endif
+        .transition(.asymmetric(insertion: .scale(scale: 0.97, anchor: UnitPoint(alignment)).combined(with: .opacity), removal: .opacity))
+    }
+}
+
+private extension UnitPoint {
+    init(_ alignment: Alignment) {
+        self = alignment == .topTrailing ? .topTrailing : .top
+    }
+}
+
 // MARK: - Toasts
 
 /// Short notes that come and go by themselves: only for what is said nowhere else on the screen.

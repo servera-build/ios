@@ -22,27 +22,17 @@ struct SearchDialog: View {
     }
 }
 
-/// Search over a laptop's page: a click beside it, or Esc, closes it.
+/// Search over a laptop's page.
 struct SearchLayer: View {
     let close: () -> Void
+    @State private var window = CGSize.zero
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .top) {
-                Color.black.opacity(0.001).contentShape(.rect).onTapGesture(perform: close)
-                SearchDialog(close: close)
-                    .frame(width: min(600, geo.size.width - 32))
-                    .onOver()
-                    .padding(.top, max(12, geo.size.height * 0.12))
-                    .accessibilityElement(children: .contain)
-                    .accessibilityAddTraits(.isModal)
-                    .accessibilityIdentifier("search")
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        FloatLayer(inset: EdgeInsets(top: window.height * 0.12, leading: 16, bottom: 16, trailing: 16), close: close) {
+            SearchDialog(close: close)
+                .frame(width: min(600, max(320, window.width - 32)))
+                .accessibilityIdentifier("search")
         }
-        #if os(macOS)
-        .onExitCommand(perform: close)
-        #endif
-        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { window = $0 }
     }
 }

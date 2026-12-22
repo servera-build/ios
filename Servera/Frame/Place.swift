@@ -34,6 +34,15 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
         }
     }
 
+    /// The same, from the little the list of projects says, while the project itself is on its way.
+    static func of(_ preview: ServicePreview) -> [ServicePlace] {
+        switch preview.kind {
+        case "bucket": [.overview, .files, .settings]
+        case "database": [.overview, .data, .backups, .logs, .settings]
+        default: [.overview] + (preview.sourceType == "code" ? [.code] : []) + [.deployments, .logs, .variables, .settings]
+        }
+    }
+
     /// A volume's. A database's is backed up as the database, in its own Backups.
     static func ofVolume(database: Bool) -> [ServicePlace] { database ? [.overview, .settings] : [.overview, .backups, .settings] }
 

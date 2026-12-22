@@ -67,8 +67,11 @@ struct InstallationFrame: View {
     }
 
     private var dressed: some View {
-        pages
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The ground is always there: it is what the width is measured by.
+        ZStack {
+            Color.clear
+            pages
+        }
             .background { Rectangle().fill(.bg).ignoresSafeArea() }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .modifier(FrameDialogs(wide: wide))
@@ -114,7 +117,10 @@ private struct FrameDialogs: ViewModifier {
         @Bindable var route = route
         content
             .overlay { if wide, route.searching { SearchLayer { route.searching = false } } }
+            .overlay { if wide, route.showingState { StateLayer() } }
             .animation(.panel, value: route.searching)
+            .animation(.panel, value: route.showingState)
+            .sheet(isPresented: Binding(get: { !wide && route.showingState }, set: { route.showingState = $0 })) { StateSheet() }
             .sheet(isPresented: Binding(get: { !wide && route.searching }, set: { route.searching = $0 })) { SearchDialog { route.searching = false } }
             .dialog(item: $route.asking, size: .small) { ServiceQuestionDialog(question: $0) }
             .dialog(item: $route.adding, size: .large) { request in

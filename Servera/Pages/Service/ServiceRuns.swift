@@ -54,10 +54,8 @@ struct CronRuns: View {
         let output = (run.output ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let opened = open == run.id
         return VStack(spacing: 0) {
-            Row(outcome(run), note: run.trigger == "manual" ? "By \(run.triggeredByName ?? "hand")" : nil, tone: nil, value: when(run), chevron: false,
-                action: output.isEmpty ? nil : { withAnimation(.surface) { open = opened ? nil : run.id } }) {
-                Dot(tone(run), busy: run.status == "running")
-            }
+            Row(outcome(run), lead: Dot(tone(run), busy: run.status == "running"), note: run.trigger == "manual" ? "By \(run.triggeredByName ?? "hand")" : nil,
+                value: when(run), chevron: false, action: output.isEmpty ? nil : { withAnimation(.surface) { open = opened ? nil : run.id } })
             if opened { CodeBlock(String(output.suffix(6000))).padding(.horizontal, 12).padding(.bottom, 12) }
         }
     }

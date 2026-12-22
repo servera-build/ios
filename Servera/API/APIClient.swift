@@ -109,7 +109,14 @@ struct APIClient: Sendable {
         if T.self == Empty.self || T.self == Optional<Empty>.self || data.isEmpty {
             return try Self.jsonDecoder.decode(T.self, from: Data("{}".utf8))
         }
-        return try Self.jsonDecoder.decode(T.self, from: data)
+        do {
+            return try Self.jsonDecoder.decode(T.self, from: data)
+        } catch let error as DecodingError {
+            #if DEBUG
+            print("\(method) \(path): \(error)")
+            #endif
+            throw APIError(status: status, message: "This app and the installation are too far apart in version. Update the older one.")
+        }
     }
 }
 

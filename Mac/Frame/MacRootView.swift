@@ -82,13 +82,13 @@ struct MacWindowParts: ViewModifier {
             .focusedSceneValue(\.macInProject, route.place.project != nil)
             .background {
                 // Esc goes one distance back, and a digit to a place, while nothing is being typed.
-                Color.clear.macKey(53, modifiers: []) { route.farther() }
+                Color.clear.macKey(53, modifiers: []) { if route.showingState { route.showingState = false } else { route.farther() } }
                 ForEach(Array((places?.words ?? []).prefix(9).enumerated()), id: \.offset) { index, word in
                     Color.clear.macKey(Self.digits[index], modifiers: []) { places?.choose(word.id) }
                 }
             }
             .sheet(isPresented: $openingLink) { MacOpenLinkSheet() }
-            .sheet(isPresented: Bindable(route).showingShortcuts) { ShortcutsDialog() }
+            .dialog(isPresented: Bindable(route).showingShortcuts) { ShortcutsDialog() }
             // An address of the dashboard dropped on the window opens its place.
             .dropDestination(for: URL.self) { urls, _ in
                 guard let url = urls.first, !url.isFileURL else { return false }

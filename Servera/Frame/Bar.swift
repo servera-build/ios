@@ -14,7 +14,7 @@ struct BarPath: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            if wide { markButton } else if place.distance > 0 || back != nil { backButton }
+            if wide { markButton } else if place.distance > 0 || back != nil { backButton } else { mark }
             if place.page != nil {
                 EmptyView()
             } else if let id = place.project {
@@ -50,12 +50,14 @@ struct BarPath: View {
     private func name(of project: ProjectModel) -> String { project.project?.name ?? model.project(project.id)?.name ?? "" }
 
     private var markButton: some View {
-        Button { route.home() } label: {
-            Mark().frame(width: 20, height: 20).foregroundStyle(.fg).frame(width: 36, height: 36)
-        }
+        Button { route.home() } label: { mark }
         .buttonStyle(QuietRound())
         .accessibilityLabel("All projects")
         .help("All Projects")
+    }
+
+    private var mark: some View {
+        Mark().frame(width: 20, height: 20).foregroundStyle(.fg).frame(width: 36, height: 36).accessibilityHidden(true)
     }
 
     private var backButton: some View {
@@ -174,6 +176,8 @@ struct Places {
                 places = ServicePlace.of(item)
             } else if let item = project.item(volume: place.volume) {
                 places = ServicePlace.ofVolume(database: item.service.kind == "database")
+            } else if let preview = model.preview(place.service, in: id) {
+                places = ServicePlace.of(preview)
             } else {
                 return nil
             }
@@ -216,6 +220,9 @@ struct BarPlaces: View {
     var body: some View {
         if let places = Places(place, route: route, session: session, model: model) {
             PlaceWords(words: places.words, current: places.current, level: places.level, floats: floats, choose: places.choose)
+        } else if !floats {
+            // The middle of a Mac's toolbar keeps its ends apart.
+            Color.clear.frame(width: 1, height: 36).accessibilityHidden(true)
         }
     }
 }
@@ -229,7 +236,7 @@ struct BarActions: View {
         HStack(spacing: Size.target > 40 ? 0 : 2) {
             BarButton(.search, "Search", keys: "⌘K") { route.searching = true }
             BarButton(.plus, place.project == nil ? "New Project" : "Add", keys: place.project == nil ? "⇧⌘N" : "⌘N") { route.add() }
-            StateControl(project: place.project)
+            StateControl()
             AccountMenu()
         }
     }

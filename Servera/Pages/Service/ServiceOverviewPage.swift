@@ -16,8 +16,8 @@ struct ServiceOverviewPage: View {
                 if let attention = item.attention, !attention.isEmpty {
                     Pane {
                         ForEach(attention, id: \.self) { a in
-                            Row(a.title, note: a.detail, value: a.place, action: { route.open(service: item.id, at: ServicePlace(address: a.tab) ?? .overview, section: a.section) }) {
-                                Dot(.warning)
+                            Row(a.title, lead: Dot(.warning), note: a.detail, value: a.place) {
+                                route.open(service: item.id, at: ServicePlace(address: a.tab) ?? .overview, section: a.section)
                             }
                         }
                     }
@@ -41,25 +41,24 @@ struct ServiceHead: View {
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
-    @Environment(\.isWide) private var wide
     @Environment(\.openURL) private var openURL
     /// A serverless function says whether it runs now, from its gateway (ADR 0067).
     @State private var activity: FnActivity?
 
     var body: some View {
         let word = item.condition.word
-        Group {
-            if wide {
-                HStack(spacing: 16) {
-                    title(word).frame(maxWidth: .infinity, alignment: .leading)
-                    actions
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 16) {
-                    title(word)
-                    actions
-                }
+        // One line where it fits; on a phone a long word has a line of its own.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                title(word).lineLimit(1)
+                Spacer(minLength: 16)
+                actions
             }
+            VStack(alignment: .leading, spacing: 16) {
+                title(word)
+                actions
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: item.id) {
             guard item.serverless else { return }
@@ -71,8 +70,8 @@ struct ServiceHead: View {
     }
 
     private func title(_ word: Word) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Dot(word.tone, busy: word.busy, size: 12).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+        HStack(spacing: 14) {
+            Dot(word.tone, busy: word.busy, size: 12)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(word.busy ? word.label : activity.flatMap { $0.serverless ? $0.summary : nil } ?? word.label)
                     .type(.heading, .semibold)
@@ -372,9 +371,9 @@ private struct UnwellReplicas: View {
             Pane {
                 ForEach(unwell, id: \.index) { index, replica in
                     let starting = replica.state == "starting"
-                    Row("Replica \(index + 1)" + (server(index).map { " on \($0)" } ?? ""),
+                    Row("Replica \(index + 1)" + (server(index).map { " on \($0)" } ?? ""), lead: Dot(starting ? .warning : .danger),
                         note: [replica.oomKilled == true ? "Out of memory" : replica.state, replica.detail].compactMap { $0.flatMap { $0.isEmpty ? nil : $0 } }.joined(separator: ": "),
-                        value: starting ? nil : Format.bytes(replica.memoryBytes)) { Dot(starting ? .warning : .danger) }
+                        value: starting ? nil : Format.bytes(replica.memoryBytes))
                 }
             }
             .task { nodes = (try? await model.installation.client().get("/nodes")) ?? [] }

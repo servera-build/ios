@@ -85,7 +85,7 @@ enum MacDebug {
             if parts.count == 2 {
                 Task {
                     try? await Task.sleep(for: .seconds(0.6))
-                    for window in NSApp.windows where window.isVisible && window.frame.width > 400 {
+                    for window in NSApp.windows where window.isVisible && window.frame.width > 400 && window.sheetParent == nil && !window.isSheet {
                         window.setFrame(NSRect(x: 80, y: 80, width: parts[0], height: parts[1]), display: true)
                     }
                 }
@@ -215,8 +215,8 @@ enum MacDriver {
     private static func mouse(_ type: NSEvent.EventType, _ p: CGPoint, in window: NSWindow) {
         // The app's window on top at that point takes it: a sheet over the main window, say.
         let screen = window.convertPoint(toScreen: windowPoint(p, in: window))
-        let number = NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0)
-        let target = NSApp.window(withWindowNumber: number) ?? window
+        let target = NSApp.orderedWindows.first { $0.isVisible && $0.frame.contains(screen) && !$0.ignoresMouseEvents }
+            ?? NSApp.windows.first { $0.isSheet && $0.isVisible && $0.frame.contains(screen) } ?? window
         guard let event = NSEvent.mouseEvent(with: type, location: target.convertPoint(fromScreen: screen), modifierFlags: [],
                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber,
                                              context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
@@ -270,7 +270,7 @@ enum MacDriver {
             flags.insert(flag)
             name.removeFirst(prefix.count)
         }
-        let special: [String: (String, UInt16)] = ["escape": ("\u{1b}", 53), "return": ("\r", 36), "down": ("\u{F701}", 125),
+        let special: [String: (String, UInt16)] = ["escape": ("\u{1b}", 53), "esc": ("\u{1b}", 53), "return": ("\r", 36), "down": ("\u{F701}", 125),
                                                    "up": ("\u{F700}", 126), "tab": ("\t", 48),
                                                    "left": ("\u{F702}", 123), "right": ("\u{F703}", 124)]
         // US key codes: menus match a shortcut by its key.
@@ -286,7 +286,8 @@ enum MacDriver {
                                                context: nil, characters: characters, charactersIgnoringModifiers: characters,
                                                isARepeat: false, keyCode: code)
             else { continue }
-            NSApp.sendEvent(event)
+            // Through the queue, so that what listens for keys in the whole window hears it.
+            NSApp.postEvent(event, atStart: false)
         }
     }
 }

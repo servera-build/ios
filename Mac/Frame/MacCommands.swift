@@ -95,6 +95,5 @@ struct ShortcutsDialog: View {
         } footer: {
             Button("Done") { dismiss() }.buttonStyle(.pill(.primary)).keyboardShortcut(.defaultAction)
         }
-        .frame(width: 480)
     }
 }

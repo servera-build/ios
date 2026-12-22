@@ -145,13 +145,14 @@ struct ServiceMenu: View {
     let project: ProjectModel
     let place: Place
     @Environment(Route.self) private var route
+    @Environment(InstallationModel.self) private var model
 
     var body: some View {
-        let volume = project.item(volume: place.volume), item = project.item(place.service) ?? volume
-        let name = volume.flatMap { v in v.volumes?.first { $0.id == place.volume }?.name } ?? item?.service.name ?? ""
-        PathMenu(label: PathLabel(name, menu: true, image: item.map { found in
-            AnyView(Group { if volume == nil { ServiceIcon(found, size: 20) } else { Icon(.hardDrive, size: 18) } })
-        }), hint: "Service") {
+        let volume = project.item(volume: place.volume), item = project.item(place.service)
+        let preview = model.preview(place.service, in: project.id)
+        let name = volume.flatMap { v in v.volumes?.first { $0.id == place.volume }?.name } ?? item?.service.name ?? preview?.name ?? ""
+        PathMenu(label: PathLabel(name, menu: true, image: volume != nil ? AnyView(Icon(.hardDrive, size: 18))
+            : item.map { AnyView(ServiceIcon($0, size: 20)) } ?? preview.map { AnyView(ServiceIcon($0, size: 20)) }), hint: "Service") {
             ForEach((project.services ?? []).sorted { $0.service.name.localizedStandardCompare($1.service.name) == .orderedAscending }) { other in
                 Toggle(isOn: chosen(other.id == place.service) { route.open(service: other.id, at: route.place.servicePlace) }) {
                     Text(other.service.name)
