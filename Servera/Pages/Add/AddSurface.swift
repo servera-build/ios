@@ -262,6 +262,7 @@ private struct AddPaste: View {
                     .labelStyle(.titleOnly)
                     .buttonBorderShape(.capsule)
                     .controlSize(.small)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .tint(Ink.accent.color())
             }
         }

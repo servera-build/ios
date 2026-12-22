@@ -150,7 +150,8 @@ private struct AddRow: View {
             switch item.end {
             case .text(let text): Text(text).type(wide ? .body : .caption).foregroundStyle(.fgSubtle)
             case .code(let text): Text(text).type(.caption, mono: true).foregroundStyle(.fgSubtle)
-            case .logos(let choice): AddChoiceLogos(choice: choice)
+            // The largest text needs the room for the words.
+            case .logos(let choice): if !size.isAccessibilitySize { AddChoiceLogos(choice: choice) }
             case nil: EmptyView()
             }
         }
