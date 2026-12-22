@@ -77,6 +77,24 @@ struct ServiceTests {
         #expect(try deployment("active", "", #""trigger": "manual""#).byWhom(nil) == nil && deployment("active", "", #""trigger": "manual""#).byWhom("Ada") == "Deployed by Ada")
     }
 
+    /// Files sent without a word are called after what they changed, which is no name for putting them back;
+    /// what a person wrote is.
+    @Test(arguments: [("server.js changed", true), ("Dockerfile added", true), ("price list.csv deleted", true), ("3 files changed", true), ("Uploaded shop", true), ("Uploaded", true),
+                      ("Fix the price", false), ("The price changed", false)])
+    func putBackUploads(_ message: String, _ byServera: Bool) throws {
+        let sent = try deployment("removed", "", #""trigger": "manual", "source": {"upload": "a1", "message": "\#(message)"}"#)
+        let back = try deployment("active", "", #""trigger": "rollback", "source": {"putBack": "\#(sent.id.uuidString)", "upload": "a1", "message": "\#(message)"}"#)
+        #expect(sent.title(nil) == message)
+        #expect(back.title(nil, among: [back, sent]) == "Put back: \(byServera ? Format.dayTime(sent.createdAt) : message)")
+        let pushed = try deployment("removed", "", #""trigger": "push", "source": {"message": "\#(message)"}"#)
+        let again = try deployment("active", "", #""trigger": "rollback", "source": {"putBack": "\#(pushed.id.uuidString)", "message": "\#(message)"}"#)
+        #expect(again.title(nil, among: [again, pushed]) == "Put back: \(message)", "a commit's words are a person's")
+    }
+
+    /// Its steps say that it starts, and once it is checked that is over.
+    @Test(arguments: [("starting containers", nil), ("port 9999 is not accepting connections", "Port 9999 does not answer"), ("health check /up returned 503", "/up answers 503"), ("waiting for the volume", "Waiting for the volume")])
+    func waitsFor(_ detail: String, _ says: String?) throws { #expect(try deployment("deploying", detail).waitsFor == says) }
+
     /// Only a deployment of what the service is now takes what waits along; an older one deployed again
     /// takes some of it, and one that is put back leaves nothing waiting.
     @Test(arguments: [("manual", 0), ("rollback", 0), ("redeploy", 2)])
@@ -107,6 +125,7 @@ struct ServiceTests {
         #expect(try line("deployment failed: not healthy before timeout: port 9999 is not accepting connections; it last printed: Listening on :80") == "Nothing answers on port 9999")
         #expect(try line("pull image: there is no image ghcr.io/acme/web:9: manifest unknown") == "There is no web:9")
         #expect(try line("deployment failed: container exited with code 1; it last printed: Missing PORT") == "Missing PORT")
+        #expect(try line("the server's disk is full. Make room on it, then deploy again") == "The server's disk is full")
         #expect(try line("deployment failed: container exited with code 127; it last printed: exec: \"sh\": executable file not found in $PATH") == "This image has no shell, so it cannot run a start command")
         let waits = try service(#""state": {"is": "none", "doing": "queued"}, "deployment": {"id": "\#(UUID().uuidString)", "status": "queued", "statusDetail": "Waiting for Postgres", "createdAt": "2026-12-20T10:00:00Z"}"#)
         #expect(CardFace.line(of: waits, installation: nil)?.text == "Waiting for Postgres")

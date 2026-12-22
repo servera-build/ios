@@ -76,9 +76,20 @@ extension Deployment {
     /// What tells it from the one before it: the note of the changes it brought, else its commit or its
     /// image where that is another one, else what else it changed. One that changed nothing, or of which
     /// nobody knows, is told by how it came about. One that puts an older one back is called after that
-    /// one, which is looked for among `known`. `person` is who asked for it, where that is somebody else.
+    /// one, which is looked for among `known`, or after its time when it was sent without words of its own.
+    /// `person` is who asked for it, where that is somebody else.
     func title(_ person: String?, among known: [Deployment] = []) -> String {
-        source?.putBack == nil ? ownTitle(person) : "Put back: \((putBack(among: known) ?? self).ownTitle(nil))"
+        guard source?.putBack != nil else { return ownTitle(person) }
+        let of = putBack(among: known)
+        // "Put back: server.js changed" would say the opposite of what it did.
+        if let of, of.namedByServera { return "Put back: \(Format.dayTime(of.createdAt))" }
+        return "Put back: \((of ?? self).ownTitle(nil))"
+    }
+
+    /// Files sent without a word are called after what they changed: "server.js changed", "3 files changed", "Uploaded".
+    private var namedByServera: Bool {
+        guard let source, source.upload?.isEmpty == false else { return false }
+        return has(#"^Uploaded\b|^\d+ files changed$|^(\S+|.+\.\w+) (changed|added|deleted)$"#, source.message ?? "")
     }
 
     private func ownTitle(_ person: String?) -> String {
@@ -225,7 +236,8 @@ extension Deployment {
         if let check = parts(#"^health check (\S+?):? (?:returned (\d+)|.*)"#, of: detail), let path = check[1] {
             return check[2].map { "\(path) answers \($0)" } ?? "\(path) does not answer"
         }
-        return upper(detail)
+        // Its steps say so already, and when it is checked that is over.
+        return detail == "starting containers" ? nil : upper(detail)
     }
 
     /// How much of the data has moved, 0 to 1.
