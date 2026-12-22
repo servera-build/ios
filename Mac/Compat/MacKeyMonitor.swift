@@ -130,6 +130,3 @@ private struct MacKeyCatcher: NSViewRepresentable {
     }
 }
 #endif
-
-#if os(macOS)
-#endif

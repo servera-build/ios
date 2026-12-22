@@ -298,6 +298,8 @@ final class HealthBoard {
     var domains = false
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var changes = 0
+    /// What the messages say that offer to put one back.
+    @ObservationIgnored private var offers: Set<String> = []
 
     init(_ client: APIClient, project: UUID, environment: [String: String]) {
         self.client = client
@@ -335,7 +337,7 @@ final class HealthBoard {
                 try await client.send("PUT", path, query: environment, body: Document(blocks: blocks.map(\.raw)))
             } catch {
                 // It is undone already.
-                if let offered = toasts?.notes.last(where: { $0.actionTitle != nil && $0.text == offer }) { toasts?.remove(offered.id) }
+                if let offer { withdraw([offer], toasts) }
                 toasts?.fail(error)
                 if turn == changes { withAnimation(.panel) { saved = before }; await load() }
             }
@@ -354,6 +356,7 @@ final class HealthBoard {
         let words = "\(block.shownTitle) removed"
         change(toasts, offer: words) { $0.filter { $0.id != block.id } }
         let turn = changes
+        offers.insert(words)
         toasts?.show(words, action: "Put Back") { [weak self] in
             guard let self else { return }
             // Everything as it was, or only this one when more was changed since.
@@ -361,10 +364,17 @@ final class HealthBoard {
         }
     }
 
+    private func withdraw(_ offers: Set<String>, _ toasts: Toasts?) {
+        for note in toasts?.notes ?? [] where note.actionTitle != nil && offers.contains(note.text) { toasts?.remove(note.id) }
+    }
+
     func reset(_ toasts: Toasts?) {
         let before = saved ?? []
         let words = "Default charts are back"
         put([], toasts, offer: words)
+        // They are all back: one more would stand there twice.
+        withdraw(offers, toasts)
+        offers = []
         toasts?.show(words, action: "Put Back") { [weak self] in self?.put(before, toasts) }
     }
 }
