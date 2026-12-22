@@ -33,6 +33,8 @@ final class ComposeImport {
     private var answered: ComposeRequest?
     /// What came in whole, and a choice, are read at once; typing is waited for.
     private var hurried = true
+    /// Import, once it is pressed.
+    let pressed = ImportRun()
     /// The project made for this import: a second try goes into the same one.
     private var made: (id: UUID, environment: UUID, name: String)?
 

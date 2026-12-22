@@ -161,7 +161,7 @@ struct ImportPill: View {
         Group {
             if allowed {
                 HStack(spacing: 12) {
-                    HStack(spacing: name == nil ? 12 : 4) {
+                    HStack(spacing: name == nil ? 12 : 6) {
                         if typeSize <= .xLarge { Text("Project").type(.body).foregroundStyle(.fgMuted).fixedSize() }
                         if let name { NameField(text: name, called: project, submit: press) } else {
                             Text(project).type(.body, .medium).foregroundStyle(.fg).lineLimit(1)

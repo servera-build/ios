@@ -34,7 +34,7 @@ struct ServiceDomain: Decodable, Sendable, Identifiable {
         let requests: Int
         let windowSeconds: Int
 
-        static let windows: [(seconds: Int, label: String, short: String)] = [(1, "second", "s"), (60, "minute", "min"), (3600, "hour", "hr")]
+        static let windows: [(seconds: Int, label: String, short: String)] = [(1, "Second", "s"), (60, "Minute", "min"), (3600, "Hour", "hr")]
 
         var words: String {
             "\(Format.count(requests))/\(Self.windows.first { $0.seconds == windowSeconds }?.short ?? "\(windowSeconds)s")"
@@ -78,9 +78,9 @@ struct ServiceDomain: Decodable, Sendable, Identifiable {
         }
     }
 
-    /// What is unusual about it, for the end of its row.
+    /// What is unusual about it: "team only · 100/min · port 3000".
     var facts: String {
-        [isProtected ? "Team only" : nil, rateLimit?.words, targetPort.map { "Port \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        [isProtected ? "team only" : nil, rateLimit?.words, targetPort.map { "port \($0)" }].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The zone its records are made in: "acme.dev" for "www.acme.dev" with the record "www".
@@ -91,6 +91,10 @@ struct ServiceDomain: Decodable, Sendable, Identifiable {
 
     /// What is to be done for it, or how it is when nothing is: one or two sentences.
     var advice: String {
+        // The resolver's own words, without the addresses of its sockets.
+        if let detail = dns?.detail, detail.hasPrefix("The DNS lookup failed") {
+            return "\(detail.replacing(/\.$/, with: "").replacing(#/: .*: /#, with: ": ")). Servera asks again by itself."
+        }
         guard let records, !records.isEmpty, ["missing", "elsewhere", "unchecked"].contains(state) else { return dns?.detail ?? "" }
         let many = records.count > 1, inCloudflare = dns?.dnsHost == "Cloudflare"
         let place = inCloudflare ? "in Cloudflare" : "where \(zone) is managed"

@@ -15,7 +15,7 @@ struct DomainDetails: View {
 
     var body: some View {
         if let plan, !plan.done {
-            ApplyPlan(domain: id, plan: plan) { withAnimation(.panel) { self.plan = nil } }
+            ApplyPlan(domain: id, plan: plan, again: readPlan) { withAnimation(.panel) { self.plan = nil } }
         } else if let domain = addresses.domain(id) {
             details(domain)
                 .task { await watch() }
@@ -37,8 +37,13 @@ struct DomainDetails: View {
                     if let at = domain.dns?.checkedAt { Text("Checked \(Format.ago(at))").type(.caption).foregroundStyle(.fgSubtle) }
                 }
                 let words = words(domain, make: make, byServera: byServera)
-                if !words.isEmpty {
-                    Text(words).type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+                if !words.characters.isEmpty {
+                    Text(words).type(.body).lineSpacing(3).foregroundStyle(.fgMuted).tint(Ink.fg.color(on: .over)).fixedSize(horizontal: false, vertical: true)
+                        .environment(\.openURL, OpenURLAction { _ in
+                            dismiss()
+                            route.open(settings: .domains)
+                            return .handled
+                        })
                 }
                 if !byServera, domain.state != "ready", let records = domain.records, !records.isEmpty { DNSRecords(records: records) }
                 if make, let found = domain.found {
@@ -47,13 +52,6 @@ struct DomainDetails: View {
                         HostName(found).foregroundStyle(.fg).textSelection(.enabled)
                     }
                     .type(.caption)
-                }
-                if connected == false {
-                    Button("Connect Cloudflare") {
-                        dismiss()
-                        route.open(settings: .domains)
-                    }
-                    .buttonStyle(.pill(.secondary, .small))
                 }
                 if let failure { Text(failure).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true) }
             }
@@ -67,14 +65,21 @@ struct DomainDetails: View {
         }
     }
 
-    private func words(_ domain: ServiceDomain, make: Bool, byServera: Bool) -> String {
+    private func words(_ domain: ServiceDomain, make: Bool, byServera: Bool) -> AttributedString {
         var words = [byServera ? "Its record is in Cloudflare. Public DNS shows it within a few minutes, and Servera looks for it by itself." : domain.advice]
         if domain.state == "live", let until = domain.dns?.certExpiresAt { words.append("It renews by itself before \(Format.date(until)).") }
         if !make, let cloudflare = domain.cloudflare {
             words.append("Its record was set up through Cloudflare \(Format.ago(cloudflare.appliedAt))\(cloudflare.isProxied ? ", proxied" : "").")
         }
-        if connected == false { words.append("Its DNS is on Cloudflare: once that is connected, Servera does this for you.") }
-        return words.filter { !$0.isEmpty }.joined(separator: " ")
+        words.removeAll(where: \.isEmpty)
+        var text = AttributedString(words.joined(separator: " "))
+        if connected == false {
+            var link = AttributedString("Connect Cloudflare")
+            link.link = URL(string: "servera:cloudflare")
+            link.underlineStyle = .single
+            text += AttributedString(words.isEmpty ? "" : " ") + link + AttributedString(" and Servera does this for you.")
+        }
+        return text
     }
 
     private func check() async {
@@ -174,6 +179,8 @@ struct CloudflarePlan: Decodable, Sendable {
 private struct ApplyPlan: View {
     let domain: UUID
     let plan: CloudflarePlan
+    /// The records can have changed since they were shown: then the ones there are now are.
+    let again: () async -> Void
     let back: () -> Void
     @Environment(ServiceAddresses.self) private var addresses
     @State private var failure: String?
@@ -196,7 +203,10 @@ private struct ApplyPlan: View {
         } footer: {
             Button("Back", action: back).dialogButton()
             WorkButton("Apply", .primary) {
-                do { try await addresses.change(domain, "POST", "/cloudflare", .object(["hash": .string(plan.hash)])); back() } catch { failure = error.localizedDescription }
+                do { try await addresses.change(domain, "POST", "/cloudflare", .object(["hash": .string(plan.hash)])); back() } catch {
+                    failure = error.localizedDescription
+                    if (error as? APIError)?.status == 409 { await again() }
+                }
             }
             .keyboardShortcut(.defaultAction)
         }

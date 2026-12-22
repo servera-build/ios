@@ -47,10 +47,9 @@ struct KeyBrowse: View {
                 let open = scene.key(wide: wide)
                 DataSplit(pushed: scene.pushed, width: 360) {
                     VStack(spacing: 0) {
-                        FindField("Find a key, or user:*", text: $keys.typed).padding(.leading, 20).padding(.trailing, wide ? 12 : 20).padding(.bottom, 8)
-                        KeyList(keys: keys, open: wide ? open : nil) { next in
-                            if wide { route.settle { $0.section = DataPlace.browse.rawValue; $0.open = next } } else { route.go { $0.section = DataPlace.browse.rawValue; $0.open = next } }
-                        }
+                        FindField("Find a key or a pattern", text: $keys.typed) { Task { if let first = await keys.find() { show(first) } } }
+                            .padding(.leading, 20).padding(.trailing, wide ? 12 : 20).padding(.bottom, 8)
+                        KeyList(keys: keys, open: wide ? open : nil, edited: Set(scene.desk.edits.keys.map { String($0.split(separator: " ").last ?? "") }), choose: show)
                     }
                 } content: {
                     if let open { KeyView(scene: scene, key: keys.key(open)).id(open) } else { Color.clear }
@@ -59,12 +58,18 @@ struct KeyBrowse: View {
         }
         .task { if keys.keys == nil { await keys.reload() } }
     }
+
+    private func show(_ key: String) {
+        if wide { route.settle { $0.section = DataPlace.browse.rawValue; $0.open = key } } else { route.go { $0.section = DataPlace.browse.rawValue; $0.open = key } }
+    }
 }
 
 /// The keys that were found, by name: what each is, and how long it stays. More are read near the end.
 private struct KeyList: View {
     let keys: KeysDesk
     let open: String?
+    /// The keys with changes that are not applied yet, by their bytes.
+    let edited: Set<String>
     let choose: (String) -> Void
     @FocusState private var focused: Bool
     @Environment(\.isWide) private var wide
@@ -128,6 +133,7 @@ private struct KeyList: View {
         HStack(spacing: 12) {
             name(key).frame(maxWidth: .infinity, alignment: .leading)
             if let left = DBRedisKey.left(key.ttl) { Text(left).type(.micro).foregroundStyle(.fgSubtle).monospacedDigit().fixedSize() }
+            if edited.contains(key.hex) { Dot(.change, label: "Changed") }
             Text(DBRedisKey.word(key.type)).type(.micro).foregroundStyle(.fgSubtle).fixedSize().frame(minWidth: 62, alignment: .trailing)
         }
         .lineLimit(1)
@@ -155,6 +161,8 @@ private struct KeyView: View {
     @State private var expiring = false
     @State private var deleting = false
     @State private var discarding = false
+    @State private var saved = 0
+    @State private var wrong: Refusal?
     @Environment(Route.self) private var route
     @Environment(Toasts.self) private var toasts
     @Environment(\.isWide) private var wide
@@ -168,6 +176,14 @@ private struct KeyView: View {
                 PageError(failure, title: "The key could not be read") { await key.load() }.frame(maxHeight: .infinity)
             } else {
                 line
+                if let wrong {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(wrong.text).foregroundStyle(.danger)
+                        if let more = wrong.more { Text(more).foregroundStyle(.fgMuted) }
+                    }
+                    .type(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, wide ? 48 : 20).padding(.bottom, 8)
+                }
                 content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
@@ -176,28 +192,33 @@ private struct KeyView: View {
             if key.draft == nil { await key.load() }
         }
         .dialog(isPresented: $expiring) { SetExpiry(keys: scene.desk.keys, key: key) }
-        .confirm("Discard what you wrote?", isPresented: $discarding, action: "Discard") { key.draft = nil }
+        .confirm("Discard what you wrote?", isPresented: $discarding, action: "Discard") { stop() }
         .confirm("Delete \(key.address)?", isPresented: $deleting, text: "Only a backup brings it back.", action: "Delete") {
+            // The one after it opens, so that several can be deleted one after the other.
+            let next = wide ? scene.desk.keys.beside(key.address) : nil
             try await scene.desk.keys.write("delete", key.hex)
+            key.forget()
             toasts.show("\(key.address) deleted")
-            route.settle { $0.open = nil }
+            route.settle { $0.open = next }
         }
     }
 
     private var line: some View {
         HStack(spacing: 8) {
             if wide { Text(verbatim: key.address).type(.body, .medium, mono: true).foregroundStyle(.fg).truncationMode(.middle).textSelection(.enabled) }
-            if let detail = key.detail { Text(detail.facts).type(.caption).foregroundStyle(.fgMuted).layoutPriority(wide ? 1 : 0).padding(.leading, wide ? 4 : 0) }
+            if let detail = key.detail { Text(detail.facts).type(.caption).foregroundStyle(.fgMuted).layoutPriority(wide ? 1 : 0).padding(.leading, wide ? 4 : 0).help(key.goes.map { "Expires \(Format.dateTime($0))" } ?? "") }
             Spacer(minLength: 0)
             if let detail = key.detail {
                 if key.draft != nil {
-                    Button("Cancel") { if key.changed { discarding = true } else { key.draft = nil } }.buttonStyle(.pill(.secondary, .small))
-                    WorkButton("Save", .primary, .small) { try await save() }.keyboardShortcut("s")
+                    Button("Cancel", action: stop).buttonStyle(.pill(.secondary, .small))
+                    WorkButton("Save", .primary, .small) { await save() }.keyboardShortcut("s")
                 } else {
+                    Answered(text: "Saved", count: saved)
                     if let text = key.text, !detail.partial {
                         CopyButton(text, label: "Copy Value")
                         if scene.admin { Button("Edit") { key.draft = key.written }.buttonStyle(.pill(.secondary, .small)) }
                     }
+                    if scene.admin, let part = key.shape?.part { Button("Add \(part)") { work.add() }.buttonStyle(.pill(.secondary, .small)) }
                     RowMenu {
                         Button("Copy Key") { Clipboard.copy(key.address); toasts.show("Key copied") }
                         if scene.admin {
@@ -217,20 +238,28 @@ private struct KeyView: View {
         .padding(.bottom, wide ? 4 : 0)
     }
 
-    private func save() async throws {
+    private func stop() {
+        wrong = nil
+        key.draft = nil
+    }
+
+    private func save() async {
         let changed = key.changed
-        try await key.save()
-        if changed { toasts.show("Value saved") }
+        do {
+            try await key.save()
+            wrong = nil
+            if changed { saved += 1 }
+        } catch where dbCancelled(error) {} catch { wrong = Refusal(error.localizedDescription) }
     }
 
     @ViewBuilder
     private var content: some View {
         if let detail = key.detail {
             if key.draft != nil {
-                CodeField(text: Binding { key.draft ?? "" } set: { key.draft = $0 }, kind: JSONText.parse(key.draft ?? "") == nil ? .plain : .shell, label: "Value", fills: true, focusesFirst: true, onKey: { press in
+                CodeField(text: Binding { key.draft ?? "" } set: { key.draft = $0; wrong = nil }, kind: JSONText.parse(key.draft ?? "") == nil ? .plain : .shell, label: "Value", fills: true, focusesFirst: true, onKey: { press in
                     switch press {
-                    case .run: Task { do { try await save() } catch { toasts.fail(error) } }
-                    case .leave: if key.changed { discarding = true } else { key.draft = nil }
+                    case .run: Task { await save() }
+                    case .leave: if key.changed { discarding = true } else { stop() }
                     case .enter: return false
                     }
                     return true
@@ -250,7 +279,7 @@ private struct KeyView: View {
                 } else if let text = detail.value?.text {
                     if let json = JSONText.parse(text) { JSONTree(json).padding(.leading, json.entries?.isEmpty == false ? -18 : 0) }
                     else if text.isEmpty { word("empty") }
-                    else { Text(verbatim: text).type(.caption, mono: true).lineSpacing(4).foregroundStyle(.fg).textSelection(.enabled) }
+                    else { Text(verbatim: text).type(.body, mono: true).lineSpacing(5).foregroundStyle(.fg).textSelection(.enabled) }
                 } else if let value = detail.value { word(value.words) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -264,48 +293,16 @@ private struct KeyView: View {
     private func word(_ text: String) -> some View { Text(text).type(.caption).italic().foregroundStyle(.fgSubtle) }
 
     private var collection: some View {
-        DataGrid(GridContent(label: key.address, columns: key.look, count: key.rows.count, row: { key.rows.indices.contains($0) ? key.rows[$0] : nil }, menu: { spot in
-            let copies: MenuEntry = .item(spot.to == nil ? "Copy Value" : "Copy \(Format.plural(spot.span.count, "Row"))") { copy(spot) }
-            return spot.to == nil ? [copies, .item("Copy as JSON") { KeyDetail.copy(key, spot.row, toasts) }, .item("Open Row") { key.reading = spot.row }] : [copies]
-        }, onOpen: { key.reading = $0 }, onCopy: copy), handle: key.handle, foot: wide ? 24 : foot + 60)
-            .overlay { if key.rows.isEmpty { EmptyState("Nothing in it") } }
+        let _ = scene.desk.revision
+        return DataGrid(work.content, handle: key.handle, foot: wide ? 88 : foot + 88)
+            .overlay { if key.count == 0 { EmptyState("Nothing in it") } }
             .ignoresSafeArea(edges: .bottom)
             #if os(iOS)
-            .sheet(item: wide ? .constant(nil) : Binding { key.reading.map(Reading.init) } set: { key.reading = $0?.index }) { _ in KeyDetail(key: key).modifier(TallSheet()) }
+            .sheet(item: wide ? .constant(nil) : Binding { key.reading.map(Reading.init) } set: { key.reading = $0?.index }) { _ in KeyDetail(key: key, admin: scene.admin).modifier(TallSheet(desk: scene.desk)) }
             #endif
     }
 
-    private func copy(_ spot: GridSpot) {
-        if spot.to != nil {
-            Clipboard.copy(RowText.sheet(key.look.map(\.name), key.rows[spot.span].map { $0.cells.map(\.written) }))
-            toasts.show("\(Format.plural(spot.span.count, "row")) copied")
-        } else if let value = key.rows[spot.row].cells[spot.col].written {
-            Clipboard.copy(value)
-            toasts.show("Value copied")
-        }
-    }
-}
-
-/// A field, an item or an entry, read whole.
-struct KeyDetail: View {
-    let key: KeyDesk
-    @Environment(Toasts.self) private var toasts
-    @Environment(\.isWide) private var wide
-
-    static func copy(_ key: KeyDesk, _ index: Int, _ toasts: Toasts) {
-        Clipboard.copy(RowText.json(key.look.map { ($0.name, $0.kind) }, key.rows[index].cells))
-        toasts.show("Row copied")
-    }
-
-    var body: some View {
-        if let index = key.reading, key.rows.indices.contains(index) {
-            RowPage(context: key.address, title: key.rows[index].cells.first?.written ?? "\(index + 1)", columns: key.look, row: key.rows[index],
-                    step: { by in key.rows.indices.contains(index + by) ? { key.reading = index + by } : nil }, menu: [.item("Copy as JSON") { Self.copy(key, index, toasts) }]) {
-                key.reading = nil
-                if wide { key.handle.select(GridSpot(row: index, col: 0)) }
-            }
-        }
-    }
+    private var work: KeyWork { KeyWork(key: key, admin: scene.admin, wide: wide, toasts: toasts) }
 }
 
 struct KeyOver: View {
@@ -314,7 +311,7 @@ struct KeyOver: View {
     var body: some View {
         if let open = scene.key(wide: true) {
             let key = scene.desk.keys.key(open)
-            ZStack { if key.reading != nil { KeyDetail(key: key).background(.bg).transition(.opacity) } }.animation(.surface, value: key.reading == nil)
+            ZStack { if key.reading != nil { KeyDetail(key: key, admin: scene.admin).background(.bg).transition(.opacity) } }.animation(.surface, value: key.reading == nil)
         }
     }
 }
@@ -346,17 +343,44 @@ private struct AddKey: View {
     let keys: KeysDesk
     let added: (String) -> Void
     @State private var name = ""
-    @State private var value = ""
+    @State private var type = "string"
+    /// The value, field, member or score, by the names the parts of a collection have.
+    @State private var first: [String: String] = [:]
     @State private var amount = "1"
     @State private var unit: Int64 = 0
     @Environment(\.dismiss) private var dismiss
-    @Environment(Toasts.self) private var toasts
+
+    private static let types = [("string", "String"), ("hash", "Hash"), ("list", "List"), ("set", "Set"), ("zset", "Sorted Set")]
+
+    /// What a key of this type starts with, by the names of its columns.
+    private var parts: [(name: String, label: String)] {
+        switch type {
+        case "hash": [("field", "Field"), ("value", "Value")]
+        case "list": [("value", "Item")]
+        case "set": [("member", "Member")]
+        case "zset": [("member", "Member"), ("score", "Score")]
+        default: [("value", "Value")]
+        }
+    }
 
     var body: some View {
-        DialogFrame("Add a key") {
+        DialogFrame("Add Key") {
             VStack(alignment: .leading, spacing: 16) {
-                FormField("Key") { Field("Key", text: $name, mono: true, focusesFirst: true) }
-                FormField("Value") { TextArea("Value", text: $value, mono: true, lines: 4...10) }
+                HStack(spacing: 12) {
+                    FormField("Key") { Field("Key", text: $name, mono: true, focusesFirst: true) }
+                    FormField("Type") { PickerButton("Type", selection: $type, options: Self.types.map { ($0.0, $0.1) }, asField: true) }.frame(width: 132)
+                }
+                ForEach(parts, id: \.name) { part in
+                    let text = Binding { first[part.name] ?? "" } set: { first[part.name] = $0 }
+                    FormField(part.label) {
+                        if part.name == "value" { TextArea(part.label, text: text, mono: true, lines: (parts.count > 1 ? 3 : 4)...10) } else {
+                            Field(part.label, text: text, mono: true)
+                                #if os(iOS)
+                                .keyboardType(part.name == "score" ? .numbersAndPunctuation : .default)
+                                #endif
+                        }
+                    }
+                }
                 FormField("Expires after") { Expiry(amount: $amount, unit: $unit) }
             }
             .autocorrectionDisabled()
@@ -366,12 +390,11 @@ private struct AddKey: View {
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton("Add", .primary) {
-                try await keys.write("create", KeyName.hex(name), value: value, ttl: Expiry.ms(amount, unit))
-                toasts.show("\(name) added")
+                try await keys.create(name, type, first, ttl: Expiry.ms(amount, unit))
                 dismiss()
                 added(name)
             }
-            .disabled(name.isEmpty || (unit > 0 && Expiry.ms(amount, unit) == 0))
+            .disabled(name.isEmpty || parts.contains { $0.name != "value" && first[$0.name, default: ""].isEmpty } || (unit > 0 && Expiry.ms(amount, unit) == 0))
         }
     }
 }
@@ -393,7 +416,7 @@ private struct SetExpiry: View {
     }
 
     var body: some View {
-        DialogFrame("Expires after") { Expiry(amount: $amount, unit: $unit) } footer: {
+        DialogFrame("Set Expiry") { Expiry(amount: $amount, unit: $unit) } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton("Set", .primary) {
                 try await keys.write("expire", key.hex, ttl: Expiry.ms(amount, unit))

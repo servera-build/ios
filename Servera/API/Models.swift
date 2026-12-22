@@ -245,6 +245,8 @@ struct ServiceConfig: Decodable, Sendable {
         let image: String?
         let branch: String?
         let runtime: String?
+        /// "worker" for a function that keeps running, asked or not.
+        var mode: String?
     }
     struct Deploy: Decodable, Sendable {
         struct Resources: Decodable, Sendable {

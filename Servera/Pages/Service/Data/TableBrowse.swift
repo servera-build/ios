@@ -42,7 +42,7 @@ struct TableBrowse: View {
         } else if desk.tables?.isEmpty == true {
             EmptyState("No tables yet") {
                 if scene.admin {
-                    Button("Create a Table") {
+                    Button("Create Table") {
                         let identity = desk.engine == "mysql" ? "bigint auto_increment primary key" : "bigint generated always as identity primary key"
                         let time = desk.engine == "mysql" ? "timestamp not null default current_timestamp" : "timestamptz not null default now()"
                         scene.ask("create table notes (\n  id \(identity),\n  text text not null,\n  created_at \(time)\n)", route)
@@ -183,7 +183,13 @@ struct RowWork {
     }
 
     private var editing: GridEditing {
-        GridEditing(can: { rows.can($0, $1, admin: admin) }, set: { rows.set($0, $1, $2) }, nullable: { rows.columns?[$0].nullable == true }, choices: rows.choices, remove: { rows.remove($0) })
+        GridEditing(can: { rows.can($0, $1, admin: admin) }, set: { rows.set($0, $1, $2) }, nullable: { rows.columns?[$0].nullable == true }, choices: rows.choices, remove: { rows.remove($0) }, paste: paste)
+    }
+
+    private func paste(_ spot: GridSpot?, _ sheet: [[String]]) {
+        guard sheet.count <= DataDesk.most else { toasts?.fail("Paste at most \(DataDesk.most) rows at once"); return }
+        guard let over = rows.paste(sheet, at: spot, admin: admin) else { Task { rows.handle.select(GridSpot(row: 0, col: 0)) }; return }
+        if over > 0 { toasts?.fail("\(Format.plural(over, "row")) did not fit") }
     }
 
     func begin(_ values: RowValues) {
@@ -196,16 +202,30 @@ struct RowWork {
         }
     }
 
-    private func said(_ text: String, _ what: String) {
-        Clipboard.copy(text)
-        toasts?.show("\(what) copied")
+    /// Copies what these rows make; the values a page shortens are read whole first.
+    private func copy(_ all: [Int], _ what: String, cut: Bool? = nil, _ write: @escaping @MainActor ([[GridValue]]) -> String?) {
+        func said(_ text: String?) {
+            guard let text else { return }
+            Clipboard.copy(text)
+            toasts?.show("\(what) copied")
+        }
+        guard cut ?? all.contains(where: rows.isCut) else { return said(write(all.compactMap { rows.row($0)?.cells })) }
+        Task { do { said(write(try await rows.full(all))) } catch { toasts?.fail("Could not copy") } }
     }
 
     func copy(_ spot: GridSpot) {
         if spot.to != nil {
-            let sheet = rows.sheet(spot.span)
-            said(sheet.text, Format.plural(sheet.rows, "row"))
-        } else if let value = rows.row(spot.row)?.cells[spot.col].written { said(value, "Value") }
+            let some = spot.span.filter { rows.row($0) != nil }
+            copy(some, Format.plural(some.count, "row")) { RowText.sheet(rows.look.map(\.name), $0.map { $0.map(\.written) }) }
+        } else { copy([spot.row], "Value", cut: rows.row(spot.row)?.cut.contains(spot.col)) { $0.first?[spot.col].written } }
+    }
+
+    private func again(_ index: Int) {
+        guard let columns = rows.columns else { return }
+        guard rows.isCut(index) else { return begin(TableRows.copy(columns, rows.row(index)?.cells ?? [])) }
+        Task {
+            do { if let cells = try await rows.full([index]).first { begin(TableRows.copy(columns, cells)) } } catch { toasts?.fail("The row could not be read") }
+        }
     }
 
     func reference(_ col: Int, _ value: String) -> (label: String, open: () -> Void)? {
@@ -228,21 +248,22 @@ struct RowWork {
         var entries: [MenuEntry] = []
         if let text = value.written, !text.isEmpty, let to = reference(spot.col, text) { entries.append(.item(to.label, run: to.open)) }
         if wide, !cut, rows.can(spot.row, spot.col, admin: admin) { entries.append(.item("Edit") { Task { rows.handle.select(spot, edit: true) } }) }
+        if row.changed.contains(spot.col) { entries.append(.item("Put Back") { rows.reset(spot.row, spot.col) }) }
         if value.written != nil { entries.append(.item("Copy Value") { copy(spot) }) }
         if value != .none, row.state != .new, !cut { entries.append(.item("Filter by This Value") { rows.filter(rows.filters.with(.same(column.name, value.written))) }) }
         if value != .null, column.nullable == true, column.generated != true, row.state == .new ? admin : canChange && row.state != .removed {
             entries.append(.item("Set to NULL") { rows.set(spot.row, spot.col, nil) })
         }
-        return entries + (entries.isEmpty ? [] : [.line, .item("Open Row") { rows.reading = spot.row }]) + rowMenu(spot.row)
+        return entries + (entries.isEmpty ? [] : [.line]) + [.item("Open Row") { rows.reading = spot.row }] + rowMenu(spot.row)
     }
 
     /// What can be done with a whole row.
     func rowMenu(_ index: Int) -> [MenuEntry] {
         let state = rows.row(index)?.state
-        var entries: [MenuEntry] = [.item("Copy as JSON") { if let text = rows.json(index) { said(text, "Row") } }]
-        if admin, rows.takesRows { entries.append(.item("Duplicate") { begin(rows.copyOf(index)) }) }
+        var entries: [MenuEntry] = [.item("Copy as JSON") { copy([index], "Row") { $0.first.map { RowText.json(rows.look.map { ($0.name, $0.kind) }, $0) } } }]
+        if admin, rows.takesRows { entries.append(.item("Duplicate") { again(index) }) }
         if state == .new || canChange {
-            entries += [.line, state == .removed ? .item("Keep Row") { rows.remove(index...index) } : .item("Delete Row", danger: true) { rows.remove(index...index) }]
+            entries += [.line, state == .removed ? .item("Put Back") { rows.remove(index...index) } : .item("Delete Row", danger: true) { rows.remove(index...index) }]
         }
         return entries
     }
@@ -270,7 +291,7 @@ private struct OpenRow: View {
                     return to >= 0 && to < added + rows.count ? { rows.reading = to; rows.show(max(0, to - added)..<max(1, to - added + 1)) } : nil
                 },
                 menu: work.rowMenu(index), edit: scene.admin && rows.takesRows ? RowEditing(
-                    can: { col in rows.can(index, col, admin: true) }, set: { rows.set(index, $0, $1, was: read?.cells?[$0]) }, reset: { rows.reset(index, $0, whole: read?.cells) },
+                    can: { col in rows.can(index, col, admin: true) }, set: { rows.set(index, $0, $1, was: read?.cells?[$0]) }, reset: { rows.reset(index, $0) },
                     nullable: { rows.columns?[$0].nullable == true }, choices: rows.choices) : nil,
                 refers: { work.reference($0, $1) }) {
             rows.reading = nil

@@ -200,14 +200,7 @@ struct ServerRemove: View {
 
 private extension View {
     /// A main button at the end of a dialog that does no work of its own.
-    func dialogDone() -> some View { modifier(DialogDone()) }
-}
-
-private struct DialogDone: ViewModifier {
-    @Environment(\.fillsActions) private var fills
-    func body(content: Content) -> some View {
-        content.buttonStyle(.pill(.primary, fills ? .tall : .regular, fill: fills)).keyboardShortcut(.defaultAction)
-    }
+    func dialogDone() -> some View { modifier(MainDialogButton()) }
 }
 
 // MARK: - Joining

@@ -8,7 +8,7 @@ struct AddLayer: View {
     @State private var window = CGSize.zero
 
     var body: some View {
-        FloatLayer(inset: EdgeInsets(top: window.height * 0.12, leading: 16, bottom: 16, trailing: 16), close: close) {
+        FloatLayer(inset: EdgeInsets(top: window.height * 0.12, leading: 16, bottom: 16, trailing: 16), dims: true, close: close) {
             AddSurface(project: project, start: start, done: close, leave: close)
                 .frame(width: min(640, max(320, window.width - 32)))
         }

@@ -38,7 +38,7 @@ struct DocumentBrowse: View {
             PageError(failure, title: "The collections could not be read") { await desk.loadTables() }.frame(maxHeight: .infinity)
         } else if desk.tables?.isEmpty == true {
             EmptyState("No collections yet") {
-                if scene.admin { Button("Create a Collection") { scene.ask("db.createCollection(\"notes\")", route) }.buttonStyle(.pill(.primary, .tall)) }
+                if scene.admin { Button("Create Collection") { scene.ask("db.createCollection(\"notes\")", route) }.buttonStyle(.pill(.primary, .tall)) }
             }
             .frame(maxHeight: .infinity)
         } else {
@@ -110,8 +110,9 @@ private struct DocumentsView: View {
         }
         .confirm("Delete this document?", isPresented: $asking, text: "Only a backup brings it back.", action: "Delete") {
             guard let deleting else { return }
+            let closes = docs.opened != nil
             try await docs.remove(deleting)
-            toasts.show("Document deleted")
+            if closes { toasts.show("Document deleted") }
         }
         #if os(iOS)
         .sheet(isPresented: wide ? .constant(false) : Binding { docs.opened != nil && !asking } set: { if !$0, !asking { docs.opened = nil } }) {
@@ -191,7 +192,6 @@ private struct OpenDocument: View {
                              save: work.admin ? { json in
                                  try await docs.replace(doc, json)
                                  whole = nil
-                                 toasts.show("Document saved")
                              } : nil,
                              step: { by in all.indices.contains(index + by) ? { docs.opened = .at(index + by) } : nil }, menu: work.menu(index, open: false)) {
                     docs.opened = nil

@@ -283,6 +283,10 @@ struct BarActions: View {
             StateControl()
             AccountMenu()
         }
+        #if os(macOS)
+        // As far from the window's end as from its top.
+        .padding(.trailing, 6)
+        #endif
     }
 }
 

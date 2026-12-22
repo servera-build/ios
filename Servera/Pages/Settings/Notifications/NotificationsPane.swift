@@ -33,6 +33,7 @@ struct NotificationsPane: View {
                 try? await Task.sleep(for: .seconds(60))
             }
         }
+        .readsAgain { if session.isAdmin { await load() } }
         .dialog(isPresented: $adding) { if let found { AddChannelDialog(settings: found, reload: load, saved: saved) } }
         .dialog(item: $editing) { channel in if let found { EditChannelDialog(channel: channel, settings: found, saved: saved) } }
         .dialog(isPresented: $settingUpEmail) {

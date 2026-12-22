@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A dialog that belongs to no page: a menu of the bar opens it, or Search.
 enum FrameDialog: Identifiable, Equatable {
-    case newWorkspace, invitation(Session.Invitation), deleted, newEnvironment, sync, signOut, connect
+    case newWorkspace, invitation(Session.Invitation), deleted, newEnvironment, sync, review, addServer, signOut, connect
 
     var id: String {
         switch self {
@@ -15,7 +15,7 @@ enum FrameDialog: Identifiable, Equatable {
         switch self {
         case .newWorkspace, .newEnvironment: .medium
         case .invitation, .signOut: .small
-        case .deleted, .sync: .large
+        case .deleted, .sync, .review, .addServer: .large
         case .connect: nil
         }
     }
@@ -30,7 +30,12 @@ struct FrameQuestions: ViewModifier {
             .dialog(item: showing { $0.size == .small }, size: .small) { inside($0) }
             .dialog(item: showing { $0.size == .medium }, size: .medium) { inside($0) }
             .dialog(item: showing { $0.size == .large }, size: .large) { inside($0) }
+            #if os(macOS)
             .sheet(item: showing { $0 == .connect }) { _ in ConnectAnother { route.dialog = nil } }
+            #else
+            // It is the first page again, so it is shown as that.
+            .fullScreenCover(item: showing { $0 == .connect }) { _ in ConnectAnother { route.dialog = nil } }
+            #endif
             .modifier(DeletedNews())
     }
 
@@ -46,6 +51,8 @@ struct FrameQuestions: ViewModifier {
         case .deleted: RecentlyDeletedDialog()
         case .newEnvironment: if let project = route.place.project { NewEnvironmentDialog(project: model.open(project)) }
         case .sync: if let project = route.place.project { SyncDialog(project: model.open(project)) }
+        case .review: if let project = route.place.project { ReviewChanges(project: model.open(project)) { route.dialog = nil } }
+        case .addServer: AddServerDialog(servers: .of(model.installation))
         case .signOut: SignOutDialog()
         case .connect: EmptyView()
         }

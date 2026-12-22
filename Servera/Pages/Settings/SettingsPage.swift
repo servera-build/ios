@@ -25,7 +25,33 @@ struct SettingsPage: View {
 /// A pane as a page of its own: a phone's.
 struct SettingsPanePage: View {
     let pane: SettingsPane
-    var body: some View { Page { PaneContent(pane: pane) } }
+    @State private var pull = PullToRead()
+
+    var body: some View {
+        if [.notifications, .domains, .sources, .updates].contains(pane) {
+            page.environment(pull).refreshable { await pull.read?() }
+        } else { page }
+    }
+
+    private var page: some View { Page { PaneContent(pane: pane) } }
+}
+
+/// How the pane in view reads itself again. Only the page around it scrolls, and so only that can be pulled.
+@MainActor
+@Observable
+final class PullToRead {
+    @ObservationIgnored fileprivate(set) var read: (() async -> Void)?
+}
+
+private struct ReadsAgain: ViewModifier {
+    let read: () async -> Void
+    @Environment(PullToRead.self) private var pull: PullToRead?
+    func body(content: Content) -> some View { content.onAppear { pull?.read = read } }
+}
+
+extension View {
+    /// What pulling the page down does.
+    func readsAgain(_ read: @escaping () async -> Void) -> some View { modifier(ReadsAgain(read: read)) }
 }
 
 struct PaneContent: View {

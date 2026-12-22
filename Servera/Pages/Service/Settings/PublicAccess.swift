@@ -27,7 +27,7 @@ struct PublicAccess: View {
                 if port.protocol?.isEmpty == false {
                     let required = port.requireTls == true
                     SwitchControlRow(title: "Require TLS", hint: "Clients have to encrypt their connection, with a certificate for \(port.domain) that they can verify.",
-                                     note: required ? nil : "Passwords and data of clients that do not encrypt cross the internet in plain text.", tone: .warning, isOn: required) { on in
+                                     note: required ? nil : "Without it, a client can send its password and data in plain text.", tone: .warning, isOn: required) { on in
                         addresses.put(try await settings.client.call("PATCH", "/tcp-proxies/\(port.id.uuidString)", body: ["requireTls": on]) as ServicePort)
                     }
                 }

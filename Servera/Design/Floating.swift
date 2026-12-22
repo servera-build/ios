@@ -273,12 +273,15 @@ struct FloatLayer<Content: View>: View {
     var alignment: Alignment = .top
     /// How far from the edges it floats.
     var inset = EdgeInsets()
+    /// The page behind it steps back, for what is all one does until it is gone.
+    var dims = false
     let close: () -> Void
     @ViewBuilder var content: Content
 
     var body: some View {
         ZStack(alignment: alignment) {
-            Color.black.opacity(0.001).contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true)
+            Rectangle().fill(dims ? AnyShapeStyle(.overlay) : AnyShapeStyle(.black.opacity(0.001))).ignoresSafeArea()
+                .contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true)
             content
                 .clipShape(.rect(cornerRadius: Corner.panel, style: .continuous))
                 .background { RoundedRectangle(cornerRadius: Corner.panel, style: .continuous).fill(.surface).depth(.float, radius: Corner.panel) }

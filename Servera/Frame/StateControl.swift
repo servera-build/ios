@@ -46,10 +46,16 @@ struct StateControl: View {
 struct StateLayer: View {
     @Environment(Route.self) private var route
     /// The person stands after it in the bar.
-    private static let after: CGFloat = Size.target > 40 ? 56 : 38
+    private static let after: CGFloat = Size.target > 40 ? 56 : 44
+    /// A Mac's window keeps its bar clear by itself.
+    #if os(macOS)
+    private static let under: CGFloat = 4
+    #else
+    private static let under: CGFloat = Size.bar - 2
+    #endif
 
     var body: some View {
-        FloatLayer(alignment: .topTrailing, inset: EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: Self.after)) { route.showingState = false } content: {
+        FloatLayer(alignment: .topTrailing, inset: EdgeInsets(top: Self.under, leading: 12, bottom: 12, trailing: Self.after)) { route.showingState = false } content: {
             UpTo(height: 560) { ScrollView { StateList { route.showingState = false } }.scrollBounceBehavior(.basedOnSize) }
                 .frame(width: 460)
         }
@@ -102,6 +108,10 @@ struct StateList: View {
     @Environment(Toasts.self) private var toasts
     /// What was put aside is not answered with the next one at once: that waits for another day.
     @State private var aside = false
+    /// The row the arrows went to.
+    @State private var chosen: String?
+    @FocusState private var focused: Bool
+    @Environment(\.isWide) private var wide
 
     var body: some View {
         Group {
@@ -117,12 +127,12 @@ struct StateList: View {
             } else if let list = model.needs {
                 VStack(alignment: .leading, spacing: 0) {
                     if list.state == "needs" {
-                        ForEach(troubles(list)) { NeedRow(need: $0, quiet: quiet($0)) { open($0) } }
+                        ForEach(troubles(list)) { NeedRow(need: $0, quiet: quiet($0), chosen: chosen == $0.id, open: open) }
                     } else {
                         facts(list)
-                        if !aside, list.state == "fine", let idea = list.rows.first(where: { $0.rank == "idea" }) {
+                        if let idea = idea(list) {
                             Hairline().padding(.bottom, 6)
-                            NeedRow(need: idea, quiet: quiet(idea), open: open, later: idea.snoozable ? { later(idea) } : nil)
+                            NeedRow(need: idea, quiet: place(idea) ?? "", chosen: chosen == idea.id, open: open, later: idea.snoozable ? { later(idea) } : nil)
                         }
                     }
                 }
@@ -132,6 +142,36 @@ struct StateList: View {
         }
         .padding(6)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .focusable(wide)
+        .focusEffectDisabled()
+        .focused($focused)
+        .onKeyPress(.downArrow) { step(1) }
+        .onKeyPress(.upArrow) { step(-1) }
+        .onKeyPress(.return) {
+            guard let need = rows.first(where: { $0.id == chosen }) else { return .ignored }
+            open(need)
+            return .handled
+        }
+        .onAppear { focused = wide }
+    }
+
+    /// The rows that lead somewhere, as they stand.
+    private var rows: [NeedsList.Need] {
+        guard let list = model.needs, !model.needsUnanswered else { return [] }
+        return list.state == "needs" ? troubles(list) : [idea(list)].compactMap(\.self)
+    }
+
+    private func step(_ by: Int) -> KeyPress.Result {
+        let rows = rows
+        guard !rows.isEmpty else { return .ignored }
+        let at = rows.firstIndex { $0.id == chosen } ?? (by > 0 ? -1 : rows.count)
+        chosen = rows[min(max(at + by, 0), rows.count - 1)].id
+        return .handled
+    }
+
+    /// At most one thing worth doing.
+    private func idea(_ list: NeedsList) -> NeedsList.Need? {
+        aside || list.state != "fine" ? nil : list.rows.first { $0.rank == "idea" }
     }
 
     /// What is broken before what waits, and in a project its own before the others.
@@ -145,10 +185,13 @@ struct StateList: View {
 
     /// Why, and what it is in, on one quiet line; the open project need not be named.
     private func quiet(_ need: NeedsList.Need) -> String {
-        let own = need.projectId != nil && need.projectId == route.place.project
-        let place = own ? need.where?.components(separatedBy: " · ").dropFirst().joined(separator: " · ") : need.where
         let detail = need.detail.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }
-        return [detail, place].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\u{A0}· ")
+        return [detail, place(need)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\u{A0}· ")
+    }
+
+    private func place(_ need: NeedsList.Need) -> String? {
+        let own = need.projectId != nil && need.projectId == route.place.project
+        return own ? need.where?.components(separatedBy: " · ").dropFirst().joined(separator: " · ") : need.where
     }
 
     /// What makes "All fine" true. How much traffic there is does not, unless that cannot be told.
@@ -195,28 +238,32 @@ struct StateList: View {
     }
 }
 
-/// One sentence and why, all of it the way to where it is mended.
+/// One sentence and why, all of it the way to where it is mended. What is only worth doing stays as calm
+/// as the facts above it: one line.
 private struct NeedRow: View {
     let need: NeedsList.Need
     let quiet: String
+    let chosen: Bool
     let open: (NeedsList.Need) -> Void
     var later: (() -> Void)?
     @State private var hovered = false
     @Environment(\.dynamicTypeSize) private var size
 
-    init(need: NeedsList.Need, quiet: String, open: @escaping (NeedsList.Need) -> Void, later: (() -> Void)? = nil) {
-        (self.need, self.quiet, self.open, self.later) = (need, quiet, open, later)
+    init(need: NeedsList.Need, quiet: String, chosen: Bool, open: @escaping (NeedsList.Need) -> Void, later: (() -> Void)? = nil) {
+        (self.need, self.quiet, self.chosen, self.open, self.later) = (need, quiet, chosen, open, later)
     }
+
+    private var idea: Bool { need.rank == "idea" }
 
     var body: some View {
         Button { open(need) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Dot(need.rank == "broken" ? .danger : .warning).opacity(need.rank == "idea" ? 0 : 1)
+                Dot(need.rank == "broken" ? .danger : .warning).opacity(idea ? 0 : 1)
                     .frame(width: 16)
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 16) {
-                        Text(need.title).type(.body, .medium).foregroundStyle(.fg).layoutPriority(1)
+                        title.layoutPriority(1)
                         Spacer(minLength: 0)
                         if later != nil {
                             // Its room; the button itself lies over the row's.
@@ -225,7 +272,7 @@ private struct NeedRow: View {
                             since
                         }
                     }
-                    if !quiet.isEmpty { Text(quiet).type(.caption).foregroundStyle(.fgMuted) }
+                    if !idea, !quiet.isEmpty { Text(quiet).type(.caption).foregroundStyle(.fgMuted) }
                     // Beside large words there is no room for it.
                     if size.isAccessibilitySize, later == nil { since }
                 }
@@ -236,7 +283,8 @@ private struct NeedRow: View {
             .padding(.vertical, 10)
             .contentShape(.rect)
         }
-        .buttonStyle(NeedPress(hovered: hovered))
+        .buttonStyle(NeedPress(hovered: hovered || chosen))
+        .help(idea ? need.detail ?? "" : "")
         .overlay(alignment: .topTrailing) {
             if let later {
                 Button(action: later) { aside.padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12).contentShape(.rect) }
@@ -245,6 +293,15 @@ private struct NeedRow: View {
             }
         }
         .onHover { hovered = $0 }
+    }
+
+    @ViewBuilder
+    private var title: some View {
+        if idea {
+            Text("\(Text(need.title).foregroundStyle(.fg))\(Text(verbatim: quiet.isEmpty ? "" : "  \(quiet)").foregroundStyle(.fgSubtle))").type(.body)
+        } else {
+            Text(need.title).type(.body, .medium).foregroundStyle(.fg)
+        }
     }
 
     @ViewBuilder

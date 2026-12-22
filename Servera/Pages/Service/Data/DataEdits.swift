@@ -18,6 +18,10 @@ struct RowKey: Hashable, Sendable {
             values.append(value)
         }
         guard !columns.isEmpty else { return nil }
+        self.init(columns: columns, values: values)
+    }
+
+    init(columns: [String], values: [String]) {
         self.columns = columns
         self.values = values
     }
@@ -57,6 +61,21 @@ struct TableEdits: Equatable, Sendable {
         rows[key] = row.isNone ? nil : row
     }
 
+    /// Takes the change of one value back.
+    mutating func putBack(_ key: RowKey, _ column: String) {
+        guard var row = rows[key] else { return }
+        row.values[column] = nil
+        row.was[column] = nil
+        rows[key] = row.isNone ? nil : row
+    }
+
+    /// Takes rows out, the new ones at once; asked for ones that are all taken out already, puts them back.
+    mutating func remove(new: [Int], _ keys: [RowKey], _ out: Bool? = nil) {
+        let out = out ?? !keys.allSatisfy { rows[$0]?.removed == true }
+        added.removeAll { new.contains($0.id) }
+        for key in keys { remove(key, out) }
+    }
+
     mutating func remove(_ key: RowKey, _ removed: Bool) {
         var row = rows[key] ?? Row()
         row.removed = removed
@@ -69,6 +88,23 @@ struct TableEdits: Equatable, Sendable {
     mutating func set(new id: Int, _ column: String, to value: String??) {
         guard let at = added.firstIndex(where: { $0.id == id }) else { return }
         if let value { added[at].values[column] = .some(value) } else { added[at].values[column] = nil }
+    }
+
+    /// What is left once `done` is in the database: only what was changed while it was being written.
+    func without(_ done: TableEdits) -> TableEdits {
+        var left = TableEdits(added: added.filter { new in !done.added.contains { $0.id == new.id } })
+        for (key, held) in rows {
+            guard let last = done.rows[key] else { left.rows[key] = held; continue }
+            var row = held
+            for (column, value) in last.values {
+                if row.values[column] == .some(value) {
+                    row.values[column] = nil
+                    row.was[column] = nil
+                } else if row.values[column] != nil { row.was[column] = .some(value) }
+            }
+            if !last.removed, !row.isNone { left.rows[key] = row }
+        }
+        return left
     }
 
     /// As the server applies them, in one transaction: what is freed comes before what takes its place.

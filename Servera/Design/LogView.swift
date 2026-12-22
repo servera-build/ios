@@ -116,7 +116,8 @@ struct LogView: View {
             LogSurface(props: LogProps(lines: columns == nil ? shown.map(sourced) : shown, look: look, follows: grows, start: start, selected: selected, foot: foot + 12,
                                        further: onNewer != nil, onSelect: onSelect, onOlder: onOlder, onNewer: onNewer, onReading: onReading,
                                        onAway: { far in withAnimation(.surface) { away = far } }), driver: driver)
-                .ignoresSafeArea(.container, edges: .bottom)
+                // Under the bar and the keyboard alike: the foot leaves room for either.
+                .ignoresSafeArea(edges: .bottom)
                 // Lines go under the top edge as if they faded out there.
                 .overlay(alignment: .top) {
                     let ink = (ground == .pane || ground == .overPane ? Ink.pane : ground == .over ? Ink.surface : Ink.bg).color(on: ground)

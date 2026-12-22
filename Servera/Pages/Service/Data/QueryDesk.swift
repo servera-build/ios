@@ -11,6 +11,7 @@ final class QueryDesk {
         case documents([DBJSON], more: Bool)
         case value(DBJSON)
         case text(String)
+        /// What a statement without rows to show did.
         case done(String)
     }
 
@@ -99,7 +100,7 @@ final class QueryDesk {
         do {
             let data = try await desk.raw("POST", "database/query", body: JSONEncoder().encode(Ask(query: asked, write: writes, database: database)))
             took = clock.now - began
-            try read(data)
+            try read(data, asked)
             problem = nil
             run += 1
             reading = nil
@@ -116,14 +117,14 @@ final class QueryDesk {
         }
     }
 
-    private func read(_ data: Data) throws {
+    private func read(_ data: Data, _ asked: String) throws {
         let json = try DBJSON.parse(data)
         look = []
         rows = []
         if json["columns"] != nil {
             let set = try APIClient.jsonDecoder.decode(DBResultSet.self, from: data)
             if set.columns.count == 1, set.columns[0].has("^(QUERY PLAN|EXPLAIN)$") { answer = .plan(set.rows.map { ($0.first ?? nil) ?? "" }.joined(separator: "\n")); return }
-            guard !set.columns.isEmpty else { answer = .done(StatusWords.of(set.status)); return }
+            guard !set.columns.isEmpty else { answer = .done(StatusWords.of(set.status, asked: asked)); return }
             show(set)
         } else if let reply = json["reply"] {
             if let table = Self.table(reply) { show(table) }
@@ -166,16 +167,17 @@ final class QueryDesk {
         return nil
     }
 
-    /// "first 1,000 rows, 12 ms"
+    /// "first 1,000 rows · 12 ms", "3 rows changed · 12 ms"
     var words: String {
         var parts: [String] = []
         switch answer {
         case .rows(let set): parts.append((set.truncated == true ? "first " : "") + Format.plural(set.rows.count, "row"))
         case .documents(let docs, let more): parts.append((more ? "first " : "") + Format.plural(docs.count, "document"))
+        case .done(let words): parts.append(words)
         default: break
         }
         parts.append(Format.latency(Double(took.components.seconds) * 1000 + Double(took.components.attoseconds) / 1e15))
-        return parts.joined(separator: ", ")
+        return parts.joined(separator: " · ")
     }
 
     var csv: String { RowText.csv(look.map(\.name), rows.map { $0.cells.map(\.written) }) }

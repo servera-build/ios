@@ -179,7 +179,8 @@ private struct Moving: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingRow("Server", note: detail, value: "Moving to \(to)")
+            // Most steps name the server themselves.
+            SettingRow("Server", note: detail, value: detail?.contains(to) == true ? "Moving" : "Moving to \(to)")
             if let share = moveProgress(detail) {
                 GeometryReader { space in
                     Capsule().fill(.surface3).overlay(alignment: .leading) { Capsule().fill(.fg).frame(width: space.size.width * share) }
@@ -203,14 +204,15 @@ private struct ScaleToZeroSetting: View {
     @State private var open = false
 
     var body: some View {
-        let scale = settings["deploy.scale"], waiting = settings.waiting("deploy.scale")
-        let turned = settings.deployed.map { $0["deploy.scale"].isNull != scale.isNull } ?? false
+        let scale = settings["deploy.scale"], waits = settings.waiting("deploy.scale") != nil
+        let before = settings.deployed?["deploy.scale"] ?? .null, turned = before.isNull != scale.isNull
         SwitchControlRow(title: "Scale to zero", hint: "An instance starts with a request and stops when nobody calls it. Otherwise it runs all the time.",
-                         waiting: turned ? waiting : nil, isOn: !scale.isNull) { on in
+                         waiting: waits && turned ? ServiceSettings.notDeployed(before.isNull ? "off" : "on") : nil, isOn: !scale.isNull) { on in
             try await settings.save("deploy.scale", on ? .object(["minInstances": .number(0)]) : .null)
         }
         if !scale.isNull {
-            SettingRow("Instances", waiting: turned ? nil : waiting, value: words(scale), action: settings.canEdit ? { open = true } : nil)
+            SettingRow("Instances", waiting: waits && !turned ? ServiceSettings.notDeployed(words(before) == words(scale) ? nil : words(before).lowercased()) : nil,
+                       value: words(scale), action: { open = true })
                 .dialog(isPresented: $open) { InstancesDialog(scale: scale).environment(settings) }
         }
     }

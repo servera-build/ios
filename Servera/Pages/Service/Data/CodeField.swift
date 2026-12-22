@@ -72,11 +72,11 @@ enum CodeInk {
     static let literal = GridColor(Ink.syntaxLiteral.color()), word = GridColor(Ink.syntaxType.color())
     static let danger = GridColor(Ink.danger.color())
 
-    static var font: CodeFont {
+    static func font(_ small: Bool) -> CodeFont {
         #if os(macOS)
-        .monospacedSystemFont(ofSize: 13, weight: .regular)
+        .monospacedSystemFont(ofSize: small ? 13 : 14, weight: .regular)
         #else
-        .monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .footnote).pointSize, weight: .regular)
+        .monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: small ? .footnote : .subheadline).pointSize, weight: .regular)
         #endif
     }
 }
@@ -124,6 +124,8 @@ struct CodeField: View {
     var prompt = ""
     var handle = CodeHandle()
     var mistake: NSRange?
+    /// A value beside others has their size; an editor by itself is a step larger.
+    var small = false
     var heights: ClosedRange<CGFloat> = 20...400
     /// It takes all the room it is given, and scrolls in it.
     var fills = false
@@ -135,12 +137,13 @@ struct CodeField: View {
     /// Answers whether a key was meant for the page: ⌘↩, Esc, ↩.
     var onKey: (Key) -> Bool = { _ in false }
 
+    fileprivate var font: CodeFont { CodeInk.font(small) }
     fileprivate var start: Int { (text as NSString).length - (text == "{\n  \n}" ? 2 : 0) }
 
     var body: some View {
         CodeHost(field: self)
             .overlay(alignment: .topLeading) {
-                if text.isEmpty { Text(prompt).font(Font(CodeInk.font as CTFont)).foregroundStyle(.fgSubtle).allowsHitTesting(false).accessibilityHidden(true) }
+                if text.isEmpty { Text(prompt).font(Font(font as CTFont)).foregroundStyle(.fgSubtle).allowsHitTesting(false).accessibilityHidden(true) }
             }
     }
 }
@@ -314,7 +317,7 @@ extension CodeHost {
                 view.text = next.text
                 #endif
                 paint()
-            } else if painted?.kind != next.kind || painted?.mistake != next.mistake || painted?.size != CodeInk.font.pointSize {
+            } else if painted?.kind != next.kind || painted?.mistake != next.mistake || painted?.size != next.font.pointSize {
                 paint()
             }
         }
@@ -322,7 +325,7 @@ extension CodeHost {
         func paint() {
             guard let view else { return }
             field.handle.view = view
-            painted = (field.kind, field.mistake, CodeInk.font.pointSize)
+            painted = (field.kind, field.mistake, field.font.pointSize)
             #if os(macOS)
             guard let storage = view.textStorage else { return }
             #else
@@ -330,14 +333,14 @@ extension CodeHost {
             // The letters an input method is still making are its own.
             guard view.markedTextRange == nil else { return }
             #endif
-            field.kind.paint(storage, font: CodeInk.font, mistake: field.mistake)
-            view.typingAttributes = [.font: CodeInk.font, .foregroundColor: GridInk.fg, .paragraphStyle: CodeKind.lines(CodeInk.font)]
+            field.kind.paint(storage, font: field.font, mistake: field.mistake)
+            view.typingAttributes = [.font: field.font, .foregroundColor: GridInk.fg, .paragraphStyle: CodeKind.lines(field.font)]
         }
 
         func height(_ view: CodeView, _ width: CGFloat) -> CGFloat {
-            let line = ceil(CodeInk.font.lineHeightOfCode) + 4
+            let line = ceil(field.font.lineHeightOfCode) + 4
             let shown = view.words.isEmpty ? " " : view.words
-            let text = NSAttributedString(string: shown.hasSuffix("\n") ? shown + " " : shown, attributes: [.font: CodeInk.font, .paragraphStyle: CodeKind.lines(CodeInk.font)])
+            let text = NSAttributedString(string: shown.hasSuffix("\n") ? shown + " " : shown, attributes: [.font: field.font, .paragraphStyle: CodeKind.lines(field.font)])
             return max(line, ceil(text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height) + 4)
         }
 

@@ -9,9 +9,13 @@ struct ComposeImportPage: View {
     @Environment(InstallationModel.self) private var model
 
     var body: some View {
-        ComposeImportView(aside: route.compose == nil && ComposeImport.aside?.into == into ? ComposeImport.aside : nil,
-                          new: ComposeImport(client: model.installation.client(), into: into, content: route.compose ?? ""))
+        ComposeImportView(work: inHand ?? ComposeImport(client: model.installation.client(), into: into, content: route.compose ?? ""))
             .onAppear { route.compose = nil; ComposeImport.aside = nil }
+    }
+
+    private var inHand: ComposeImport? {
+        guard route.compose == nil, let work = route.work as? ComposeImport ?? ComposeImport.aside, work.into == into else { return nil }
+        return work
     }
 }
 
@@ -26,7 +30,6 @@ private struct ComposeImportView: View {
     @State private var opened: Opened?
     @State private var returned = 0
     @State private var hand = ComposeEditorHand()
-    @State private var run = ImportRun()
     @State private var over = false
     @FocusState private var value: String?
     @Environment(Route.self) private var route
@@ -35,14 +38,14 @@ private struct ComposeImportView: View {
     @Environment(Toasts.self) private var toasts
     @Environment(\.isWide) private var wide
     @Environment(\.scenePhase) private var phase
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
 
     private enum Side { case file, map }
     private struct Opened: Identifiable { let id: String }
     private struct Asked: Equatable { let request: ComposeRequest; let returned: Int }
 
-    init(aside: ComposeImport?, new: ComposeImport) {
-        let work = aside ?? new
+    init(work: ComposeImport) {
         _work = State(initialValue: work)
         _showing = State(initialValue: work.isEmpty ? .file : .map)
     }
@@ -62,6 +65,7 @@ private struct ComposeImportView: View {
             // Pasted anywhere, it is the file.
             .background { Color.clear.macKey(9, modifiers: .command) { if let text = NSPasteboard.general.string(forType: .string), !text.isBlank { work.replace(text) } } }
             #endif
+            .onAppear { route.work = work }
             // A file in hand is kept nowhere else.
             .onChange(of: work.isEmpty, initial: true) { route.escape = work.isEmpty ? nil : {} }
             .onDisappear { route.escape = nil }
@@ -174,28 +178,35 @@ private struct ComposeImportView: View {
         }
     }
 
-    /// The other ways to a file, while there is none.
+    /// What is asked for, and the other ways to it, while there is no file.
     private var starts: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Paste a Compose file, or a link to one").type(.body).foregroundStyle(.fgMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             #if os(iOS)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     choose
                     if pastes {
+                        // Its words are white whatever it stands on.
                         PasteButton(payloadType: String.self) { texts in Task { @MainActor in if let text = texts.first { work.replace(text); show(.map) } } }
-                            .buttonBorderShape(.capsule).labelStyle(.titleOnly).tint(Ink.fg.color())
-                    } else { example }
+                            .buttonBorderShape(.capsule).labelStyle(.titleOnly).tint((scheme == .dark ? Ink.surface3 : .fg).color())
+                    }
+                    if wide || !pastes { example }
                 }
-                if pastes { example.padding(.leading, -18) }
+                if pastes, !wide { example.padding(.leading, -18) }
             }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .onAppear { pastes = UIPasteboard.general.hasStrings }
             .onChange(of: phase) { pastes = UIPasteboard.general.hasStrings }
             #else
             HStack(spacing: 8) { choose; example }
             #endif
         }
-        .padding(.leading, 20)
-        .padding(.top, 52)
+        .padding(.horizontal, 20)
+        .padding(.top, 15)
     }
 
     private var choose: some View { Button("Choose File…") { choosing = true }.buttonStyle(.pill()) }
@@ -207,8 +218,8 @@ private struct ComposeImportView: View {
         let trouble = work.problem != nil
         return ZStack {
             PlanMap(services: work.services, positions: work.preview?.positions ?? [:], room: room) { opened = Opened(id: $0) }
-                .opacity(trouble ? 0.4 : 1)
-                .animation(.surface, value: trouble)
+                // A veil: seen through, a card would show the shadow it stands on.
+                .overlay { Rectangle().fill(.bg).opacity(trouble ? 0.6 : 0).allowsHitTesting(false).animation(.surface, value: trouble) }
                 .disabled(trouble || opened != nil)
                 .allowsHitTesting(!trouble)
             if work.reading, work.preview == nil { Waiting() }
@@ -223,7 +234,7 @@ private struct ComposeImportView: View {
             if !work.services.isEmpty {
                 ImportPill(name: work.into == nil ? $work.name : nil, project: work.into.flatMap { model.project($0)?.name } ?? work.projectName,
                            action: "Import \(Format.plural(work.services.count, "Service"))", ready: work.problem == nil,
-                           allowed: session.user == nil || session.role != "viewer", run: run, press: press)
+                           allowed: session.user == nil || session.role != "viewer", run: work.pressed, press: press)
             }
         }
         .animation(.panel, value: work.services.isEmpty)
@@ -276,7 +287,7 @@ private struct ComposeImportView: View {
 
     private func press() {
         guard work.problem == nil, !work.services.isEmpty, session.role != "viewer" else { return }
-        run.start {
+        work.pressed.start {
             if work.unanswered.isEmpty, let made = try await work.run(workspace: session.workspace?.id) { return await arrive(at: made) }
             guard work.problem == nil, let first = work.unanswered.first else { return }
             work.asked = true
