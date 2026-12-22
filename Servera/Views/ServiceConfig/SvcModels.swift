@@ -1,52 +1,7 @@
 import Foundation
 
-// What a service's Variables and Settings tabs and the change bars read from the API, named as the
+// What a service's Settings tab and the change bars read from the API, named as the
 // OpenAPI document names it. Anything not always present is optional.
-
-/// One of a service's variables (GET /services/{id}/variables).
-struct SvcVariable: Decodable, Sendable, Identifiable, Hashable {
-    let id: UUID
-    let key: String
-    let value: String
-    let sealed: Bool?
-
-    var isSealed: Bool { sealed == true }
-}
-
-/// A service's variables, their values after references are expanded, and what Servera sets itself.
-struct SvcVariables: Decodable, Sendable {
-    let variables: [SvcVariable]
-    let resolved: [String: String]?
-    /// Names whose resolved value is not shown: sealed ones, and those that reference one (ADR 0051).
-    let sealed: [String]?
-    let warnings: [String]?
-    let provided: [String]?
-}
-
-/// PATCH /services/{id}/variables.
-struct SvcVariablesPatch: Encodable, Sendable {
-    var set: [String: String]?
-    var remove: [String]?
-    var seal: [String]?
-}
-
-/// GET /projects/{id}/references: every variable a value in the environment can reference.
-struct SvcReferences: Decodable, Sendable {
-    struct Scope: Decodable, Sendable, Identifiable {
-        let id: UUID
-        let name: String
-        let slug: String
-        let kind: String
-        let template: String?
-        let icon: String?
-        let sourceType: String?
-        let repo: String?
-        let own: [String]
-        let provided: [String]
-    }
-    let shared: [String]
-    let services: [Scope]
-}
 
 /// A variable added, edited or removed since the running deployment.
 struct SvcVariableChange: Decodable, Sendable, Hashable {
