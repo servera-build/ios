@@ -239,7 +239,7 @@ private struct DeployKey: Equatable {
 
 /// The world as the eye sees it. Only this follows every frame of a move: what stands in the world is
 /// not laid out again for it.
-private struct Looked: ViewModifier {
+struct Looked: ViewModifier {
     let eye: MapEye
     @Environment(\.displayScale) private var pixels
 
@@ -255,7 +255,7 @@ private struct Looked: ViewModifier {
 }
 
 /// The dots cards stand on. They are for near: from afar the cards stand on nothing but the page.
-private struct MapDots: View {
+struct MapDots: View {
     let eye: MapEye
 
     var body: some View {
@@ -390,7 +390,7 @@ private struct PhoneZoom: ViewModifier {
 
 /// Who uses whom: dashed lines with right angles, each ending in an arrow at the service it uses.
 /// They are quiet, and those of the card that is pointed at are lit and run.
-private struct MapLines: View {
+struct MapLines: View {
     let connections: [Connection]
     let cards: MapCards
     let scale: CGFloat
@@ -468,7 +468,7 @@ private extension ShapeStyle where Self == Ink {
 #if os(macOS)
 /// Arrows go from card to card by where they stand, Tab as they are read; Return or Space comes
 /// closer to the one the keys are on. Escape is the window's own (MacWindowParts).
-private struct MapKeys: View {
+struct MapKeys: View {
     let cards: MapCards
     let walk: (MapLayout.Way) -> Void
     let step: (Bool) -> Void

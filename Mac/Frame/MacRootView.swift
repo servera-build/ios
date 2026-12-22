@@ -89,7 +89,7 @@ struct MacWindowParts: ViewModifier {
             .focusedSceneValue(\.macActions, actions)
             .background {
                 // Esc goes one distance back, and a digit to a place, while nothing is being typed.
-                Color.clear.macKey(53, modifiers: []) { if route.showingState { route.showingState = false } else { route.farther() } }
+                Color.clear.macKey(53, modifiers: []) { if route.showingState { route.showingState = false } else if let escape = route.escape { escape() } else { route.farther() } }
                 ForEach(Array((places?.words ?? []).prefix(9).enumerated()), id: \.offset) { index, word in
                     Color.clear.macKey(Self.digits[index], modifiers: []) { places?.choose(word.id) }
                 }

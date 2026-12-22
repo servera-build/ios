@@ -22,6 +22,8 @@ final class ComposeImport {
     private(set) var problem: ComposeRemark?
     private(set) var remarks: [ComposeRemark] = []
     private(set) var reading = false
+    /// There is a file: until then it is all the page asks for.
+    private(set) var begun: Bool
 
     /// Where the file came from, for the project's name.
     private var origin: String?
@@ -39,11 +41,12 @@ final class ComposeImport {
         self.client = client
         self.into = into
         self.content = content
+        begun = !content.isBlank
     }
 
     var isEmpty: Bool { content.isBlank }
     var services: [ComposeService] { preview?.plan.services ?? [] }
-    var projectName: String { preview?.plan.projectName(content: content, from: origin) ?? "" }
+    var projectName: String { preview.map { $0.plan.projectName(content: $0.content, from: origin) } ?? "" }
     var missesImage: Bool { services.contains { $0.missingImage != nil } }
 
     var variables: [ComposePlan.Variable] {
@@ -102,12 +105,13 @@ final class ComposeImport {
     /// image may have its registry by now.
     func read(again: Bool = false) async {
         let now = request
-        if isEmpty { (preview, problem, remarks, answered, reading) = (nil, nil, [], nil, false); return }
+        if isEmpty { (preview, problem, remarks, answered, reading) = (nil, nil, [], nil, false); begun = false; return }
         if now == answered, !again { return }
         if !hurried { try? await Task.sleep(for: .milliseconds(450)) }
         guard !Task.isCancelled else { return }
         hurried = false
         reading = true
+        begun = true
         // A link is replaced by the file it leads to.
         let link = ComposeValues.link(in: content)
         do {
@@ -130,7 +134,9 @@ final class ComposeImport {
     }
 
     private func fail(_ error: Error, for request: ComposeRequest) {
-        problem = ComposeProblem(content).read(error.localizedDescription)
+        let away = ImportFailure.isAway(error), gone = ImportFailure.isGone(error)
+        problem = away || gone ? ComposeRemark(text: ImportFailure.says(error)) : ComposeProblem(content).read(error.localizedDescription)
+        problem?.again = !gone && (away || ComposeValues.link(in: content) != nil || (error as? APIError).map { !(400..<500).contains($0.status) } ?? true)
         remarks = []
         answered = request
     }
@@ -142,6 +148,16 @@ final class ComposeImport {
     /// Makes the project if it is a new one, and the services in it. Nil when the file as it is now cannot
     /// be read or leaves something open: then that is said before anything exists.
     func run(workspace: UUID?) async throws -> HomeCreated? {
+        do { return try await create(workspace: workspace) } catch where ImportFailure.isGone(error) {
+            // One made here is made anew by the next try; of a given one, reading the file again says so.
+            made = nil
+            guard into != nil else { throw error }
+            await read(again: true)
+            return nil
+        }
+    }
+
+    private func create(workspace: UUID?) async throws -> HomeCreated? {
         let now = request
         let fresh: ComposePreview
         if now == answered, problem == nil, let preview { fresh = preview } else {

@@ -62,6 +62,9 @@ final class Route {
 
     /// What the things in view are called, for the bar: a page that reads one says its name here.
     var names: [UUID: String] = [:]
+    /// What Escape does on the page in view, where it is not the way out: a step back in it, or
+    /// nothing while something typed there would be lost.
+    var escape: (() -> Void)?
     /// A Compose file that was dropped, for the import page to start with.
     var compose: String?
 

@@ -230,7 +230,7 @@ struct ServiceCard: View, Equatable {
 }
 
 /// The ground of a card, its hairline and its shadow, at the scale it is drawn at.
-private struct MapGround: View {
+struct MapGround: View {
     let sizes: CardSizes
     /// How far it is picked up: it lies there, the pointer is on it, or a hand has it.
     let lift: Int

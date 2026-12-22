@@ -7,6 +7,8 @@ struct ComposeRemark: Equatable, Identifiable {
     var text: String
     /// Variables without which the file cannot be read.
     var needs: [String]?
+    /// Nothing in the file is wrong: a link that did not answer, or Servera itself.
+    var again = false
     var id: String { text }
 }
 
