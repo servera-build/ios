@@ -43,6 +43,7 @@ private struct VolumeSettings: View {
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var type
     @State private var servers: [VolumeServer]?
     @State private var moving = false
     @State private var deleting = false
@@ -75,12 +76,16 @@ private struct VolumeSettings: View {
                 if admin, item.service.kind != "database" {
                     Pane {
                         if running, volume.nodeId != nil {
-                            HStack(spacing: 16) {
-                                Text("Delete Volume…").type(.body, .medium).foregroundStyle(.fgMuted).lineLimit(1)
-                                Spacer(minLength: 0)
-                                Text("Stop \(item.service.name) first").type(.body).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle)
+                            let large = type.isAccessibilitySize
+                            let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 16))
+                            layout {
+                                Text("Delete Volume…").type(.body, .medium).foregroundStyle(.fgMuted).lineLimit(large ? 2 : 1)
+                                if !large { Spacer(minLength: 0) }
+                                Text("Stop \(item.service.name) first").type(.body).foregroundStyle(.fgMuted).lineLimit(large ? 3 : 1).truncationMode(.middle)
                             }
                             .padding(.horizontal, 20)
+                            .padding(.vertical, large ? 10 : 0)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .frame(minHeight: Size.row)
                             .accessibilityElement(children: .combine)
                         } else {
