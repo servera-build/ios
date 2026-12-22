@@ -117,8 +117,10 @@ struct DeleteEnvironmentDialog: View {
     private func delete(skipping: Bool = false) async throws {
         struct Confirmed: Encodable, Sendable { let confirmName: String; let skipFinalBackup: Bool }
         do {
-            try await project.client.send("DELETE", "/projects/\(project.id.uuidString)/environments/\(environment.id.uuidString)",
-                                          body: Confirmed(confirmName: environment.name, skipFinalBackup: skipping))
+            try await model.deleting(environment.id) {
+                try await project.client.send("DELETE", "/projects/\(project.id.uuidString)/environments/\(environment.id.uuidString)",
+                                              body: Confirmed(confirmName: environment.name, skipFinalBackup: skipping))
+            }
         } catch let error as APIError where error.noFinalBackup != nil {
             withAnimation(.panel) { failure = error.noFinalBackup }
             return

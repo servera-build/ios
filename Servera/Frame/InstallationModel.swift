@@ -21,6 +21,8 @@ final class InstallationModel {
     /// What was deleted and can still be put back; nil until it is known, or from before it was kept.
     private(set) var deleted: DeletedList?
     private(set) var deletedFailure: String?
+    /// What was deleted here, which has said so already.
+    @ObservationIgnored var own: Set<UUID> = []
     private(set) var version: HomeVersionInfo?
     /// Whether it plans a folder that is sent to it (ADR 0106); nil until it has said so.
     private(set) var plansFolders: Bool?

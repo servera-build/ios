@@ -263,7 +263,9 @@ struct ServiceQuestionDialog: View {
 
     private func remove(_ item: CanvasService, unsaved goOn: Bool) async throws {
         do {
-            try await project.client.send("DELETE", "/services/\(item.id.uuidString)", body: Deletion(confirmName: item.service.name, skipFinalBackup: goOn))
+            try await model.deleting(item.id) {
+                try await project.client.send("DELETE", "/services/\(item.id.uuidString)", body: Deletion(confirmName: item.service.name, skipFinalBackup: goOn))
+            }
         } catch let error as APIError where error.code == "final_backup_failed" {
             withAnimation(.surface) { unsaved = (error.message ?? "").replacing("final backup failed, nothing was deleted: ", with: "") }
             return

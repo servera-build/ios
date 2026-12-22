@@ -66,6 +66,12 @@ extension InstallationModel {
         }
     }
 
+    /// Deletes something here. The news of it may be there before the answer, or say that a token did it.
+    func deleting(_ id: UUID, _ work: () async throws -> Void) async throws {
+        own.insert(id)
+        do { try await work() } catch { own.remove(id); throw error }
+    }
+
     /// Says that something is gone, with the way back beside it.
     func sayDeleted(_ id: UUID, name: String, keeps: Bool = true, toasts: Toasts) {
         DataDesk.drop(id)
@@ -79,6 +85,8 @@ extension InstallationModel {
         struct Answer: Decodable, Sendable { let notes: [String]?; let starting: Int? }
         do {
             let answer: Answer = try await installation.client().call("POST", "/deleted/\(id.uuidString)/restore")
+            // Deleted once more, by someone else, it is news.
+            own.remove(id)
             // What ran starts again, and that takes a while: its page and its card say when it is online.
             let notes = answer.notes ?? [], back = "\(name) is \((answer.starting ?? 0) > 0 ? "coming back" : "back")"
             toasts.show(notes.isEmpty ? back : (["\(back)."] + notes).joined(separator: " "))

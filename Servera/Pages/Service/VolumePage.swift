@@ -171,7 +171,9 @@ private struct DeleteVolumeQuestion: View {
         let name = volume.name ?? "the volume"
         QuestionFrame("Delete \(name)?", text: "\(volume.nodeId == nil ? "Nothing is stored on it yet." : "\(item.service.name) starts without what it stored at \(volume.mountPath ?? "its path").") \(back.words)", action: "Delete", typing: back == .none ? name : nil) {
             guard let id = volume.id else { return }
-            try await project.client.send("DELETE", "/services/\(item.id.uuidString)/volumes/\(id.uuidString)", query: project.query)
+            try await installation.deleting(id) {
+                try await project.client.send("DELETE", "/services/\(item.id.uuidString)/volumes/\(id.uuidString)", query: project.query)
+            }
             dismiss()
             route.settle { $0.leaveService() }
             installation.sayDeleted(id, name: name, keeps: back != .none, toasts: toasts)
