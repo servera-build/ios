@@ -96,6 +96,7 @@ button closes it), nor has one with Done; one without has the X. Escape closes b
 
 **The largest text.** On a phone buttons as wide as the dialog grow with it, up to three lines. The bar
 and round buttons keep their height.
+A deployment then scrolls as a whole, down to its log; otherwise the log keeps its half of the page.
 
 Never a pane in a pane, a border around a pane, an icon on a tinted tile, or a sentence that explains
 what the title says.
