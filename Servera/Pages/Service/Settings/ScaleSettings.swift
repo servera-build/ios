@@ -123,7 +123,8 @@ private struct ServerSetting: View {
             SettingRow("Server", problem: problem, note: note, value: now.isEmpty ? "Chosen when it is deployed" : now,
                        action: admin ? latest?.nodeId.map { id in { route.open(server: id) } } : nil)
         } else {
-            ChoiceRow(title: "Server", problem: problem, note: note, value: latest?.nodeId?.uuidString ?? "", shown: now.isEmpty ? nil : now, prompt: "Chosen when it is deployed",
+            ChoiceRow(title: "Server", problem: problem, note: note, value: latest?.nodeId?.uuidString ?? "", shown: now.isEmpty ? nil : now,
+                      dot: servers.first { $0.id == latest?.nodeId }.map { $0.online == false ? .neutral : .success }, prompt: "Chosen when it is deployed",
                       options: servers.map { let about = $0.about(admin: admin); return SettingChoice(id: $0.id.uuidString, label: $0.name, hint: about.hint, disabled: about.disabled) }) { id in
                 problem = nil
                 to = servers.first { $0.id.uuidString == id && $0.id != latest?.nodeId }
