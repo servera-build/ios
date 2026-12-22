@@ -179,7 +179,8 @@ struct StatusView: View {
     /// A colour of the design; where the system draws in one tint or on glass, only light and less light.
     private func ink(_ ink: Ink) -> AnyShapeStyle {
         guard mode != .fullColor else { return AnyShapeStyle(ink) }
-        return ink == .fg || ink == .success ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
+        // As colours: the hierarchical styles take a link's tint.
+        return AnyShapeStyle(ink == .fg || ink == .success ? Color.primary : Color.secondary)
     }
 }
 
@@ -195,11 +196,11 @@ struct Lamp: View {
             if mode == .fullColor {
                 Circle().fill(ink)
             } else if tone == .success {
-                DSIcon(.check, size: size * 1.6, stroke: 3).foregroundStyle(.primary)
+                DSIcon(.check, size: size * 1.6, stroke: 3).foregroundStyle(Color.primary)
             } else if tone == .danger {
-                Circle().fill(.primary)
+                Circle().fill(Color.primary)
             } else {
-                Circle().strokeBorder(.primary, lineWidth: 2)
+                Circle().strokeBorder(Color.primary, lineWidth: 2)
             }
         }
         .frame(width: size, height: size)
