@@ -26,6 +26,7 @@ as a Developer ID–signed, notarized disk image.
   and how its projects are. It feeds the menu bar, and for an installation whose notifications are not
   on (below) it posts a local notification when a deploy goes live, fails or is held back, or a service is
   down. Once they are turned off in Settings it says only how a deploy started on this Mac ended.
+  It tells of an agent's question the same way, for the tokens of the person who is signed in.
 - **The menu bar's menu** is a window (`MenuBarExtra`), so it goes through its rows by keys itself:
   arrows, Return, Escape. One row is lit, by the keys or by the pointer.
 - **Notifications** come as the iPhone's do (ADR 0077, and 0082 in the main repository): through

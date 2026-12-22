@@ -149,6 +149,8 @@ struct PushPayload: Decodable, Sendable {
     let environment: UUID?
     let service: UUID?
     let node: String?
+    /// A question of an agent, which a tap opens.
+    let approval: UUID?
 
     /// The app's link to the place the notification is about (Destination in the app).
     var link: String {
@@ -156,6 +158,10 @@ struct PushPayload: Decodable, Sendable {
         c.scheme = "servera"
         c.host = "open"
         var items = [URLQueryItem(name: "installation", value: installation.uuidString)]
+        if let approval {
+            c.queryItems = items + [URLQueryItem(name: "at", value: "/approve/\(approval.uuidString.lowercased())")]
+            return c.url?.absoluteString ?? ""
+        }
         if let project { items.append(URLQueryItem(name: "project", value: project.uuidString)) }
         if let environment { items.append(URLQueryItem(name: "environment", value: environment.uuidString)) }
         if let service {

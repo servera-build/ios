@@ -30,6 +30,8 @@ private struct PhoneNotificationsRequest: Encodable, Sendable {
     let grant: String
     let publicKey: String
     let events: [String]?
+    /// This app can answer an agent's question (ADR 0108).
+    var answers: Bool? = true
 }
 
 /// Notifications on this phone (ADR 0077): the token Apple gives the app, a grant from the relay
@@ -159,7 +161,7 @@ final class PushRegistry {
         }
         let publicKey = try PushBox.key(for: installation.id)?.publicKey.rawRepresentation ?? PushBox.makeKey(for: installation.id)
         let body = PhoneNotificationsRequest(relayUrl: relay.absoluteString, grant: grant!, publicKey: publicKey.base64EncodedString(), events: events)
-        return try await installation.client().call("PUT", "/devices/current/notifications", body: body)
+        return try await tell(installation, body)
     }
 
     /// Changes which events the installation sends, with the grant and key the phone already has.
@@ -169,7 +171,41 @@ final class PushRegistry {
         }
         let body = PhoneNotificationsRequest(relayUrl: relay.absoluteString, grant: grant,
                                              publicKey: key.publicKey.rawRepresentation.base64EncodedString(), events: events)
-        return try await installation.client().call("PUT", "/devices/current/notifications", body: body)
+        return try await tell(installation, body)
+    }
+
+    /// The installations that know that this app answers questions: the others send one with the words
+    /// "Answer it in the dashboard."
+    private static let answersKey = "push.answers"
+    private var knowing: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: Self.answersKey) ?? []) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: Self.answersKey) }
+    }
+
+    private func tell(_ installation: Installation, _ body: PhoneNotificationsRequest) async throws -> PhoneNotifications {
+        var body = body
+        do {
+            let now: PhoneNotifications = try await installation.client().call("PUT", "/devices/current/notifications", body: body)
+            knowing.insert(installation.id.uuidString)
+            return now
+        } catch let error as APIError where Self.isFromBefore(error) {
+            body.answers = nil
+            return try await installation.client().call("PUT", "/devices/current/notifications", body: body)
+        }
+    }
+
+    /// An installation from before agents asked refuses a field it does not know.
+    nonisolated static func isFromBefore(_ error: APIError) -> Bool {
+        [400, 422].contains(error.status) && error.message?.contains("unknown field \"answers\"") == true
+    }
+
+    /// Notifications that were turned on before this app could answer: the installation is told once. What
+    /// it sends stays as it is.
+    private func tellThatItAnswers(_ installation: Installation) async {
+        guard !knowing.contains(installation.id.uuidString), let relay, let grant = PushBox.grant(for: installation.id), let key = PushBox.key(for: installation.id),
+              let now: PhoneNotifications = try? await installation.client().get("/devices/current/notifications"), now.enabled else { return }
+        _ = try? await tell(installation, PhoneNotificationsRequest(relayUrl: relay.absoluteString, grant: grant,
+                                                                    publicKey: key.publicKey.rawRepresentation.base64EncodedString(), events: nil))
     }
 
     /// Turns notifications off for the installation: it forgets the phone, the relay the grant, and
@@ -188,14 +224,16 @@ final class PushRegistry {
             _ = try? await relayCall(relay, "DELETE", grant: grant, body: nil)
         }
         PushBox.forget(installation)
+        knowing.remove(installation.uuidString)
     }
 
     /// Asks Apple for the token again when any installation has notifications on: Apple wants it
     /// asked at every launch, and says when it changed.
-    func refresh(installations: [UUID]) {
-        if installations.contains(where: isOn) {
-            UIApplication.shared.registerForRemoteNotifications()
-        }
+    func refresh(installations: [Installation]) {
+        let on = installations.filter { isOn($0.id) }
+        guard !on.isEmpty else { return }
+        UIApplication.shared.registerForRemoteNotifications()
+        for installation in on { Task { await tellThatItAnswers(installation) } }
     }
 
     private func moveGrants(to token: String, installations: [UUID]) async {

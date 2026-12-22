@@ -212,6 +212,18 @@ page, its card's menu, the Mac's menu bar, Search. Only what the person may do i
 answers where it was pressed; what cannot be taken back asks first and says what is lost and what stays.
 On a phone an action that changes what is online asks for Face ID, if the person wants it to.
 
+## A question of an agent
+
+An agent that asks first (ADR 0108 in the main repository) waits on `/approve/<id>`, one page with the
+dashboard's words (`Servera/Pages/Approve/`): what it wants, what is known about it, and **Don’t Allow**
+beside **Allow Once** or **Allow for an Hour**. Both weigh the same. To allow asks for the owner, as a stop
+does. The row in the list behind the state, a notification and a link all lead there.
+
+It is asked over the place someone is at, and its last button leads back there (`Route.follow`). With
+something in hand it opens over that and leaves it as it was: a sheet on an iPhone and iPad
+(`ApproveSheet`), a window of its own on a Mac. The way back from the question closes that window; Settings
+or a link opened in it stays in it.
+
 ## While the app is closed
 
 Widgets, Live Activities, notifications and the Mac's menu bar say the same words as the bar: "All
@@ -220,6 +232,10 @@ the thing, not its project; each line opens the place where it is mended. A depl
 mark: amber while it works, closed and green with a check when it is live, red where it failed, amber still where it was held back. Where
 the system takes the colours away (the Lock Screen, tinted and clear Home Screens) the same picture
 holds by shape alone: a check, a number, a full dot or an open one.
+
+A question's notification says who asks and for what, as the server wrote it, and leads to its page. It
+goes away once the question no longer waits, wherever it was answered. The list of what needs someone is a
+moment behind, so the question itself is asked for before its notification is taken away.
 
 ## Search
 
