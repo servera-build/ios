@@ -30,8 +30,16 @@ struct SettingsPanePage: View {
 
 struct PaneContent: View {
     let pane: SettingsPane
+    @Environment(Session.self) private var session
 
     var body: some View {
+        // A link can lead to a pane that is not this person's.
+        if session.user != nil, pane.parent == nil, pane != .thisMac, !SettingsPane.words(for: session).contains(pane) {
+            EmptyState("\(pane.label) is for administrators", text: "Ask an administrator of this Servera to change it.")
+        } else { content }
+    }
+
+    @ViewBuilder private var content: some View {
         switch pane {
         case .you: YouPane()
         case .notifications: NotificationsPane()
