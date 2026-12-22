@@ -7,6 +7,7 @@ struct QueryPage: View {
     @Environment(Toasts.self) private var toasts
     @Environment(\.isWide) private var wide
     @Environment(\.foot) private var foot
+    @Environment(\.dynamicTypeSize) private var size
     @State private var before = false
     @State private var saving: SavedFile?
 
@@ -18,13 +19,18 @@ struct QueryPage: View {
     #endif
 
     private var query: QueryDesk { scene.desk.query }
+    private var heights: ClosedRange<CGFloat> {
+        // Very large type has a few words in a line, and what is wrong stands among them.
+        if size.isAccessibilitySize { return 72...440 }
+        return scene.desk.engine == "redis" ? 24...160 : wide ? 96...360 : 72...220
+    }
 
     var body: some View {
         @Bindable var query = query
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 CodeField(text: $query.shown, kind: query.kind, label: "Query", prompt: query.hint, handle: query.editor, refusal: query.problem,
-                          heights: scene.desk.engine == "redis" ? 24...160 : (wide ? 96...360 : 72...220), focusesFirst: Self.types, completions: query.completions, onSelect: { query.selecting = $0 }, onKey: { key in
+                          heights: heights, focusesFirst: Self.types, completions: query.completions, onSelect: { query.selecting = $0 }, onKey: { key in
                     guard key == .run else { return false }
                     Task { await query.submit() }
                     return true

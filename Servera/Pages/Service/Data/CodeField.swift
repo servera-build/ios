@@ -262,7 +262,8 @@ final class CodeView: UITextView {
     var onKey: (CodeField.Key) -> Bool = { _ in false }
     var words: String { text }
     var code: (storage: NSTextStorage, layout: NSLayoutManager)? { (textStorage, layoutManager) }
-    let note = CodeNote()
+    /// Made when it is asked for: `init(usingTextLayoutManager:)` never runs what properties start with.
+    private(set) lazy var note = CodeNote()
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -425,10 +426,16 @@ final class CodeNote {
     /// The line, and how tall it is.
     private var line = NSRange(), tall: CGFloat = 0
     private var room: CGFloat = 0
+    /// It has not been in view yet.
+    private var comes = false
 
     init() {
         words.isSelectable = true
-        #if os(iOS)
+        #if os(macOS)
+        words.lineBreakMode = .byWordWrapping
+        words.cell?.wraps = true
+        words.maximumNumberOfLines = 0
+        #else
         words.isEditable = false
         words.isScrollEnabled = false
         words.backgroundColor = .clear
@@ -454,6 +461,7 @@ final class CodeNote {
         #endif
         text.append(NSAttributedString(string: refusal.text, attributes: [.font: font, .foregroundColor: CodeInk.danger, .paragraphStyle: style]))
         if let more = refusal.more { text.append(NSAttributedString(string: "\n" + more, attributes: [.font: font, .foregroundColor: GridInk.muted, .paragraphStyle: style])) }
+        if text != said { comes = true }
         said = text
         tall = ceil(line)
         self.line = (view.words as NSString).lineRange(for: NSRange(location: NSMaxRange(at), length: 0))
@@ -468,8 +476,13 @@ final class CodeNote {
     }
 
     func height(_ width: CGFloat) -> CGFloat {
-        guard let said else { return 0 }
-        return ceil(said.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height) + 10
+        guard said != nil else { return 0 }
+        #if os(macOS)
+        let height = words.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: width + 4, height: .greatestFiniteMagnitude)).height ?? 0
+        #else
+        let height = words.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        #endif
+        return ceil(height) + 8
     }
 
     func settle(in view: CodeView) {
@@ -481,6 +494,10 @@ final class CodeNote {
             style.paragraphSpacing = need
             storage.addAttribute(.paragraphStyle, value: style, range: line)
             view.leave(under: last ? need : 0)
+            #if os(macOS)
+            // The lines below moved in the middle of a layout: where they stand now was not asked to be drawn.
+            view.needsDisplay = true
+            #endif
         }
         layout.ensureLayout(forCharacterRange: line)
         let end = layout.glyphIndexForCharacter(at: NSMaxRange(line) - 1), top = layout.lineFragmentRect(forGlyphAt: end, effectiveRange: nil).minY
@@ -490,6 +507,15 @@ final class CodeNote {
         frame = frame.insetBy(dx: -2, dy: 0)
         #endif
         if words.frame != frame { words.frame = frame }
+        guard comes else { return }
+        comes = false
+        // Told once: in a long text its line may be out of view.
+        let place = CGRect(x: 0, y: top, width: 1, height: tall + need)
+        #if os(macOS)
+        view.scrollToVisible(place)
+        #else
+        view.scrollRectToVisible(place, animated: false)
+        #endif
     }
 }
 
