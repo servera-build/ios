@@ -152,6 +152,13 @@ On a wide window a page grows out of the card that was pressed, and goes back in
 can be turned round at any moment. A page whose card is not in sight fades instead. On a phone it is
 the system's own zoom, which the swipe back from the edge takes back by hand.
 
+What a Compose file becomes is drawn with the same cards, lines and dots before any of it exists
+(`PlanMap`). A wide window shows the file beside its map; a phone shows one of the two and a switch between
+them.
+
+A move from Railway is one glass pill over the top left of the map that says how far it is. It opens to
+its steps in place; on a phone they are a sheet.
+
 ## Changes
 
 What was saved and not deployed is one pill at the foot, on the map and in a service: "2 changes",

@@ -1,18 +1,740 @@
 import SwiftUI
 
-/// A move from Railway that is under way: how far it is, over the top left of the map, and its steps
-/// when opened. Nothing where nothing moves.
+/// "Moving from Railway" (docs/design.md, "The map"): a pill over the top left of the map that says how
+/// far the environment in view is, and opens to the steps; on a phone they are a sheet. It is there
+/// until the move is finished.
 struct MovingPanel: View {
     let project: ProjectModel
-    @Environment(InstallationModel.self) private var model
+    @State private var follow: MoveFollow
+    @Environment(LiveChanges.self) private var live: LiveChanges?
+    @Environment(\.isWide) private var wide
+
+    init(project: ProjectModel) {
+        self.project = project
+        _follow = State(initialValue: MoveFollow.of(project))
+    }
 
     var body: some View {
-        #if os(macOS)
-        if let context = project.context(model.project(project.id)) {
-            MacMigrationPanel(context: context, maxHeight: 520).id(context.environmentID)
+        ZStack(alignment: .topLeading) {
+            if let migration = follow.migration, migration.finishedAt == nil, let env = migration.environments.first(where: { $0.environmentId == project.environmentID }),
+               let services = project.services, let move = Move(env, services) {
+                Group {
+                    if wide { MovingCard(follow: follow, migration: migration, move: move) } else { MovingPill(follow: follow, migration: migration, move: move) }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topLeading)))
+            }
         }
-        #else
-        EmptyView()
+        .animation(.panel, value: follow.migration?.finishedAt == nil)
+        .task { await follow.run(live) }
+    }
+}
+
+/// The move of one project, read again while a window shows its map.
+@MainActor
+@Observable
+final class MoveFollow {
+    let project: ProjectModel
+    private(set) var migration: Migration?
+    /// Whether the steps are open; kept for the next time.
+    var open: Bool { didSet { UserDefaults.standard.set(open, forKey: key) } }
+    private var key: String { "move-open-\(project.id.uuidString)" }
+
+    /// The projects seen lately: coming back to a map shows its pill at once.
+    private static var seen: [UUID: MoveFollow] = [:]
+
+    static func of(_ project: ProjectModel) -> MoveFollow {
+        if let found = seen[project.id], found.project === project { return found }
+        let new = MoveFollow(project)
+        seen[project.id] = new
+        return new
+    }
+
+    private init(_ project: ProjectModel) {
+        self.project = project
+        open = UserDefaults.standard.bool(forKey: "move-open-\(project.id.uuidString)")
+    }
+
+    private var path: String { "/projects/\(project.id.uuidString.lowercased())/migration" }
+
+    func run(_ live: LiveChanges?) async {
+        while !Task.isCancelled {
+            do { migration = try await project.client.get(path) } catch let error as APIError where error.status == 404 { migration = nil } catch {}
+            let busy = migration?.environments.contains(where: \.isBusy) == true
+            if busy { try? await Task.sleep(for: .seconds(2)) } else { await LiveChanges.wait(live, seconds: 15, project: project.id) }
+        }
+    }
+
+    // MARK: Changing. Each answer is the whole move.
+
+    private struct Token: Encodable, Sendable { var serviceId: UUID?; var token: String? }
+
+    private func change(_ what: String, _ body: some Encodable & Sendable) async throws {
+        let answer: Migration = try await project.client.call("POST", "\(path)/\(what)", query: project.query, body: body)
+        withAnimation(.panel) { migration = answer }
+    }
+
+    /// All databases, or only some.
+    func copy(only: [UUID] = [], token: String? = nil) async throws {
+        if only.isEmpty { return try await change("copy", Token(token: token)) }
+        for id in only { try await change("copy", Token(serviceId: id, token: token)) }
+    }
+
+    func moveBack(token: String?) async throws { try await change("move-back", Token(token: token)) }
+    func finish() async throws { try await change("finish", Token()) }
+
+    func plan() async throws -> SwitchPlan { try await project.client.get("\(path)/cutover", query: project.query) }
+
+    func begin(_ plan: SwitchPlan, pause: Bool, token: String?) async throws {
+        struct Body: Encodable, Sendable { let pause: Bool; let hashes: [String: String]; let token: String? }
+        try await change("cutover", Body(pause: pause, hashes: plan.reviewed, token: token))
+    }
+}
+
+// MARK: - The pill and what it opens to
+
+private struct MovingTitle: View {
+    let move: Move
+    /// Closed, it wears the mark of the step it is at.
+    let marked: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if marked, let tone = move.tone { StepMark(state: .now, tone: tone).transition(.scale.combined(with: .opacity)) }
+            Text("Moving from Railway").type(.body, .semibold).foregroundStyle(.fg)
+            Text("\(move.done) of \(move.steps.count)").type(.body).monospacedDigit().foregroundStyle(.fgMuted).contentTransition(.numericText())
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct MovingCard: View {
+    @Bindable var follow: MoveFollow
+    let migration: Migration
+    let move: Move
+    @State private var asks = MoveAsks()
+    @State private var hovered = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Corner.card, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Button { fold(!follow.open) } label: {
+                    HStack(spacing: 8) {
+                        MovingTitle(move: move, marked: !follow.open)
+                        if follow.open { Spacer(minLength: 0) }
+                    }
+                    .padding(.leading, 16)
+                    .frame(height: 40)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(follow.open ? "Open" : "Closed")
+                .accessibilityIdentifier("moving")
+                if follow.open {
+                    MoveMenu(follow: follow, migration: migration, move: move, asks: asks).transition(.opacity)
+                }
+                Button { fold(!follow.open) } label: {
+                    Icon(.chevronDown, size: 16).foregroundStyle(.fgMuted).rotationEffect(.degrees(follow.open ? 180 : 0))
+                        .padding(.leading, 8).padding(.trailing, 14).frame(height: 40).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+            }
+            if follow.open {
+                ViewThatFits(in: .vertical) {
+                    steps
+                    ScrollView { steps }.scrollBounceBehavior(.basedOnSize)
+                }
+                .environment(\.ground, .pane)
+                .transition(.opacity)
+            }
+        }
+        .frame(width: follow.open ? 340 : nil, alignment: .topLeading)
+        .fixedSize(horizontal: true, vertical: false)
+        .clipShape(shape)
+        .background { shape.fill(.surface2).opacity(hovered && !follow.open ? 0.7 : 0) }
+        .glass(in: shape)
+        .contentShape(shape)
+        .onHover { hovered = $0 }
+        .animation(.press, value: hovered)
+        #if os(macOS)
+        .onExitCommand { if follow.open { fold(false) } }
         #endif
+        .modifier(MoveQuestions(follow: follow, migration: migration, move: move, asks: asks))
+        // Below what fades out under the bar, and clear of the pill of changes at the foot of the map.
+        .padding(.top, 8)
+        .padding(.bottom, 96)
+    }
+
+    private var steps: some View {
+        MoveSteps(follow: follow, migration: migration, move: move, asks: asks).padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 14)
+    }
+
+    private func fold(_ open: Bool) { withAnimation(.panel) { follow.open = open } }
+}
+
+/// On a phone the steps are a sheet of their own.
+private struct MovingPill: View {
+    let follow: MoveFollow
+    let migration: Migration
+    let move: Move
+    @State private var shown = false
+
+    var body: some View {
+        Button { shown = true } label: {
+            HStack(spacing: 8) {
+                MovingTitle(move: move, marked: true)
+                Icon(.chevronRight, size: 16).foregroundStyle(.fgMuted)
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 12)
+            .frame(height: Size.target)
+            .glass()
+            .contentShape(.capsule)
+        }
+        .buttonStyle(PillPress())
+        .accessibilityIdentifier("moving")
+        .dialog(isPresented: $shown) { StepsSheet(follow: follow, project: follow.project) }
+    }
+
+    private struct PillPress: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.press, value: configuration.isPressed)
+        }
+    }
+}
+
+/// Reads the move itself: a sheet keeps what it was opened with.
+private struct StepsSheet: View {
+    let follow: MoveFollow
+    let project: ProjectModel
+    @State private var asks = MoveAsks()
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if let migration = follow.migration, migration.finishedAt == nil, let env = migration.environments.first(where: { $0.environmentId == project.environmentID }),
+           let services = project.services, let move = Move(env, services) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Moving from Railway").type(.title, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
+                        Text("\(move.done) of \(move.steps.count)").type(.body).monospacedDigit().foregroundStyle(.fgMuted).contentTransition(.numericText())
+                    }
+                    Spacer(minLength: 0)
+                    MoveMenu(follow: follow, migration: migration, move: move, asks: asks)
+                    IconButton(.x, "Close", size: 20) { dismiss() }
+                }
+                .padding(.trailing, -8)
+                MoveSteps(follow: follow, migration: migration, move: move, asks: asks)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(MoveQuestions(follow: follow, migration: migration, move: move, asks: asks))
+        } else {
+            Color.clear.frame(height: 1).onAppear { dismiss() }
+        }
+    }
+}
+
+// MARK: - What can be done with it
+
+@MainActor
+@Observable
+final class MoveAsks {
+    enum Question: String, Identifiable { case copy, back, finish; var id: Self { self } }
+    var switching = false
+    var question: Question?
+}
+
+/// Who may do what: a switch also changes DNS through the installation's Cloudflare account.
+@MainActor
+private struct MoveRights {
+    let switches: Bool
+    let manages: Bool
+    init(_ session: Session) { switches = session.isAdmin; manages = session.isAdmin || session.isWorkspaceAdmin }
+}
+
+/// What else can be done with the move, whichever step it is at.
+private struct MoveMenu: View {
+    let follow: MoveFollow
+    let migration: Migration
+    let move: Move
+    let asks: MoveAsks
+    @Environment(Session.self) private var session
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let rights = MoveRights(session), acting = move.env.cutover?.acts == true, now = move.current.id
+        let last = move.steps.first { $0.id == .switch }
+        if now != .finish || (rights.manages && !acting && !move.databases.isEmpty && last?.state != .done) {
+            Menu {
+                if rights.switches, !move.domains.isEmpty, last?.state == .later { Button("Switch Now…") { asks.switching = true } }
+                if rights.manages, !acting, last?.state != .done, !move.databases.isEmpty, now != .data { Button("Copy the Data Again…") { asks.question = .copy } }
+                if now != .finish { Button("Open on Railway") { openURL(migration.address) } }
+                if rights.manages, !acting, now != .finish {
+                    Divider()
+                    Button("Finish…") { asks.question = .finish }
+                }
+            } label: {
+                Icon(.ellipsis, size: 18).foregroundStyle(.fgMuted).frame(width: Size.smallButton, height: Size.smallButton).contentShape(.circle)
+            }
+            .menuIndicator(.hidden)
+            .menuStyle(.button)
+            .buttonStyle(QuietRound())
+            .fixedSize()
+            .accessibilityLabel("More")
+        }
+    }
+}
+
+private extension Migration {
+    var address: URL { URL(string: "https://railway.com/project/\(railwayProjectId.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-"))) ?? "")/settings")! }
+}
+
+private struct MoveQuestions: ViewModifier {
+    let follow: MoveFollow
+    let migration: Migration
+    let move: Move
+    @Bindable var asks: MoveAsks
+
+    func body(content: Content) -> some View {
+        content
+            .dialog(isPresented: $asks.switching, size: .large) {
+                SwitchDialog(follow: follow, environment: migration.environments.count > 1 ? follow.project.environment?.name : nil, copyTook: move.env.lastCopyTook)
+            }
+            .dialog(item: $asks.question, size: .small) { question in
+                switch question {
+                case .copy: CopyQuestion(follow: follow, hasToken: migration.hasToken, move: move)
+                case .back: MoveBackQuestion(follow: follow, hasToken: migration.hasToken, move: move)
+                case .finish: FinishQuestion(follow: follow, name: migration.railwayProjectName, move: move)
+                }
+            }
+    }
+}
+
+private let notKept = "Used for this, and not kept"
+
+private struct CopyQuestion: View {
+    let follow: MoveFollow
+    let hasToken: Bool
+    let move: Move
+    @State private var token = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let again = move.databases.contains { $0.state != "none" }
+        TokenQuestionFrame(title: again ? "Copy the Data Again?" : "Copy the Data?",
+                           text: "Replaces what is in \(ImportWords.names(move.databases.map(\.name), max: 5)) here. A backup is taken first.",
+                           action: "Copy", asks: !hasToken, token: $token) {
+            try await follow.copy(token: token.trimmed)
+            dismiss()
+        }
+    }
+}
+
+private struct MoveBackQuestion: View {
+    let follow: MoveFollow
+    let hasToken: Bool
+    let move: Move
+    @State private var token = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let co = move.env.cutover, paused = !(co?.stopped ?? []).isEmpty
+        let there = (co?.domains ?? []).filter(\.switched).compactMap(\.hostname), hand = (co?.domains ?? []).filter { $0.mode == "manual" }.compactMap(\.hostname)
+        let first = there.isEmpty ? "Starts the apps on Railway again." : "Points \(ImportWords.names(there)) back to Railway\(paused ? " and starts the apps there again" : "")."
+        let last = hand.isEmpty ? "" : " The \(hand.count > 1 ? "records" : "record") of \(ImportWords.names(hand)) \(hand.count > 1 ? "are" : "is") yours to change back."
+        TokenQuestionFrame(title: "Move Back to Railway?", text: "\(first) What was written here since the switch stays here.\(last)",
+                           action: "Move Back", asks: paused && !hasToken, token: $token) {
+            try await follow.moveBack(token: token.trimmed)
+            dismiss()
+        }
+    }
+}
+
+private struct FinishQuestion: View {
+    let follow: MoveFollow
+    let name: String
+    let move: Move
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Toasts.self) private var toasts
+
+    var body: some View {
+        let elsewhere = move.domains.filter { !$0.here }.map(\.domain.hostname)
+        let first = elsewhere.isEmpty ? "" : "Visitors of \(ImportWords.names(elsewhere)) still go to Railway. "
+        QuestionFrame("Finish the Move?", text: "\(first)These steps\(move.env.cutover?.canMoveBack == true ? " and Move Back" : "") go away, and Servera forgets the Railway token. \(name) stays on Railway until you remove it.",
+                      action: "Finish", danger: false) {
+            try await follow.finish()
+            dismiss()
+            toasts.show("The move from Railway is finished")
+        }
+    }
+}
+
+/// A question that needs the token again when the kept one is gone.
+private struct TokenQuestionFrame: View {
+    let title: String
+    let text: String
+    let action: String
+    let asks: Bool
+    @Binding var token: String
+    let perform: () async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if asks {
+            DialogFrame(title, text: text) {
+                RailwayTokenField(token: $token, note: notKept, focusesFirst: true)
+            } footer: { footer }
+        } else {
+            DialogFrame(title, text: text) {} footer: { footer }
+        }
+    }
+
+    @ViewBuilder
+    private var footer: some View {
+        Button("Cancel") { dismiss() }.dialogButton()
+        WorkButton(action, .primary, action: perform).dialogButton().disabled(asks && token.isBlank).keyboardShortcut(.defaultAction)
+    }
+}
+
+extension String {
+    /// Nil when there is nothing in it.
+    var trimmed: String? {
+        let s = trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.isEmpty ? nil : s
+    }
+}
+
+// MARK: - The steps
+
+private struct MoveSteps: View {
+    let follow: MoveFollow
+    let migration: Migration
+    let move: Move
+    let asks: MoveAsks
+    @Environment(Session.self) private var session
+    @Environment(Route.self) private var route
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Letters so large that a step's result goes under its name.
+    private var large: Bool { typeSize.isAccessibilitySize }
+    private var rights: MoveRights { MoveRights(session) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(move.steps) { step in
+                HStack(alignment: .top, spacing: 10) {
+                    StepMark(state: step.state, tone: step.state == .now ? move.tone : nil).frame(width: 16, height: line)
+                    VStack(alignment: .leading, spacing: 0) {
+                        (large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))) {
+                            Text(step.title).type(.body, step.state == .now ? .medium : .regular).foregroundStyle(step.state == .now ? .fg : .fgMuted).lineLimit(large ? nil : 1)
+                            if !large { Spacer(minLength: 0) }
+                            if step.id == .switch, step.state == .now, move.env.cutover?.state == "running", let since = move.env.cutover?.startedAt {
+                                Elapsed(since: since).type(.caption).foregroundStyle(.fgMuted)
+                            } else if let result = step.result { StepResult(result: result) }
+                        }
+                        .frame(minHeight: line)
+                        if step.state == .now {
+                            VStack(alignment: .leading, spacing: 0) { details(step.id) }
+                                .type(.caption)
+                                .foregroundStyle(.fgMuted)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.bottom, 12)
+                                .transition(.opacity)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .contain)
+            }
+        }
+        .animation(.panel, value: move.current.id)
+        .environment(\.openURL, OpenURLAction { url in
+            guard url.scheme == "servera-service", let id = UUID(uuidString: url.host() ?? "") else { return .systemAction }
+            open(id, url.pathComponents.count > 1 ? .settings : .overview, section: url.pathComponents.count > 1 ? url.lastPathComponent : nil)
+            return .handled
+        })
+    }
+
+    /// The height of one line; a finger's is a little more.
+    private var line: CGFloat { wide ? 32 : 40 }
+
+    /// On a phone the sheet goes first.
+    private func open(_ service: UUID, _ place: ServicePlace = .overview, section: String? = nil) {
+        if !wide { dismiss() }
+        route.open(service: service, at: place, section: section)
+    }
+
+    @ViewBuilder
+    private func details(_ step: Move.Kind) -> some View {
+        switch step {
+        case .bring: EmptyView()
+        case .data: data
+        case .services: health
+        case .switch: switchover
+        case .finish: finish
+        }
+    }
+
+    // MARK: Data
+
+    @ViewBuilder
+    private var data: some View {
+        let failed = move.databases.filter { $0.state == "failed" }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(move.databases) { d in
+                Button { open(d.id) } label: {
+                    StepPart(state: d.state, name: d.name, note: d.state == "failed" ? d.error ?? "It could not be copied" : nil, since: d.state == "running" ? d.since : nil)
+                }
+                .buttonStyle(PartPress())
+            }
+            if rights.manages, !move.databases.contains(where: { $0.state == "running" }) {
+                actions {
+                    // Nothing of it is here yet, so there is nothing to warn of; only a missing token is asked for.
+                    if migration.hasToken {
+                        WorkButton(failed.isEmpty ? "Copy the Data" : "Try Again", .primary, .small) { try await follow.copy(only: failed.map(\.id)) }
+                    } else {
+                        Button(failed.isEmpty ? "Copy the Data" : "Try Again") { asks.question = .copy }.buttonStyle(.pill(.primary, .small))
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Services
+
+    @ViewBuilder
+    private var health: some View {
+        if move.problems.isEmpty {
+            Text("\(move.well) of \(move.all) online").monospacedDigit().contentTransition(.numericText())
+        } else {
+            // As a sentence, each name a way to its service.
+            let said = move.problems.count > 4 ? Array(move.problems.prefix(3)) : move.problems
+            let more = move.problems.count - said.count
+            Text(sentence(said.map { ($0.service.name, "servera-service://\($0.id.uuidString)") }, more: more)
+                + AttributedString(" \(move.problems.count > 1 ? "are" : "is") not online")).tint(Ink.fg.color())
+        }
+    }
+
+    // MARK: The switch
+
+    @ViewBuilder
+    private var switchover: some View {
+        let co = move.env.cutover, left = move.leftByHand
+        if let co, co.acts {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(co.steps) { StepPart(state: $0.state, name: $0.title, note: $0.state == "failed" ? $0.detail : nil) }
+            }
+        } else if !left.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Change \(left.count > 1 ? "these records" : "this record") at your DNS provider")
+                VStack(spacing: 0) {
+                    ForEach(left) { d in
+                        Button { open(d.service, .settings, section: "networking") } label: {
+                            HStack(spacing: 8) {
+                                Text(d.domain.hostname).foregroundStyle(.fg).lineLimit(1).truncationMode(.middle)
+                                Spacer(minLength: 0)
+                                Text(ImportWords.dns(d.domain.dns?.state, d.domain.dns?.provider)).lineLimit(1)
+                                Icon(.chevronRight, size: 14).foregroundStyle(.fgSubtle)
+                            }
+                            .frame(minHeight: wide ? 28 : 40)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(PartPress())
+                    }
+                }
+            }
+            if rights.switches, co?.canMoveBack == true { actions { back(.secondary) } }
+        } else {
+            let failed = co?.state == "failed", stuck = failed && co?.canMoveBack == true
+            Text(said(co)).fixedSize(horizontal: false, vertical: true)
+            if rights.switches || !move.domains.isEmpty {
+                actions {
+                    if stuck, rights.switches { back(.primary) } else if rights.switches {
+                        Button(failed ? "Try Again…" : move.domains.isEmpty ? "Copy…" : "Switch…") { asks.switching = true }.buttonStyle(.pill(.primary, .small))
+                    }
+                    if !move.domains.isEmpty, !stuck { TryFirst(move: move, installation: follow.project.installation) }
+                }
+            }
+            if rights.manages, !rights.switches { Text("An administrator of this Servera can switch").padding(.top, 8) }
+        }
+    }
+
+    private func said(_ co: MoveEnvironment.Cutover?) -> String {
+        if co?.state == "failed" { return co?.error ?? "The switch did not go through" }
+        if co?.state == "moved-back", let at = co?.finishedAt { return "Moved back \(Format.ago(at))" }
+        return move.domains.isEmpty ? "So that nothing written on Railway since is lost" : "Visitors still go to Railway"
+    }
+
+    private func back(_ kind: PillStyle.Kind) -> some View { Button("Move Back…") { asks.question = .back }.buttonStyle(.pill(kind, .small)) }
+
+    // MARK: The end
+
+    @ViewBuilder
+    private var finish: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // The switch stands without Cloudflare's proxy, so a proxy that stayed off is told, not undone.
+            if !move.withoutProxy.isEmpty {
+                Text(AttributedString("Cloudflare’s proxy could not be turned back on for ")
+                    + sentence(move.withoutProxy.map { ($0.domain.hostname, "servera-service://\($0.service.uuidString)/networking") })).foregroundStyle(.warning).tint(Ink.fg.color())
+            }
+            Text(AttributedString("Once \(migration.environments.count > 1 ? "every environment" : "everything") works here, remove ")
+                + name(migration.railwayProjectName, migration.address) + AttributedString(" on Railway so that it stops billing")).tint(Ink.fg.color())
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        if rights.manages {
+            actions {
+                Button("Finish…") { asks.question = .finish }.buttonStyle(.pill(.primary, .small))
+                if rights.switches, move.env.cutover?.canMoveBack == true { back(.secondary) }
+            }
+        }
+    }
+
+    // MARK: Parts
+
+    private func actions(@ViewBuilder _ content: () -> some View) -> some View { HStack(spacing: 8, content: content).padding(.top, 10) }
+
+    /// A name in a sentence that leads to what it names.
+    private func name(_ text: String, _ url: URL?) -> AttributedString {
+        var out = AttributedString(text)
+        out.link = url
+        out.underlineStyle = .single
+        return out
+    }
+
+    private func sentence(_ names: [(String, String)], more: Int = 0) -> AttributedString {
+        var out = AttributedString()
+        for (i, one) in names.enumerated() {
+            if i > 0 { out += AttributedString(i == names.count - 1 && more == 0 ? " and " : ", ") }
+            out += name(one.0, URL(string: one.1))
+        }
+        return more > 0 ? out + AttributedString(" and \(more) more") : out
+    }
+}
+
+/// The services on the addresses they have here: their own domains still lead to Railway.
+private struct TryFirst: View {
+    let move: Move
+    let installation: Installation
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let here = move.triable(installation)
+        if here.count == 1 {
+            Button { openURL(here[0].url) } label: {
+                HStack(spacing: 6) { Text("Try It First"); Icon(.arrowUpRight, size: 14).foregroundStyle(.fgMuted) }
+            }
+            .buttonStyle(.pill(.secondary, .small))
+        } else if !here.isEmpty {
+            Menu {
+                ForEach(here, id: \.id) { s in Button(s.name) { openURL(s.url) } }
+            } label: {
+                HStack(spacing: 6) { Text("Try It First"); Icon(.chevronDown, size: 14).foregroundStyle(.fgMuted) }
+            }
+            .menuIndicator(.hidden)
+            .menuStyle(.button)
+            .buttonStyle(.pill(.secondary, .small))
+            .fixedSize()
+        }
+    }
+}
+
+/// Done, where it stands, or still to come: a check or a dot.
+private struct StepMark: View {
+    let state: Move.State
+    var tone: Tone?
+    var small = false
+    /// The check draws itself for whoever saw it happen.
+    @State private var seen = false
+
+    var body: some View {
+        ZStack {
+            if state == .done {
+                if seen { DrawnCheck(size: small ? 14 : 16).foregroundStyle(.success) } else { Icon(.check, size: small ? 14 : 16).foregroundStyle(.success) }
+            } else {
+                Circle()
+                    .fill(state == .later ? Ink.borderStrong : tone == .danger ? .danger : tone == .warning ? .warning : .fg)
+                    .frame(width: small ? 6 : 8, height: small ? 6 : 8)
+                    .modifier(Breathing(on: state == .now && tone == .warning))
+            }
+        }
+        .onChange(of: state) { seen = true }
+        .accessibilityHidden(true)
+    }
+}
+
+/// What came of a step, or when it was; the numbers behind it for whoever points at it or presses it.
+private struct StepResult: View {
+    let result: Move.Result
+    @State private var shown = false
+
+    var body: some View {
+        if let said = result.text ?? result.at.map({ Format.ago($0) }) {
+            let line = Text(said).type(.caption).foregroundStyle(result.warns ? .warning : .fgMuted).lineLimit(1).truncationMode(.middle)
+            if result.detail.isEmpty { line } else {
+                Button { shown.toggle() } label: { line.contentShape(.rect) }
+                    .buttonStyle(.plain)
+                    .help(result.detail.prefix(10).joined(separator: "\n"))
+                    .popover(isPresented: $shown) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(result.detail.prefix(10), id: \.self) { Text($0).type(.caption).monospacedDigit().foregroundStyle(.fg) }
+                            if result.detail.count > 10 { Text("and \(result.detail.count - 10) more").type(.caption).foregroundStyle(.fgMuted) }
+                        }
+                        .padding(16)
+                        .presentationCompactAdaptation(.popover)
+                    }
+            }
+        }
+    }
+}
+
+/// One of several things a step is made of.
+private struct StepPart: View {
+    /// none, pending, skipped, running, failed or done.
+    let state: String
+    let name: String
+    var note: String?
+    var since: Date?
+    @Environment(\.isWide) private var wide
+
+    var body: some View {
+        let at: Move.State = state == "done" ? .done : ["running", "failed"].contains(state) ? .now : .later
+        let line: CGFloat = wide ? 28 : 34
+        HStack(alignment: .top, spacing: 8) {
+            StepMark(state: at, tone: state == "failed" ? .danger : .warning, small: true).frame(width: 16, height: line)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 12) {
+                    Text(name).foregroundStyle(at == .later ? .fgMuted : .fg).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if let since { Elapsed(since: since) }
+                }
+                .frame(minHeight: line)
+                if let note { Text(note).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).padding(.bottom, 6) }
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .contentShape(.rect)
+    }
+}
+
+private struct PartPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Press(configuration: configuration) }
+
+    private struct Press: View {
+        let configuration: Configuration
+        @State private var hovered = false
+
+        var body: some View {
+            configuration.label
+                .background {
+                    RoundedRectangle(cornerRadius: Corner.xs, style: .continuous).fill(.surface2).opacity(configuration.isPressed ? 1 : hovered ? 0.7 : 0).padding(.horizontal, -6)
+                }
+                .onHover { hovered = $0 }
+                .animation(.press, value: hovered)
+        }
     }
 }

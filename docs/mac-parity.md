@@ -108,18 +108,13 @@ Web: `features/projects/ProjectsPage.tsx`, `app/HomeBar.tsx`. iPhone: `Installat
 
 ## 3. New project flows
 
-Web: `features/new/NewProjectPage.tsx`, `features/compose/*`, `features/projects/ImportRailwayDialog.tsx`. iPhone: `Home/HomeComposeImport.swift`, `HomeRailwayImport.swift`.
+Web: `features/new/NewProjectPage.tsx`, `features/compose/*`, `features/railway/*`. Both apps: `Servera/Pages/Add`.
 
 Add is the dashboard's on both apps ([design.md](design.md), "Add"), but for connecting a first GitHub
-account, which opens the dashboard: GitHub wants a form sent from a browser. Gaps of the imports:
+account, which opens the dashboard: GitHub wants a form sent from a browser.
 
-- **Partial: Compose editor.**
-  - Web: the YAML is syntax-highlighted (`compose/yamlHighlight.tsx`) and Tab inserts two spaces.
-  - iPhone: a plain text editor.
-  - Mac: Tab inserts two spaces (a tab would break the YAML); no highlighting.
-- **Partial: Compose preview.**
-  - Web: the services are drawn as a canvas preview (`ComposePreviewCanvas.tsx`) and clicking one opens its inspector (`ComposeInspector.tsx`).
-  - iPhone: shows a list and a sheet. *Mac note:* desktop layout only; the same data is shown.
+- Importing a Compose file and moving from Railway are one page each for both apps (`Servera/Pages/Add`),
+  at parity with the dashboard.
 
 ## 4. Project canvas
 
@@ -137,9 +132,8 @@ Web: `features/project/ProjectPage.tsx`, `ProjectCanvas.tsx`, `ConnectionEdge.ts
 - **Partial: floating toolbar.**
   - Web: **Find ⌘K** and **Add** buttons over the canvas, both opening the command palette.
   - Mac: the "+" menu and a ⌘ palette button in the window toolbar; no buttons over the canvas itself.
-- **Partial: migration panel placement.**
-  - Web: the Railway move panel sits on the canvas, under the pending-changes bar, and can be folded (`MigrationPanel.tsx`, "Fold").
-  - iPhone: a bar button opens it in a sheet, and only while the current environment is moving.
+- The Railway move: at parity (`Pages/Add/MovingPanel.swift`). A pill over the map opens to its steps; on a
+  phone they are a sheet.
 - **Keyboard:** at parity on the Mac: Esc closes the inspector, ⌘K opens the palette, ⇧↵ deploys the pending changes (not while typing).
 
 ## 5. Project bar and its panels
