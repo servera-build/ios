@@ -71,6 +71,27 @@ extension Deployment {
     var againLabel: String { wasStopped ? "Start" : "Redeploy" }
 }
 
+/// The way to what mends a failed deployment: a place, or the one press that does it.
+struct FixButton: View {
+    let fix: DeployProblem.Fix
+    let item: CanvasService
+    let checks: URL?
+    let latest: () async throws -> Void
+    @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if fix == .checks {
+            if let checks {
+                Button { openURL(checks) } label: { HStack(spacing: 6) { Text(fix.label); Icon(.arrowUpRight, size: 16) } }.buttonStyle(.pill(.primary))
+            }
+        } else if session.canDeploy {
+            if fix == .latest { WorkButton(fix.label, .primary, action: latest) } else { Button(fix.label) { route.open(fix, of: item.id) }.buttonStyle(.pill(.primary)) }
+        }
+    }
+}
+
 /// The items of a deployment's ⋯. `newest`: the latest is deployed from here, the live one, or the newest
 /// where none is. `beside` stands as a button next to the menu already.
 struct DeploymentItems: View {

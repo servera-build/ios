@@ -13,12 +13,14 @@ struct DeploymentPage: View {
     @State private var stream = DeploymentStream()
     @State private var today: JSONValue?
     @State private var people = DeployPeople()
-    /// The step whose part of the log is in view; nil for all of it.
     @Environment(\.dynamicTypeSize) private var large
-    @State private var step: DeployStep.Kind?
+    /// The step whose first line was asked for.
+    @State private var jump: LogView.Jump?
     @State private var searching = false
     @State private var query = ""
     @State private var showsSettings = false
+    /// When it began or ended while it was looked at.
+    @State private var turned = Date.distantPast
     @State private var headHeight: CGFloat = 0
     @State private var height: CGFloat = 0
 
@@ -29,7 +31,9 @@ struct DeploymentPage: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     if wide { IconButton(.chevronLeft, "Back") { route.farther() }.padding(.leading, 14).padding(.top, 16) }
-                    if let failure = stream.failure {
+                    if stream.missing {
+                        EmptyState("There is no such deployment").frame(maxHeight: .infinity)
+                    } else if let failure = stream.failure {
                         PageError(failure, title: "This deployment could not be read") { await stream.open(deployment, on: project.client) }.frame(maxHeight: .infinity)
                     }
                 }
@@ -37,7 +41,7 @@ struct DeploymentPage: View {
             }
         }
         .task(id: deployment) {
-            step = nil
+            jump = nil
             query = ""
             searching = false
             await stream.open(deployment, on: project.client)
@@ -46,6 +50,7 @@ struct DeploymentPage: View {
         .task(id: item.pending) { today = try? await project.client.get("/services/\(item.id.uuidString)/config", query: project.query) }
         // Its stream ends with it; what happens to it after (replaced, stopped) shows in the service.
         .onChange(of: item.deployment?.id) { Task { await stream.refresh(on: project.client) } }
+        .onChange(of: stream.deployment?.inProgress) { turned = .now }
         .onChange(of: item.deployment?.status) { Task { await stream.refresh(on: project.client) } }
         .dialog(isPresented: $showsSettings) { if let d = stream.deployment { DeploymentSettings(rows: d.settings(today), config: d.config ?? .null) } }
     }
@@ -60,15 +65,15 @@ struct DeploymentPage: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(headHeight, max(120, height * 0.55)))
+            .frame(height: min(headHeight, max(120, height * 0.5)))
             HStack(alignment: .top, spacing: 16) {
-                if !searching || wide { DeploymentSteps(steps: steps, chosen: $step).frame(maxWidth: .infinity, alignment: .leading) }
+                if !searching || wide { DeploymentSteps(steps: steps) { query = ""; jump = LogView.Jump(line: $0) }.frame(maxWidth: .infinity, alignment: .leading) }
                 if searching { search }
             }
             .padding(.leading, wide ? 60 : 20)
             .padding(.trailing, wide ? 24 : 20)
             .padding(.bottom, 8)
-            log(d, steps: steps).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            log(d).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
@@ -80,12 +85,13 @@ struct DeploymentPage: View {
     // MARK: What was deployed
 
     private func bar(_ d: Deployment) -> some View {
-        HStack(alignment: wide ? .center : .top, spacing: 6) {
+        let title = d.title(people.name(d, session: session))
+        return HStack(alignment: wide ? .center : .top, spacing: 6) {
             if wide { IconButton(.chevronLeft, "Back") { route.farther() } }
             VStack(alignment: .leading, spacing: 2) {
-                Text(d.name).type(.subtitle, .semibold).foregroundStyle(.fg).lineLimit(wide ? 1 : 2).accessibilityAddTraits(.isHeader)
-                    .help(d.pulled ?? d.name)
-                facts(d)
+                Text(title).type(.subtitle, .semibold).foregroundStyle(.fg).lineLimit(wide ? 1 : 2).accessibilityAddTraits(.isHeader)
+                    .help(d.pulled ?? title)
+                if wide { facts(d, under: title) }
             }
             Spacer(minLength: 12)
             HStack(spacing: 8) {
@@ -107,22 +113,25 @@ struct DeploymentPage: View {
     }
 
     /// Who deployed it, from where, and when.
-    private func facts(_ d: Deployment) -> some View {
+    private func facts(_ d: Deployment, under title: String) -> some View {
         TimelineView(.periodic(from: .now, by: 30)) { time in
-            let who = d.who(people.name(d, session: session))
+            let who = d.who(people.name(d, session: session)), parts = [who == title ? nil : who, wide ? d.branch : nil].compactMap { $0 }
+            let sha = d.shortSHA.flatMap { $0.isEmpty ? nil : $0 }
+            // While it runs its clock says it, unless the line would be empty until then.
+            let when = !d.inProgress || who == title
             (large.isAccessibilitySize ? AnyLayout(FlowRow(spacing: 0, lines: 0)) : AnyLayout(HStackLayout(spacing: 0))) {
-                Text([who, wide ? d.branch : nil].compactMap { $0 }.joined(separator: " · ")).lineLimit(1)
-                if let sha = d.shortSHA, !sha.isEmpty {
-                    Text(" · ")
+                Text(parts.joined(separator: " · ")).lineLimit(1)
+                if let sha {
+                    if !parts.isEmpty { Text(" · ") }
                     if let url = d.commitURL {
-                        Button { openURL(url) } label: { Text(sha).type(.caption, mono: true) }.buttonStyle(.plain).help("Open the commit")
+                        Button { openURL(url) } label: { Text(sha).type(wide ? .caption : .body, mono: true) }.buttonStyle(.plain).help(d.commitHint)
                     } else {
-                        Text(sha).type(.caption, mono: true)
+                        Text(sha).type(wide ? .caption : .body, mono: true)
                     }
                 }
-                if !d.inProgress { Text(" · \(Format.ago(d.createdAt, now: time.date))").lineLimit(1).help(Format.dateTime(d.createdAt)) }
+                if when { Text((parts.isEmpty && sha == nil ? "" : " · ") + Format.ago(d.createdAt, now: time.date)).lineLimit(1).help(Format.dateTime(d.createdAt)) }
             }
-            .type(.caption)
+            .type(wide ? .caption : .body)
             .foregroundStyle(.fgMuted)
         }
     }
@@ -156,6 +165,9 @@ struct DeploymentPage: View {
     }
 
     private func act(_ act: DeployAct, _ d: Deployment) async throws {
+        // A press can put the opposite in its own place, Cancel where Redeploy was: the second half of a
+        // double click is not meant for that one.
+        guard Date.now.timeIntervalSince(turned) > 0.6 else { return }
         if let started = try await project.act(act, on: d, of: item, route: route) { began(started) }
         await stream.refresh(on: project.client)
     }
@@ -181,7 +193,7 @@ struct DeploymentPage: View {
         #else
         ShareLink("Share Log", item: whole, preview: SharePreview(file(d))).disabled(stream.lines.isEmpty)
         #endif
-        Button("Its Settings…") { showsSettings = true }
+        Button("Settings Used…") { showsSettings = true }
     }
 
     private func file(_ d: Deployment) -> String { "\(item.service.slug ?? item.service.name)-\(d.shortSHA ?? String(d.id.uuidString.prefix(8)).lowercased()).txt" }
@@ -216,12 +228,13 @@ struct DeploymentPage: View {
                     if let line = problem.line { Text(line).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).textSelection(.enabled).padding(.top, 8) }
                     mend(d, problem).padding(.top, 14)
                 }
+                if !wide { facts(d, under: d.title(people.name(d, session: session))).padding(.top, 8) }
             }
             .frame(maxWidth: 880, alignment: .leading)
         }
         .padding(.leading, wide ? 20 : 16)
         .padding(.trailing, wide ? 24 : 20)
-        .padding(.top, 4)
+        .padding(.top, wide ? 12 : 4)
         .padding(.bottom, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -229,15 +242,7 @@ struct DeploymentPage: View {
     /// The way to what mends it, then another try.
     private func mend(_ d: Deployment, _ problem: DeployProblem) -> some View {
         FlowRow(spacing: 8, lines: 8) {
-            if let fix = problem.fix {
-                if fix == .checks {
-                    if let url = d.checksURL {
-                        Button { openURL(url) } label: { HStack(spacing: 6) { Text(fix.label); Icon(.arrowUpRight, size: 16) } }.buttonStyle(.pill(.primary))
-                    }
-                } else if session.canDeploy {
-                    if fix == .latest { WorkButton(fix.label, .primary) { try await act(.latest, d) } } else { Button(fix.label) { route.open(fix, of: item.id) }.buttonStyle(.pill(.primary)) }
-                }
-            }
+            if let fix = problem.fix { FixButton(fix: fix, item: item, checks: d.checksURL) { try await act(.latest, d) } }
             // What a running one printed is in the service's log, not in its deployment's.
             if d.status == .crashed { Button("View Logs") { route.open(service: item.id, at: .logs) }.buttonStyle(.pill()) }
             if session.canDeploy { WorkButton(d.status == .skipped ? "Deploy Anyway" : "Redeploy") { try await act(.redeploy, d) } }
@@ -255,15 +260,14 @@ struct DeploymentPage: View {
     }
 
     @ViewBuilder
-    private func log(_ d: Deployment, steps: [DeployStep]) -> some View {
+    private func log(_ d: Deployment) -> some View {
         let needle = query.trimmingCharacters(in: .whitespaces)
-        let lines = part(of: stream.lines, steps).filter { needle.isEmpty || $0.line.localizedCaseInsensitiveContains(needle) }
+        let lines = needle.isEmpty ? stream.lines : stream.lines.filter { $0.line.localizedCaseInsensitiveContains(needle) }
         if !stream.lines.isEmpty {
             if lines.isEmpty {
-                Text(needle.isEmpty ? "No lines yet" : "No lines match “\(needle)”").type(.body).foregroundStyle(.fgMuted).padding(.leading, wide ? 60 : 20).padding(.top, 12)
+                Text("No lines match “\(needle)”.").type(.body).foregroundStyle(.fgMuted).padding(.leading, wide ? 60 : 20).padding(.top, 12)
             } else {
-                LogView(lines: lines.map(\.shown), grows: d.inProgress || needle.isEmpty && step == nil, inset: wide ? 60 : 20)
-                    .id("\(step?.rawValue ?? "")·\(needle.isEmpty)")
+                LogView(lines: lines.map(\.shown), grows: true, words: needle.isEmpty ? [] : [needle], inset: wide ? 60 : 20, dated: false, jump: jump)
             }
         } else if let failure = stream.failure {
             HStack(spacing: 12) {
@@ -278,20 +282,15 @@ struct DeploymentPage: View {
                 .accessibilityLabel("Loading")
         }
     }
-
-    /// The lines of the chosen step: from its first one to the next step's.
-    private func part(of lines: [DeploymentLogLine], _ steps: [DeployStep]) -> [DeploymentLogLine] {
-        guard let step, let at = steps.firstIndex(where: { $0.id == step }), let from = steps[at].seq else { return lines }
-        let to = steps[(at + 1)...].compactMap(\.seq).first ?? Int.max
-        return lines.filter { $0.seq >= from && $0.seq < to }
-    }
 }
 
 private extension DeploymentLogLine {
     /// Without the marks the server sets for a terminal: the log has its own.
     var shown: LogView.Line {
         let text = line.replacing(#/^(▸|✖|✔) /#, with: "").replacing(#/^ {2}│ /#, with: "  ")
-        return LogView.Line(id: seq, at: ts, text: text, level: level == "error" || line.hasPrefix("✖") ? "error" : nil)
+        let failed = level == "error" || line.hasPrefix("✖")
+        // Servera's own lines stand out from what the build and the app print under them.
+        return LogView.Line(id: seq, at: ts, text: text, level: failed ? "error" : nil, under: !failed && line.first?.isWhitespace == true)
     }
 }
 
@@ -303,6 +302,8 @@ final class DeploymentStream {
     private(set) var lines: [DeploymentLogLine] = []
     private(set) var ended = false
     private(set) var failure: String?
+    /// It is not there, or not any more.
+    private(set) var missing = false
     @ObservationIgnored private var id: UUID?
 
     func open(_ id: UUID, on client: APIClient) async {
@@ -310,7 +311,9 @@ final class DeploymentStream {
         self.id = id
         ended = false
         failure = nil
+        missing = false
         await refresh(on: client)
+        guard !missing else { return }
         var last = lines.last?.seq ?? -1
         while !Task.isCancelled, !ended {
             do {
@@ -338,7 +341,7 @@ final class DeploymentStream {
         do {
             let told: Told = try await client.get("/deployments/\(id.uuidString)")
             if self.id == id { take(told.deployment) }
-        } catch is CancellationError {} catch let error as URLError where error.code == .cancelled {} catch { if deployment == nil { failure = error.localizedDescription } }
+        } catch is CancellationError {} catch let error as URLError where error.code == .cancelled {} catch let error as APIError where error.status == 404 { missing = true } catch { if deployment == nil { failure = error.localizedDescription } }
     }
 
     /// The answer has its containers beside it.
@@ -409,29 +412,25 @@ private struct RingLight: View {
     }
 }
 
-/// The steps and how long each took. A press leaves only that step's part of the log.
+/// The steps and how long each took. A press brings the step's first line to the top.
 private struct DeploymentSteps: View {
     let steps: [DeployStep]
-    @Binding var chosen: DeployStep.Kind?
+    let show: (Int) -> Void
 
     var body: some View {
-        FlowRow(spacing: 4, lines: 0) {
+        FlowRow(spacing: 0, lines: 0) {
             ForEach(steps) { step in
-                let on = chosen == step.id
-                Button { withAnimation(.surface) { chosen = on ? nil : step.id } } label: {
+                Button { if let seq = step.seq { show(seq) } } label: {
                     HStack(spacing: 6) {
                         Text(step.label).type(.body, .medium).foregroundStyle(ink(step.state))
                         if let took = step.took, took >= 0.1 { Text(Format.duration(took)).type(.body).monospacedDigit().foregroundStyle(.fgMuted) }
                     }
                     .padding(.horizontal, 10)
-                    .frame(height: 30)
-                    .background { if on { Capsule().fill(.surface2) } }
                     .frame(minHeight: Size.target)
-                    .contentShape(.capsule)
+                    .contentShape(.rect)
                 }
                 .buttonStyle(StepStyle())
                 .disabled(step.seq == nil)
-                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .padding(.leading, -10)
@@ -494,7 +493,7 @@ private struct DeploymentSettings: View {
     let config: JSONValue
 
     var body: some View {
-        DialogFrame("Its Settings") {
+        DialogFrame("Settings Used") {
             Pane {
                 if rows.isEmpty { EmptyRow("Everything is automatic") }
                 ForEach(rows) { Row($0.name, note: $0.now.map { "Now \($0)" }, value: $0.value) }

@@ -40,6 +40,12 @@ extension Deployment {
         return "\(short)@\(halves[1].replacing("sha256:", with: "").prefix(12))"
     }
 
+    /// Where an image comes from: "ghcr.io", or Docker Hub when it names no registry.
+    static func registry(_ reference: String) -> String {
+        guard let host = parts(#"^([^/]*[.:][^/]*|localhost)/"#, of: reference)?[1], !["docker.io", "index.docker.io"].contains(host) else { return "Docker Hub" }
+        return host
+    }
+
     private var commit: String? { source?.commit.flatMap { $0.isEmpty ? nil : $0 } }
     private func set(_ path: String) -> String? { config?[path].string.flatMap { $0.isEmpty ? nil : $0 } }
     var sourceType: String { config?["source.type"].string ?? (commit != nil ? "repo" : "") }
@@ -51,11 +57,13 @@ extension Deployment {
     }
 
     /// What was deployed: the note of the changes it brought, else the commit's subject, else the image.
-    var name: String {
+    /// One without any of these is told by who deployed it.
+    func title(_ person: String?) -> String {
         if let changeMessage, !changeMessage.isEmpty { return changeMessage }
-        if let subject = source?.message?.split(separator: "\n").first.map({ $0.trimmingCharacters(in: .whitespaces) }), !subject.isEmpty { return subject }
+        // Every version of a function was called "Function code" once.
+        if let subject = source?.message?.split(separator: "\n").first.map({ $0.trimmingCharacters(in: .whitespaces) }), !subject.isEmpty, subject != "Function code" { return subject }
         if let commit { return "Commit \(commit.prefix(7))" }
-        return pulled.map(Self.imageName) ?? "Deployment"
+        return pulled.map(Self.imageName) ?? who(person)
     }
 
     /// "Pushed by Ada Lovelace", or what started it when nobody did. `person` is who asked for it.
@@ -98,6 +106,13 @@ extension Deployment {
         case "gitea", "forgejo": URL(string: "\(base)/commit/\(commit)")
         default: nil
         }
+    }
+
+    /// Whose commit it is and where, where the line says who deployed it.
+    var commitHint: String {
+        let place = (github ?? repo ?? "").replacing(#/^https?:\/\//#, with: "")
+        guard trigger != "push", let author = source?.authorName, !author.isEmpty else { return place }
+        return "\(place), by \(author)"
     }
 
     /// Where a commit's checks are, on servers whose address says which kind they are.
@@ -203,9 +218,9 @@ extension Deployment {
 
     /// A function is mended in its code, and an image has no build.
     private func inItsPlace(_ problem: DeployProblem) -> DeployProblem {
-        guard case .place(_, _, "build") = problem.fix, sourceType != "repo", !sourceType.isEmpty else { return problem }
+        guard case .place(_, _, "build") = problem.fix, sourceType != "repo" else { return problem }
         var problem = problem
-        problem.fix = sourceType == "code" ? .place("Its Code", .code) : nil
+        problem.fix = sourceType == "code" ? .place("Edit Code", .code) : nil
         return problem
     }
 
@@ -221,10 +236,15 @@ extension Deployment {
 
     private static func settings(_ label: String, _ section: String) -> DeployProblem.Fix { .place(label, .settings, section: section) }
     private static let build = settings("Build Settings", "build"), from = settings("Source Settings", "source"), deploy = settings("Deploy Settings", "deploy")
-    private static let memory = settings("Raise Its Memory", "scale"), check = settings("Change Health Check", "deploy"), port = settings("Change Its Port", "networking")
-    private static let variables = DeployProblem.Fix.place("Edit Variables", .variables), access = DeployProblem.Fix.pane("Give Access", .sources)
+    private static let memory = settings("Raise Memory", "scale"), check = settings("Change Health Check", "deploy"), port = settings("Change Port", "networking")
+    private static let variables = DeployProblem.Fix.place("Edit Variables", .variables), access = DeployProblem.Fix.pane("Give Access", .sources), registries = DeployProblem.Fix.pane("Sources", .sources)
 
     private static func exit(_ code: String?) -> String { "Exit code \(code ?? "?")." }
+
+    /// A registry that lets nobody without an account pull this often.
+    private static func full(_ registry: String) -> DeployProblem {
+        DeployProblem(title: "\(registry) lets no more be pulled for now", detail: "Wait a while, or give it an account.", fix: registries)
+    }
 
     private typealias Rule = (String, @Sendable ([String?]) -> DeployProblem)
 
@@ -248,14 +268,21 @@ extension Deployment {
         (#"^(.+) is now at (\S+), not the commit (\S+?) this deployment builds"#, { DeployProblem(title: "\($0[1] ?? "") has moved on", detail: "Its newest commit is \($0[2] ?? "").", fix: .latest) }),
         (#"^cannot build \S+: ([\s\S]*)$"#, { DeployProblem(title: "The repository cannot be built", detail: sentence($0[1]), fix: access) }),
         (#"^pull image: (\S+) is private or does not exist"#, { DeployProblem(title: "The image cannot be pulled", detail: "\($0[1] ?? "") is private or does not exist.", fix: from) }),
-        (#"^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)"#, { DeployProblem(title: "\($0[1] ?? "The registry") refused the saved password", fix: .pane("Registries", .sources)) }),
+        (#"^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)"#, { DeployProblem(title: "\($0[1] ?? "The registry") refused the saved password", fix: registries) }),
         (#"^pull image: (\S+) has no build for this server's processor"#, { DeployProblem(title: "The image does not run on this server's processor", detail: "\($0[1] ?? "") has no build for it.", fix: from) }),
-        (#"^pull image: ([\s\S]*)$"#, { DeployProblem(title: "The image cannot be pulled", detail: sentence($0[1])) }),
-        (#"^pre-deploy command exited with code (\d+)"#, { DeployProblem(title: "The pre-deploy command failed", detail: exit($0[1]), fix: deploy) }),
+        (#"^pull image: (?:there is no image|pull) (\S+?):? [\s\S]*(?:: not found|manifest unknown)"#, { DeployProblem(title: "The image cannot be pulled", detail: "There is no \(Deployment.imageName($0[1] ?? "")).", fix: from) }),
+        (#"(?i)^pull image: pull (\S+): [\s\S]*(?:toomanyrequests|too many requests|rate limit)"#, { full(Deployment.registry($0[1] ?? "")) }),
+        (#"^pull image: (.+?) limits how often images can be pulled"#, { full($0[1] ?? "") }),
+        (#"^pull image: (?:pull \S+: )?(?:Error response from daemon: )?([\s\S]*)$"#, { DeployProblem(title: "The image cannot be pulled", detail: sentence($0[1])) }),
+        (#"^pre-deploy command exited with code (\d+)(?:; it last printed: ([\s\S]+))?"#, { m in
+            DeployProblem(title: "The pre-deploy command failed", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: fix(of: m[2]) ?? deploy)
+        }),
         (#"^resolve variables: ([\s\S]*)$"#, { DeployProblem(title: "A variable cannot be resolved", detail: sentence($0[1]), fix: variables) }),
         (#"^the service has no source"#, { _ in DeployProblem(title: "There is nothing to deploy yet", detail: "Connect a repository or an image.", fix: from) }),
         (#"^the function has no files yet"#, { _ in DeployProblem(title: "The function has no code yet", fix: .place("Write It", .code)) }),
-        (#"^preparing the function failed \(exit code (\d+)\)"#, { DeployProblem(title: "The function could not be prepared", detail: exit($0[1]), fix: .place("Its Code", .code)) }),
+        (#"^preparing the function failed \(exit code (\d+)\)(?:; it last printed: ([\s\S]+))?"#, { m in
+            DeployProblem(title: "The function could not be prepared", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: .place("Edit Code", .code))
+        }),
         (#"^this server's agent is older than ([^:]+)"#, { _ in DeployProblem(title: "Its server needs an update first", fix: .pane("Updates", .updates)) }),
         (#"^the previous deployment did not stop within 2 minutes"#, { _ in DeployProblem(title: "The previous deployment did not stop", detail: "Its volume can only be used by one at a time.") }),
         (#"^server offline: ([\s\S]*)$"#, { DeployProblem(title: "No server could take it", detail: sentence($0[1]), fix: .servers) }),

@@ -20,13 +20,14 @@ struct DeploymentsPage: View {
             Page {
                 Loaded(list, failure: failure, rows: 5, retry: load) { list in
                     let lead = list.first { [.active, .crashed].contains($0.status) } ?? list.first
-                    // The same image or commit again: who deployed it tells the rows apart.
-                    let again = Set(Dictionary(grouping: list, by: \.name).filter { $0.value.count > 1 }.keys)
+                    // The same image or commit again, by another person or in another way: that tells the rows apart.
+                    let ways = Dictionary(grouping: list) { $0.title(people.name($0, session: session)) }.mapValues { Set($0.map { $0.who(people.name($0, session: session)) }).count }
                     TimelineView(.periodic(from: .now, by: list.contains(where: \.inProgress) ? 1 : 30)) { time in
                         Pane {
                             if list.isEmpty { empty }
                             ForEach(list) { d in
-                                DeploymentRow(deployment: d, who: again.contains(d.name) ? d.who(people.name(d, session: session)) : nil, now: time.date) {
+                                let person = people.name(d, session: session), title = d.title(person)
+                                DeploymentRow(deployment: d, title: title, who: ways[title, default: 1] > 1 ? d.who(person) : nil, now: time.date) {
                                     route.open(deployment: d.id)
                                 } menu: {
                                     DeploymentItems(project: project, item: item, deployment: d, newest: d.id == lead?.id, today: today) { started in
@@ -99,6 +100,7 @@ struct DeploymentsPage: View {
 /// line says why it failed, or who, where another row reads the same.
 private struct DeploymentRow<Items: View>: View {
     let deployment: Deployment
+    let title: String
     let who: String?
     let now: Date
     let open: () -> Void
@@ -112,7 +114,7 @@ private struct DeploymentRow<Items: View>: View {
                 HStack(spacing: 14) {
                     mark(failed: problem != nil)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(d.name).type(.body, .medium).foregroundStyle(.fg).lineLimit(wide ? 1 : 2)
+                        Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(wide ? 1 : 2)
                         if !wide { when(failed: problem != nil).type(.caption) }
                         if let problem {
                             Text(problem.reason).type(.caption).foregroundStyle(.danger).lineLimit(2)
@@ -133,7 +135,7 @@ private struct DeploymentRow<Items: View>: View {
             }
             .buttonStyle(RowPressStyle())
             .help(wide ? Format.dateTime(d.createdAt) : "")
-            RowMenu("More for \(d.name)") { menu }.padding(.trailing, 20)
+            RowMenu("More for \(title)") { menu }.padding(.trailing, 20)
         }
         .contextMenu { menu }
         .accessibilityIdentifier("deployment")
