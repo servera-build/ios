@@ -85,7 +85,7 @@ struct DBHighAvailabilitySetting: View {
                     if !s.previous.isEmpty { previous(s.previous) }
                 }
             } else {
-                SkeletonRows(rows: 1)
+                OldSkeletonRows(rows: 1)
             }
         }
         .confirmationDialog("Remove the standby?", isPresented: $confirmRemove, titleVisibility: .visible) {

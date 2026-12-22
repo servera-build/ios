@@ -595,7 +595,7 @@ struct MacSessionsSection: View {
         } content: {
             LoadableView(state: security, skeletonRows: 2, retry: retry) { _ in
                 CardList {
-                    if list.isEmpty { EmptyRow(text: "No browser is signed in.") }
+                    if list.isEmpty { OldEmptyRow(text: "No browser is signed in.") }
                     ForEach(all ? list : Array(list.prefix(5))) { s in row(s) }
                     if list.count > 5 { DSMoreRow(hidden: list.count - 5, open: $all) }
                 }

@@ -34,6 +34,33 @@ struct DSIcon: View {
     }
 }
 
+/// The icons' name in the new pages.
+typealias Icons = DSIcons
+
+/// An icon of the design: lucide's, with a line of 1.75, growing with the reader's text size.
+struct Icon: View {
+    let icon: Icons
+    var size: CGFloat = Size.icon
+    var stroke: CGFloat = 1.75
+    #if !os(macOS)
+    @ScaledMetric(relativeTo: .body) private var scale = 1
+    #endif
+
+    init(_ icon: Icons, size: CGFloat = Size.icon, stroke: CGFloat = 1.75) {
+        self.icon = icon
+        self.size = size
+        self.stroke = stroke
+    }
+
+    var body: some View {
+        #if os(macOS)
+        DSIcon(icon, size: size, stroke: stroke)
+        #else
+        DSIcon(icon, size: size * min(scale, 1.4), stroke: stroke)
+        #endif
+    }
+}
+
 /// The icon's outline in a rectangle, from lucide's 24-unit grid.
 struct DSIconShape: Shape {
     let icon: DSIcons

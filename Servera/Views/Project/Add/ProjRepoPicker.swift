@@ -202,7 +202,7 @@ struct ProjRepoSheet: View {
                 .frame(height: 46)
             }
         } else if filtered.isEmpty {
-            EmptyRow(text: (list.repos ?? []).isEmpty ? "Your Git accounts have no repositories yet." : "No repository matches. Paste its address.")
+            OldEmptyRow(text: (list.repos ?? []).isEmpty ? "Your Git accounts have no repositories yet." : "No repository matches. Paste its address.")
         }
         ForEach(filtered) { r in
             Button { pick(r.source, r.defaultBranch) } label: {

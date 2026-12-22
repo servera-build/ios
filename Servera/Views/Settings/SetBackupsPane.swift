@@ -123,7 +123,7 @@ struct SetBackupsPane: View {
         } content: {
             LoadableView(state: backups, skeletonRows: 2, retry: load) { list in
                 if list.isEmpty {
-                    CardList { EmptyRow(text: "The first backup runs within a day.") }
+                    CardList { OldEmptyRow(text: "The first backup runs within a day.") }
                 } else {
                     CardList {
                         ForEach(all ? list : Array(list.prefix(5))) { b in backupRow(b) }

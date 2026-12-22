@@ -76,7 +76,7 @@ struct SetAuditPane: View {
     private var content: some View {
         if let entries {
             if entries.isEmpty {
-                CardList { EmptyRow(text: category.isEmpty && actor.isEmpty ? "Nothing has been changed yet." : "Nothing matches these filters.") }
+                CardList { OldEmptyRow(text: category.isEmpty && actor.isEmpty ? "Nothing has been changed yet." : "Nothing matches these filters.") }
             } else {
                 ForEach(days(entries), id: \.label) { day in
                     SetSection(day.label) {
@@ -92,7 +92,7 @@ struct SetAuditPane: View {
         } else if let failure {
             LoadableView(state: Loadable<Int>.failed(failure), retry: load) { _ in EmptyView() }
         } else {
-            SkeletonRows(rows: 6)
+            OldSkeletonRows(rows: 6)
         }
     }
 

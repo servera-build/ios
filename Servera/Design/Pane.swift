@@ -1,0 +1,330 @@
+import SwiftUI
+
+// What pages are built from (docs/design.md, "Pages"): a page is groups, a group is one grey pane of
+// rows, a row is one line. Nothing else has a box.
+
+/// How something is, in a colour.
+enum Tone: String, Decodable, Sendable {
+    case success, warning, danger, neutral, change
+
+    /// The colour of a word that says it.
+    var ink: Ink {
+        switch self {
+        case .success: .success
+        case .warning: .warning
+        case .danger: .danger
+        case .neutral: .fgMuted
+        case .change: .change
+        }
+    }
+
+    var dot: Ink { self == .neutral ? .fgSubtle : ink }
+}
+
+/// The small dot that says how something is; it breathes while work is under way. Give it a label
+/// where no word beside it says the same.
+struct Dot: View {
+    let tone: Tone
+    var busy = false
+    var size: CGFloat = 8
+    var label: String?
+
+    init(_ tone: Tone, busy: Bool = false, size: CGFloat = 8, label: String? = nil) {
+        self.tone = tone
+        self.busy = busy
+        self.size = size
+        self.label = label
+    }
+
+    var body: some View {
+        Circle()
+            .fill(tone.dot)
+            .frame(width: size, height: size)
+            .modifier(Breathing(on: busy))
+            .accessibilityHidden(label == nil)
+            .accessibilityLabel(label ?? "")
+    }
+}
+
+/// The slow pulse of something under way.
+struct Breathing: ViewModifier {
+    let on: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    func body(content: Content) -> some View {
+        if on, !still {
+            content.phaseAnimator([false, true]) { view, dim in
+                view.opacity(dim ? 0.35 : 1).scaleEffect(dim ? 0.8 : 1)
+            } animation: { _ in .easeInOut(duration: 0.7) }
+        } else {
+            content
+        }
+    }
+}
+
+/// The line between two rows.
+struct Hairline: View {
+    var body: some View {
+        Rectangle().fill(.border).frame(height: 1)
+    }
+}
+
+/// Groups below each other, with the space that tells them apart.
+struct Groups<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 40) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// One pane of rows, a hairline between them. A title only where a page has two groups to tell
+/// apart; an action beside it belongs to the whole group.
+struct Pane<Content: View, Action: View>: View {
+    var title: String?
+    @ViewBuilder var content: Content
+    @ViewBuilder var action: Action
+
+    init(_ title: String? = nil, @ViewBuilder content: () -> Content, @ViewBuilder action: () -> Action) {
+        self.title = title
+        self.content = content()
+        self.action = action()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if title != nil || Action.self != EmptyView.self {
+                HStack(spacing: 12) {
+                    if let title {
+                        Text(title).type(.subtitle, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
+                    }
+                    Spacer(minLength: 0)
+                    action
+                }
+                .frame(minHeight: Size.smallButton)
+                .padding(.horizontal, 4)
+            }
+            Group(subviews: content) { rows in
+                if !rows.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(rows) { row in
+                            if row.id != rows.first?.id { Hairline() }
+                            row
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .onPane()
+                }
+            }
+        }
+    }
+}
+
+extension Pane where Action == EmptyView {
+    init(_ title: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title, content: content, action: { EmptyView() })
+    }
+}
+
+/// One line of a pane: what it is, and at its end its value, its control or its menu. A second line
+/// is for a problem, or for what tells two rows apart, never for an explanation. With `action` the
+/// whole row leads somewhere, and a chevron says so.
+struct Row<Trail: View, Lead: View>: View {
+    let title: String
+    var note: String?
+    var tone: Tone?
+    var value: String?
+    var chevron = true
+    /// A field at its end goes under the title where there is no room for both.
+    var stacks = false
+    var action: (() -> Void)?
+    let trail: Trail
+    let lead: Lead
+    @Environment(\.isWide) private var wide
+
+    init(_ title: String, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, stacks: Bool = false,
+         action: (() -> Void)? = nil, @ViewBuilder trail: () -> Trail, @ViewBuilder lead: () -> Lead) {
+        self.title = title
+        self.note = note
+        self.tone = tone
+        self.value = value
+        self.chevron = chevron
+        self.stacks = stacks
+        self.action = action
+        self.trail = trail()
+        self.lead = lead()
+    }
+
+    var body: some View {
+        if let action {
+            HStack(spacing: 0) {
+                Button(action: action) {
+                    line { if chevron, Trail.self == EmptyView.self { Chevron() } }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(RowPressStyle())
+                if Trail.self != EmptyView.self {
+                    trail.padding(.trailing, 20)
+                }
+            }
+        } else if stacks, !wide {
+            VStack(alignment: .leading, spacing: 10) {
+                line { EmptyView() }.padding(.bottom, -20).frame(minHeight: 0)
+                trail.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
+            }
+            .padding(.bottom, 14)
+            .padding(.top, 4)
+        } else {
+            line { trail }
+        }
+    }
+
+    private func line(@ViewBuilder end: () -> some View) -> some View {
+        HStack(spacing: 16) {
+            if Lead.self != EmptyView.self { lead }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(note == nil ? 1 : 2).truncationMode(.tail)
+                if let note {
+                    Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            if let value {
+                Text(value).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
+            }
+            end()
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .frame(minHeight: Size.row)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension Row where Lead == EmptyView {
+    init(_ title: String, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, stacks: Bool = false,
+         action: (() -> Void)? = nil, @ViewBuilder trail: () -> Trail) {
+        self.init(title, note: note, tone: tone, value: value, chevron: chevron, stacks: stacks, action: action, trail: trail, lead: { EmptyView() })
+    }
+}
+
+extension Row where Trail == EmptyView {
+    init(_ title: String, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true,
+         action: (() -> Void)? = nil, @ViewBuilder lead: () -> Lead) {
+        self.init(title, note: note, tone: tone, value: value, chevron: chevron, action: action, trail: { EmptyView() }, lead: lead)
+    }
+}
+
+extension Row where Trail == EmptyView, Lead == EmptyView {
+    init(_ title: String, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, action: (() -> Void)? = nil) {
+        self.init(title, note: note, tone: tone, value: value, chevron: chevron, action: action, trail: { EmptyView() }, lead: { EmptyView() })
+    }
+}
+
+/// Says that pressing a row leads somewhere.
+struct Chevron: View {
+    var body: some View {
+        Icon(.chevronRight, size: 16).foregroundStyle(.fgSubtle).padding(.trailing, -4)
+    }
+}
+
+/// Everything else that can be done with a row, behind ⋯.
+struct RowMenu<Content: View>: View {
+    var label = "More"
+    @ViewBuilder var content: Content
+
+    init(_ label: String = "More", @ViewBuilder content: () -> Content) {
+        self.label = label
+        self.content = content()
+    }
+
+    var body: some View {
+        Menu { content } label: {
+            Icon(.ellipsis).foregroundStyle(.fgMuted).frame(width: Size.target, height: Size.target).contentShape(.circle)
+        }
+        .menuIndicator(.hidden)
+        .menuStyle(.button)
+        .buttonStyle(QuietRound())
+        .fixedSize()
+        .padding(.trailing, -10)
+        .accessibilityLabel(label)
+        .help(label)
+    }
+}
+
+/// A row that does something to the list it ends: "Add Variable", "Show 9 More".
+struct ActionRow: View {
+    let title: String
+    var icon: Icons?
+    var danger = false
+    let action: () -> Void
+
+    init(_ title: String, icon: Icons? = nil, danger: Bool = false, action: @escaping () -> Void) {
+        self.title = title
+        self.icon = icon
+        self.danger = danger
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                if let icon { Icon(icon) }
+                Text(title).type(.body, .medium)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(danger ? .danger : .fgMuted)
+            .padding(.horizontal, 20)
+            .frame(minHeight: Size.row)
+            .contentShape(.rect)
+        }
+        .buttonStyle(RowPressStyle())
+    }
+}
+
+/// A pane with nothing in it yet: one line, and the first thing to do.
+struct EmptyRow<Action: View>: View {
+    let text: String
+    @ViewBuilder var action: Action
+
+    init(_ text: String, @ViewBuilder action: () -> Action) {
+        self.text = text
+        self.action = action()
+    }
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Text(text).type(.body).foregroundStyle(.fgMuted).frame(maxWidth: .infinity, alignment: .leading)
+            action
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .frame(minHeight: Size.row)
+    }
+}
+
+extension EmptyRow where Action == EmptyView {
+    init(_ text: String) { self.init(text) { EmptyView() } }
+}
+
+/// A row that is pressed: a step lighter under the pointer, a step more under the finger.
+struct RowPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { RowPress(configuration: configuration) }
+
+    private struct RowPress: View {
+        let configuration: Configuration
+        @State private var hovered = false
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            configuration.label
+                .opacity(enabled ? 1 : 0.5)
+                .background { if hovered || configuration.isPressed { Rectangle().fill(.surface2).opacity(configuration.isPressed ? 1 : 0.7) } }
+                .animation(.press, value: hovered)
+                .onHover { hovered = $0 && enabled }
+        }
+    }
+}

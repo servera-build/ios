@@ -79,7 +79,7 @@ private struct MacKeyCatcher: NSViewRepresentable {
             guard let responder = window.firstResponder else { return false }
             if responder is NSText { return true }
             // The terminal and other text views take keys as text; SwiftUI's own hosting view does not count.
-            if let view = responder as? NSView, view is NSTextInputClient, !String(describing: type(of: view)).contains("Hosting") {
+            if let view = responder as? NSView, view is NSTextInputClient, !String(describing: Swift.type(of: view)).contains("Hosting") {
                 return true
             }
             return false

@@ -1,0 +1,97 @@
+import SwiftUI
+
+/// A page under the bar: it scrolls by itself, its content stands in one column in the middle, and
+/// both ends clear the bar and the places at the foot, which it scrolls under.
+struct Page<Content: View>: View {
+    var width: PageWidth = .column
+    @ViewBuilder var content: Content
+    @Environment(\.isWide) private var wide
+    @Environment(\.barInsets) private var insets
+
+    init(_ width: PageWidth = .column, @ViewBuilder content: () -> Content) {
+        self.width = width
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollView {
+            content
+                .frame(maxWidth: width.points ?? .infinity, alignment: .leading)
+                .padding(.horizontal, wide ? 32 : 20)
+                .padding(.top, wide ? 40 : 16)
+                .padding(.bottom, 48)
+                .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .scrollIndicators(.automatic)
+        .contentMargins(.top, insets.top, for: .scrollContent)
+        .contentMargins(.bottom, insets.bottom, for: .scrollContent)
+        .contentMargins(.top, insets.top, for: .scrollIndicators)
+        .contentMargins(.bottom, insets.bottom, for: .scrollIndicators)
+        .background(.bg)
+    }
+}
+
+/// Settings, at any distance: the words of its panes on the left, the chosen one beside them. A
+/// phone has no room for both: its list of words is a page of its own, and each pane one after it.
+struct SettingsFrame<ID: Hashable, Content: View>: View {
+    struct Item: Identifiable {
+        let id: ID
+        let label: String
+    }
+
+    let items: [Item]
+    @Binding var selection: ID?
+    @ViewBuilder var content: (ID) -> Content
+    @Environment(\.isWide) private var wide
+    @Namespace private var space
+
+    init(_ items: [(id: ID, label: String)], selection: Binding<ID?>, @ViewBuilder content: @escaping (ID) -> Content) {
+        self.items = items.map { Item(id: $0.id, label: $0.label) }
+        _selection = selection
+        self.content = content
+    }
+
+    var body: some View {
+        if wide {
+            let current = selection ?? items.first?.id
+            Page(.frame) {
+                HStack(alignment: .top, spacing: 48) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(items) { item in
+                            Button { withAnimation(.panel) { selection = item.id } } label: {
+                                Text(item.label)
+                                    .type(.body, .medium)
+                                    .foregroundStyle(item.id == current ? .fg : .fgMuted)
+                                    .padding(.horizontal, 14)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .frame(height: 36)
+                                    .background { if item.id == current { Capsule().fill(.surface2).matchedGeometryEffect(id: "pane", in: space) } }
+                                    .contentShape(.capsule)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(item.id == current ? .isSelected : [])
+                        }
+                    }
+                    .frame(width: 176)
+                    if let current {
+                        content(current).id(current).frame(maxWidth: .infinity, alignment: .leading).transition(.opacity)
+                    }
+                }
+            }
+        } else {
+            Page {
+                Pane {
+                    ForEach(items) { item in Row(item.label) { selection = item.id } }
+                }
+            }
+        }
+    }
+}
+
+extension Row where Trail == EmptyView, Lead == EmptyView {
+    /// A row that leads to a page: `Row("Notifications") { … }`.
+    init(_ title: String, value: String? = nil, open: @escaping () -> Void) {
+        self.init(title, note: nil, tone: nil, value: value, chevron: true, action: open)
+    }
+}

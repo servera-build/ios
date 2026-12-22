@@ -55,7 +55,7 @@ struct DatabaseTab: View {
             } else if model.loaded {
                 ScreenMessage(title: "This database cannot be browsed here", detail: "Use the console instead: servera connect.")
             } else {
-                SkeletonRows(rows: 6).padding(20).frame(maxHeight: .infinity, alignment: .top)
+                OldSkeletonRows(rows: 6).padding(20).frame(maxHeight: .infinity, alignment: .top)
             }
         }
         .onChange(of: view) { DBMemory.setView(view.rawValue, for: context.service.id) }

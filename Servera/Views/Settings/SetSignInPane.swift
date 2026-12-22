@@ -17,7 +17,7 @@ struct SetSignInPane: View {
                 LoadableView(state: state, skeletonRows: 2, retry: load) { s in
                     VStack(alignment: .leading, spacing: 18) {
                         CardList {
-                            if s.providers.isEmpty { EmptyRow(text: "None yet: everyone signs in with a password.") }
+                            if s.providers.isEmpty { OldEmptyRow(text: "None yet: everyone signs in with a password.") }
                             ForEach(s.providers) { row($0) }
                         }
                         VStack(alignment: .leading, spacing: 6) {

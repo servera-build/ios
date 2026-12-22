@@ -147,7 +147,7 @@ struct DBRedisData: View {
                 }
             }
         } else {
-            SkeletonRows(rows: 10)
+            OldSkeletonRows(rows: 10)
         }
     }
 
@@ -253,7 +253,7 @@ private struct DBKeySheet: View {
                         } else if let d = detail {
                             content(d)
                         } else {
-                            SkeletonRows(rows: 6)
+                            OldSkeletonRows(rows: 6)
                         }
                         if let failure, detail != nil { Text(failure).font(.ui.footnote).foregroundStyle(Theme.danger) }
                     } else {

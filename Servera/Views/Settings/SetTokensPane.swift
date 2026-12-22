@@ -45,7 +45,7 @@ struct SetTokensPane: View {
             SmallButton(title: "Create Token", primary: true) { creating = true }
         } content: {
             CardList {
-                if made.isEmpty { EmptyRow(text: "No tokens yet.") }
+                if made.isEmpty { OldEmptyRow(text: "No tokens yet.") }
                 ForEach(showExpired ? made : live) { tokenRow($0) }
                 if made.count > live.count {
                     Button(showExpired ? "Hide expired" : "Show \(made.count - live.count) expired") { withAnimation { showExpired.toggle() } }
@@ -230,7 +230,7 @@ private struct SetCreateTokenSheet: View {
                 .background(Theme.field, in: .rect(cornerRadius: Theme.control))
                 .overlay(RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1))
                 CardList {
-                    if rows.isEmpty { EmptyRow(text: "No project matches “\(query)”.") }
+                    if rows.isEmpty { OldEmptyRow(text: "No project matches “\(query)”.") }
                     ForEach(rows) { p in
                         let on = scope.contains(p.id)
                         Button {

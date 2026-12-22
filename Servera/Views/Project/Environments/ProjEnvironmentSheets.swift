@@ -210,7 +210,7 @@ struct ProjSyncEnvironmentSheet: View {
                 ProjMenuField(label: "From", selection: $from, options: sources.map { (Optional($0.id), $0.label) })
                 switch comparison {
                 case .loading:
-                    SkeletonRows(rows: 3)
+                    OldSkeletonRows(rows: 3)
                 case .failed(let reason):
                     Text(reason).font(.ui.subheadline).foregroundStyle(Theme.danger)
                 case .loaded(let data):

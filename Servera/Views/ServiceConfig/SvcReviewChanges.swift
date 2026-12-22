@@ -45,7 +45,7 @@ struct SvcReviewChangesSheet: View {
                     switch entries {
                     case .loading:
                         SkeletonBlock().frame(width: 140, height: 16)
-                        SkeletonRows(rows: 3)
+                        OldSkeletonRows(rows: 3)
                     case .failed(let reason):
                         SvcFailure(text: reason)
                     case .loaded:

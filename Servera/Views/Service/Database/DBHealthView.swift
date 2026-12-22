@@ -27,7 +27,7 @@ struct DBHealthView: View {
                     case .engine(let h): DBEngineDetails(h: h, columns: columns)
                     }
                 } else {
-                    SkeletonRows(rows: 8)
+                    OldSkeletonRows(rows: 8)
                 }
             }
             .padding(16)

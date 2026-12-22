@@ -35,7 +35,7 @@ struct ProjPreviewsSection: View {
             } else if let failure {
                 LoadableView(state: Loadable<Int>.failed(failure), retry: load) { _ in EmptyView() }
             } else {
-                SkeletonRows(rows: 3)
+                OldSkeletonRows(rows: 3)
             }
         }
         .task {

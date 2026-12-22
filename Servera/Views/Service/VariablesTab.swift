@@ -135,7 +135,7 @@ struct VariablesTab: View {
                             .accessibilityHint("The running deployment still has it")
                         }
                         if visible.isEmpty, !data.variables.isEmpty, removed.isEmpty {
-                            EmptyRow(text: "No variables match “\(filter)”")
+                            OldEmptyRow(text: "No variables match “\(filter)”")
                         }
                     }
                 }

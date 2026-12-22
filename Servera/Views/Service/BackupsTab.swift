@@ -131,7 +131,7 @@ struct BackupsTab: View {
             }
             switch backups {
             case .loading:
-                SkeletonRows(rows: 3)
+                OldSkeletonRows(rows: 3)
             case .failed(let reason):
                 DBErrorBox(message: reason) { nonce += 1 }
             case .loaded:
@@ -195,7 +195,7 @@ struct BackupsTab: View {
                 .padding(.top, -6)
                 switch backups {
                 case .loading:
-                    SkeletonRows(rows: 3)
+                    OldSkeletonRows(rows: 3)
                 case .failed(let reason):
                     DBErrorBox(message: reason) { nonce += 1 }
                 case .loaded:

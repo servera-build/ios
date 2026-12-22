@@ -198,7 +198,7 @@ struct SetAccountPane: View {
         } content: {
             LoadableView(state: devices, skeletonRows: 1, retry: load) { list in
                 CardList {
-                    if list.isEmpty { EmptyRow(text: "No app yet.") }
+                    if list.isEmpty { OldEmptyRow(text: "No app yet.") }
                     ForEach(sorted(list)) { d in deviceRow(d) }
                 }
             }

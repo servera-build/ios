@@ -165,7 +165,7 @@ struct DBPGVersionSetting: View {
                     }
                 }
             } else {
-                SkeletonRows(rows: 2)
+                OldSkeletonRows(rows: 2)
             }
         }
         .sheet(isPresented: $rebuilding) {
@@ -501,7 +501,7 @@ struct DBRedisVersionSetting: View {
                     }
                 }
             } else {
-                SkeletonRows(rows: 2)
+                OldSkeletonRows(rows: 2)
             }
         }
         .task(id: "\(context.service.id)-\(nonce)-\(context.dbRunning)") {
@@ -569,7 +569,7 @@ struct DBMySQLVersionSetting: View {
                     }
                 }
             } else {
-                SkeletonRows(rows: 2)
+                OldSkeletonRows(rows: 2)
             }
         }
         .confirmationDialog("Upgrade to \(name) \(target ?? "")?", isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }),

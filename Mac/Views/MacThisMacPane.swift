@@ -28,7 +28,7 @@ struct MacInstallationsSettings: View {
 
     var body: some View {
         CardList {
-            if model.installations.isEmpty { EmptyRow(text: "None yet") }
+            if model.installations.isEmpty { OldEmptyRow(text: "None yet") }
             ForEach(model.installations) { installation in
                 SetItemRow(title: installation.title, detail: installation.userEmail) {
                     DSIcon(.server, size: 18).foregroundStyle(DS.fgMuted).frame(width: 24)

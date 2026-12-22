@@ -23,7 +23,7 @@ struct SetRegistriesPane: View {
                 } content: {
                     CardList {
                         if registries.isEmpty {
-                            EmptyRow(text: "No private registries. Images from public ones pull as they are.")
+                            OldEmptyRow(text: "No private registries. Images from public ones pull as they are.")
                         }
                         ForEach(registries) { r in row(r) }
                     }

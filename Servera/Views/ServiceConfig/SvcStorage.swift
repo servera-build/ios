@@ -490,7 +490,7 @@ struct SvcVolumeBackups: View {
                 }
                 switch backups {
                 case .loading:
-                    SkeletonRows(rows: 3)
+                    OldSkeletonRows(rows: 3)
                 case .failed(let reason):
                     SvcFailure(text: reason)
                 case .loaded(let list) where list.isEmpty:

@@ -23,7 +23,7 @@ struct ServiceSettingsTab: View {
                     SvcConfigEditor(context: context, initial: initial, reloadConfig: load)
                         .id(initial)
                 case .loading:
-                    ScrollView { SkeletonRows(rows: 6).padding(20) }
+                    ScrollView { OldSkeletonRows(rows: 6).padding(20) }
                 case .failed(let reason):
                     ScrollView {
                         LoadableView(state: Loadable<Int>.failed(reason), retry: load) { _ in EmptyView() }.padding(20)

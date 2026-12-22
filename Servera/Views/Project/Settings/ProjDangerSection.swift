@@ -84,7 +84,7 @@ struct ProjDangerSection: View {
                             .padding(.horizontal, KitInset.row)
                             .frame(minHeight: 60)
                         }
-                        if list.isEmpty { EmptyRow(text: "No services") }
+                        if list.isEmpty { OldEmptyRow(text: "No services") }
                     }
                 }
             }

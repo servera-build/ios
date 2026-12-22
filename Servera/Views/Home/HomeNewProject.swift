@@ -310,7 +310,7 @@ private struct HomeRepoPage: View {
                     .padding(16)
                 case .loaded:
                     if shown.isEmpty, !custom {
-                        EmptyRow(text: list.isEmpty ? "Your Git accounts have no repositories yet." : "No repository matches. Paste its address.")
+                        OldEmptyRow(text: list.isEmpty ? "Your Git accounts have no repositories yet." : "No repository matches. Paste its address.")
                     }
                     ForEach(shown) { repo in
                         HomePaletteRow(icon: .provider(repo.provider ?? "github"), busy: busy.map { HomeRepoText.same($0, repo.source) } ?? false) {
@@ -379,7 +379,7 @@ private struct HomeDatabasePage: View {
                         let earlier = q.isEmpty ? [] : (t.versions ?? []).dropFirst().map { (id: "\(t.key)-\($0)", t: t, v: Optional($0)) }
                         return [(id: t.key, t: t, v: nil)] + earlier
                     }.filter { row in HomePalette.matches("\(row.t.name) \(row.t.key) \(row.v ?? row.t.versions?.first ?? "")", q) }
-                    if rows.isEmpty { EmptyRow(text: "No database matches.") }
+                    if rows.isEmpty { OldEmptyRow(text: "No database matches.") }
                     ForEach(rows, id: \.id) { row in
                         let t = row.t
                         let version = row.v
@@ -392,7 +392,7 @@ private struct HomeDatabasePage: View {
                         } action: { model.deployDatabase(t.key, name: t.name, version: version) }
                     }
                 } else {
-                    EmptyRow(text: "Loading…")
+                    OldEmptyRow(text: "Loading…")
                 }
             }
         }
@@ -425,9 +425,9 @@ private struct HomeTemplatePage: View {
         }
         PaneScroll {
             if stacks == nil {
-                CardList { EmptyRow(text: "Loading…") }
+                CardList { OldEmptyRow(text: "Loading…") }
             } else if shown.allSatisfy({ matching($0).isEmpty }) {
-                CardList { EmptyRow(text: "No template matches.") }
+                CardList { OldEmptyRow(text: "No template matches.") }
             }
             ForEach(shown, id: \.self) { c in
                 let items = matching(c)

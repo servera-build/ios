@@ -16,7 +16,7 @@ struct DBMongoData: View {
         Group {
             switch tables {
             case .loading:
-                SkeletonRows(rows: 8).padding(20)
+                OldSkeletonRows(rows: 8).padding(20)
             case .failed(let reason):
                 DBErrorBox(message: reason) { Task { await load() } }.padding(20)
             case .loaded(let list):
@@ -209,7 +209,7 @@ struct DBDocumentsView: View {
                 .opacity(fetching ? 0.7 : 1)
             }
         } else {
-            SkeletonRows(rows: 6)
+            OldSkeletonRows(rows: 6)
         }
     }
 

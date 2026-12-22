@@ -103,7 +103,7 @@ struct ProjActivityFeed: View {
                 } else if let failure {
                     LoadableView(state: Loadable<Int>.failed(failure), retry: load) { _ in EmptyView() }
                 } else {
-                    SkeletonRows(rows: 5)
+                    OldSkeletonRows(rows: 5)
                 }
             }
             .padding(16)

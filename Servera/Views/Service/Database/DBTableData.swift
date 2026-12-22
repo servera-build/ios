@@ -17,7 +17,7 @@ struct DBTableData: View {
         Group {
             switch tables {
             case .loading:
-                SkeletonRows(rows: 8).padding(20)
+                OldSkeletonRows(rows: 8).padding(20)
             case .failed(let reason):
                 DBErrorBox(message: reason) { Task { await load() } }.padding(20)
             case .loaded(let list):
@@ -468,7 +468,7 @@ struct DBRowsView: View {
                     .opacity(fetching ? 0.7 : 1)
             }
         } else {
-            SkeletonRows(rows: 10)
+            OldSkeletonRows(rows: 10)
         }
     }
 
@@ -672,7 +672,7 @@ private struct DBRowSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if hasCut, loadingFull {
-                        SkeletonRows(rows: 6)
+                        OldSkeletonRows(rows: 6)
                     } else {
                         if hasCut, key == nil {
                             DBNote(text: "Long values are shortened to 2,000 characters here; without a primary key the row cannot be read again in full. Use Query for the whole value.")

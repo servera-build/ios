@@ -54,7 +54,7 @@ struct MacBucketOverview: View {
                 } else if let failure {
                     ScreenMessage(title: "Not loaded", detail: failure, action: ("Try Again", { Task { await load() } }))
                 } else {
-                    SkeletonRows(rows: 5)
+                    OldSkeletonRows(rows: 5)
                 }
             }
             .padding(.horizontal, 28)

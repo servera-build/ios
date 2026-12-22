@@ -1,0 +1,313 @@
+import SwiftUI
+
+/// The ground of anything typed in: a step from what it stands on, a black line around it while it
+/// has the keyboard, a red one while what it holds cannot be taken.
+struct FieldGround: ViewModifier {
+    let focused: Bool
+    var wrong = false
+    @Environment(\.isEnabled) private var enabled
+
+    func body(content: Content) -> some View {
+        content
+            .background(focused ? .bg : .field, in: .rect(cornerRadius: Corner.control, style: .continuous))
+            .overlay {
+                if focused || wrong {
+                    RoundedRectangle(cornerRadius: Corner.control, style: .continuous)
+                        .strokeBorder(wrong ? .danger : .fg, lineWidth: 1.5)
+                }
+            }
+            .opacity(enabled ? 1 : 0.6)
+            .animation(.press, value: focused)
+    }
+}
+
+/// One line to type in.
+struct Field: View {
+    let label: String
+    @Binding var text: String
+    var prompt = ""
+    var mono = false
+    var secure = false
+    var wrong = false
+    /// It takes the keyboard when it appears.
+    var focusesFirst = false
+    var submit: (() -> Void)?
+    @FocusState private var focused: Bool
+
+    /// `label` says what it is to a screen reader; what is shown above it is a `FormField`'s.
+    init(_ label: String, text: Binding<String>, prompt: String = "", mono: Bool = false, secure: Bool = false, wrong: Bool = false,
+         focusesFirst: Bool = false, submit: (() -> Void)? = nil) {
+        self.label = label
+        _text = text
+        self.prompt = prompt
+        self.mono = mono
+        self.secure = secure
+        self.wrong = wrong
+        self.focusesFirst = focusesFirst
+        self.submit = submit
+    }
+
+    var body: some View {
+        Group {
+            if secure {
+                SecureField(label, text: $text, prompt: Text(prompt).foregroundStyle(.fgSubtle))
+            } else {
+                TextField(label, text: $text, prompt: Text(prompt).foregroundStyle(.fgSubtle))
+            }
+        }
+        .textFieldStyle(.plain)
+        .type(.body, mono: mono)
+        .foregroundStyle(.fg)
+        .focused($focused)
+        .onSubmit { submit?() }
+        .padding(.horizontal, 14)
+        .frame(height: Size.field)
+        .contentShape(.rect)
+        .onTapGesture { focused = true }
+        .modifier(FieldGround(focused: focused, wrong: wrong))
+        .onAppear { if focusesFirst { focused = true } }
+    }
+}
+
+/// Several lines to type in.
+struct TextArea: View {
+    let label: String
+    @Binding var text: String
+    var prompt = ""
+    var mono = false
+    var lines: ClosedRange<Int> = 3...12
+    @FocusState private var focused: Bool
+
+    init(_ label: String, text: Binding<String>, prompt: String = "", mono: Bool = false, lines: ClosedRange<Int> = 3...12) {
+        self.label = label
+        _text = text
+        self.prompt = prompt
+        self.mono = mono
+        self.lines = lines
+    }
+
+    var body: some View {
+        TextField(label, text: $text, prompt: Text(prompt).foregroundStyle(.fgSubtle), axis: .vertical)
+            .textFieldStyle(.plain)
+            .lineLimit(lines)
+            .type(.body, mono: mono)
+            .foregroundStyle(.fg)
+            .focused($focused)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .modifier(FieldGround(focused: focused))
+    }
+}
+
+/// A field with its name over it, and under it what is wrong or, rarely, a word of help.
+struct FormField<Content: View>: View {
+    let label: String
+    var hint: String?
+    var error: String?
+    @ViewBuilder var content: Content
+
+    init(_ label: String, hint: String? = nil, error: String? = nil, @ViewBuilder content: () -> Content) {
+        self.label = label
+        self.hint = hint
+        self.error = error
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label).type(.body, .medium).foregroundStyle(.fg)
+            content
+            if let line = error ?? hint {
+                Text(line).type(.caption).foregroundStyle(error == nil ? .fgSubtle : .danger).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// On or off, in black and white: green says that something is alive, not that it is switched on.
+struct SwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View { Switch(configuration: configuration) }
+
+    private struct Switch: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            Button { configuration.isOn.toggle() } label: {
+                HStack(spacing: 12) {
+                    configuration.label
+                    Capsule()
+                        .fill(configuration.isOn ? .accent : .surface3)
+                        .frame(width: 44, height: 26)
+                        .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                            Circle()
+                                .fill(configuration.isOn ? AnyShapeStyle(.accentFg) : AnyShapeStyle(.white))
+                                .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+                                .frame(width: 22, height: 22)
+                                .padding(2)
+                        }
+                        .animation(.surface, value: configuration.isOn)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .opacity(enabled ? 1 : 0.5)
+            .accessibilityAddTraits(.isToggle)
+            .accessibilityValue(configuration.isOn ? "On" : "Off")
+            .sensoryFeedback(.selection, trigger: configuration.isOn)
+        }
+    }
+}
+
+extension ToggleStyle where Self == SwitchStyle {
+    static var design: SwitchStyle { SwitchStyle() }
+}
+
+/// A row that is a switch.
+struct SwitchRow: View {
+    let title: String
+    var note: String?
+    @Binding var isOn: Bool
+
+    init(_ title: String, note: String? = nil, isOn: Binding<Bool>) {
+        self.title = title
+        self.note = note
+        _isOn = isOn
+    }
+
+    var body: some View {
+        Row(title, note: note) {
+            Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.design)
+        }
+    }
+}
+
+/// Views of the same thing, or a value with two to four choices: a raised piece travels to the
+/// chosen one.
+struct Segmented<Value: Hashable>: View {
+    let label: String
+    @Binding var selection: Value
+    let options: [(value: Value, label: String)]
+    @Namespace private var space
+
+    init(_ label: String, selection: Binding<Value>, options: [(value: Value, label: String)]) {
+        self.label = label
+        _selection = selection
+        self.options = options
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.value) { option in
+                let on = option.value == selection
+                Button {
+                    withAnimation(.surface) { selection = option.value }
+                } label: {
+                    Text(option.label)
+                        .type(.caption, .medium)
+                        .lineLimit(1)
+                        .foregroundStyle(on ? .fg : .fgMuted)
+                        .padding(.horizontal, 14)
+                        .frame(height: 32)
+                        .background {
+                            if on {
+                                Capsule().fill(.segment).depth(.raised, radius: 16).matchedGeometryEffect(id: "thumb", in: space)
+                            }
+                        }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(.surface2, in: .capsule)
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
+/// One of a few answers that need a line to tell them apart; the chosen one is outlined.
+struct Choice: View {
+    let title: String
+    var text: String?
+    var badge: String?
+    let on: Bool
+    let select: () -> Void
+
+    init(_ title: String, text: String? = nil, badge: String? = nil, on: Bool, select: @escaping () -> Void) {
+        self.title = title
+        self.text = text
+        self.badge = badge
+        self.on = on
+        self.select = select
+    }
+
+    var body: some View {
+        Button(action: select) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(title).type(.body, .semibold).foregroundStyle(.fg)
+                    Spacer(minLength: 0)
+                    if let badge { Text(badge).type(.caption).foregroundStyle(.fgMuted) }
+                }
+                if let text { Text(text).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.surface2, in: .rect(cornerRadius: Corner.card, style: .continuous))
+            .overlay {
+                if on { RoundedRectangle(cornerRadius: Corner.card, style: .continuous).strokeBorder(.fg, lineWidth: 1.5) }
+            }
+            .contentShape(.rect(cornerRadius: Corner.card))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// A value picked from a list, in a row or a form: what is chosen and the system's menu.
+struct PickerButton<Value: Hashable>: View {
+    let label: String
+    @Binding var selection: Value
+    let options: [(value: Value, label: String)]
+    /// As a field of a form: its ground, and the width it is given.
+    var asField = false
+
+    init(_ label: String, selection: Binding<Value>, options: [(value: Value, label: String)], asField: Bool = false) {
+        self.label = label
+        _selection = selection
+        self.options = options
+        self.asField = asField
+    }
+
+    var body: some View {
+        Menu {
+            Picker(label, selection: $selection) {
+                ForEach(options, id: \.value) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                Text(options.first { $0.value == selection }?.label ?? "Choose").type(.body).foregroundStyle(asField ? .fg : .fgMuted).lineLimit(1)
+                if asField { Spacer(minLength: 0) }
+                Icon(.chevronDown, size: 14).foregroundStyle(.fgSubtle)
+            }
+            .padding(.horizontal, asField ? 14 : 0)
+            .frame(height: asField ? Size.field : Size.smallButton)
+            .contentShape(.rect)
+            .background { if asField { RoundedRectangle(cornerRadius: Corner.control, style: .continuous).fill(.field) } }
+        }
+        .menuIndicator(.hidden)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: !asField, vertical: true)
+        .accessibilityLabel(label)
+    }
+}

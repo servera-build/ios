@@ -223,10 +223,10 @@ struct SetGitPane: View {
             if let connectionsError {
                 LoadableView(state: Loadable<Int>.failed(connectionsError), retry: load) { _ in EmptyView() }
             } else if connections == nil {
-                SkeletonRows(rows: 1)
+                OldSkeletonRows(rows: 1)
             } else {
                 CardList {
-                    if list.isEmpty { EmptyRow(text: "None yet.") }
+                    if list.isEmpty { OldEmptyRow(text: "None yet.") }
                     ForEach(list) { c in
                         SetItemRow(title: c.name, detail: "\(SetGit.providerName(c.flavor ?? c.kind)) · as \(c.account)\(c.insecure ? " · plain HTTP, on your network" : "")") {
                             SetMark(name: SetGit.mark(c.flavor ?? c.kind), size: 22)

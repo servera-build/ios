@@ -33,7 +33,7 @@ struct ServersScreen: View {
                 case .loading:
                     VStack(alignment: .leading, spacing: 24) {
                         SkeletonBlock(radius: Theme.card).frame(width: 220, height: 52)
-                        SkeletonRows(rows: 3)
+                        OldSkeletonRows(rows: 3)
                     }
                 case .failed(let reason):
                     LoadableView(state: Loadable<Void>.failed(reason), retry: load) { _ in EmptyView() }

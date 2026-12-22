@@ -78,7 +78,7 @@ struct MacHTTPLog: View {
                 } else if let failure {
                     ScreenMessage(title: "Not loaded", detail: failure, action: ("Try Again", { Task { await load() } }))
                 } else {
-                    SkeletonRows(rows: 6).padding(12)
+                    OldSkeletonRows(rows: 6).padding(12)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

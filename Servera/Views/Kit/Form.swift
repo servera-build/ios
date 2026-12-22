@@ -410,7 +410,7 @@ struct StatusLine: View {
 }
 
 /// A quiet line for an empty list, inside its container.
-struct EmptyRow: View {
+struct OldEmptyRow: View {
     let text: String
 
     var body: some View {
@@ -432,7 +432,7 @@ struct EmptyRow: View {
 }
 
 /// Grey rows standing in for a list that is on its way.
-struct SkeletonRows: View {
+struct OldSkeletonRows: View {
     var rows = 4
 
     var body: some View {
@@ -486,7 +486,7 @@ struct LoadableView<Value, Content: View>: View {
     private var iosBody: some View {
         switch state {
         case .loading:
-            SkeletonRows(rows: skeletonRows)
+            OldSkeletonRows(rows: skeletonRows)
         case .failed(let reason):
             VStack(alignment: .leading, spacing: 12) {
                 Text("Not loaded").font(.ui.headline).foregroundStyle(Theme.fg)
@@ -840,7 +840,7 @@ extension StatusLine {
     }
 }
 
-extension EmptyRow {
+extension OldEmptyRow {
     var macBody: some View {
         Text(text)
             .ds(DS.Text.body)
@@ -851,7 +851,7 @@ extension EmptyRow {
     }
 }
 
-extension SkeletonRows {
+extension OldSkeletonRows {
     var macBody: some View { DSSkeletonRows(rows: rows) }
 }
 

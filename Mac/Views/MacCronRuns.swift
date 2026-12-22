@@ -52,7 +52,7 @@ struct MacCronRuns: View {
                 } else if let failure {
                     Text(failure).font(.subheadline).foregroundStyle(Theme.danger)
                 } else {
-                    SkeletonRows(rows: 3)
+                    OldSkeletonRows(rows: 3)
                 }
             }
         }
