@@ -180,6 +180,13 @@ final class LogDriver {
         look()
     }
 
+    /// It came to where it was told to go. Lines that arrived on the way have moved the end.
+    func arrived() {
+        guard follows else { return moved() }
+        host?.put(last)
+        drifted()
+    }
+
     /// The list moved by itself: nothing about what is read has changed.
     func drifted() { show(); look() }
 
@@ -767,7 +774,7 @@ final class LogScroll: NSScrollView, LogHost {
                 guard let self else { return }
                 self.own = false
                 self.reflectScrolledClipView(self.contentView)
-                self.driver.moved()
+                self.driver.arrived()
             }
         }
     }
@@ -792,6 +799,8 @@ struct LogSurface: UIViewRepresentable {
 final class LogScroll: UIScrollView, LogHost, UIScrollViewDelegate, UIContextMenuInteractionDelegate {
     private let driver: LogDriver
     private var own = false
+    /// On its way to where it was told to go: a throw that ends because of it moved nothing.
+    private var gliding = false
     private var before = CGSize.zero
 
     init(_ driver: LogDriver) {
@@ -821,11 +830,14 @@ final class LogScroll: UIScrollView, LogHost, UIScrollViewDelegate, UIContextMen
     }
 
     func scrollViewDidScroll(_ view: UIScrollView) {
-        if own || !(isTracking || isDragging || isDecelerating) { driver.drifted() } else { driver.moved() }
+        if own || gliding || !(isTracking || isDragging || isDecelerating) { driver.drifted() } else { driver.moved() }
     }
 
-    func scrollViewDidEndDragging(_ view: UIScrollView, willDecelerate: Bool) { if !willDecelerate { driver.moved() } }
-    func scrollViewDidEndDecelerating(_ view: UIScrollView) { driver.moved() }
+    func scrollViewWillBeginDragging(_ view: UIScrollView) { gliding = false }
+    func scrollViewDidEndDragging(_ view: UIScrollView, willDecelerate: Bool) { if !willDecelerate, !gliding { driver.moved() } }
+    func scrollViewDidEndDecelerating(_ view: UIScrollView) { if !gliding { driver.moved() } }
+    func scrollViewDidEndScrollingAnimation(_ view: UIScrollView) { if gliding { gliding = false; driver.arrived() } }
+    func scrollViewShouldScrollToTop(_ view: UIScrollView) -> Bool { gliding = false; return true }
     func scrollViewDidScrollToTop(_ view: UIScrollView) { driver.moved() }
 
     var viewport: CGSize { bounds.size }
@@ -841,7 +853,9 @@ final class LogScroll: UIScrollView, LogHost, UIScrollViewDelegate, UIContextMen
     }
 
     func glide(to offset: CGFloat) {
-        if UIAccessibility.isReduceMotionEnabled { put(offset) } else { setContentOffset(CGPoint(x: 0, y: offset), animated: true) }
+        guard !UIAccessibility.isReduceMotionEnabled else { return put(offset) }
+        gliding = offset != self.offset
+        setContentOffset(CGPoint(x: 0, y: offset), animated: true)
     }
 
     func resize(_ content: CGSize) {

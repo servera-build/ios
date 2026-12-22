@@ -63,7 +63,7 @@ private struct Health: View {
             await model.run(Set(blocks.map(view.ask)), hours: hours, services: (project.services ?? []).map(\.id), domains: domains)
         }
         #if os(macOS)
-        .background { if editing { Color.clear.macKey(53, modifiers: []) { withAnimation(.surface) { editing = false } } } }
+        .background { if editing, !route.showingState { Color.clear.macKey(53, modifiers: []) { withAnimation(.surface) { editing = false } } } }
         #endif
     }
 
