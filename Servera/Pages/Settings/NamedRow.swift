@@ -12,19 +12,25 @@ struct NamedRow<Lead: View, Trail: View>: View {
     var note: String?
     var tone: Tone?
     var value: String?
+    /// The moment behind a value like "3 hr ago", in full under the pointer.
+    var at: Date?
+    /// The name says what the value is, so a long value gives way to it: "Workspace".
+    var isLabel = false
     var action: (() -> Void)?
     @ViewBuilder var lead: Lead
     @ViewBuilder var trail: Trail
     @Environment(\.isWide) private var wide
     @Environment(\.dynamicTypeSize) private var type
 
-    init(_ name: String, aside: String? = nil, note: String? = nil, tone: Tone? = nil, value: String? = nil, action: (() -> Void)? = nil,
+    init(_ name: String, aside: String? = nil, note: String? = nil, tone: Tone? = nil, value: String? = nil, at: Date? = nil, isLabel: Bool = false, action: (() -> Void)? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trail: () -> Trail) {
         self.name = name
         self.aside = aside
         self.note = note
         self.tone = tone
         self.value = value
+        self.at = at
+        self.isLabel = isLabel
         self.action = action
         self.lead = lead()
         self.trail = trail()
@@ -41,13 +47,20 @@ struct NamedRow<Lead: View, Trail: View>: View {
         }
     }
 
+    /// An email address goes on at its dots and its at sign, and is not hyphenated.
+    private static func breaking(_ name: String) -> String {
+        guard let at = name.firstIndex(of: "@") else { return name }
+        return name[..<at].replacing(".", with: ".\u{200B}") + "@\u{200B}" + name[name.index(after: at)...]
+    }
+
     private var line: some View {
         HStack(spacing: 16) {
             lead
             VStack(alignment: .leading, spacing: 2) {
-                (Text(name).font(.step(.body, .medium)).foregroundStyle(.fg)
+                (Text(wide ? name : Self.breaking(name)).font(.step(.body, .medium)).foregroundStyle(.fg)
                     + Text(aside.map { "  \($0)" } ?? "").font(.step(.body)).foregroundStyle(.fgMuted))
                     .lineLimit(wide ? 1 : 3)
+                    .help(name)
                 if let note {
                     Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted).lineLimit(wide ? 1 : 3)
                 }
@@ -56,15 +69,18 @@ struct NamedRow<Lead: View, Trail: View>: View {
                 }
             }
             .multilineTextAlignment(.leading)
+            .layoutPriority(isLabel ? 2 : 0)
             Spacer(minLength: 0)
             if let value, !type.isAccessibilitySize {
                 Text(value).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
                     .layoutPriority(wide ? 0 : 1)
+                    .help(at.map { Format.dateTime($0) } ?? "")
             }
         }
         .padding(.leading, 20)
-        .padding(.trailing, 16)
-        .padding(.vertical, 10)
+        .padding(.trailing, wide ? 16 : 6)
+        // Two lines are as high as one: a list keeps its rhythm.
+        .padding(.vertical, wide ? 8 : 10)
         .frame(minHeight: Size.row)
         .accessibilityElement(children: .combine)
     }
@@ -211,6 +227,20 @@ extension APIError {
     /// Only the dashboard does this: a provider's sign-in needs a browser, an account may have no
     /// password to confirm, and an older installation knows no way for an app to confirm one.
     var onlyInDashboard: Bool { (status == 403 || status == 409) && code != "confirm_identity" && (message ?? "").contains("dashboard") }
+}
+
+/// What stands in a pane until it is known who is signed in, and what they may see.
+struct UnknownPerson: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        if session.user == nil {
+            Group {
+                if let failure = session.failure { PageError(failure, retry: session.load) } else { SkeletonRows(3, marks: true) }
+            }
+            .whenBack(session.load)
+        }
+    }
 }
 
 /// Opens a pane of the dashboard in the browser.

@@ -5,7 +5,10 @@ import SwiftUI
 struct ActivityPane: View {
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
+    @Environment(\.isWide) private var wide
     @State private var narrowed = Narrowed()
+    /// What the entries in view were asked for.
+    @State private var shown = Narrowed()
     @State private var entries: [LogEntry]?
     @State private var people: [LogActor] = []
     @State private var next: String?
@@ -15,6 +18,8 @@ struct ActivityPane: View {
     @State private var open: LogEntry?
 
     fileprivate struct Narrowed: Hashable { var who: UUID?; var kind: String? }
+    /// What a list of entries depends on.
+    private struct Asked: Hashable { let narrowed: Narrowed; let by: UUID? }
     private struct Day { let label: String; var entries: [LogEntry] }
 
     private var kinds: [LogKind] { LogKind.all.filter { session.isAdmin || !$0.installation } }
@@ -29,7 +34,9 @@ struct ActivityPane: View {
 
     var body: some View {
         Group {
-            if !session.isWorkspaceAdmin, !session.isAdmin {
+            if session.user == nil {
+                UnknownPerson()
+            } else if !session.isWorkspaceAdmin, !session.isAdmin {
                 Pane { EmptyRow("The Activity Log is for this workspace’s owners and admins") }
             } else if entries != nil {
                 log
@@ -42,7 +49,13 @@ struct ActivityPane: View {
                 }
             }
         }
-        .task(id: narrowed) { await load() }
+        .overlay(alignment: .topTrailing) {
+            // In the line of the page's name; a phone has that in its bar, and the filter beside the first day.
+            if wide, let entries, !entries.isEmpty || narrowed != Narrowed() {
+                filter.frame(height: Size.target).offset(y: -16 - (max(Size.button, Size.target) + Size.target) / 2)
+            }
+        }
+        .task(id: Asked(narrowed: narrowed, by: session.user?.id)) { await load() }
         .whenBack(load)
         .dialog(item: $open) { EntryDialog(entry: $0) }
     }
@@ -52,7 +65,7 @@ struct ActivityPane: View {
         let days = days
         if days.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                if narrowed != Narrowed() { head("") }
+                if narrowed != Narrowed(), !wide { head("") }
                 Pane {
                     if narrowed == Narrowed() { EmptyRow("Nothing has been changed yet") } else {
                         EmptyRow("Nothing like that has happened") { Button("Show Everything") { narrowed = Narrowed() }.buttonStyle(.pill(.secondary, .small)) }
@@ -63,7 +76,7 @@ struct ActivityPane: View {
             Groups {
                 ForEach(days, id: \.label) { day in
                     VStack(alignment: .leading, spacing: 10) {
-                        head(day.label, filter: day.label == days.first?.label)
+                        head(day.label, filtered: day.label == days.first?.label)
                         Pane {
                             ForEach(day.entries) { entry in LogRow(entry: entry) { open = entry } }
                             if next != nil, day.label == days.last?.label {
@@ -79,15 +92,17 @@ struct ActivityPane: View {
     }
 
     /// A day, quieter than a heading: the log has one after the other. The first has the filter.
-    private func head(_ day: String, filter: Bool = true) -> some View {
+    private func head(_ day: String, filtered: Bool = true) -> some View {
         HStack(spacing: 12) {
             Text(day).type(.body, .medium).foregroundStyle(.fgMuted).accessibilityAddTraits(.isHeader).fixedSize()
             Spacer(minLength: 0)
-            if filter { LogFilter(narrowed: $narrowed, people: people, kinds: kinds) }
+            if filtered, !wide { filter }
         }
         .frame(minHeight: Size.smallButton)
         .padding(.horizontal, 4)
     }
+
+    private var filter: some View { LogFilter(narrowed: $narrowed, people: people, kinds: kinds) }
 
     private func page(_ before: String?) async throws -> LogPage {
         guard let workspace = session.workspace else { throw CancellationError() }
@@ -98,20 +113,28 @@ struct ActivityPane: View {
 
     private func load() async {
         guard session.isWorkspaceAdmin || session.isAdmin else { return }
-        narrowing = entries != nil
+        let asked = narrowed
+        narrowing = entries != nil && asked != shown
         defer { narrowing = false }
         do {
             let first = try await page(nil)
             // Older ones that were asked for stay when there is only something newer.
-            if let shown = entries, let last = first.entries.last, let from = shown.firstIndex(where: { $0.id == last.id }), shown.count > from + 1 {
-                entries = first.entries + shown[(from + 1)...]
+            if asked == shown, let had = entries, let last = first.entries.last, let from = had.firstIndex(where: { $0.id == last.id }), had.count > from + 1 {
+                entries = first.entries + had[(from + 1)...]
             } else {
                 entries = first.entries
                 next = first.next.flatMap { $0.isEmpty ? nil : $0 }
             }
             people = first.actors ?? []
+            shown = asked
             failure = nil
-        } catch { if entries == nil, !Task.isCancelled { failure = error.localizedDescription } }
+        } catch {
+            if Task.isCancelled { return }
+            if entries == nil { failure = error.localizedDescription } else if asked != shown {
+                toasts.fail(error)
+                narrowed = shown
+            }
+        }
     }
 
     private func more() async {
@@ -153,6 +176,7 @@ private struct LogFilter: View {
             Text(says.isEmpty ? "Filter" : says).lineLimit(1)
         }
         .menuStyle(.button)
+        .toggleStyle(.automatic)
         .menuIndicator(.hidden)
         .buttonStyle(.pill(says.isEmpty ? .ghost : .secondary, .small))
         .padding(.trailing, says.isEmpty ? -8 : 0)
