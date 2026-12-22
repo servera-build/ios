@@ -70,6 +70,17 @@ final class VariableStore {
     private(set) var refs: References?
     private(set) var rows: [VariableList.Row] = []
     private(set) var problems: [String: VariableProblem] = [:]
+    /// The project's services that were deleted and can still be put back.
+    var deleted: [VariableProblem.Gone] = [] {
+        didSet {
+            guard deleted != oldValue else { return }
+            gone = deleted + gone.filter { !deleted.contains($0) }
+            settle()
+        }
+    }
+    /// The same, with one that is back until the list knows it again: meanwhile no other service is
+    /// offered in its place.
+    @ObservationIgnored private var gone: [VariableProblem.Gone] = []
     /// What the server says about none of them in particular.
     private(set) var further: [String] = []
     private(set) var busy: Set<String> = []
@@ -82,9 +93,9 @@ final class VariableStore {
         busy = Set(flying.filter { !$0.taken }.flatMap { $0.edit.patch.touched.subtracting($0.edit.patch.remove ?? []) }).union(returning)
         refs = references?.with(now.variables.map(\.key), of: own)
         if let refs {
-            problems = VariableProblem.of(now, refs, in: own).rows
+            problems = VariableProblem.of(now, refs, in: own, deleted: gone).rows
             // Said by the server alone, so as of its last answer.
-            further = VariableProblem.of(answer, refs, in: own).rest
+            further = VariableProblem.of(answer, refs, in: own, deleted: gone).rest
         }
         cell?.typed.references = refs
         adding?.value.references = refs
@@ -108,7 +119,7 @@ final class VariableStore {
 
     func load() async {
         asked += 1
-        let turn = asked
+        let turn = asked, deleted = deleted
         do {
             async let led = everything()
             let read = try await service == nil ? shared() : owned()
@@ -117,6 +128,7 @@ final class VariableStore {
             heard = turn
             if let leads { references = leads }
             answer = read.list
+            gone = deleted
             deployed = read.deployed
             restorable = read.restorable
             failure = nil
@@ -285,7 +297,7 @@ final class VariableStore {
             return
         }
         question = Question(
-            title: "Replace \(lost.count == 1 ? lost[0] : "\(lost.count) sealed values")?",
+            title: "Replace \(lost.count == 1 ? lost[0] : "\(lost.count) Sealed Values")?",
             text: lost.count == 1 ? "It is sealed, so nobody has its value to put back." : "Nobody has their values to put back.",
             action: "Replace", danger: true) { [weak self] in try await self?.commit(VariablePatch(set: set), unread: env.errors) }
     }
@@ -469,7 +481,10 @@ final class VariableStore {
         left = true
         leave()
         sayUnsaved()
-        if let adding, !adding.name.text.isEmpty, let why = refusal(adding) { toasts?.show("\(adding.name.text) was not saved: \(why)", tone: .danger) }
+        if let adding, !adding.value.text.isEmpty {
+            let name = adding.name.text
+            toasts?.show("\(name.isEmpty ? "The new variable" : name) was not added: \(refusal(adding) ?? "It has no name")", tone: .danger)
+        }
         adding = nil
     }
 

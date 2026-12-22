@@ -12,6 +12,7 @@ struct VariablesEditor: View {
     @Environment(\.scenePhase) private var phase
     @Environment(Toasts.self) private var toasts: Toasts?
     @Environment(LiveChanges.self) private var live: LiveChanges?
+    @Environment(InstallationModel.self) private var installation: InstallationModel?
 
     /// With more than this a list has a field to find one in.
     private static let many = 12
@@ -49,19 +50,24 @@ struct VariablesEditor: View {
             AsTextDialog(store: store, text: $0, height: min(420, max(200, room * (wide ? 0.55 : 0.42))))
         }
         .dialog(item: $sheet) { VariableSheet(store: store, of: $0) }
+        .onChange(of: deleted, initial: true) { _, now in store.deleted = now }
         .onAppear { store.toasts = toasts; store.came() }
         .onDisappear { store.went() }
         .onChange(of: phase) { _, now in if now == .background { store.hide() } }
         .task { await store.run(live) }
     }
 
+    private var deleted: [VariableProblem.Gone] {
+        (installation?.deleted?.items ?? []).filter { $0.kind == "service" && $0.projectId == store.project.id }.map { .init(id: $0.id, name: $0.name) }
+    }
+
     /// What can be done with all of them at once.
     private var listMenu: some View {
         RowMenu("More for All Variables") {
-            Button("Edit as Text") { store.editAsText() }
+            Button("Edit as Text…") { store.editAsText() }
             Button("Copy All") { store.copyAll() }.disabled(store.list?.variables.isEmpty != false)
             Button(store.shown ? "Hide Values" : "Show Values") { withAnimation(.surface) { store.shown.toggle() } }
-                .disabled(store.list?.variables.isEmpty != false && store.list?.provided.isEmpty != false)
+                .disabled(store.list?.variables.isEmpty != false)
         }
     }
 
@@ -85,14 +91,8 @@ struct VariablesEditor: View {
             if nothing { EmptyRow("Nothing is called “\(looked)”") }
             if let adding = store.adding {
                 AddingRow(store: store, adding: adding)
-            } else if store.rows.isEmpty {
-                // A phone has no .env file to copy from.
-                EmptyRow(wide ? "No variables yet. A .env file can be pasted here." : "No variables yet") {
-                    Button("Add Variable") { add(nothing) }.buttonStyle(.pill(.primary, .small)).accessibilityIdentifier("variable-new")
-                    listMenu
-                }
             } else {
-                ActionRow("Add Variable", icon: .plus) { add(nothing) } end: { listMenu }.accessibilityIdentifier("variable-new")
+                ActionRow("Add Variable", icon: .plus) { add(nothing) } end: { listMenu }
             }
             if !provided.isEmpty { ProvidedVariables(names: provided, values: list.resolved, open: !looked.isEmpty, shown: store.shown) }
         }

@@ -26,7 +26,7 @@ struct VariableSheet: View {
         self.of = of
         let v = of.key.flatMap { store.list?[$0] }
         // A value that is there is looked at first; one that is not is typed.
-        let choosing = of.key.flatMap { store.problems[$0] }.flatMap { $0.fix == nil ? $0.at : nil }
+        let choosing = of.key.flatMap { store.problems[$0] }.flatMap { $0.fix == nil && $0.gone == nil ? $0.at : nil }
         _name = State(initialValue: TypedText(of.key ?? of.name, isName: true, start: of.key == nil && of.name.isEmpty ? .end : nil))
         _value = State(initialValue: TypedText(
             v?.value ?? "", start: choosing.map { .range($0) } ?? (v?.isSealed == true || (of.key == nil && !of.name.isEmpty) ? .end : nil),
@@ -88,10 +88,17 @@ struct VariableSheet: View {
         .overlay(alignment: .topTrailing) {
             if let v {
                 RowMenu("More for \(v.key)") { VariableFates(store: store, v: v, ask: { question = $0 }, done: { dismiss() }) }
-                    .padding(.top, 18).padding(.trailing, 70)
+                    .padding(.top, 24).padding(.trailing, 70)
             }
         }
         .animation(.surface, value: value.offers)
+        #if os(iOS)
+        // In large text the list would open behind the keyboard.
+        .task(id: value.offers) {
+            guard value.offers, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+            value.reveal(below: 170)
+        }
+        #endif
         .onAppear(perform: wire)
         // Looked at and left: it is not in the open when the app comes back.
         .onChange(of: phase) { _, now in if now == .background, of.key != nil, !changed { dismiss() } }

@@ -51,7 +51,7 @@ final class VariablesUITests: XCTestCase {
         XCTAssertTrue(value.waitForNonExistence(timeout: 5))
 
         // KEY=value typed as the name fills both.
-        app.buttons["variable-new"].tap()
+        app.buttons["Add Variable"].tap()
         let key = field(app, "variable-key")
         XCTAssertTrue(key.waitForExistence(timeout: 5), "Add Variable opened nothing")
         sleep(1)
@@ -68,7 +68,7 @@ final class VariablesUITests: XCTestCase {
         XCTAssertTrue(app.keys["space"].isHittable, "the keyboard went down on the way to the value")
         app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(key.waitForNonExistence(timeout: 5))
-        app.buttons["variable-new"].tap()
+        app.buttons["Add Variable"].tap()
         XCTAssertTrue(key.waitForExistence(timeout: 5))
         sleep(1)
         key.typeText("MADE_HERE=yes")
@@ -81,7 +81,7 @@ final class VariablesUITests: XCTestCase {
 
         // A whole .env file pasted as the name adds all of it.
         UIPasteboard.general.string = "PORT=3000\nNODE_ENV=production\nAPI_NAME=\"api two\"\n"
-        app.buttons["variable-new"].tap()
+        app.buttons["Add Variable"].tap()
         XCTAssertTrue(key.waitForExistence(timeout: 5))
         sleep(1)
         key.typeKey("v", modifierFlags: .command)
@@ -117,8 +117,8 @@ final class VariablesUITests: XCTestCase {
         XCTAssertTrue(value.waitForNonExistence(timeout: 5))
 
         // All of it as text.
-        app.buttons["More"].firstMatch.tap()
-        app.buttons["Edit as Text"].tap()
+        app.buttons["More for All Variables"].tap()
+        app.buttons["Edit as Text…"].tap()
         sleep(2)
         shot(app, "13-text")
     }
@@ -155,7 +155,7 @@ final class VariablesUITests: XCTestCase {
         XCTAssertTrue(from.waitForNonExistence(timeout: 5))
 
         // One after the other at the end of the list.
-        app.buttons["variable-new"].tap()
+        app.buttons["Add Variable"].tap()
         sleep(2)
         app.typeText("FIRST\tone\n")
         XCTAssertTrue(row(app, "FIRST").waitForExistence(timeout: 8), "the new one is not listed")
@@ -165,7 +165,7 @@ final class VariablesUITests: XCTestCase {
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.6)).tap()
         sleep(1)
         shot(app, "w6-closed")
-        XCTAssertTrue(app.buttons["variable-new"].waitForExistence(timeout: 5), "a press beside it did not close the empty row")
+        XCTAssertTrue(app.buttons["Add Variable"].waitForExistence(timeout: 5), "a press beside it did not close the empty row")
 
         // A .env file pasted on the page itself.
         UIPasteboard.general.string = "PORT=3000\nNODE_ENV=production\n"

@@ -131,7 +131,7 @@ private struct GivesWay: ViewModifier {
 private struct InColumn: ViewModifier {
     @Environment(\.isWide) private var wide
     func body(content: Content) -> some View {
-        content.lineSpacing(TypedMetrics.spacing).padding(.vertical, wide ? (36 - TypedMetrics.line) / 2 : 3).frame(maxWidth: .infinity, alignment: .leading)
+        content.lineSpacing(TypedMetrics.spacing).padding(.vertical, wide ? TypedMetrics.room : 3).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -160,6 +160,9 @@ struct VariableRow: View {
     /// On a phone: its sheet.
     let open: () -> Void
     @State private var seen = true
+    @Environment(Session.self) private var session
+    @Environment(Toasts.self) private var toasts
+    @Environment(InstallationModel.self) private var installation: InstallationModel?
     @Environment(\.isWide) private var wide
     @Environment(\.dynamicTypeSize) private var size
 
@@ -231,7 +234,12 @@ struct VariableRow: View {
     private func note(_ problem: VariableProblem) -> some View {
         Wrap(gap: 12, line: 4) {
             Text(problem.text).type(.caption).foregroundStyle(.warning).fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
-            if let fix = problem.fix {
+            if let gone = problem.gone, session.isWorkspaceAdmin {
+                WorkButton("Put Back", .secondary, .small) {
+                    await installation?.putBack(gone.id, name: gone.name, toasts: toasts)
+                    await store.load()
+                }
+            } else if let fix = problem.fix {
                 Button("Use \(fix.path)") { store.mend(v.key, fix.value) }.buttonStyle(.pill(.secondary, .small))
             } else {
                 Button("Choose Another") { if wide { store.open(v.key, replacing: problem.at) } else { open() } }.buttonStyle(.pill(.secondary, .small))

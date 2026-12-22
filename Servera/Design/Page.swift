@@ -6,6 +6,7 @@ struct Page<Content: View>: View {
     var width: PageWidth = .column
     @ViewBuilder var content: Content
     @Environment(\.isWide) private var wide
+    @Environment(Toasts.self) private var toasts: Toasts?
 
     init(_ width: PageWidth = .column, @ViewBuilder content: () -> Content) {
         self.width = width
@@ -18,7 +19,8 @@ struct Page<Content: View>: View {
                 .frame(maxWidth: width.points ?? .infinity, alignment: .leading)
                 .padding(.horizontal, wide ? 32 : 20)
                 .padding(.top, wide ? 40 : 16)
-                .padding(.bottom, 48)
+                // Its end comes clear of the pill of changes.
+                .padding(.bottom, 48 + (toasts?.above ?? 0))
                 .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
