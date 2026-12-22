@@ -161,7 +161,7 @@ private struct Health: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         // As high as what it takes the place of.
-        .frame(height: 36)
+        .frame(height: Size.button)
     }
 
     @ViewBuilder

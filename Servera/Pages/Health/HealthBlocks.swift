@@ -94,7 +94,7 @@ struct HealthBlockView<Actions: View>: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // It is easy to hit and takes no more room than the name.
-                    actions.padding(.vertical, -Size.target / 2)
+                    actions.frame(height: 0)
                 }
                 if !block.description.isEmpty {
                     Text(block.description).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
@@ -118,7 +118,7 @@ struct HealthBlockView<Actions: View>: View {
         // Very large letters have no room for both on one line.
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         return layout {
-            Text(block.shownTitle).type(.body, .medium).foregroundStyle(.fg).lineLimit(1)
+            Text(block.shownTitle).type(.body, .medium).foregroundStyle(.fg).lineLimit(size.isAccessibilitySize ? 2 : 1)
             if let aside { Text(aside).type(.body).foregroundStyle(.fgMuted).lineLimit(1) }
         }
         .accessibilityAddTraits(.isHeader)

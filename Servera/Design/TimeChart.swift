@@ -92,8 +92,11 @@ struct TimeChart: View {
     @State private var allNames = false
     @Environment(\.chartClock) private var shared
     @Environment(\.ground) private var ground
-    @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 54
-    @ScaledMetric(relativeTo: .caption) private var foot: CGFloat = 26
+    @ScaledMetric(relativeTo: .caption) private var grown: CGFloat = 1
+    /// How large the marks are: they stop growing before they cover a drawing this small.
+    private var scale: CGFloat { min(grown, 4 / 3) }
+    private var gutter: CGFloat { 54 * scale }
+    private var foot: CGFloat { 26 * scale }
 
     init(_ label: String, times: [Date], series: [Series], unit: ChartUnit, step: TimeInterval = 60, span: ClosedRange<Date>? = nil, limit: Double? = nil,
          height: CGFloat = 220, legend: Bool = true, empty: String = "Nothing measured in this range", note: String? = nil, bare: Bool = false,
@@ -164,7 +167,7 @@ struct TimeChart: View {
                 #endif
             }
             .frame(height: height)
-            // The marks of a drawing this small stop growing before they cover it; everything is spoken as well.
+            // What is not readable at this size is spoken.
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .zIndex(1)
             if legend, series.count > 1 { names }
@@ -199,7 +202,7 @@ struct TimeChart: View {
                 context.fill(Path(CGRect(x: plot.left, y: y.rounded() - 0.5, width: plot.width, height: 1)), with: .style(tick.at == 0 ? Ink.borderStrong : Ink.border))
                 if measured { context.draw(Text(tick.label).font(.step(.micro)).monospacedDigit().foregroundStyle(.fgSubtle), at: CGPoint(x: 0, y: y), anchor: .leading) }
             }
-            for mark in TimeTicks.marks(from: plot.from, until: plot.until, width: plot.width, room: plot.left, scale: gutter / 54, measure: { words(context, $0).measure(in: CGSize(width: 200, height: 40)).width }) {
+            for mark in TimeTicks.marks(from: plot.from, until: plot.until, width: plot.width, room: plot.left, scale: scale, measure: { words(context, $0).measure(in: CGSize(width: 200, height: 40)).width }) {
                 context.draw(words(context, mark.name), at: CGPoint(x: plot.left + mark.x, y: plot.top + plot.tall + foot / 2 + 3), anchor: .center)
             }
             if let limit {
