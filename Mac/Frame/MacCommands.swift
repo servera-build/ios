@@ -108,7 +108,7 @@ struct ShortcutsDialog: View {
         ("Search", ["⌘", "K"]), ("Add", ["⌘", "N"]), ("New project", ["⇧", "⌘", "N"]),
         ("Go to a place in the bar", ["⌘", "1–9"]), ("Step back", ["Esc"]),
         ("Zoom the map", ["⌘", "+ −"]), ("Show everything on the map", ["⇧", "⌘", "0"]),
-        ("Deploy changes", ["⇧", "↩"]), ("Filter logs or variables", ["/"]), ("Run a query", ["⌘", "↩"]),
+        ("Deploy changes", ["⇧", "↩"]), ("Search this page", ["/"]), ("Run a query", ["⌘", "↩"]),
         ("Show these shortcuts", ["⌘", "/"]),
     ]
 

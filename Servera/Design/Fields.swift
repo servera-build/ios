@@ -61,7 +61,7 @@ struct Field: View {
         .focused($focused)
         .modifier(Submits(submit: submit))
         .padding(.horizontal, 14)
-        .frame(height: Size.field)
+        .frame(minHeight: Size.field)
         .contentShape(.rect)
         .onTapGesture { focused = true }
         .modifier(FieldGround(focused: focused, wrong: wrong))

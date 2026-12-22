@@ -216,13 +216,14 @@ struct Places {
         let place = place.page == .newProject ? Place() : place
         guard place.page == nil else { return nil }
         if place.distance == 2, let id = place.project {
-            let project = model.open(id), places: [ServicePlace]
+            let project = model.open(id)
+            let reads = session.reads(project), places: [ServicePlace]
             if let item = project.item(place.service) {
-                places = ServicePlace.of(item, reads: session.reads)
+                places = ServicePlace.of(item, reads: reads)
             } else if let item = project.item(volume: place.volume) {
                 places = ServicePlace.ofVolume(database: item.service.kind == "database")
             } else if let preview = model.preview(place.service, in: id) {
-                places = ServicePlace.of(preview, reads: session.reads)
+                places = ServicePlace.of(preview, reads: reads)
             } else {
                 return nil
             }

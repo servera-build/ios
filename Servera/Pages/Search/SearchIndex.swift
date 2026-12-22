@@ -166,7 +166,7 @@ struct SearchIndex {
         func to(_ place: ServicePlace, _ section: String? = nil, row: String? = nil) -> SearchLine.Lead {
             Self.to(s.at.project, s.at.environment) { $0.service = s.id; $0.servicePlace = place; $0.section = section; if let row { $0.asked.requests = row } }
         }
-        let places = ServicePlace.of(kind: s.kind.kind, code: s.kind.source == "code", standby: s.kind.standby).filter { !s.look || !$0.hidden }
+        let places = ServicePlace.of(kind: s.kind.kind, code: s.kind.source == "code", standby: s.kind.standby).filter { !s.look || !$0.holdsSecrets }
         return Self.places(s.kind.kind, places, { p, words in
             SearchLine(id: "\(id):\(p.rawValue)", name: p.label, words: words, place: s.place, within: within, of: s.of, far: far, icon: .icon(.settings), leads: to(p))
         }, near: s.near) + SearchSettings.service.filter { $0.fits(s.kind) }.map { e in
@@ -196,8 +196,8 @@ struct SearchIndex {
                        leads: Self.to(project, w.at.environment) { $0.volume = volume; $0.servicePlace = place })
         }
         return Self.places("volume", ServicePlace.ofVolume(database: ofDatabase), { line($0.rawValue, .init(Self.label($0, volume: true), $1), $0) }, near: Self.here)
-            + SearchSettings.volume.map { line($0.name, $0, .settings) }
-            + (ofDatabase ? [] : SearchSettings.volumeBackups.map { line($0.name, $0, .backups) })
+            // That of a database is moved and backed up as the database.
+            + (ofDatabase ? [] : SearchSettings.volume.map { line($0.name, $0, .settings) } + SearchSettings.volumeBackups.map { line($0.name, $0, .backups) })
     }
 
     private func parts(_ project: Host, far: Bool) -> [SearchLine] {
@@ -207,13 +207,13 @@ struct SearchIndex {
                        of: [project.name], kind: entry.kind, part: true, far: far, near: near, icon: .icon(icon),
                        leads: Self.to(project.id, environment) { $0.projectPlace = place; $0.projectPane = pane })
         }
-        let looks = w.projects.first { $0.id == project.id }.map { Self.role(in: $0, w) == "viewer" } ?? false
+        let role = w.projects.first { $0.id == project.id }.flatMap { Self.role(in: $0, w) }
         let icons: [ProjectPlace: Icons] = [.services: .network, .logs: .scrollText, .health: .chartNoAxesColumn, .settings: .settings]
         return ProjectPlace.allCases.compactMap { place in
             SearchSettings.projectPlaces[place].map { line($0, icons[place] ?? .settings, place, nil, project.near + Self.place - (place == .settings ? 1 : 0)) }
         // Its own name comes before that of a service nobody named.
-        } + ProjectPane.allCases.filter { $0 != .variables || !looks }.flatMap { pane in
-            (SearchSettings.project[pane] ?? []).map { line($0, .settings, .settings, pane, project.near + (pane == .general ? Self.place - 1 : 0)) }
+        } + ProjectPane.allCases.filter { $0 != .variables || role != "viewer" }.flatMap { pane in
+            (SearchSettings.project[pane] ?? []).filter { $0.fits(role: role) }.map { line($0, .settings, .settings, pane, project.near + (pane == .general ? Self.place - 1 : 0)) }
         }
     }
 
@@ -307,7 +307,7 @@ struct SearchIndex {
         let place = Place(home: .settings, pane: pane)
         let near = Self.everywhere + (w.at == place ? 0 : Self.seen(w, .pane, pane.rawValue) / 10)
         // What an administrator sets in a pane that everyone has is not there for the rest.
-        let inside = pane == .notifications && !w.admin ? [] : (SearchSettings.installation[pane] ?? []).dropFirst()
+        let inside = pane == .notifications && !w.admin ? [] : (SearchSettings.installation[pane] ?? []).dropFirst().filter { $0.fits(role: w.role, twoStep: w.twoStep) }
         return [SearchLine(id: "pane:\(pane.rawValue)", name: itself.name, words: itself.words, place: "Settings", near: near + Self.place - 1, icon: .icon(.settings), leads: .to(place))]
             + inside.map {
                 SearchLine(id: "pane:\(pane.rawValue):\($0.name)", name: $0.name, words: $0.words, place: itself.name, within: "Settings", part: true, near: near,

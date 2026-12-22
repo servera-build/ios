@@ -13,7 +13,7 @@ struct ServiceStage: View {
     @State private var ownFoot = false
 
     private var current: ServicePlace {
-        ServicePlace.of(item, reads: session.reads).contains(place.servicePlace) ? place.servicePlace : .overview
+        ServicePlace.of(item, reads: session.reads(project)).contains(place.servicePlace) ? place.servicePlace : .overview
     }
 
     var body: some View {

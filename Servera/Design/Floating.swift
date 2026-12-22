@@ -277,6 +277,9 @@ struct FloatLayer<Content: View>: View {
     var dims = false
     let close: () -> Void
     @ViewBuilder var content: Content
+    @Environment(\.accessibilityReduceMotion) private var still
+    /// Only what floats grows into its place; the page behind it darkens where it stands.
+    @State private var there = false
 
     var body: some View {
         ZStack(alignment: alignment) {
@@ -290,13 +293,15 @@ struct FloatLayer<Content: View>: View {
                 .compositingGroup()
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
+                .scaleEffect(there || still ? 1 : 0.97, anchor: UnitPoint(alignment))
                 .padding(inset)
         }
+        .onAppear { withAnimation(.surface) { there = true } }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
         #if os(macOS)
         .onExitCommand(perform: close)
         #endif
-        .transition(.asymmetric(insertion: .scale(scale: 0.97, anchor: UnitPoint(alignment)).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 }
 
@@ -318,10 +323,24 @@ final class Toasts {
         var tone: Tone = .success
         var actionTitle: String?
         var action: (() -> Void)?
+        /// Nobody waits for it: it shows on the page, never over what a dialog asks.
+        var news = false
         static func == (a: Note, b: Note) -> Bool { a.id == b.id }
     }
 
     private(set) var notes: [Note] = []
+    /// Where they can show: the page, and a dialog over it. Only the one in front does, so that a note is
+    /// not there twice.
+    final class Place { weak var below: Place? }
+    private weak var front: Place?
+
+    func show(in place: Place) { if front !== place { place.below = front; front = place } }
+    func leave(_ place: Place) { if front === place { front = place.below } }
+    func notes(in place: Place, page: Bool) -> [Note] {
+        let front = front == nil || front === place
+        return notes.filter { $0.news ? page : front }
+    }
+
     /// Pills that float at the foot of a page: toasts show above them where they would cover one.
     private var pills: Set<UUID> = []
     var above: CGFloat { pills.isEmpty ? 0 : 56 }
@@ -330,16 +349,18 @@ final class Toasts {
         if shows { pills.insert(id) } else if pills.contains(id) { pills.remove(id) }
     }
 
-    func show(_ text: String, tone: Tone = .success, stays: Bool = false, action: String? = nil, perform: (() -> Void)? = nil) {
-        let note = Note(text: text, tone: tone, actionTitle: action, action: perform)
+    @discardableResult
+    func show(_ text: String, tone: Tone = .success, stays: Bool = false, news: Bool = false, action: String? = nil, perform: (() -> Void)? = nil) -> UUID {
+        let note = Note(text: text, tone: tone, actionTitle: action, action: perform, news: news)
         // In an update of its own: with one that closes a dialog and turns the page, it would never appear.
         Task { withAnimation(.panel) { notes = Array((notes + [note]).suffix(3)) } }
         // An error stays until it is read, and so does what `stays`.
-        guard tone != .danger, !stays else { return }
+        guard tone != .danger, !stays else { return note.id }
         Task {
             try? await Task.sleep(for: .seconds(action == nil && tone != .danger ? 3.5 : 10))
             remove(note.id)
         }
+        return note.id
     }
 
     func fail(_ error: Error) { show(error.localizedDescription, tone: .danger) }
@@ -351,7 +372,10 @@ final class Toasts {
 /// Where toasts show: at the foot, on a wide window in its right corner, as the dashboard has them.
 struct ToastLayer: ViewModifier {
     var corner = false
+    /// The page's own, not that of a dialog over it.
+    var page = false
     @State private var width: CGFloat = 0
+    @State private var place = Toasts.Place()
     @Environment(Toasts.self) private var toasts: Toasts?
     @Environment(\.foot) private var foot
 
@@ -359,7 +383,7 @@ struct ToastLayer: ViewModifier {
         content.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }.overlay(alignment: corner ? .bottomTrailing : .bottom) {
             if let toasts {
                 VStack(alignment: corner ? .trailing : .center, spacing: 8) {
-                    ForEach(toasts.notes) { note in
+                    ForEach(toasts.notes(in: place, page: page)) { note in
                         HStack(spacing: 10) {
                             switch note.tone {
                             case .success: DrawnCheck(size: 16).foregroundStyle(.success)
@@ -390,5 +414,7 @@ struct ToastLayer: ViewModifier {
                 .animation(.panel, value: toasts.above)
             }
         }
+        .onAppear { toasts?.show(in: place) }
+        .onDisappear { toasts?.leave(place) }
     }
 }

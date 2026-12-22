@@ -10,9 +10,26 @@ enum SearchSettings {
         let words: String
         /// What it is as good as called.
         let kind: String?
+        /// Who has it: everyone, without it.
+        let needs: Needs?
 
-        init(_ name: String, _ words: String = "", _ kind: String? = nil) { (self.name, self.words, self.kind) = (name, words, kind) }
+        init(_ name: String, _ words: String = "", _ kind: String? = nil, needs: Needs? = nil) {
+            (self.name, self.words, self.kind, self.needs) = (name, words, kind, needs)
+        }
+
+        /// Whether what it leads to is there for this person.
+        func fits(role: String?, twoStep: Bool = false) -> Bool {
+            switch needs {
+            case .owner: role == "owner"
+            case .admin: role == "owner" || role == "admin"
+            case .twoStep: twoStep
+            case nil: true
+            }
+        }
     }
+
+    /// An admin of the workspace, its owner, or whoever signs in with a second step.
+    enum Needs: Sendable { case admin, owner, twoStep }
 
     /// The panes of Settings: the pane itself, then what is set in it.
     static let installation: [SettingsPane: [Entry]] = [
@@ -21,8 +38,8 @@ enum SearchSettings {
             .init("Name and picture", "display name rename avatar photo image"),
             .init("Email", "mail address"),
             .init("Password", "change password reset password"),
-            .init("Two-Step Sign-In", "2fa two factor mfa totp authenticator otp security"),
-            .init("Recovery Codes", "two step backup codes"),
+            .init("Two-step sign-in", "2fa two factor mfa totp authenticator otp security"),
+            .init("Recovery codes", "two step backup codes", needs: .twoStep),
             .init("Where you are signed in", "sessions browsers devices sign out everywhere"),
             .init("Connect iPhone or Mac", "apps ios ipad mobile phone pair qr"),
         ],
@@ -31,7 +48,7 @@ enum SearchSettings {
         ],
         .notifications: [
             .init("Notifications", "alerts channel slack discord telegram email webhook notify"),
-            .init("Email Server", "smtp mail sender"),
+            .init("Email server", "smtp mail sender"),
         ],
         .backups: [
             .init("Backups", "restore disaster recovery"),
@@ -42,25 +59,25 @@ enum SearchSettings {
         .domains: [
             .init("Domains", "domain dns address hostname https certificate tls ssl"),
             .init("Dashboard", "dashboard address panel domain url own domain"),
-            .init("New Services", "addresses of new services base domain wildcard generated domain apps"),
+            .init("New services", "addresses of new services base domain wildcard generated domain apps"),
             .init("Cloudflare", "dns tunnel proxy"),
         ],
         .sources: [
             .init("Sources", "git repositories images"),
             .init("GitHub", "github app organization repositories"),
             .init("Git servers", "gitlab gitea forgejo bitbucket"),
-            .init("Registries", "docker hub ghcr container registry private images credentials"),
+            .init("Container registries", "docker hub ghcr registry private images credentials"),
         ],
         .people: [
             .init("People", "users workspace", "team"),
             .init("Members", "team users roles owner admin viewer remove leave"),
-            .init("Invitations", "invite people add member"),
-            .init("Workspace name and picture", "rename workspace logo icon"),
-            .init("Delete workspace", "remove workspace"),
+            .init("Invite People", "invitations add member", needs: .admin),
+            .init("Workspace", "name and picture rename logo icon", needs: .admin),
+            .init("Delete Workspace…", "remove workspace", needs: .owner),
         ],
         .signIn: [
             .init("Sign-In", "login authentication security"),
-            .init("Identity providers", "sso single sign on oidc saml openid google okta entra azure microsoft keycloak"),
+            .init("Add Provider", "identity providers sso single sign on oidc saml openid google okta entra azure microsoft keycloak"),
             .init("Passwords", "disable passwords sso only"),
             .init("SCIM", "provisioning directory sync groups"),
         ],
@@ -77,10 +94,10 @@ enum SearchSettings {
     /// What is set in a pane of a project's Settings. The first of a pane is the pane itself, but for General.
     static let project: [ProjectPane: [Entry]] = [
         .general: [
-            .init("Project name", "rename project", "name"),
-            .init("Project picture", "logo icon image"),
-            .init("Move to workspace", "transfer project"),
-            .init("Delete project", "remove project danger", "delete"),
+            .init("Project name", "rename project", "name", needs: .admin),
+            .init("Project picture", "logo icon image", needs: .admin),
+            .init("Move to workspace", "transfer project", needs: .admin),
+            .init("Delete Project…", "remove project danger", "delete", needs: .admin),
         ],
         .variables: [
             .init("Shared Variables", "env environment variables secrets config"),
@@ -91,7 +108,7 @@ enum SearchSettings {
             .init("Build logs on GitHub", "checks pull request public details"),
         ],
         .access: [
-            .init("Access", "project tokens ci"),
+            .init("Tokens", "project access api ci"),
         ],
         .webhooks: [
             .init("Webhooks", "events callback http slack discord notify"),
@@ -169,7 +186,7 @@ enum SearchSettings {
         .init("database", "Update automatically", "auto update newest image maintenance window patch", row: "source.autoUpdate", database),
         .init("networking", "Domains", "public network custom domain address url hostname https tls ssl certificate dns protect team only rate limit cloudflare proxy expose publish", app),
         .init("networking", "Port", "listen http target port expose", row: "networking.port", app),
-        .init("networking", "TCP proxy", "public port external connect from outside expose", app),
+        .init("networking", "TCP Proxy", "public port external connect from outside expose", app),
         .init("networking", "Public access", "tcp proxy public port external connect from outside internet tls expose publish", row: "public", database),
         .init("networking", "Private address", "private network internal hostname private dns", row: "private", running),
         .init("deploy", "Start command", "run cmd entrypoint", row: "deploy.startCommand", { started($0) || database($0) }),
@@ -195,8 +212,8 @@ enum SearchSettings {
         .init("database", "Connection pooling", "pgbouncer pooler pool max connections", row: "pooling", engine("postgres")),
         .init("database", "Extensions", "pgvector vector postgis timescaledb pg_cron", row: "extensions", engine("postgres")),
         // The section has a place of its own, Backups.
-        .init("backups", "Backup schedule", "automatic backups daily hourly", database),
-        .init("backups", "Keep backups for", "retention days", database),
+        .init("backups", "Back up", "backup schedule automatic backups daily hourly", database),
+        .init("backups", "Keep for", "keep backups for retention days", database),
         .init("backups", "Point-in-time recovery", "pitr wal archive restore", engine("postgres")),
         .init("backups", "Test a restore", "drill verify check backups", database),
         .init("alerts", "Alerts", "monitor threshold notify", running),
@@ -204,7 +221,7 @@ enum SearchSettings {
 
     /// What else the places of a service or a volume are called.
     static let places: [ServicePlace: String] = [
-        .overview: "metrics status usage cpu memory requests address connection string",
+        .overview: "metrics status usage cpu memory requests address",
         .code: "files editor function source",
         .data: "tables rows query sql browse keys collections",
         .deployments: "history builds releases rollback roll back previous version",
@@ -216,7 +233,7 @@ enum SearchSettings {
 
     /// The first place of these shows other things than that of an app.
     static let first: [String: String] = [
-        "database": "metrics status usage cpu memory address connection string url",
+        "database": "metrics status usage cpu memory address connect connection string url credentials username user login host",
         "bucket": "endpoint region access key secret credentials connect connection s3 url objects files size",
         "volume": "overview size space full disk",
     ]
@@ -224,11 +241,11 @@ enum SearchSettings {
     static let called: [ServicePlace: String] = [.variables: "env", .backups: "restore"]
 
     /// A volume's settings, all in its last place.
-    static let volume: [Entry] = [.init("Mount path", "folder directory attach"), .init("Server", "move to another server node machine")]
+    static let volume: [Entry] = [.init("Mounted at", "mount path folder directory attach"), .init("Server", "move to another server node machine")]
     /// And in its Backups, which a volume of a database does not have.
     static let volumeBackups: [Entry] = [
-        .init("Backup schedule", "automatic backups daily hourly"),
-        .init("Keep backups for", "retention days"),
-        .init("Pause while copying", "stop service during backup consistent"),
+        .init("Back up", "backup schedule automatic backups daily hourly"),
+        .init("Keep for", "keep backups for retention days"),
+        .init("While copying", "pause while copying stop service during backup consistent"),
     ]
 }

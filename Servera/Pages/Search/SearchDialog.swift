@@ -10,6 +10,7 @@ struct SearchDialog: View {
     @Environment(Session.self) private var session
     @Environment(Route.self) private var route
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var letters
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     #endif
@@ -53,7 +54,11 @@ struct SearchDialog: View {
                 .textInputAutocapitalization(.never)
                 .submitLabel(.go)
                 #endif
-                .onSubmit { choose(choice.current) }
+                .onSubmit {
+                    // With nothing to open yet, one goes on typing.
+                    if choice.current == nil || choice.current?.leads == .does(.again) { focused = true }
+                    choose(choice.current)
+                }
                 .onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown, .escape], phases: [.down, .repeat]) { press in key(press) }
                 #if os(macOS)
                 .background { Color.clear.modifier(OpensInWindow { choose(choice.current, window: true) }) }
@@ -64,7 +69,8 @@ struct SearchDialog: View {
             #endif
         }
         .padding(.horizontal, 20)
-        .frame(height: 64)
+        .padding(.top, letters.isAccessibilitySize ? 12 : 0)
+        .frame(minHeight: 64)
         .onChange(of: text) { choice.reset() }
     }
 
@@ -86,6 +92,7 @@ struct SearchDialog: View {
         var w = SearchWorld(installation: model.installation)
         w.admin = session.isAdmin
         w.role = session.workspace?.role
+        w.twoStep = session.user?.twoStep == true
         w.projects = model.projects ?? []
         w.servers = session.isAdmin ? servers.map { ($0.id, $0.name) } : []
         w.workspaces = session.workspaces
@@ -262,6 +269,7 @@ private struct SearchRow: View {
     /// `true` for a window of its own.
     let choose: (Bool) -> Void
     @Environment(InstallationModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var text
 
     var body: some View {
         let chosen = shows && choice.current?.id == line.id
@@ -274,7 +282,7 @@ private struct SearchRow: View {
         } label: {
             HStack(spacing: 12) {
                 mark.frame(width: 24, height: 24).foregroundStyle(line.danger ? .danger : .fgMuted)
-                HStack(spacing: 8) {
+                (text.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))) {
                     Text(line.name).type(.lead).foregroundStyle(line.danger ? .danger : .fg).layoutPriority(1)
                     if let place = line.place { Text(place).type(.body).foregroundStyle(.fgSubtle) }
                 }
@@ -318,17 +326,18 @@ private struct OpensInWindow: ViewModifier {
 /// Search over a laptop's page.
 private struct SearchLayer: View {
     let close: (SearchLine.Lead?) -> Void
-    @State private var window = CGSize.zero
 
     var body: some View {
         // Nine rows, the line under the field and the space at the end.
         let full = 64 + 1 + CGFloat(SearchDialog.rows) * (Size.target > 40 ? 50 : 44) + 18
-        let top = min(window.height * 0.14, max(16, window.height - full - 16))
-        FloatLayer(inset: EdgeInsets(top: top, leading: 16, bottom: 16, trailing: 16), dims: true) { close(nil) } content: {
-            SearchDialog(close: close)
-                .frame(width: min(640, max(320, window.width - 32)), height: min(full, max(200, window.height - top - 16)))
+        GeometryReader { window in
+            let top = min(window.size.height * 0.14, max(16, window.size.height - full - 16))
+            FloatLayer(inset: EdgeInsets(top: top, leading: 16, bottom: 16, trailing: 16), dims: true) { close(nil) } content: {
+                SearchDialog(close: close)
+                    .frame(width: min(640, max(320, window.size.width - 32)), height: min(full, max(200, window.size.height - top - 16)))
+            }
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { window = $0 }
+        .transition(.opacity)
     }
 }
 

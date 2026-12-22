@@ -24,6 +24,9 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
     var id: Self { self }
     var label: String { rawValue.capitalized }
 
+    /// Whoever may only look has none of these (ADR 0042).
+    var holdsSecrets: Bool { self == .data || self == .variables }
+
     /// The first one always answers "is it all right?".
     static func of(_ item: CanvasService) -> [ServicePlace] {
         of(kind: item.service.kind, code: item.config?.source?.type == "code", standby: item.service.standbyOf != nil)
@@ -44,11 +47,8 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 
     /// Whoever only looks has none where there is nothing but secrets, or the rows of a database.
-    static func of(_ item: CanvasService, reads: Bool) -> [ServicePlace] { of(item).filter { reads || !$0.hidden } }
-    static func of(_ preview: ServicePreview, reads: Bool) -> [ServicePlace] { of(preview).filter { reads || !$0.hidden } }
-
-    /// Not a viewer's to open.
-    var hidden: Bool { self == .data || self == .variables }
+    static func of(_ item: CanvasService, reads: Bool) -> [ServicePlace] { of(item).filter { reads || !$0.holdsSecrets } }
+    static func of(_ preview: ServicePreview, reads: Bool) -> [ServicePlace] { of(preview).filter { reads || !$0.holdsSecrets } }
 
     /// A volume's. A database's is backed up as the database, in its own Backups.
     static func ofVolume(database: Bool) -> [ServicePlace] { database ? [.overview, .settings] : [.overview, .backups, .settings] }

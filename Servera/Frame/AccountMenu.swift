@@ -107,10 +107,10 @@ struct Avatar: View {
                 Image(uiImage: picture).resizable().scaledToFill()
             } else {
                 Text(letters)
-                    .font(.system(size: size * 0.4, weight: .semibold))
-                    .foregroundStyle(.bg)
+                    .font(.system(size: size * 0.44, weight: .semibold))
+                    .foregroundStyle(.fgMuted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.fg)
+                    .background(.surface3)
             }
         }
         .frame(width: size, height: size)

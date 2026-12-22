@@ -190,7 +190,7 @@ expect(top("volume", home), ["pgdata · postgres · storefront"])
 expect(top("environment", map), ["staging · Environments"])
 expect(top("server", home, 2), ["fsn1-a · Servers", "Servers"])
 expect(top("backend", home), ["api · storefront"])
-expect(top("work", home, 2), ["worker · storefront", "Workspace name and picture · People"])
+expect(top("work", home, 2), ["worker · storefront", "Workspace · People"])
 @MainActor func visit(_ change: (inout Place) -> Void) -> SearchVisit { var place = Place(); change(&place); return SearchVisit(place, opening: prod)! }
 let visited = with(home) { $0.visits = [visit { $0.project = id("p-analytics"); $0.service = id("analytics/api") }] }
 expect(top("api", visited, 2), ["api · analytics", "api · storefront"])
@@ -207,9 +207,9 @@ expect(top("acme storefront", second), ["storefront"])
 
 // Settings
 @MainActor func at(_ query: String) -> String { "\(says(first(query, home))) > \(first(query, home).target?.pane?.rawValue ?? first(query, home).target?.home.rawValue ?? "")" }
-expect(at("2fa"), "Two-Step Sign-In · You > you")
+expect(at("2fa"), "Two-step sign-in · You > you")
 expect(at("password"), "Password · You > you")
-expect(at("smtp"), "Email Server · Notifications > notifications")
+expect(at("smtp"), "Email server · Notifications > notifications")
 expect(at("gitlab"), "Git servers · Sources > sources")
 expect(at("audit"), "Activity Log · Settings > activity")
 expect(at("settings"), "Settings > settings")
@@ -238,10 +238,10 @@ do {
     expect(named < guessed)
 }
 // In the nearest service that has them, when what is open does not
-expect(top("retention", inApi), ["Keep backups for · postgres"])
+expect(top("retention", inApi), ["Keep for · postgres"])
 expect(top("postgis", inApi), ["Extensions · postgres"])
 expect(top("bun", inApi), ["Runtime · ingest · analytics"])
-expect(top("connection string", inApi), ["Connection · postgres"])
+expect(top("connection string", inApi), ["Overview · postgres"])
 expect(first("restore drill", inApi).target?.servicePlace, .backups)
 expect(top("endpoint", with(home) { $0.projects = [shop, project("media", [Sv(name: "uploads", kind: "bucket", template: "bucket", source: "")])] }), ["Overview · uploads · media"])
 expect(top("dockerfile", with(home) { $0.projects = [project("site", [Sv(name: "web", source: "image")]), shop] }), ["Dockerfile path · api · storefront"])
@@ -253,7 +253,7 @@ let more = with(home) {
 expect(top("api logs", more), ["Logs · api · shop"])
 expect(top("api gateway logs", more), ["Logs · api-gateway · shop"])
 expect(top("docs memory", with(more) { $0.projects += [analytics, shop] }, 2), ["Health · docs", "Memory limit · site · docs"])
-expect(top("delete docs", more), ["Delete project · docs"])
+expect(top("delete docs", more), ["Delete Project… · docs"])
 expect(top("docs name", more), ["Project name · docs"])
 // The way one would ask somebody
 expect(top("logs of the api", inApi), ["Logs · api"])
@@ -289,16 +289,26 @@ expect(top("resize scale to zero", resizing), [])
                                                      "volumes": [["id": id("v1").uuidString, "name": "uploads"]]])]
     }
 }
-expect(top("mount", volumeOf("web")), ["Mount path · uploads"])
-expect(top("retention", volumeOf("web")), ["Keep backups for · uploads"])
+expect(top("mount", volumeOf("web")), ["Mounted at · uploads"])
+expect(top("retention", volumeOf("web")), ["Keep for · uploads"])
 expect(first("retention", volumeOf("web")).target, Place(project: store, volume: id("v1"), servicePlace: .backups))
-expect(!top("retention", volumeOf("postgres", kind: "database"), 9).contains("Keep backups for · uploads"))
+expect(!top("retention", volumeOf("postgres", kind: "database"), 9).contains("Keep for · uploads"))
 
 let member = with(home) { $0.admin = false; $0.role = "member"; $0.servers = []; $0.panes = [.you, .sources, .people, .agents, .notifications] }
 expect(top("smtp", member), [])
 expect(!top("servers", member).contains("Servers"))
 expect(!top("new workspace", member).contains("New Workspace…"))
-expect(top("2fa", member), ["Two-Step Sign-In · You"])
+expect(top("2fa", member), ["Two-step sign-in · You"])
+// What only an admin or an owner can do is offered to them alone, and recovery codes to who has some
+do {
+    func inPeople(_ role: String) -> [String] { SearchSettings.installation[.people]!.filter { $0.fits(role: role) }.map(\.name) }
+    expect(inPeople("owner").contains("Delete Workspace…"))
+    expect(!inPeople("admin").contains("Delete Workspace…"))
+    expect(inPeople("member"), ["People", "Members"])
+    expect(SearchSettings.project[.general]!.filter { $0.fits(role: "viewer") }.map(\.name), [])
+    expect(top("recovery codes", with(home) { $0.twoStep = true }), ["Recovery codes · You"])
+    expect(!top("recovery codes", home, 9).contains("Recovery codes · You"))
+}
 
 // Doings
 @MainActor func acting(_ role: String) -> SearchWorld { with(inApi) { $0.role = role; $0.workspaces = [Session.Workspace(id: id("w1"), name: "Acme", role: role)] } }
@@ -310,6 +320,7 @@ expect(!all("add", acting("viewer")).contains("Add…"))
 expect(!all("new project", acting("viewer")).contains("New Project"))
 expect(["Variables", "Shared Variables"].allSatisfy(all("variables", acting("member")).contains))
 expect(all("variables", acting("viewer")), [])
+expect(!all("postgres data", acting("viewer")).contains("Data"))
 expect(find("stop", acting("viewer")).ask, [])
 expect(SearchIndex(acting("viewer")).beginning(rows: 9).ask, [])
 expect(find("api", inApi).ask.map(\.service), [api])

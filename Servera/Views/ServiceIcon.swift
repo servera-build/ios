@@ -95,7 +95,7 @@ struct ServiceIcon: View {
 extension ServiceIcon {
     init(_ preview: ServicePreview, size: CGFloat = 28) {
         self.init(kind: preview.kind, template: preview.template, icon: preview.icon, sourceType: preview.sourceType,
-                  repo: preview.repo, image: nil, size: size)
+                  repo: preview.repo, image: preview.image, size: size)
     }
 
     init(_ item: CanvasService, size: CGFloat = 28) {

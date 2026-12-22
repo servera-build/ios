@@ -65,8 +65,6 @@ final class Session {
 
     /// The person's role in the workspace in view: owner, admin, member or viewer.
     var role: String { workspace?.role ?? "viewer" }
-    /// Variables and rows are there to open; until the workspace has come, they stay in the bar.
-    var reads: Bool { workspace?.role != "viewer" }
     var isWorkspaceAdmin: Bool { role == "owner" || role == "admin" }
 
     func load() async {

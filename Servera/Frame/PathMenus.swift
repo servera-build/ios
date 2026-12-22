@@ -106,7 +106,9 @@ struct ProjectMenu: View {
                 ForEach((model.projects(in: this?.workspaceId) ?? []).byUse) { other in
                     Toggle(isOn: chosen(other.id == project.id) { route.open(project: other.id, at: route.place.projectPlace) }) {
                         Text(other.name)
-                        if let text = ProjectNote(other).text { Text(text) }
+                        // Only what is not as it should be needs words.
+                        let note = ProjectNote(other)
+                        if note.tone == .danger || note.tone == .warning { Text(note.whole) }
                     }
                 }
             }
@@ -131,7 +133,8 @@ struct EnvironmentMenu: View {
             Section { ForEach(own) { row($0) } }
             if !previews.isEmpty { Section("Pull Requests") { ForEach(previews) { row($0) } } }
             Section {
-                if project.environments.count > 1, session.deploys(in: project) { Button("Sync From…") { syncing = true } }
+                if let url = (project.environment?.preview?.url).flatMap(URL.init(string:)) { Link("Open Pull Request", destination: url) }
+                if session.deploys(in: project) { Button("Sync \(project.environment.map { $0.preview == nil ? $0.name : "This Environment" } ?? "") From…") { syncing = true } }
                 if session.administers(project) { Button("New Environment…") { adding = true } }
             }
         }
@@ -167,7 +170,6 @@ struct ServiceMenu: View {
                 ForEach(others.sorted { $0.service.name.localizedStandardCompare($1.service.name) == .orderedAscending }) { other in
                     Toggle(isOn: chosen(volume == nil && other.id == place.service) { route.open(service: other.id, at: route.place.servicePlace) }) {
                         Text(other.service.name)
-                        // Only what is not as it should be needs a word.
                         if other.condition.word.tone == .danger || other.condition.word.tone == .warning { Text(other.condition.word.label) }
                     }
                 }

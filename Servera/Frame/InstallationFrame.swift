@@ -78,7 +78,7 @@ struct InstallationFrame: View {
             .background { Rectangle().fill(.bg).ignoresSafeArea() }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .modifier(FrameDialogs(wide: wide))
-            .modifier(ToastLayer(corner: wide))
+            .modifier(ToastLayer(corner: wide, page: true))
             #if os(macOS)
             .modifier(MacWindowParts())
             #endif

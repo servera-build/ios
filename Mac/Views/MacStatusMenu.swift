@@ -80,7 +80,7 @@ private struct MacStatusSection: View {
             }
             ForEach(moving) { project in
                 MacMenuButton { open(Place(project: project.id), false) } label: {
-                    MacStatusRow(dot: Dot(.warning, busy: true), title: ProjectNote(project).text ?? "Deploying", notes: [project.name])
+                    MacStatusRow(dot: Dot(.warning, busy: true), title: ProjectNote(project).whole, notes: [project.name])
                 }
             }
         }

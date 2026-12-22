@@ -11,8 +11,9 @@ final class InstallationModel {
     /// Why the projects could not be read, while there are none to show.
     private(set) var failure: String?
     private(set) var needs: NeedsList?
-    /// The last question about what needs someone got no answer.
-    private(set) var needsUnanswered = false
+    /// Why the last question about what needs someone got no answer.
+    private(set) var needsFailure: Unanswered?
+    var needsUnanswered: Bool { needsFailure != nil }
     /// What was deleted and can still be put back; nil until it is known, or from before it was kept.
     private(set) var deleted: DeletedList?
     private(set) var deletedFailure: String?
@@ -82,16 +83,16 @@ final class InstallationModel {
         do {
             let fresh: NeedsList = try await client.get("/needs")
             needs = fresh
-            needsUnanswered = false
+            needsFailure = nil
         } catch let error as APIError where error.status == 404 {
             // An installation from before it kept the list: what its projects say of themselves.
             if projects == nil { await load() }
             needs = projects.map(NeedsList.init(projects:))
-            needsUnanswered = projects == nil
+            needsFailure = projects == nil ? .init(APIError(status: 0, message: failure), on: installation) : nil
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
-            needsUnanswered = true
+            needsFailure = .init(error, on: installation)
         }
     }
 
@@ -133,53 +134,35 @@ final class InstallationModel {
     }
 }
 
+/// Why something could not be read, in one line.
+struct Unanswered: Equatable {
+    let text: String
+    /// The device itself has no network: asking again would not help.
+    let offline: Bool
+
+    init(_ error: Error, on installation: Installation) {
+        let code = (error as? URLError)?.code, status = (error as? APIError)?.status
+        offline = !installation.isPrivate && [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(code)
+        if offline {
+            text = "This device is offline"
+        } else if code != nil || [0, 502, 503, 504].contains(status) {
+            text = "Servera did not answer"
+        } else {
+            text = error.localizedDescription
+        }
+    }
+}
+
 extension NeedsList {
     /// For an installation that has no list of its own yet: a row for each project that is down.
     init(projects: [ProjectSummary]) {
         let rows = projects.filter { $0.failing > 0 }.map { p in
-            Need(id: "project-\(p.id.uuidString)", rank: "broken", title: ProjectNote(p).text ?? "\(p.name) is down", detail: nil, where: p.name,
+            Need(id: "project-\(p.id.uuidString)", rank: "broken", title: ProjectNote(p).whole, detail: nil, where: p.name,
                  since: p.updatedAt, projectId: p.id, action: .init(label: "Open", url: "/projects/\(p.id.uuidString.lowercased())"), snoozable: false)
         }
         let services = projects.reduce(0) { $0 + $1.services }
         self.init(state: rows.isEmpty ? "fine" : "needs", count: rows.count, rows: rows,
                   facts: rows.isEmpty ? [Fact(id: "services", text: "\(Format.plural(services, "service")) in \(Format.plural(projects.count, "project"))", fresh: true, at: .now)] : [],
                   checkedAt: .now)
-    }
-}
-
-/// How a project is, in as few words as possible: nothing when it is well, else what is wrong or under
-/// way and where. The environment is named when there is more than one to mix up.
-struct ProjectNote: Equatable {
-    let tone: Tone
-    /// Words, only when there is something to say.
-    var text: String?
-    /// What the dot alone means.
-    let label: String
-    var busy = false
-
-    init(_ project: ProjectSummary) {
-        let environments = project.environments ?? []
-        let worst = environments.max { ($0.failing, $0.deploying) < ($1.failing, $1.deploying) }
-        let at = worst.flatMap { $0.failing + $0.deploying > 0 ? $0 : nil } ?? environments.first
-        let services = at?.services ?? project.services, running = at?.running ?? project.running
-        let failing = at?.failing ?? project.failing, deploying = at?.deploying ?? project.deploying
-        func named(_ states: [DeploymentStatus]) -> String? {
-            let hit = (project.preview ?? []).filter { states.map(\.rawValue).contains($0.status ?? "") }
-            return hit.count == 1 ? hit[0].name : nil
-        }
-        let elsewhere = environments.count > 1 && at != nil && at?.id != environments.first?.id ? " in \(at!.name)" : ""
-        if services == 0 {
-            (tone, label) = (.neutral, "Empty")
-        } else if failing > 0 {
-            (tone, label) = (.danger, "Down")
-            text = (failing == 1 ? "\(named([.failed, .crashed]) ?? "1 service") is down" : "\(failing) are down") + elsewhere
-        } else if deploying > 0 {
-            (tone, label, busy) = (.warning, "Deploying", true)
-            text = (deploying == 1 ? "\(named([.queued, .building, .deploying, .waiting, .moving]) ?? "1 service") is deploying" : "\(deploying) are deploying") + elsewhere
-        } else if running == 0 {
-            (tone, label) = (.neutral, "Stopped")
-        } else {
-            (tone, label) = (.success, running < services ? "\(running) of \(services) online" : "Online")
-        }
     }
 }

@@ -6,10 +6,15 @@ struct ProjectsPage: View {
     @Environment(Session.self) private var session
     @Environment(Route.self) private var route
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var text
+    /// The projects as they stood when someone came to look at them.
+    @State private var held: [UUID] = []
 
-    private var list: [ProjectSummary]? { model.projects(in: session.workspace?.id)?.byUse }
+    private var looking: Bool { route.place.distance == 0 }
+    private var list: [ProjectSummary]? { model.projects(in: session.workspace?.id)?.held(looking ? held : []) }
 
     var body: some View {
+        let list = list, ids = looking ? list?.map(\.id) ?? [] : []
         Page(.wide) {
             VStack(spacing: wide ? 40 : 28) {
                 if let list {
@@ -30,15 +35,19 @@ struct ProjectsPage: View {
                             .accessibilityIdentifier("recently-deleted")
                     }
                 } else if let failure = model.failure {
-                    PageError(failure) { await model.load() }
+                    PageError(failure, title: "The projects could not be read") { await model.load() }
                 } else {
-                    LazyVGrid(columns: columns(6), spacing: wide ? 32 : 20) {
-                        ForEach(0..<6, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: Corner.card, style: .continuous).fill(.pane).aspectRatio(1.7, contentMode: .fit).modifier(Shimmer())
-                                // Its name, which is not known yet.
-                                .padding(.bottom, 44)
+                    // As many as last time.
+                    let before = rows.wrappedValue
+                    LazyVGrid(columns: columns(before), alignment: .center, spacing: wide ? 32 : 20) {
+                        ForEach(0..<before, id: \.self) { _ in
+                            VStack(spacing: 0) {
+                                RoundedRectangle(cornerRadius: Corner.card, style: .continuous).fill(.pane).aspectRatio(1.7, contentMode: .fit).modifier(Shimmer())
+                                Skeleton(width: 112).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.top, 6).frame(height: 44)
+                            }
                         }
                     }
+                    .frame(maxWidth: before < 3 ? CGFloat(before) * 380 : .infinity)
                     .accessibilityElement()
                     .accessibilityLabel("Loading projects")
                 }
@@ -52,22 +61,26 @@ struct ProjectsPage: View {
             _ = await (projects, needs, deleted)
         }
         .takesFolders()
+        .onChange(of: ids, initial: true) { _, ids in
+            held = ids
+            if !ids.isEmpty { rows.wrappedValue = ids.count }
+        }
+    }
+
+    /// How many there were last time in this workspace.
+    private var rows: Binding<Int> {
+        let key = "projects.\(model.installation.id).\(session.workspace?.id.uuidString ?? "")", store = UserDefaults.standard
+        return Binding(get: { max(1, min(24, store.object(forKey: key) as? Int ?? 6)) }, set: { store.set($0, forKey: key) })
     }
 
     /// One or two stand in the middle; many stand closer, so that they are still seen at once.
     private func columns(_ count: Int) -> [GridItem] {
         let gap: CGFloat = wide ? 20 : 12
         if count < 3, wide { return Array(repeating: GridItem(.flexible(maximum: 360), spacing: gap), count: count) }
-        if count == 1 { return [GridItem(.flexible(maximum: 360))] }
+        // Letters made large need the room of both.
+        if count == 1 || !wide && text.isAccessibilitySize { return [GridItem(.flexible(maximum: 360))] }
         if !wide { return Array(repeating: GridItem(.flexible(), spacing: gap), count: 2) }
         return [GridItem(.adaptive(minimum: count > 12 ? 200 : 300), spacing: gap)]
-    }
-}
-
-extension [ProjectSummary] {
-    /// Favorites first, then what was worked on last.
-    var byUse: [ProjectSummary] {
-        sorted { ($0.favorite == true ? 1 : 0, $0.lastActivity) > ($1.favorite == true ? 1 : 0, $1.lastActivity) }
     }
 }
 
@@ -96,18 +109,21 @@ private struct ProjectTile: View {
             .card("project:\(project.id)")
             .modifier(ZoomCard(id: "project:\(project.id)", space: cards))
             .takesFolder(into: project.id)
-            .accessibilityLabel([project.name, note.text ?? note.label].joined(separator: ", "))
+            .accessibilityLabel("\(project.name), \(note.whole)")
             .accessibilityIdentifier("project-\(project.name)")
-            // What is wrong is said in full, or by the dot alone.
+            // The name has the room, and the word leaves first.
             ViewThatFits(in: .horizontal) {
-                if wide, note.text != nil { foot(note, says: true) }
+                if note.text != nil { foot(note, says: true) }
                 foot(note, says: false)
+                // One that is cut is said by the pointer.
+                foot(note, says: false).help(project.name)
             }
             .padding(.horizontal, 4)
             .padding(.top, 6)
-            .frame(height: 44)
+            .frame(minHeight: 44)
             .contentShape(.rect)
             .onTapGesture(perform: open)
+            .help(note.text == nil ? "" : note.whole)
             .accessibilityHidden(true)
         }
         .onHover { hovered = $0 }
@@ -126,8 +142,9 @@ private struct ProjectTile: View {
         HStack(spacing: 8) {
             if let logo = project.logo, !logo.isEmpty { ProjectLogo(address: logo, installation: model.installation, size: 20) }
             Text(project.name).type(.lead, .semibold).foregroundStyle(.fg).lineLimit(1)
-            // With words after it, it has its room before the pointer comes.
-            if project.favorite == true || hovered { star } else if says { Color.clear.frame(width: 24, height: 24) }
+                // Until it is there it takes no room, and lies over what follows.
+                .overlay(alignment: .trailing) { if hovered, project.favorite != true { star.background(.bg, in: .circle).offset(x: 28).transition(.opacity) } }
+            if project.favorite == true { star }
             Spacer(minLength: 0)
             if says, let text = note.text { Text(text).type(.caption).foregroundStyle(note.tone.ink).lineLimit(1) }
             Dot(note.tone, busy: note.busy)

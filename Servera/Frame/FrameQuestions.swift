@@ -24,11 +24,25 @@ enum FrameDialog: Identifiable, Equatable {
 struct FrameQuestions: ViewModifier {
     @Environment(Route.self) private var route
     @Environment(InstallationModel.self) private var model
+    /// The Git accounts a new workspace may use, read before its dialog comes so that it does not grow
+    /// under the eyes. When no answer comes soon, it does not wait for one.
+    @State private var accounts: [GitAccount]?
 
     func body(content: Content) -> some View {
         content
+            .task(id: route.dialog) {
+                guard route.dialog == .newWorkspace else { accounts = nil; return }
+                let client = model.installation.client()
+                let found: [GitAccount] = await withTaskGroup(of: [GitAccount]?.self) { group in
+                    group.addTask { await GitAccount.all(client) }
+                    group.addTask { try? await Task.sleep(for: .milliseconds(500)); return nil }
+                    defer { group.cancelAll() }
+                    return await group.next() ?? nil
+                } ?? []
+                if route.dialog == .newWorkspace { accounts = found }
+            }
             .dialog(item: showing { $0.size == .small }, size: .small) { inside($0) }
-            .dialog(item: showing { $0.size == .medium }, size: .medium) { inside($0) }
+            .dialog(item: showing { $0.size == .medium && ($0 != .newWorkspace || accounts != nil) }, size: .medium) { inside($0) }
             .dialog(item: showing { $0.size == .large }, size: .large) { inside($0) }
             #if os(macOS)
             .sheet(item: showing { $0 == .connect }) { _ in ConnectAnother { route.dialog = nil } }
@@ -46,7 +60,7 @@ struct FrameQuestions: ViewModifier {
     @ViewBuilder
     private func inside(_ dialog: FrameDialog) -> some View {
         switch dialog {
-        case .newWorkspace: NewWorkspaceDialog()
+        case .newWorkspace: NewWorkspaceDialog(accounts: accounts ?? [])
         case .invitation(let invitation): InvitationDialog(invitation: invitation)
         case .deleted: RecentlyDeletedDialog()
         case .newEnvironment: if let project = route.place.project { NewEnvironmentDialog(project: model.open(project)) }
@@ -124,8 +138,8 @@ private struct NewWorkspaceDialog: View {
     @Environment(Route.self) private var route
     @Environment(Toasts.self) private var toasts
     @Environment(\.dismiss) private var dismiss
+    @State var accounts: [GitAccount]
     @State private var name = ""
-    @State private var accounts: [GitAccount] = []
     @State private var off: Set<String> = []
 
     private var named: String { name.trimmingCharacters(in: .whitespaces) }
@@ -133,7 +147,7 @@ private struct NewWorkspaceDialog: View {
     var body: some View {
         DialogFrame("New Workspace") {
             VStack(alignment: .leading, spacing: 24) {
-                FormField("Name") { Field("Name", text: $name, focusesFirst: true) { if !named.isEmpty { Task { await submit() } } } }
+                FormField("Name") { Field("Name", text: $name, focusesFirst: true) }
                 if !accounts.isEmpty {
                     FormField("Can deploy from") {
                         Pane {
@@ -149,17 +163,19 @@ private struct NewWorkspaceDialog: View {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton("Create", .primary) { try await create() }.disabled(named.isEmpty)
         }
+        .onChange(of: name) { if name.count > 60 { name = String(name.prefix(60)) } }
         .task {
+            guard accounts.isEmpty else { return }
             let found = await GitAccount.all(session.client)
             withAnimation(.panel) { accounts = found }
         }
     }
 
-    private func submit() async { do { try await create() } catch { toasts.fail(error) } }
-
     private func create() async throws {
         struct Body: Encodable, Sendable { let name: String; let github: [String] }
         struct Created: Decodable, Sendable { let id: UUID; let name: String }
+        // With those still on their way left out, the workspace could deploy from nowhere.
+        if accounts.isEmpty { accounts = await GitAccount.all(session.client) }
         let created: Created = try await session.client.post("/workspaces", body: Body(name: named, github: accounts.map(\.id).filter { !off.contains($0) }))
         await session.load()
         session.workspaceID = created.id
@@ -170,7 +186,7 @@ private struct NewWorkspaceDialog: View {
 }
 
 /// An account of a Git host the installation is connected to.
-private struct GitAccount: Identifiable {
+private struct GitAccount: Identifiable, Sendable {
     let id: String
     let name: String
     let host: String

@@ -44,6 +44,8 @@ struct ProjectGeneralPane: View {
 
 extension Session {
     func role(in project: ProjectModel) -> String? { project.project.flatMap { p in workspaces.first { $0.id == p.workspaceId }?.role } }
+    /// Variables and rows are there to open; until the project has come, they stay in the bar.
+    func reads(_ project: ProjectModel) -> Bool { role(in: project) != "viewer" }
     /// May change the project's settings.
     func administers(_ project: ProjectModel) -> Bool { ["owner", "admin"].contains(role(in: project)) }
     /// May delete it.
