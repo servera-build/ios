@@ -329,7 +329,8 @@ final class Toasts {
 
     func show(_ text: String, tone: Tone = .success, action: String? = nil, perform: (() -> Void)? = nil) {
         let note = Note(text: text, tone: tone, actionTitle: action, action: perform)
-        withAnimation(.panel) { notes = Array((notes + [note]).suffix(3)) }
+        // In an update of its own: with one that closes a dialog and turns the page, it would never appear.
+        Task { withAnimation(.panel) { notes = Array((notes + [note]).suffix(3)) } }
         // An error stays until it is read.
         guard tone != .danger else { return }
         Task {
