@@ -61,6 +61,21 @@ struct Icon: View {
     }
 }
 
+extension DSIcons {
+    /// For the system's own menus, which show pictures and no views.
+    @MainActor var image: Image {
+        let drawing = ImageRenderer(content: DSIcon(self, size: 18, stroke: 1.75))
+        drawing.scale = 3
+        #if os(macOS)
+        guard let picture = drawing.nsImage else { return Image(nsImage: NSImage()) }
+        picture.isTemplate = true
+        return Image(nsImage: picture)
+        #else
+        return Image(uiImage: drawing.uiImage?.withRenderingMode(.alwaysTemplate) ?? UIImage())
+        #endif
+    }
+}
+
 /// The icon's outline in a rectangle, from lucide's 24-unit grid.
 struct DSIconShape: Shape {
     let icon: DSIcons

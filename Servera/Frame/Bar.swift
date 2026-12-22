@@ -246,7 +246,7 @@ enum BarRoom {
         let font = NSFont.systemFont(ofSize: TypeStep.body.points, weight: .medium)
         let places = words.reduce(0) { $0 + ceil(($1 as NSString).size(withAttributes: [.font: font]).width) + 2 * air }
         // The window's own buttons, the actions with the longest the state may say, and what the toolbar keeps between them.
-        return width - 92 - places - (!tight ? 242 : saysMore ? 214 : 174) - 10
+        return width - 92 - places - (!tight ? 242 : saysMore ? 176 : 174) - 10
     }
 }
 #endif
@@ -446,12 +446,13 @@ struct BarActions: View {
     @Environment(InstallationModel.self) private var model
     @Environment(\.isWide) private var wide
     @Environment(\.isTight) private var tight
-    /// While nobody answers there is nothing to add to, and its room goes to the words that say so.
+    /// While nobody answers there is nothing to add to and little to find, and their room goes to the
+    /// words that say so and to the name of what is open.
     private var waits: Bool { (tight || !wide) && model.needsUnanswered }
 
     var body: some View {
         HStack(spacing: Size.target > 40 ? 0 : 2) {
-            BarButton(.search, "Search", keys: "⌘K") { route.searching = true }
+            if !waits { BarButton(.search, "Search", keys: "⌘K") { route.searching = true } }
             if !waits, AddSurface.mayAdd(place.project.map(model.open), session, model) {
                 BarButton(.plus, place.project == nil ? "New Project" : "Add", keys: place.project == nil ? "⇧⌘N" : "⌘N") { route.add() }
                     // Until it is known who is here, only its room.

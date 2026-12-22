@@ -236,7 +236,7 @@ extension ServerNode {
         return .init(tone: .success, word: schedulable ? nil : "Takes no new services", answers: true)
     }
 
-    /// What becomes of what runs on a server that is away (docs/guides/multi-node.md, "When a server is
+    /// What becomes of what runs on a server that is away (docs/guides/servers.md, "When a server is
     /// lost"): what keeps no data starts on the others, except off a server behind a router.
     func meanwhile(_ contents: ServerContents?, canMove: Bool) -> String? {
         guard let contents, contents.reported else { return nil }
