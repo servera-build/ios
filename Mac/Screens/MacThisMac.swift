@@ -20,7 +20,7 @@ struct MacThisMac: View {
     }
 
     var body: some View {
-        // The installation this Mac runs itself has a page of its own (MacHomePage).
+        // The installation this Mac runs itself has a page of its own (ThisMacPane).
         if session.installation.local == nil { section }
     }
 
