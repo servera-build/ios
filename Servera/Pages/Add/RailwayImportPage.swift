@@ -4,8 +4,12 @@ import SwiftUI
 /// only read, and nothing is made here until Import.
 struct RailwayImportPage: View {
     @Environment(InstallationModel.self) private var model
+    @Environment(Route.self) private var route
 
-    var body: some View { RailwayImportView(move: RailwayMove.aside ?? RailwayMove(client: model.installation.client())).onAppear { RailwayMove.aside = nil } }
+    var body: some View {
+        RailwayImportView(move: route.work as? RailwayMove ?? RailwayMove.aside ?? RailwayMove(client: model.installation.client()))
+            .onAppear { RailwayMove.aside = nil }
+    }
 }
 
 /// The answers so far. The token is kept nowhere but here.
@@ -26,6 +30,8 @@ final class RailwayMove {
     var copiesData = true
     private(set) var plan: RailwayPlan?
     var failure: String?
+    /// Import, once it is pressed.
+    let pressed = ImportRun()
 
     /// Set aside while its person connects GitHub in Settings, where the page is left; the next import
     /// goes on with it.
@@ -132,7 +138,7 @@ private struct RailwayImportView: View {
         #if os(macOS)
         .onExitCommand(perform: escape)
         #endif
-        .onAppear { route.escape = escape }
+        .onAppear { route.escape = escape; route.work = move }
         .onDisappear { route.escape = nil }
         .modifier(OnSheet(on: !wide))
         .interactiveDismissDisabled(move.at != .token)
@@ -255,7 +261,6 @@ private struct ProjectQuestion: View {
 
 private struct ReviewQuestion: View {
     let move: RailwayMove
-    @State private var run = ImportRun()
     @State private var github: GitHub?
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
@@ -288,17 +293,17 @@ private struct ReviewQuestion: View {
                         }
                     }
                 }
-                .disabled(run.working)
+                .disabled(move.pressed.working)
                 .animation(.surface, value: move.plan == nil)
             }
         } more: {
             if !coming.isEmpty {
-                RowMenu { Button("Import Without Deploying") { start(deploy: false) }.disabled(run.working) }.padding(.trailing, 10)
+                RowMenu { Button("Import Without Deploying") { start(deploy: false) }.disabled(move.pressed.working) }.padding(.trailing, 10)
             }
         } foot: {
             if let plan = move.plan, !plan.isEmpty {
                 ImportPill(project: plan.projectName, action: coming.isEmpty ? "Import" : "Import \(Format.plural(coming.count, "Service"))",
-                           ready: !coming.isEmpty, run: run) { start(deploy: true) }
+                           ready: !coming.isEmpty, run: move.pressed) { start(deploy: true) }
             }
         }
         .animation(.panel, value: move.plan == nil)
@@ -307,7 +312,7 @@ private struct ReviewQuestion: View {
     }
 
     private func start(deploy: Bool) {
-        run.start {
+        move.pressed.start {
             guard let (made, remarks) = try await move.run(deploy: deploy, workspace: session.workspace?.id) else { return }
             await model.load()
             route.arrive(at: made)
