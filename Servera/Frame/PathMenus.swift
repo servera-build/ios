@@ -12,6 +12,7 @@ private struct PathMenu<Content: View>: View {
         Menu { content } label: { label }
             .menuIndicator(.hidden)
             .menuStyle(.button)
+            .toggleStyle(.automatic)
             .buttonStyle(QuietRound())
             .accessibilityLabel("\(hint): \(label.text)")
             #if os(macOS)

@@ -314,6 +314,7 @@ struct PickerButton<Value: Hashable>: View {
         }
         .menuIndicator(.hidden)
         .menuStyle(.button)
+        .toggleStyle(.automatic)
         .buttonStyle(.plain)
         .fixedSize(horizontal: !asField, vertical: true)
         .accessibilityLabel(label)
