@@ -70,15 +70,15 @@ enum BackupFile {
     }
 }
 
-private extension APIClient {
-    func request(_ path: String) -> URLRequest {
+extension APIClient {
+    private func request(_ path: String) -> URLRequest {
         var request = URLRequest(url: server.appending(path: "/api/v1" + path))
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         return request
     }
 
     /// What a file is called, without fetching it.
-    func ask(_ path: String) async throws -> String {
+    fileprivate func ask(_ path: String) async throws -> String {
         var request = request(path)
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -113,7 +113,7 @@ private extension APIClient {
         }
     }
 
-    static func check(_ response: URLResponse, _ body: Data) throws {
+    private static func check(_ response: URLResponse, _ body: Data) throws {
         struct Words: Decodable { let error: String }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw APIError(status: status, message: (try? JSONDecoder().decode(Words.self, from: body))?.error) }
