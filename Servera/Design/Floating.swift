@@ -475,7 +475,7 @@ final class Toasts {
         return note.id
     }
 
-    func fail(_ error: Error) { show(error.localizedDescription, tone: .danger) }
+    func fail(_ error: Error) { show(error.said, tone: .danger) }
     func fail(_ text: String) { show(text, tone: .danger) }
 
     func remove(_ id: UUID) { withAnimation(.leave) { notes.removeAll { $0.id == id } } }

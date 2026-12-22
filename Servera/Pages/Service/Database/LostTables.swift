@@ -64,7 +64,7 @@ struct LossRow: View {
                 Text(words.title).type(.body, .medium).foregroundStyle(.fg)
                 // On the copy, what is so is plain.
                 if !onCopy || words.busy || words.failed {
-                    Text(words.note).type(.caption).foregroundStyle(words.failed ? .danger : .fgMuted)
+                    if !words.note.isEmpty { Text(words.note).type(.caption).foregroundStyle(words.failed ? .danger : .fgMuted) }
                     if let problem = words.problem { Text(problem).type(.caption).foregroundStyle(.warning) }
                 }
             }
@@ -185,7 +185,7 @@ private struct BringBackDialog: View {
             failure = nil
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
-        } catch { (plan, failure) = (nil, BackupReason.sentence(error.localizedDescription)) }
+        } catch { (plan, failure) = (nil, (error as? APIError)?.message.map(BackupReason.sentence) ?? error.said) }
     }
 }
 
@@ -220,11 +220,11 @@ struct WatchesLosses: ViewModifier {
             guard let was = before.first(where: { $0.id == l.id }) else { continue }
             if was.copy?.state == "preparing", l.copy?.state == "ready", let copy = l.copy?.serviceId, l.serviceId == item.id {
                 Task { await project.loadServices() }
-                toasts.show(l.one ? "It is open again in a copy" : "The tables are open again in a copy", action: "Open the Copy") { route.open(service: copy) }
+                toasts.show(l.one ? "It is open again in a copy" : "The tables are open again in a copy", news: true, action: "Open the Copy") { route.open(service: copy) }
             }
             if was.bringBack?.state == "running", l.bringBack?.state == "done" {
                 let detail = l.bringBack?.detail ?? ""
-                toasts.show("\(l.one ? "It is" : "The tables are") back in \(l.service)\(detail.isEmpty ? "" : ". \(detail)")")
+                toasts.show("\(l.one ? "It is" : "The tables are") back in \(l.service)\(detail.isEmpty ? "" : ". \(detail)")", news: true)
             }
         }
     }
