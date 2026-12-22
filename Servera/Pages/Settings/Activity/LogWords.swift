@@ -134,6 +134,9 @@ enum LogWords {
         "database.key.set": "changed a key in {t}",
         "database.key.delete": "deleted a key from {t}",
         "database.key.expire": "changed when a key of {t} expires",
+        "database.reopen": "opened the lost tables of {t} again",
+        "database.bring_back": "brought the lost tables back into {t}",
+        "database.loss_dismissed": "said that the lost tables of {t} were meant to go",
         "database.rebuild.finish": "finished the rebuild of {t}",
         "database.rebuild.rollback": "put {t} back to before its rebuild",
         "database.standby.add": "added a standby to {t}",
@@ -250,6 +253,9 @@ enum LogWords {
             return databaseActions[String(d.text("action").prefix { $0 != ":" })] ?? "changed {t}"
         case "database.extension": return d.on("install") ? "installed \(d.text("name")) in {t}" : "removed \(d.text("name")) from {t}"
         case "database.pitr": return "restored {t} to how it was on \(date(d.text("targetTime")).map { Format.dayTime($0) } ?? "another day")"
+        case "database.tables_gone":
+            let title = d.text("title")
+            return title.isEmpty ? "noticed that tables disappeared from {t}" : "noticed that \(title.hasPrefix("The ") ? "the \(title.dropFirst(4))" : title)"
         case "database.pooling": return "turned \(d.on("enabled") ? "on" : "off") connection pooling for {t}"
         case "database.rows.change": return "changed \(Format.plural(d.number("changes"), "row")) of \(d.text("table")) in {t}"
         case "database.document.insert": return "added a document to \(d.text("collection")) in {t}"
