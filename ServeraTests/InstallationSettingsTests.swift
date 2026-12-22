@@ -1,0 +1,122 @@
+import Foundation
+import Testing
+@testable import Servera
+
+/// The installation's settings: what its rows say, and what they leave out.
+@MainActor
+struct InstallationSettingsTests {
+    private func read<T: Decodable>(_ json: String) throws -> T { try APIClient.jsonDecoder.decode(T.self, from: Data(json.utf8)) }
+
+    // MARK: Sources and channels
+
+    @Test func serverAddress() {
+        #expect(CodeSource.typed(server: " git.acme.dev/ ") == "https://git.acme.dev")
+        #expect(CodeSource.typed(server: "HTTP://git.acme.dev//") == "http://git.acme.dev")
+        #expect(CodeSource.typed(server: "") == "")
+        #expect(CodeSource.tokenHint("gitlab", at: "https://git.acme.dev").hasPrefix("[Create one](https://git.acme.dev/-/user_settings/"))
+        #expect(CodeSource.tokenHint("gitea", at: "").hasPrefix("Create one there with repository"))
+    }
+
+    @Test func emailServerInUse() throws {
+        func channel(_ kind: String, _ name: String) -> SetChannel {
+            SetChannel(id: name, name: name, kind: kind, target: "", events: [], enabled: true, lastDeliveryAt: nil, lastError: "", lastProblem: nil, chatId: nil, chatName: nil)
+        }
+        #expect([channel("slack", "ops")].stillSending == nil)
+        #expect([channel("slack", "ops"), channel("email", "On call")].stillSending == "On call sends its emails through it. Delete that channel first.")
+        #expect([channel("email", "On call"), channel("email", "Alex")].stillSending == "On call and Alex send their emails through it. Delete those channels first.")
+    }
+
+    // MARK: Backups of its own
+
+    /// A page that comes back while one is made shows it; one that is over is asked about once.
+    @Test func ownBackupUnderWay() {
+        let began = Date(timeIntervalSince1970: 1_000)
+        #expect(OwnBackup.next(making: nil, asking: false, running: began) == .runs(began))
+        #expect(OwnBackup.next(making: began, asking: true, running: nil) == .none)
+        #expect(OwnBackup.next(making: began, asking: false, running: nil) == .ended)
+        #expect(OwnBackup.next(making: nil, asking: false, running: nil) == .none)
+    }
+
+    // MARK: Updates
+
+    private func upgrade(done: String) throws -> SetUpgrade {
+        try read("""
+        {"available":true,"stale":false,"runningDeploys":0,"nodes":[],"nodesRunning":true,"nodesDone":[\(done)]}
+        """)
+    }
+
+    @Test func serverThatStayedBehind() throws {
+        let away = try upgrade(done: #"{"node":"a","ok":true},{"node":"b","ok":false,"detail":"b is offline"}"#).leftBehind
+        #expect(away?.why == "b was offline." && away?.tone == .warning)
+        let failed = try upgrade(done: #"{"node":"b","ok":false,"detail":"b is offline"},{"node":"c","ok":false,"detail":"no space left"}"#).leftBehind
+        #expect(failed?.why == "b was offline. c: No space left." && failed?.tone == .danger)
+        #expect(try upgrade(done: #"{"node":"a","ok":true}"#).leftBehind == nil)
+    }
+
+    @Test func updateWindow() {
+        #expect(AutoHours().words == "Every day, 02:00–05:00 UTC")
+        #expect(AutoHours(days: [1, 2, 3, 4, 5], startHour: 0, endHour: 0).words == "Weekdays")
+        #expect(AutoHours(days: [1, 3, 5], startHour: 22, endHour: 2).words == "Mon, Wed, Fri, 22:00–02:00 UTC")
+    }
+
+    // MARK: Agents and tokens
+
+    private func token(_ name: String, role: String? = nil, projects: [UUID]? = nil, asks: Bool? = nil, made: TimeInterval = 0, ends: Date? = nil) -> SetToken {
+        SetToken(id: UUID(), name: name, prefix: "srv_1", role: role, projects: projects, createdAt: Date(timeIntervalSince1970: made), lastUsedAt: nil, expiresAt: ends, asks: asks)
+    }
+
+    /// Every sign-in from one computer is one row; one that is for a project alone is another.
+    @Test func signInsAreOneRow() {
+        let shop = UUID()
+        let rows = AccountKey.all([token("CLI on studio.local", made: 1), token("CLI on studio", made: 2), token("CLI on studio", projects: [shop], made: 3), token("ci", role: "member", made: 4)])
+        #expect(rows.map(\.name) == ["ci", "CLI on studio", "CLI on studio"])
+        #expect(rows.map(\.tokens.count) == [1, 1, 2])
+        #expect(rows[1].facts { _ in "shop" }.first == "Only shop")
+    }
+
+    @Test func tokensThatDoNotAsk() {
+        #expect(token("ci", role: "member", asks: false).doesNotAsk)
+        #expect(!token("ci", role: "viewer", asks: false).doesNotAsk)
+        #expect(!token("ci", role: "member").doesNotAsk)
+        #expect(TokenRules.note(.live, ends: nil, doesNotAsk: true) == "Does Not Ask")
+        #expect(TokenRules.note(.expired, ends: .now, doesNotAsk: true) == nil)
+    }
+
+    @Test func tokenAccess() {
+        #expect(TokenRules.access(for: ["owner"], inProject: false).map(\.role) == ["member", "viewer", "admin", ""])
+        #expect(TokenRules.access(for: ["member"], inProject: true).map(\.role) == ["member", "viewer"])
+        #expect(TokenRules.access(for: [], inProject: false).map(\.role) == ["viewer"])
+        #expect(TokenRules.use("t", at: "https://a.test", .terminal) == "export SERVERA_URL=https://a.test\nexport SERVERA_TOKEN=t\nservera status")
+    }
+
+    @Test func terminalSignIn() throws {
+        #expect(ApproveSignInDialog.neat("abcd 1234x") == "ABCD-1234")
+        #expect(ApproveSignInDialog.neat("ab") == "AB")
+    }
+
+    // MARK: Servers
+
+    @Test func whatGoesWithAServer() throws {
+        func lost(_ rest: String) throws -> String? { (try read(#"{"reported":true,"services":[],"volumes":[],"others":[]\#(rest)}"#) as ServerContents).lost }
+        #expect(try lost("") == nil)
+        #expect(try lost(#","deleted":[],"onlyBackups":0"#) == nil)
+        #expect(try lost(#","deleted":["api","db"],"onlyBackups":1"#) == "1 backup without a copy elsewhere goes with it, and api and db can no longer be put back.")
+        #expect(try lost(#","deleted":["a","b","c","d"],"onlyBackups":0"#) == "4 deleted things can no longer be put back.")
+    }
+
+    @Test func meterTone() {
+        let full = [ServerTrouble(kind: .diskSoon, tone: .warning, title: "")]
+        #expect(full.tone(of: .disk) == .warning && full.tone(of: .memory) == nil)
+        #expect([ServerTrouble(kind: .failingDisk, tone: .danger, title: "")].tone(of: .disk) == nil)
+    }
+
+    // MARK: Activity
+
+    @Test func entries() throws {
+        func entry(_ action: String, _ kind: String, _ name: String) throws -> LogEntry {
+            try read(#"{"id":"\#(UUID())","at":"2026-01-02T03:04:05Z","actor":{"kind":"user","name":"Ada"},"action":"\#(action)","targetKind":"\#(kind)","targetName":"\#(name)"}"#)
+        }
+        #expect(LogWords.sentence(try entry("widget.create", "widget", "x")) == "created the widget x")
+        #expect(LogWords.alone(try entry("widget.create", "widget", "x")) == "Created the widget x")
+    }
+}
