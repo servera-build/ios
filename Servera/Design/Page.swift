@@ -79,8 +79,8 @@ struct SettingsFrame<ID: Hashable, Content: View>: View {
         if wide {
             let current = selection ?? items.first?.id
             Page(.frame) {
-                HStack(alignment: .top, spacing: 48) {
-                    VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 56) {
+                    VStack(alignment: .leading, spacing: 2) {
                         ForEach(items) { item in
                             Button { withAnimation(.panel) { selection = item.id } } label: {
                                 Text(item.label)
