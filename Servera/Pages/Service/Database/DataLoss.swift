@@ -158,6 +158,8 @@ final class Losses {
     private var environment: UUID?
     /// An installation from before it looked.
     @ObservationIgnored private var unknown = false
+    /// The installation looks for them.
+    var looks: Bool { known && !unknown }
 
     /// Work goes on: look again soon.
     var busy: Bool { all.contains(where: \.busy) }

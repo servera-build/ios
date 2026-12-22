@@ -25,8 +25,8 @@ struct RestoringTests {
     }
 
     /// How it ended: the restore, or what went wrong.
-    private func ends(_ begin: Says, _ last: Says) async -> (Restore?, String?) {
-        do { return (try await Restoring.follow(begin: { try begin.next() }, last: { try last.next() }, before: Self.before, pause: { _ in }), nil) } catch {
+    private func ends(_ begin: Says, _ last: Says, tells: Bool = false) async -> (Restore?, String?) {
+        do { return (try await Restoring.follow(begin: { try begin.next() }, last: { try last.next() }, before: Self.before, tells: tells, pause: { _ in }), nil) } catch {
             return (nil, error is Restoring.Unsure ? "unsure" : (error as? URLError)?.code == Self.cut.code ? "cut" : (error as? APIError)?.message)
         }
     }
@@ -64,6 +64,8 @@ struct RestoringTests {
         #expect(await ends(Says(.success(Self.done)), last).0 == Self.done && last.asked == 0)
         // It cannot say whether one runs whose answer was cut off.
         #expect(await ends(Says(.failure(Self.cut)), Says(.success(nil))).1 == "unsure")
+        // A newer one that knows of none, after a restart as well, never began it.
+        #expect(await ends(Says(.failure(Self.cut)), Says(.success(nil)), tells: true).1 == "cut")
         #expect(await ends(Says(.failure(Self.cut)), Says(.failure(APIError(status: 404, message: nil)))).1 == "unsure")
     }
 }

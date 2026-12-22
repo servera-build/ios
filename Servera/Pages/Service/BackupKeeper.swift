@@ -265,10 +265,12 @@ final class BackupKeeper {
                        done: @escaping @MainActor (RecoveryState.Restore) async -> Void) {
         guard doing == nil else { return }
         let before = recovery?.restore?.startedAt
+        // Both came after it.
+        let tells = subject.service.database?.restore != nil || project.losses.looks
         withAnimation(.surface) { bringing = (RecoveryState.Restore(kind: kind, to: to, startedAt: .now), before) }
         Task {
             do {
-                let ended = try await Restoring.follow(begin: { try await begin().over(kind) }, last: last, before: before)
+                let ended = try await Restoring.follow(begin: { try await begin().over(kind) }, last: last, before: before, tells: tells)
                 settled()
                 await done(ended)
             } catch {

@@ -25,8 +25,9 @@ enum Restoring {
     private static let patience = 40
 
     /// `begin` answers nil when the server goes on with it, and what came of it when the server, an older
-    /// one, answered at its end. `before` is when the restore before this one started.
-    static func follow(begin: () async throws -> Restore?, last: () async throws -> Restore?, before: Date?,
+    /// one, answered at its end. `before` is when the restore before this one started. `tells`: the server
+    /// says what it restores, so that no word of one means that none began.
+    static func follow(begin: () async throws -> Restore?, last: () async throws -> Restore?, before: Date?, tells: Bool = false,
                        pause: (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) async throws -> Restore {
         func ask(times: Int = .max) async throws -> Restore? {
             var left = times
@@ -46,7 +47,7 @@ enum Restoring {
                 if error is CancellationError { throw error }
                 throw isCut(error) || error is URLError ? lost : Unsure()
             }
-            guard let now else { throw Unsure() }
+            guard let now else { throw tells ? lost : Unsure() }
             if now.startedAt == before { throw lost }
         }
         while true {
