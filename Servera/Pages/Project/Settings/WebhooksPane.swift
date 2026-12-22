@@ -22,8 +22,8 @@ struct WebhooksPane: View {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
-        .dialog(isPresented: $adding, size: .large) { WebhookDialog(project: project, catalog: list?.catalog ?? [], webhook: nil, others: list?.webhooks ?? [], saved: saved) }
-        .dialog(item: $editing, size: .large) { webhook in
+        .dialog(isPresented: $adding) { WebhookDialog(project: project, catalog: list?.catalog ?? [], webhook: nil, others: list?.webhooks ?? [], saved: saved) }
+        .dialog(item: $editing) { webhook in
             WebhookDialog(project: project, catalog: list?.catalog ?? [], webhook: webhook, others: list?.webhooks.filter { $0.id != webhook.id } ?? [], saved: saved)
         }
         .dialog(item: $looking, size: .large) { DeliveriesDialog(project: project, webhook: $0, catalog: list?.catalog ?? []) }

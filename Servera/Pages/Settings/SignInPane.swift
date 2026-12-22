@@ -9,6 +9,7 @@ struct SignInPane: View {
     @State private var failure: Error?
     @State private var proof: Proof?
     @State private var asking: Asked?
+    @State private var picked: ProviderPreset?
     @State private var locked = false
     @State private var fresh: UUID?
     @State private var choosing: Bool?
@@ -48,10 +49,13 @@ struct SignInPane: View {
             .modifier(Asking(proof: $proof, here: asking == nil))
             .task { await load() }
             .readsAgain(load)
-            .dialog(isPresented: Binding(get: { asking != nil && isLarge }, set: { if !$0 { asking = nil } }), size: .large, locked: locked) { if let asking { dialog(asking) } }
+            .onChange(of: asking?.id) { picked = nil }
+            .dialog(isPresented: Binding(get: { asking != nil && isLarge }, set: { if !$0 { asking = nil } }), size: isPicking ? .medium : .large, locked: locked) { if let asking { dialog(asking) } }
             .dialog(isPresented: Binding(get: { asking != nil && !isLarge }, set: { if !$0 { asking = nil } }), size: .medium, locked: locked) { if let asking { dialog(asking) } }
         }
     }
+
+    private var isPicking: Bool { if case .add = asking { picked == nil } else { false } }
 
     private var isLarge: Bool {
         switch asking {
@@ -121,8 +125,8 @@ struct SignInPane: View {
     @ViewBuilder
     private func dialog(_ asked: Asked) -> some View {
         switch asked {
-        case .add: if let found { ProviderDialog(settings: found, provider: nil) { saved($0, new: true) } }
-        case .edit(let p): if let found { ProviderDialog(settings: found, provider: p) { saved($0, new: false) } }
+        case .add: if let found { ProviderDialog(settings: found, provider: nil, picked: $picked) { saved($0, new: true) } }
+        case .edit(let p): if let found { ProviderDialog(settings: found, provider: p, picked: $picked) { saved($0, new: false) } }
         case .groups(let p): GroupsDialog(provider: p) { Task { await load() } }
         case .scimToken(let p):
             QuestionFrame("New SCIM Token for \(p.name)?", text: "The one it has stops working.", action: "Make", danger: false) { try await scim(p) }

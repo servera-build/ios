@@ -5,8 +5,9 @@ import SwiftUI
 struct ProviderDialog: View {
     let settings: SignInSettings
     let provider: SignInProvider?
+    /// Which one is being added: from there on the dialog is wide.
+    @Binding var picked: ProviderPreset?
     let saved: (SignInProvider) -> Void
-    @State private var picked: ProviderPreset?
     @State private var app: GitHubApp?
     @State private var asked = false
     @Environment(Session.self) private var session
@@ -39,29 +40,14 @@ struct ProviderDialog: View {
 
     private var which: some View {
         DialogFrame("Add Provider") {
-            VStack(spacing: 0) {
+            PickList {
                 ForEach(ProviderPreset.allCases) { preset in
                     let without = preset == .github ? withoutGitHub : nil
-                    Button { withAnimation(.panel) { picked = preset } } label: {
-                        HStack(spacing: 16) {
-                            ProviderMark(preset: preset).frame(width: 24)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(preset.label).type(.body, .medium).foregroundStyle(.fg)
-                                if let without { Text(without).type(.caption).foregroundStyle(.fgMuted) }
-                            }
-                            Spacer(minLength: 0)
-                            if without == nil { Chevron() }
-                        }
-                        .padding(.horizontal, 24)
-                        .frame(minHeight: Size.row)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(RowPressStyle())
-                    .disabled(without != nil)
+                    PickLine(preset.label, note: without) { withAnimation(.panel) { picked = preset } } mark: { ProviderMark(preset: preset) }
+                        .disabled(without != nil)
                 }
             }
-            .padding(.horizontal, -24)
-            .padding(.bottom, -12)
+            .padding(.bottom, -8)
         }
     }
 }
@@ -298,7 +284,7 @@ private struct SetupStep<Content: View>: View {
 
     private var linked: AttributedString {
         var words = (try? AttributedString(markdown: text)) ?? AttributedString(text)
-        for run in words.runs where run.link != nil { words[run.range].underlineStyle = .single }
+        for run in words.runs where run.link != nil { words[run.range].underlineStyle = .init(color: Ink.borderStrong.color()) }
         return words
     }
 

@@ -231,6 +231,6 @@ struct TextLink: View {
     }
 
     var body: some View {
-        Button(action: press) { Text(title).type(.body, .medium).underline().foregroundStyle(.fg).frame(minHeight: Size.smallButton).contentShape(.rect) }.buttonStyle(.plain)
+        Button(action: press) { Text(title).type(.body, .medium).underline(color: Ink.borderStrong.color(on: .over)).foregroundStyle(.fg).frame(minHeight: Size.smallButton).contentShape(.rect) }.buttonStyle(.plain)
     }
 }

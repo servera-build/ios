@@ -13,7 +13,7 @@ struct LinkedText: View {
 
     static func parse(_ markdown: String) -> AttributedString {
         var text = (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(markdown)
-        for run in text.runs where run.link != nil { text[run.range].underlineStyle = .single }
+        for run in text.runs where run.link != nil { text[run.range].underlineStyle = .init(color: Ink.borderStrong.color(on: .over)) }
         return text
     }
 }
@@ -148,12 +148,14 @@ struct PickList<Content: View>: View {
 /// A line that leads on.
 struct PickLine<Mark: View>: View {
     let title: String
+    var note: String?
     var working = false
     let press: () -> Void
     @ViewBuilder var mark: Mark
 
-    init(_ title: String, working: Bool = false, press: @escaping () -> Void, @ViewBuilder mark: () -> Mark) {
+    init(_ title: String, note: String? = nil, working: Bool = false, press: @escaping () -> Void, @ViewBuilder mark: () -> Mark) {
         self.title = title
+        self.note = note
         self.working = working
         self.press = press
         self.mark = mark()
@@ -163,7 +165,11 @@ struct PickLine<Mark: View>: View {
         Button(action: press) {
             HStack(spacing: 14) {
                 mark.frame(width: 20, height: 20)
-                Text(title).type(.body, .medium).foregroundStyle(.fg).frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).type(.body, .medium).foregroundStyle(.fg)
+                    if let note { Text(note).type(.caption).foregroundStyle(.fgMuted) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if working { Spinner().foregroundStyle(.fgMuted) } else { Icon(.chevronRight, size: 16).foregroundStyle(.fgSubtle) }
             }
             .modifier(ListLine())
