@@ -65,14 +65,14 @@ struct VariableSheet: View {
                         if store.refs != nil, !value.offers { Button("Reference") { value.offer() }.buttonStyle(.plain).type(.body).foregroundStyle(.fgMuted).frame(height: 24).contentShape(.rect) }
                     }
                     TypedField(label: "Value", typed: value, prompt: v?.isSealed == true ? "New value" : "Value, or $ for a reference", wrong: error != nil, tall: true)
-                        .opacity(phase == .active ? 1 : 0)
+                        .coveredWhileAway()
                         .accessibilityIdentifier("variable-value")
                     if let error {
                         Text(error).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
                     } else if value.offers {
                         OfferList(typed: value, plain: true).frame(height: min(CGFloat(value.matches.count) * 44, 154))
-                    } else if let v, let list = store.list, VariableList.same(value.text, v.value), phase == .active {
-                        LeadsTo(list: list, v: v, problem: store.problems[v.key])
+                    } else if let v, let list = store.list, VariableList.same(value.text, v.value) {
+                        LeadsTo(list: list, v: v, problem: store.problems[v.key]).coveredWhileAway()
                     }
                 }
             }
@@ -93,6 +93,8 @@ struct VariableSheet: View {
         }
         .animation(.surface, value: value.offers)
         .onAppear(perform: wire)
+        // Looked at and left: it is not in the open when the app comes back.
+        .onChange(of: phase) { _, now in if now == .background, of.key != nil, !changed { dismiss() } }
     }
 
     /// Why the name cannot be, or the value.

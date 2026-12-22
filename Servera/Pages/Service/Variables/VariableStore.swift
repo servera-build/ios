@@ -533,7 +533,11 @@ final class VariableStore {
     }
 
     /// Nothing stays in the open while nobody looks.
-    func hide() { shown = false }
+    func hide() {
+        shown = false
+        if let text, !text.differs { self.text = nil }
+        if let cell, cell.part == .value, let v = list?[cell.key], cell.typed.text == v.value { self.cell = nil }
+    }
 }
 
 /// A row's value or name while it is typed.

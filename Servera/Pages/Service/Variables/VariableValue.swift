@@ -70,6 +70,22 @@ struct MaskedValue: View {
     var body: some View { Text("••••••••").type(.caption, mono: true).tracking(1.5).foregroundStyle(.fgSubtle).accessibilityHidden(true) }
 }
 
+extension View {
+    /// Not in the picture the system keeps of an app for its switcher.
+    func coveredWhileAway() -> some View { modifier(CoveredWhileAway()) }
+}
+
+private struct CoveredWhileAway: ViewModifier {
+    @Environment(\.scenePhase) private var phase
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.opacity(phase == .active ? 1 : 0)
+        #else
+        content
+        #endif
+    }
+}
+
 /// What a value that leads elsewhere leads to now, or why it leads nowhere.
 struct LeadsTo: View {
     let list: VariableList

@@ -173,6 +173,7 @@ private struct AsTextDialog: View {
         DialogFrame("Edit as Text") {
             VStack(alignment: .leading, spacing: 10) {
                 TypedField(label: "Variables as text", typed: text.typed, prompt: "NAME=value", wrong: text.error != nil, height: height)
+                    .coveredWhileAway()
                 Text(text.error ?? wrong ?? (ahead.isEmpty ? " " : ahead)).type(.caption)
                     .foregroundStyle(text.error ?? wrong == nil ? .fgMuted : .danger).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     .contentTransition(.opacity)
