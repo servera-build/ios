@@ -3,6 +3,8 @@ import SwiftUI
 /// Cloudflare as one line of Domains: with an API token, Servera sets up the DNS of services' own
 /// domains there (ADR 0023). The dialog connects it, or lists what it is used for.
 struct CloudflareRow: View {
+    /// The domains publishing found with the token: others, and it was replaced there.
+    var under: [Publishing.Zone]?
     @Environment(Session.self) private var session
     @State private var found: SetCloudflare?
     @State private var failure: String?
@@ -13,7 +15,7 @@ struct CloudflareRow: View {
         Row("Cloudflare", note: error, tone: .danger, value: error == nil ? value : nil) {
             if found == nil { Task { await load() } } else { open = true }
         }
-        .task { await load() }
+        .task(id: under) { await load() }
         .dialog(isPresented: $open, size: found?.connected == true ? .large : .medium) {
             if let found { CloudflareDialog(found: found) { self.found = $0 } }
         }

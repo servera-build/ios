@@ -343,7 +343,7 @@ struct AddServerDialog: View {
         if session.door == "cloudflare" || servers.list?.contains(where: { $0.tunnel == true }) == true {
             return "This Servera is reached through a Cloudflare Tunnel, and runs on one server for now."
         }
-        return session.isPrivate ? "This Servera is private, on this computer only. Other servers can join once it is published." : nil
+        return session.isPrivate ? "This Servera is private, on this computer only. Other servers cannot join it." : nil
     }
 
     var body: some View {

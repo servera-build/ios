@@ -8,6 +8,11 @@ import IOKit
 #endif
 import WidgetKit
 
+extension URL {
+    /// The address as one reads it: its host, and its port where it has one of its own.
+    var place: String { "\(host() ?? absoluteString)\(port.map { ":\($0)" } ?? "")" }
+}
+
 /// An installation this iPhone is paired with. Its token is in the Keychain, not here.
 struct Installation: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
@@ -21,7 +26,7 @@ struct Installation: Codable, Equatable, Identifiable, Sendable {
     var local: Local?
 
     struct Local: Codable, Equatable, Sendable {
-        /// The address it has once it is published.
+        /// The address it was given when it was made.
         var publicURL: URL
         /// The port on this Mac's loopback its apps are at, by their names under .localhost.
         var appsPort: Int
@@ -30,9 +35,11 @@ struct Installation: Codable, Equatable, Identifiable, Sendable {
     /// How the installation is named in the app: its host.
     var title: String { local != nil ? "This Mac" : server.host() ?? server.absoluteString }
 
-    /// Where its dashboard opens in a browser. This Mac's own has a name under .localhost, at the
-    /// apps' port: its links to the apps work from there.
-    var dashboardURL: URL {
+    /// Where its dashboard opens in a browser: once this Mac's own is published, where it does for everybody.
+    var dashboardURL: URL { publishedURL ?? ownDashboardURL }
+
+    /// This Mac's own has a name under .localhost, at the apps' port: its links to the apps work from there.
+    var ownDashboardURL: URL {
         guard let local, let host = local.publicURL.host() else { return server }
         return URL(string: "http://\(host).localhost:\(local.appsPort)") ?? server
     }

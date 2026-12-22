@@ -51,7 +51,7 @@ final class MacFirstRun {
     enum MarkPlace { case peak, bar }
     private(set) var mark: MarkPlace?
     private(set) var drop: MacFirstDrop?
-    /// The name this Mac's Servera has outside.
+    /// Where this Mac's Servera opens in a browser: here, until it is published.
     private(set) var address: String?
     #if DEBUG
     /// The page a picture is taken of, and what it says (-macSetup).
@@ -162,7 +162,7 @@ final class MacFirstRun {
     /// This Mac is a server: the mark is whole, says so, and steps to its place in the bar while the
     /// window's page comes up under it. The empty mould stays for the first folder.
     func land(_ installation: Installation) {
-        address = installation.local?.publicURL.host().flatMap { $0 == "localhost" || $0.hasPrefix("127.") ? nil : $0 }
+        address = installation.dashboardURL.place
         stage.enter(.ready)
         AccessibilityNotification.Announcement("This Mac is a server.").post()
         let slow = stage.reduced ? 0.0 : 1.0
@@ -271,7 +271,7 @@ extension MacFirstRun {
             began = Date.now.addingTimeInterval(-seconds)
             if at > .download { for s in MacSetupStep.allCases where s > .download && s <= at { stage.begin(s) } }
         }
-        address = "k7f3q.servera.run"
+        address = "k7f3q.servera.run.localhost:4080"
         switch what {
         case "account": words(.account)
         case "signin": words(.signIn)

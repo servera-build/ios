@@ -303,8 +303,8 @@ enum ImportWords {
     static func dns(_ state: String?, _ provider: String?) -> String {
         switch state {
         case "live": "Live"
-        case "local": "Local"
-        case "ready": "Waiting for certificate"
+        case "local": "On this computer only"
+        case "ready": provider == "Cloudflare" ? "Waiting for Cloudflare" : "Waiting for certificate"
         case "proxied": "Behind Cloudflare proxy"
         case "elsewhere": (provider ?? "").isEmpty ? "Points elsewhere" : "Points to \(provider!)"
         case "missing": "No DNS record"
