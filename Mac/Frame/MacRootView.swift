@@ -24,7 +24,7 @@ struct MacRootView: View {
                     .ignoresSafeArea(.container, edges: .top)
             }
         }
-        .frame(minWidth: 760, minHeight: 520)
+        .frame(minWidth: 800, minHeight: 520)
         .macWindowRoot()
         .sheet(item: $links.offered) { link in
             ConnectSheet(link: link).frame(width: 460, height: 380)
@@ -42,7 +42,7 @@ struct MacPlaceWindow: View {
             MacHomeGate(installation: installation) {
                 InstallationFrame(installation, place: at.place).id(installation.server)
             }
-            .frame(minWidth: 760, minHeight: 520)
+            .frame(minWidth: 800, minHeight: 520)
             .macWindowRoot()
         } else {
             EmptyState("Not connected", text: "This Mac is not signed in to that Servera any more.") {}
