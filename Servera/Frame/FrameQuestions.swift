@@ -33,12 +33,13 @@ struct FrameQuestions: ViewModifier {
             .task(id: route.dialog) {
                 guard route.dialog == .newWorkspace else { accounts = nil; return }
                 let client = model.installation.client()
-                accounts = await withTaskGroup(of: [GitAccount]?.self) { group in
+                let found: [GitAccount] = await withTaskGroup(of: [GitAccount]?.self) { group in
                     group.addTask { await GitAccount.all(client) }
                     group.addTask { try? await Task.sleep(for: .milliseconds(500)); return nil }
                     defer { group.cancelAll() }
                     return await group.next() ?? nil
                 } ?? []
+                if route.dialog == .newWorkspace { accounts = found }
             }
             .dialog(item: showing { $0.size == .small }, size: .small) { inside($0) }
             .dialog(item: showing { $0.size == .medium && ($0 != .newWorkspace || accounts != nil) }, size: .medium) { inside($0) }

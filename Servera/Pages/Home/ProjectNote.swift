@@ -72,7 +72,7 @@ extension [ProjectSummary] {
     /// The order they stood in while someone looks, so that a deployment moves none from under a pointer:
     /// what was not there yet comes last, and a star still moves its project at once.
     func held(_ ids: [UUID]) -> [ProjectSummary] {
-        let at = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) }), used = byUse
+        let at = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first }), used = byUse
         return used.enumerated().sorted { a, b in
             func key(_ x: (offset: Int, element: ProjectSummary)) -> (Int, Int, Int) { (x.element.favorite == true ? 0 : 1, at[x.element.id] ?? ids.count, x.offset) }
             return key(a) < key(b)
