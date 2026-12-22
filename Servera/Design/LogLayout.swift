@@ -261,11 +261,16 @@ final class LogLayout {
                     if k > s, b[s..<k].contains(where: { $0 != 0x20 }) {
                         var e = k + 1
                         while e < end, b[e] != 0x20, e - k <= letters { e += 1 }
-                        if e - k <= letters { brk = k; next = k + 1 }
+                        if e - k <= letters {
+                            brk = k
+                            next = k + 1
+                            while next < end, b[next] == 0x20 { next += 1 }
+                        }
                     }
                 }
                 rows.append(s..<brk)
                 s = next
+                if s >= end { break }
                 if rows.count == most { return (rows, true) }
             }
             if end >= n { return (rows, false) }

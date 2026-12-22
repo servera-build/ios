@@ -113,6 +113,8 @@ struct APIClient: Sendable {
             let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
             throw APIError(status: status, message: body?.error, code: body?.code)
         }
+        // The answer as it came, for a page that reads it itself (LogRecord).
+        if let data = data as? T { return data }
         if T.self == Empty.self || T.self == Optional<Empty>.self || data.isEmpty {
             return try Self.jsonDecoder.decode(T.self, from: Data("{}".utf8))
         }

@@ -67,6 +67,8 @@ struct LogView: View {
     var onReading: ((Bool) -> Void)?
     /// What is wrong with the list while it shows: a server that has stopped answering.
     var note: String?
+    /// A sheet of half the screen lies over its foot.
+    var covered = false
     /// How far its words stand from its edges; without one, as far as a page's.
     var inset: CGFloat?
 
@@ -109,7 +111,7 @@ struct LogView: View {
 
     private var surface: some View {
         GeometryReader { box in
-            let foot = box.safeAreaInsets.bottom
+            let foot = max(box.safeAreaInsets.bottom, covered ? (box.frame(in: .global).maxY + box.safeAreaInsets.bottom) / 2 : 0)
             LogSurface(props: LogProps(lines: columns == nil ? shown.map(sourced) : shown, look: look, follows: grows, start: start, selected: selected, foot: foot + 12,
                                        further: onNewer != nil, onSelect: onSelect, onOlder: onOlder, onNewer: onNewer, onReading: onReading,
                                        onAway: { far in withAnimation(.surface) { away = far } }), driver: driver)

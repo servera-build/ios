@@ -96,6 +96,8 @@ final class LogDriver {
         let fresh = inks != self.inks
         self.inks = inks
         canvas.inks = inks
+        // An opened line stays where it is, even as something comes over the foot of the list.
+        if before.selected == nil, next.selected != nil, began { resumes = follows; follows = false }
         if before.lines != next.lines || before.look != next.look || before.foot != next.foot || !began { lay() }
         if fresh || before.look != next.look { canvas.redraw() }
         if before.selected != next.selected { select(from: before.selected) }
@@ -156,13 +158,11 @@ final class LogDriver {
             resumes = false
             return
         }
-        if before == nil { resumes = follows }
-        follows = false
         guard let at = layout.place(selected) else { return }
         let item = layout.items[at]
         let seen = (host.offset + 40)...max(host.offset + 40, host.offset + host.viewport.height - props.foot - 24)
         if item.y < seen.lowerBound || item.bottom > seen.upperBound {
-            if before == nil { centre(item) } else if item.y < seen.lowerBound { host.put(max(0, item.y - 40)) } else {
+            if item.y > host.offset + host.viewport.height || item.bottom < host.offset { centre(item) } else if item.y < seen.lowerBound { host.put(max(0, item.y - 40)) } else {
                 host.put(min(last, item.bottom + 24 + props.foot - host.viewport.height))
             }
         }

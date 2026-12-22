@@ -119,7 +119,7 @@ struct ProjectPlaces: View {
             } else {
                 switch place.projectPlace {
                 case .services: MapPage(project: project)
-                case .logs: ProjectLogsPage(project: project, query: place.logs)
+                case .logs: ProjectLogsPage(project: project)
                 case .health: ProjectHealthPage(project: project)
                 case .settings: ProjectSettingsPage(project: project, pane: place.projectPane)
                 }
