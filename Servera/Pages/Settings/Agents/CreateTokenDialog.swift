@@ -30,9 +30,9 @@ struct CreateTokenDialog: View {
             } footer: {
                 Button("Done") { dismiss(); made(token.id) }.modifier(MainDialogButton())
             }
-            .transition(.opacity)
+            .dialogStep()
         } else {
-            form
+            form.dialogStep()
         }
     }
 

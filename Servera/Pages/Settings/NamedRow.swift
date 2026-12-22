@@ -189,6 +189,10 @@ struct PersonPicture: View {
 }
 
 extension View {
+    /// One step of a dialog that goes on to another. The card takes the new height at once, so the
+    /// step before is gone at once too, rather than fading while it is cut off.
+    func dialogStep() -> some View { transition(.asymmetric(insertion: .opacity, removal: .identity)) }
+
     /// Marks the place of a row that is new, for a moment.
     func fresh(_ on: Bool) -> some View { modifier(FreshGround(on: on)) }
 

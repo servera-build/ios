@@ -19,9 +19,9 @@ struct ProviderDialog: View {
             if let provider {
                 ProviderSheet(preset: ProviderPreset(of: provider), provider: provider, settings: settings, app: app, back: nil, saved: saved)
             } else if let picked {
-                ProviderSheet(preset: picked, provider: nil, settings: settings, app: app, back: { withAnimation(.panel) { self.picked = nil } }, saved: saved).transition(.opacity)
+                ProviderSheet(preset: picked, provider: nil, settings: settings, app: app, back: { withAnimation(.panel) { self.picked = nil } }, saved: saved).dialogStep()
             } else {
-                which
+                which.dialogStep()
             }
         }
         .task {
