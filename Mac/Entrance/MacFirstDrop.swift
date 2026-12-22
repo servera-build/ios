@@ -89,6 +89,12 @@ final class MacFirstDrop {
         }
     }
 
+    /// Back to the empty place.
+    func again(on stage: MacStage) {
+        (state, trouble, icon) = (.waiting, nil, nil)
+        stage.enter(.drop)
+    }
+
     /// One app or a folder of pages, whose values are all there: nothing to ask.
     private static func simple(_ plan: DropPlan) -> Bool {
         [.app, .staticSite].contains(plan.kind) && plan.services.count == 1 && plan.services.allSatisfy(\.needed.isEmpty)

@@ -139,9 +139,9 @@ final class MacFirstRun {
     }
 
     private func go(to next: MacSetupStep, began: Date? = nil) {
+        self.began = began ?? .now
         withAnimation(.surface) { step = next }
         AccessibilityNotification.Announcement(next.title).post()
-        self.began = began ?? .now
         shownAt = CACurrentMediaTime()
         stage.begin(next)
     }
