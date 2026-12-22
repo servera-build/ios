@@ -44,7 +44,7 @@ private struct OfferLayer: ViewModifier {
                             .background { RoundedRectangle(cornerRadius: Corner.menu, style: .continuous).fill(.surface).depth(.float, radius: Corner.menu) }
                             .onOver()
                             .onHover { offer.typed.listed = $0 }
-                            .offset(x: min(max(place.minX, 0), max(0, geo.size.width - width)), y: y)
+                            .offset(x: min(max(place.minX, 0), max(0, (offer.lines ? field.maxX - 8 : geo.size.width) - width)), y: y)
                             .transition(.opacity)
                             .onChange(of: y + height + 8, initial: true) { _, end in reach = end > geo.size.height ? end : reach }
                             .onDisappear { reach = 0; offer.typed.listed = false }

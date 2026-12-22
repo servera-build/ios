@@ -340,6 +340,7 @@ private struct TextEditorView: NSViewRepresentable {
         view.setAccessibilityLabel(label)
         view.insertionPointColor = Paint.color(.fg, ground)
         view.ground = ground
+        view.many = fixed != nil
         view.weight = weight
         view.paint()
     }
@@ -383,6 +384,15 @@ private struct TextEditorView: NSViewRepresentable {
         }
 
         func textView(_ view: NSTextView, doCommandBy command: Selector) -> Bool {
+            if (view as? Editor)?.many == true, !typed.offers {
+                switch command {
+                case #selector(NSResponder.insertNewline(_:)): return false
+                case #selector(NSResponder.insertTab(_:)):
+                    view.window?.selectNextKeyView(nil)
+                    return true
+                default: break
+                }
+            }
             switch command {
             case #selector(NSResponder.insertNewline(_:)):
                 if NSApp.currentEvent?.modifierFlags.contains(.shift) == true, !typed.isName { return false }
@@ -402,6 +412,7 @@ private struct TextEditorView: NSViewRepresentable {
         var typed: TypedText?
         var ground: Ground = .page
         var weight: Font.Weight = .regular
+        var many = false
         private(set) var writing = false
 
         func paint() {
@@ -628,7 +639,11 @@ private struct TextEditorView: UIViewRepresentable {
             guard window != nil, let start = typed?.start else { return }
             typed?.start = nil
             Task {
-                focus()
+                // A sheet on its way up does not give the keyboard yet.
+                for _ in 0..<20 where !isFirstResponder && window != nil {
+                    focus()
+                    if !isFirstResponder { try? await Task.sleep(for: .milliseconds(80)) }
+                }
                 let end = text.utf16.count
                 switch start {
                 case .all: selectedRange = NSRange(location: 0, length: end)
