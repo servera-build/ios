@@ -56,7 +56,7 @@ struct BarPath: View {
         if place.deployment != nil { return "Deployment" }
         if place.distance == 2 {
             if place.servicePlace == .data { return place.open.map { DataPlace.title($0, in: place.section, of: place.project.flatMap { model.open($0).services }?.first { $0.id == place.service }?.service.template) } }
-            return place.servicePlace == .settings ? place.section?.capitalized : nil
+            return place.servicePlace == .settings ? place.section.map(SettingPane.title) : nil
         }
         if place.distance == 1 { return place.projectPlace == .settings ? place.projectPane?.label : nil }
         if let server = place.server { return route.names[server] ?? "Server" }

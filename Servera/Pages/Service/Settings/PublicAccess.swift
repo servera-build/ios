@@ -16,7 +16,8 @@ struct PublicAccess: View {
                     addresses.put(try await settings.client.call("POST", "\(settings.path)/tcp-proxies", query: settings.query, body: JSONValue.object([:])) as ServicePort)
                 } else { closing = true }
             }
-            .confirm("Close \(settings.name) to the internet?", isPresented: $closing,
+            .anchored("public")
+            .confirm("Close \(settings.name) to the Internet?", isPresented: $closing,
                      text: "Clients outside Servera lose access. Services that use the public address keep it until they are deployed again.", action: "Close") {
                 guard let port else { return }
                 try await settings.client.delete("/tcp-proxies/\(port.id.uuidString)")

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A service's settings: the words of its panes, and the one that is open. What is saved here waits
-/// for a deploy; a name, a domain, a volume and an alert apply at once.
+/// A service's settings: the words of its panes, and the one that is open; those of a database are one
+/// page. What is saved here waits for a deploy; a name, a domain, a volume and an alert apply at once.
 struct ServiceSettingsPage: View {
     let project: ProjectModel
     let item: CanvasService
@@ -23,46 +23,61 @@ private struct SettingsOfService: View {
     let pushed: Bool
     @State private var settings: ServiceSettings
     @Environment(Route.self) private var route
-    @Environment(\.isWide) private var wide
 
     init(settings: ServiceSettings, kind: String, section: String?, pushed: Bool) {
         self.kind = kind
         self.section = section
         self.pushed = pushed
-        let named = SettingPane.named(section, kind: kind)
-        settings.unfolds = named.unfolds
         _settings = State(initialValue: settings)
     }
 
+    /// What of the page an address asks for.
+    private struct Asked: Equatable { let section: String?; let target: String? }
+
     var body: some View {
-        let panes = SettingPane.of(kind), pane = SettingPane.named(section, kind: kind).pane
-        Group {
-            if pushed {
-                Page { SettingPaneContent(pane: pane ?? .general) }
-            } else {
-                SettingsFrame(panes.map { ($0, $0.label) }, selection: Binding(get: { pane }, set: { next in route.go { $0.section = next?.rawValue } })) {
-                    SettingPaneContent(pane: $0)
+        let pane = SettingPane.of(kind, section).pane
+        ScrollViewReader { reader in
+            Group {
+                if kind == "database" {
+                    Page { SettingPaneContent(pane: nil) }
+                } else if pushed {
+                    Page { SettingPaneContent(pane: pane) }
+                } else {
+                    SettingsFrame(SettingPane.allCases.map { ($0, $0.label) }, selection: Binding(get: { section == nil ? nil : pane }, set: { next in route.go { $0.section = next?.rawValue } })) {
+                        SettingPaneContent(pane: $0)
+                    }
                 }
             }
+            .onAppear { settings.scroll = { reader.scrollTo($0, anchor: .center) } }
         }
         .contentShape(.rect)
         // Pressing beside a field is a way of leaving it.
         .onTapGesture(perform: leaveField)
         .environment(settings)
         .task(id: settings.version) { await settings.load() }
-        .onChange(of: section, initial: true) { _, section in arrive(section) }
+        // Shown once: coming back to this step does not light the row again.
+        .onChange(of: settings.target) { _, target in if target == nil, route.place.asked.requests != nil { route.settle { $0.asked.requests = nil } } }
+        .onChange(of: Asked(section: section, target: route.place.asked.requests), initial: true) { _, asked in arrive(asked) }
     }
 
-    /// The address says the pane's own name from here on.
-    private func arrive(_ section: String?) {
-        guard let section else { return }
-        if kind == "database", section == "backups", settings.item.service.standbyOf == nil {
-            // Where the schedule of a database's backups was before they had a page.
-            return route.settle { $0.servicePlace = .backups; $0.section = nil }
+    /// The address says the pane's own name from here on, and the row it names is shown.
+    private func arrive(_ asked: Asked) {
+        if kind == "database" {
+            guard let section = asked.section else { return asked.target.map { settings.show($0) } ?? () }
+            if section == "backups", settings.item.service.standbyOf == nil {
+                // Where the schedule of a database's backups was before they had a page.
+                return route.settle { $0.servicePlace = .backups; $0.section = nil }
+            }
+            let row = SettingPane.of(kind, section, target: asked.target).row
+            // On a phone the section was a page over the one that has it.
+            var still = Transaction()
+            still.disablesAnimations = true
+            return withTransaction(still) { route.settle { $0.section = nil; $0.asked.requests = row } }
         }
-        let named = SettingPane.named(section, kind: kind)
-        if let unfolds = named.unfolds ?? route.place.asked.requests { settings.unfolds = unfolds }
-        if let pane = named.pane, pane.rawValue != section { route.settle { $0.section = pane.rawValue } }
+        guard asked.section != nil || asked.target != nil else { return }
+        let (pane, row) = SettingPane.of(kind, asked.section, target: asked.target)
+        if let row { settings.show(row) }
+        if asked.section != nil, pane.rawValue != asked.section { route.settle { $0.section = pane.rawValue } }
     }
 }
 
@@ -76,9 +91,9 @@ func leaveField() {
     #endif
 }
 
-/// One pane. All but the first wait for the settings themselves.
+/// One pane, or the one page of a database. All but the first wait for the settings themselves.
 private struct SettingPaneContent: View {
-    let pane: SettingPane
+    let pane: SettingPane?
     @Environment(ServiceSettings.self) private var settings
     @State private var column: CGFloat = 320
 
@@ -87,7 +102,14 @@ private struct SettingPaneContent: View {
             if pane == .general {
                 GeneralSettings()
             } else if settings.config != nil {
-                content
+                switch pane {
+                case .source: SourceSettings()
+                case .networking: NetworkingSettings()
+                case .deploy: DeploySettings()
+                case .scale: ScaleSettings()
+                case .alerts: AlertSettings()
+                case nil, .general: DatabaseSettingsPage(settings: settings)
+                }
             } else if let failure = settings.failure {
                 PageError(failure) { await settings.load() }
             } else {
@@ -96,23 +118,5 @@ private struct SettingPaneContent: View {
         }
         .environment(\.settingColumn, column)
         .onGeometryChange(for: CGFloat.self) { min(320, max(200, ($0.size.width - 200).rounded())) } action: { column = $0 }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        switch pane {
-        case .general: GeneralSettings()
-        case .source: SourceSettings()
-        case .database:
-            Groups {
-                DatabasePane(project: settings.project, item: settings.item)
-                if settings.item.service.standbyOf == nil { DatabaseUpkeep() }
-            }
-        case .networking: NetworkingSettings()
-        case .deploy: DeploySettings()
-        case .scale: ScaleSettings()
-        case .storage: StorageSettings()
-        case .alerts: AlertSettings()
-        }
     }
 }

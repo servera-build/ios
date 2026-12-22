@@ -9,7 +9,7 @@ struct ImageSource: View {
     @State private var credentials: [SvcRegistries.Credential] = []
 
     var body: some View {
-        let running = NewerImage.running(settings.item)
+        let running = newer.running(settings.item)
         Pane {
             TextSetting("source.image", prompt: "ghcr.io/owner/app:latest", check: { $0.isEmpty ? "It needs an image to run." : SettingCheck.image($0) }, mono: true,
                         mark: AnyView(mark), menu: AnyView(menu(running)))
@@ -17,7 +17,7 @@ struct ImageSource: View {
             AutoUpdateSetting()
             // A public image needs none; a private one without them says so in the deployment that fails (ADR 0050).
             if let credential = svcCredential(credentials, for: settings["source.image"].string ?? "") {
-                SettingRow("Credentials", value: "\(credential.username) at \(credential.registry)", action: { route.open(settings: .sources) })
+                SettingRow("Credentials", value: "\(credential.username) at \(credential.registry)", action: { route.open(settings: .sources) }).anchored("credentials")
             }
         }
         .task(id: settings.item.deployment?.id) { await newer.load(settings) }
@@ -49,6 +49,7 @@ final class NewerImage {
     struct Update: Decodable, Sendable {
         let serviceId: UUID
         let image: String
+        let currentDigest: String?
         let currentVersion: String?
         let latestDigest: String?
         let latestVersion: String?
@@ -63,8 +64,14 @@ final class NewerImage {
     private(set) var update: Update?
 
     /// The digest of the image that runs, for whoever compares it.
-    static func running(_ item: CanvasService) -> String? {
-        item.deployment?.status == .active ? item.deployment?.source?.digest.flatMap { $0.isEmpty ? nil : $0 } : nil
+    func running(_ item: CanvasService) -> String? {
+        guard item.deployment?.status == .active else { return nil }
+        return [item.deployment?.source?.digest, update?.currentDigest].compactMap { $0 }.first { !$0.isEmpty }
+    }
+
+    /// What is looked at before a database starts on another image (ADR 0027); of MongoDB nothing is.
+    static func dataCheck(_ item: CanvasService) -> String {
+        item.service.template == "mongo" ? "" : "The data is checked first: an image that cannot open it is refused, and the database keeps running."
     }
 
     func load(_ settings: ServiceSettings) async {
@@ -94,8 +101,9 @@ struct ImageUpdateSetting: View {
                     }
                 }
             }
+            .anchored("update")
             .confirm("Update \(settings.name)?", isPresented: $asking,
-                     text: "It restarts on the newest \(update.image) (\(update.change)), usually within seconds. Its data is checked first: an image that cannot open it is refused, and the database keeps running.",
+                     text: "It restarts on the newest \(update.image) (\(update.change)), usually within seconds. \(NewerImage.dataCheck(settings.item))".trimmingCharacters(in: .whitespaces),
                      action: "Update", danger: false, perform: apply)
         }
     }
@@ -171,6 +179,7 @@ struct AutoUpdateSetting: View {
         SwitchControlRow(title: "Update automatically", hint: "Deploys a newer image of the tag by itself.", isOn: window != nil) { on in
             try await settings.save("source.autoUpdate", on ? UpdateWindow().value : .null)
         }
+        .anchored("source.autoUpdate")
         if let window {
             SettingRow("Update window", value: window.words, action: settings.canEdit ? { open = true } : nil)
                 .dialog(isPresented: $open) { UpdateWindowDialog(window: window).environment(settings) }

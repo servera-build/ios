@@ -163,8 +163,8 @@ struct SearchIndex {
 
     private func parts(_ s: Host, guess: Bool) -> [SearchLine] {
         let far = guess && !s.here, within = "\(s.project) \(s.words)", id = "service:\(s.id.uuidString)"
-        func to(_ place: ServicePlace, _ section: String? = nil) -> SearchLine.Lead {
-            Self.to(s.at.project, s.at.environment) { $0.service = s.id; $0.servicePlace = place; $0.section = section }
+        func to(_ place: ServicePlace, _ section: String? = nil, row: String? = nil) -> SearchLine.Lead {
+            Self.to(s.at.project, s.at.environment) { $0.service = s.id; $0.servicePlace = place; $0.section = section; if let row { $0.asked.requests = row } }
         }
         // Variables hold secrets: whoever only looks does not see them.
         let places = ServicePlace.of(kind: s.kind.kind, code: s.kind.source == "code", standby: s.kind.standby).filter { $0 != .variables || !s.look }
@@ -172,7 +172,7 @@ struct SearchIndex {
             SearchLine(id: "\(id):\(p.rawValue)", name: p.label, words: words, place: s.place, within: within, of: s.of, far: far, icon: .icon(.settings), leads: to(p))
         }, near: s.near) + SearchSettings.service.filter { $0.fits(s.kind) }.map { e in
             SearchLine(id: "\(id):\(e.section):\(e.entry.name)", name: e.entry.name, words: e.entry.words, place: s.place, within: within, of: s.of, part: true, far: far, near: s.near,
-                       icon: .icon(.settings), leads: e.section == "backups" ? to(.backups) : to(.settings, e.section))
+                       icon: .icon(.settings), leads: e.section == "backups" ? to(.backups) : to(.settings, e.section, row: e.row))
         }
     }
 

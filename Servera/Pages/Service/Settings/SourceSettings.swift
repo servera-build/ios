@@ -30,7 +30,7 @@ private struct NoSource: View {
         Pane {
             if uploaded || !settings.canEdit { SettingRow("Source", value: uploaded ? "Deployed from a computer" : "None") }
             if settings.canEdit {
-                Row("Use a Repository…", lead: GitMark(repo: "").frame(width: 20)) { asking = .repository }
+                Row("Use a Repository…", lead: GitMark(repo: "").frame(width: 20)) { asking = .repository }.anchored("source")
                 Row("Use an Image…", lead: Image("logo-docker").resizable().scaledToFit().frame(width: 20, height: 20)) { asking = .image }
             }
             if uploaded {
@@ -55,6 +55,10 @@ private struct RepositorySource: View {
             Advanced(BuildSetting.rows(settings) + [("source.watchPaths", settings.isSet("source.watchPaths"))]) { id in
                 if id == "source.watchPaths" { WatchPathsSetting() } else { BuildSetting(id: id) }
             }
+        }
+        // Checks are only waited for where a push deploys.
+        .onChange(of: settings.target, initial: true) { _, target in
+            if target == "source.waitForCI", settings["source.autoDeploy"].bool != true { settings.show("source.autoDeploy") }
         }
     }
 }
@@ -86,7 +90,7 @@ private struct RepositorySetting: View {
                     .overlay(alignment: .trailing) {
                         Menu {
                             if let url = SvcRepo.url(repo) {
-                                Button(SvcRepo.isGitHub(repo) ? "Open on GitHub" : "Open Repository") { openURL(url) }
+                                Button(GitMark.provider(of: repo).flatMap { GitMark.names[$0] }.map { "Open on \($0)" } ?? "Open Repository") { openURL(url) }
                             }
                             Button("Use an Image Instead…") { asking = .image }
                             Divider()
@@ -101,6 +105,7 @@ private struct RepositorySetting: View {
                 RepositoryValue(repo: repo, text: label)
             }
         }
+        .anchored("source.repo")
         .dialog(isPresented: $picking) {
             RepositoryDialog(value: repo) { chosen, branch in
                 // A new repository builds its own default branch until another is picked.
@@ -137,7 +142,10 @@ private struct BranchSetting: View {
     @Environment(ServiceSettings.self) private var settings
     @State private var problem: String?
 
-    var body: some View {
+    var body: some View { row.anchored("source.branch") }
+
+    @ViewBuilder
+    private var row: some View {
         let branch = settings["source.branch"].string ?? ""
         if settings.canEdit {
             SettingRow("Branch", waiting: settings.waiting("source.branch"), problem: problem, stacks: true) {
@@ -162,7 +170,7 @@ private struct BuildSetting: View {
     @MainActor
     static func rows(_ settings: ServiceSettings) -> [(id: String, set: Bool)] {
         [("source.rootDir", settings.isSet("source.rootDir")),
-         ("build.builder", ["build.builder", "build.buildCommand", "build.dockerfilePath", "build.staticDir"].contains { settings.isSet($0) })]
+         ("build.builder", ["build.builder", "build.buildCommand", "build.dockerfilePath", "build.staticDir", "build.spaFallback"].contains { settings.isSet($0) })]
     }
 
     private static let builders = [
@@ -204,6 +212,7 @@ private struct BuilderRow: View {
                 do { try await settings.save("build.builder", .text(next == "automatic" ? "" : next)); problem = nil } catch { problem = error.localizedDescription }
             }
         }
+        .anchored("build.builder")
     }
 }
 
@@ -259,6 +268,7 @@ private struct RuntimeSetting: View {
                 }
             }
         }
+        .anchored("source.runtimeVersion")
         .task { runtimes = (try? await settings.client.get("/functions/runtimes")) ?? [] }
     }
 

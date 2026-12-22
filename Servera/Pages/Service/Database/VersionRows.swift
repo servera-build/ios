@@ -318,7 +318,7 @@ private struct RebuildAsk: View {
                 else if short {
                     VStack(alignment: .leading, spacing: 10) {
                         Trouble("The volume has \(Format.bytes(Double(version.freeBytes))) free, and the copy needs \(Format.bytes(Double(version.needBytes))).")
-                        Button("Open Storage") { dismiss(); route.settle { $0.servicePlace = .settings; $0.section = "storage" } }.buttonStyle(.pill(.secondary, .small))
+                        Button("Open Volume") { dismiss(); route.settle { $0.servicePlace = .settings; $0.section = "storage" } }.buttonStyle(.pill(.secondary, .small))
                     }
                 } else if let failure { Trouble(failure) }
             }

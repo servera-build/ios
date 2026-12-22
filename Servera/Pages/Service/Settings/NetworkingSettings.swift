@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Where the service is reached: from the internet, and by the other services of its environment.
+/// Where an app is reached: from the internet, and by the other services of its environment.
 struct NetworkingSettings: View {
     @Environment(ServiceSettings.self) private var settings
 
@@ -9,35 +9,33 @@ struct NetworkingSettings: View {
 
 private struct Networking: View {
     @State var addresses: ServiceAddresses
-    @Environment(ServiceSettings.self) private var settings
 
     var body: some View {
         Groups {
-            if settings.isDatabase {
-                Pane {
-                    PublicAccess()
-                    privateAddress
-                }
-            } else {
-                Addresses()
-                Pane {
-                    privateAddress
-                    NumberSetting(path: "networking.port", hint: "The port the app listens on. Automatic gives it a PORT variable to use.",
-                                  prompt: "Automatic", check: SettingCheck.whole(1...65535))
-                }
+            Addresses()
+            Pane {
+                PrivateAddress()
+                NumberSetting(path: "networking.port", hint: "The port the app listens on. Automatic gives it a PORT variable to use.",
+                              prompt: "Automatic", check: SettingCheck.whole(1...65535))
             }
         }
         .environment(addresses)
         .task { await addresses.load() }
     }
+}
 
-    private var privateAddress: some View {
+/// Where the other services of its environment reach it.
+struct PrivateAddress: View {
+    @Environment(ServiceSettings.self) private var settings
+
+    var body: some View {
         let slug = settings.item.service.slug ?? settings.name
         // Its name is one of them; others come with a compose file or a configuration file.
         let others = (settings["networking.aliases"].array ?? []).compactMap(\.string).filter { !$0.isEmpty && $0 != slug }
-        return AddressRow(title: "Private address",
-                          hint: "The other services in \(settings.project.environment?.name ?? "its environment") reach it here, and nothing outside does. “\(slug)” is enough too.",
-                          note: others.isEmpty ? nil : "Also \(others.joined(separator: ", "))", address: "\(slug).servera.internal")
+        AddressRow(title: "Private address",
+                   hint: "The other services in \(settings.project.environment?.name ?? "its environment") reach it here, and nothing outside does. “\(slug)” is enough too.",
+                   note: others.isEmpty ? nil : "Also \(others.joined(separator: ", "))", address: "\(slug).servera.internal")
+            .anchored("private")
     }
 }
 
@@ -100,21 +98,15 @@ private struct Addresses: View {
         let failures = [("Domains", addresses.domainsFailure), ("TCP proxies", addresses.portsFailure)].filter { $0.1 != nil }
         return Pane {
             ForEach(names.filter { !folded.contains($0.id) }) { domain in
-                DomainRow(domain: domain) { asked = $0 }
+                DomainRow(domain: domain) { asked = $0 }.anchored(domain.hostname)
             }
             if !folded.isEmpty { ActionRow("Show \(folded.count) More") { withAnimation(.panel) { all = true } } }
-            ForEach(ports) { port in portRow(port) }
+            ForEach(ports) { port in portRow(port).anchored(port.address) }
             ForEach(failures, id: \.0) { title, failure in
                 SettingRow(title, note: failure, tone: .danger) { WorkButton("Try Again", .secondary, .small) { await addresses.load() } }
             }
-            if names.isEmpty, ports.isEmpty, failures.isEmpty {
-                EmptyRow("Not reachable from the internet") {
-                    if settings.canEdit {
-                        Menu { choices } label: { Text("Add Address") }
-                            .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(.pill(.primary, .small)).fixedSize()
-                    }
-                }
-            } else if settings.canEdit, failures.count < 2 {
+            if names.isEmpty, ports.isEmpty, failures.isEmpty { EmptyRow("Not reachable from the internet") }
+            if settings.canEdit, failures.count < 2 {
                 Menu { choices } label: {
                     HStack(spacing: 16) {
                         Icon(.plus).frame(width: 20)
@@ -158,7 +150,7 @@ private struct Addresses: View {
         @Environment(Toasts.self) private var toasts
 
         var body: some View {
-            Button("Generated Domain") {
+            Button("Generate Domain") {
                 Task {
                     do {
                         addresses.put(try await addresses.settings.client.call("POST", "\(addresses.settings.path)/domains", query: addresses.settings.query,
@@ -399,7 +391,7 @@ private struct ProxyQuestion: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        QuestionFrame("Turn on Cloudflare’s proxy for \(domain.hostname)?", text: "In Cloudflare, the zone’s SSL/TLS mode has to be Full (strict), or visitors get an error.",
+        QuestionFrame("Turn On Cloudflare’s Proxy for \(domain.hostname)?", text: "In Cloudflare, the zone’s SSL/TLS mode has to be Full (strict), or visitors get an error.",
                       action: "Turn On", danger: false) {
             try await addresses.change(domain.id, "POST", "/cloudflare/proxy", .object(["proxied": .bool(true)]))
             dismiss()
@@ -413,7 +405,7 @@ private struct MoveBack: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        SettingForm("Move \(domain.hostname) back?",
+        SettingForm("Move \(domain.hostname) Back?",
                     text: "Servera puts these records back in Cloudflare and takes its own away. Visitors go to where the domain was before.", submit: "Move Back") {
             try await addresses.change(domain.id, "POST", "/cloudflare/revert")
             dismiss()

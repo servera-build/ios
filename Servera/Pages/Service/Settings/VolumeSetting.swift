@@ -1,32 +1,32 @@
 import SwiftUI
 
-/// The volume a service keeps its files on. How full it is, its server and its removal are on its own page.
-struct StorageSettings: View {
+/// The volume a service keeps its files on, or the way to one. How full it is, its server and its
+/// removal are on its own page.
+struct VolumeSetting: View {
     @Environment(ServiceSettings.self) private var settings
     @Environment(Route.self) private var route
     @State private var adding = false
 
     var body: some View {
         let volumes = settings.item.volumes ?? []
-        Pane {
-            ForEach(volumes, id: \.id) { row($0) }
-            if volumes.isEmpty {
-                EmptyRow("Files it writes are lost with each deployment") {
-                    if settings.canEdit { Button("Add Volume") { adding = true }.buttonStyle(.pill(.primary, .small)) }
-                }
+        if volumes.isEmpty, !settings.isDatabase {
+            SettingRow("Volume", hint: "A folder that outlives deployments. Files written anywhere else are lost with each.", value: settings.canEdit ? nil : "None") {
+                if settings.canEdit { Button("Add…") { adding = true }.buttonStyle(.pill(.secondary, .small)).accessibilityLabel("Add Volume…") }
             }
+            .anchored("volume")
+            .dialog(isPresented: $adding) { AddVolume().environment(settings) }
         }
-        .dialog(isPresented: $adding) { AddVolume().environment(settings) }
+        ForEach(volumes, id: \.id) { volume in row(volume).anchored(volume.id == volumes.first?.id ? "volume" : volume.id?.uuidString ?? "") }
     }
 
     private func row(_ volume: VolumeSummary) -> some View {
         let used = Double(volume.usedBytes ?? 0)
         // The server it is on is known once something was deployed with it.
         let waits = settings.item.deployment != nil && volume.nodeId == nil
-        return SettingRow(volume.mountPath ?? volume.name ?? "Volume", waiting: waits ? "Not deployed yet" : nil, value: used > 0 ? "\(Format.bytes(used)) used" : nil, monoTitle: true,
-                          action: volume.id.map { id in { route.open(volume: id) } }) {
-            Icon(.hardDrive).foregroundStyle(.fgMuted)
-        } control: { EmptyView() }
+        return SettingRow("Volume", waiting: waits ? "Not deployed yet" : nil, action: volume.id.map { id in { route.open(volume: id) } }) {
+            (Text(volume.mountPath ?? volume.name ?? "").font(.step(.caption, mono: true)) + Text(used > 0 ? " · \(Format.bytes(used))" : "").font(.step(.body)))
+                .foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
+        }
     }
 }
 
