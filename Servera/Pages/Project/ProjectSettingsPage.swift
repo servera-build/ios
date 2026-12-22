@@ -58,24 +58,3 @@ private struct ProjectPaneContent: View {
         }
     }
 }
-
-/// The Variables section from before the new design, until it is rebuilt.
-struct OldProjectPane: View {
-    enum Section { case variables }
-    let project: ProjectModel
-    let sections: [Section]
-    @Environment(InstallationModel.self) private var model
-
-    var body: some View {
-        if let context = project.context(model.project(project.id)) {
-            ProjSharedVariablesSection(context: context, environments: project.environments)
-        }
-    }
-}
-
-/// An old section's title.
-struct ProjSectionHeader: View {
-    let title: String
-    var info: String?
-    var body: some View { Text(title).type(.heading, .semibold).foregroundStyle(.fg) }
-}

@@ -191,15 +191,6 @@ private struct RecoveryCodes: View {
     }
 }
 
-/// A dialog's main button where there is no work to wait for: "Done".
-struct MainDialogButton: ViewModifier {
-    @Environment(\.fillsActions) private var fills
-
-    func body(content: Content) -> some View {
-        content.buttonStyle(.pill(.primary, fills ? .tall : .regular, fill: fills)).keyboardShortcut(.defaultAction)
-    }
-}
-
 /// Six digits, a box each. The sixth one sends them.
 struct CodeField: View {
     @Binding var code: String

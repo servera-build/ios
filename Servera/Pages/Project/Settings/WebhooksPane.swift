@@ -166,7 +166,7 @@ private struct WebhookRow: View {
 
     var body: some View {
         let failing = (webhook.enabled || outcome == "Not delivered") && !webhook.lastError.isEmpty
-        Row(webhook.title, lead: ChannelMark(kind: webhook.format).opacity(webhook.enabled ? 1 : 0.5),
+        Row(webhook.title, lead: BrandLogo(webhook.format).opacity(webhook.enabled ? 1 : 0.5),
             note: failing ? setPlainError(webhook.lastError) : alike ? facts.joined(separator: " · ") : nil, tone: failing ? .danger : nil,
             value: testing ? "Sending…" : outcome ?? (webhook.enabled ? nil : "Paused")) {
             RowMenu("More for \(webhook.title)") {

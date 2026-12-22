@@ -192,7 +192,7 @@ struct DeploymentPage: View {
     private func head(_ d: Deployment, steps: [DeployStep], problem: DeployProblem?) -> some View {
         let word = d.word
         return HStack(alignment: .top, spacing: 12) {
-            DeployRing(tone: problem == nil ? word.tone : .danger, busy: word.busy, reach: d.reach(steps)).frame(height: 36)
+            StateRing(tone: problem == nil ? word.tone : .danger, busy: word.busy, reach: d.reach(steps)).frame(height: 36)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 12) {
                     TimelineView(.periodic(from: .now, by: word.busy ? 1 : 30)) { time in
@@ -352,7 +352,7 @@ final class DeploymentStream {
 
 /// How a deployment is, in one sign: the amber light that goes around its card on the map goes around
 /// here; live closes the ring in green and draws the check; a failure stops where it was and turns red.
-private struct DeployRing: View {
+private struct StateRing: View {
     let tone: Tone
     let busy: Bool
     /// How far around it is; nil while there is no end in sight.

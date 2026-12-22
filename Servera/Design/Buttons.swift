@@ -176,6 +176,15 @@ struct WorkButton: View {
     }
 }
 
+/// A dialog's main button where there is no work to wait for: "Done".
+struct MainDialogButton: ViewModifier {
+    @Environment(\.fillsActions) private var fills
+
+    func body(content: Content) -> some View {
+        content.buttonStyle(.pill(.primary, fills ? .tall : .regular, fill: fills)).keyboardShortcut(.defaultAction)
+    }
+}
+
 extension EnvironmentValues {
     /// How often Return was pressed in a field of this dialog.
     @Entry var returns = 0

@@ -77,7 +77,7 @@ struct WebhookDialog: View {
         FormField("Address", hint: webhook == nil ? nil : "Leave empty to keep it", error: problem) {
             Field("Address", text: $address, prompt: webhook?.url ?? "https://", wrong: problem != nil, focusesFirst: webhook == nil) { presses += 1 }
                 .overlay(alignment: .trailing) {
-                    if receiver != "servera" { ChannelMark(kind: receiver, size: 16).padding(.trailing, 14).allowsHitTesting(false).transition(.opacity) }
+                    if receiver != "servera" { BrandLogo(receiver, size: 16).padding(.trailing, 14).allowsHitTesting(false).transition(.opacity) }
                 }
                 .animation(.press, value: receiver)
                 #if os(iOS)

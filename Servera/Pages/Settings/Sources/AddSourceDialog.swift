@@ -110,12 +110,6 @@ struct AddSourceDialog: View {
     }
 }
 
-/// The main button of a dialog that does no work itself, as its width asks.
-struct MainDialogButton: ViewModifier {
-    @Environment(\.fillsActions) private var fills
-    func body(content: Content) -> some View { content.buttonStyle(.pill(.primary, fills ? .tall : .regular, fill: fills)).keyboardShortcut(.defaultAction) }
-}
-
 /// A GitLab, Gitea or Forgejo server, reached with an access token.
 private struct GitServerForm: View {
     let kind: String

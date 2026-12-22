@@ -47,14 +47,14 @@ struct CronRuns: View {
                     TimelineView(.periodic(from: .now, by: runs.contains { $0.status == "running" } ? 1 : 10)) { time in
                         Pane {
                             if let next {
-                                Row(runs.isEmpty ? "First run" : "Next run", lead: Blank(), value: next.timeIntervalSince(time.date) > 30 ? Format.ago(next, now: time.date) : "any moment") { Color.clear.frame(width: 12, height: 1) }
+                                Row(runs.isEmpty ? "First run" : "Next run", lead: NoDot(), value: next.timeIntervalSince(time.date) > 30 ? Format.ago(next, now: time.date) : "any moment") { Color.clear.frame(width: 12, height: 1) }
                             }
                             ForEach(runs) { run in
                                 RunRow(project: project, run: run, now: time.date, open: open.contains(run.id)) {
                                     withAnimation(.surface) { open.formSymmetricDifference([run.id]) }
                                 }
                             }
-                            if answer.runs.count > Self.first, older == nil { MoreRow(title: "Show Older") { Task { await more() } } }
+                            if answer.runs.count > Self.first, older == nil { OlderRow(title: "Show Older") { Task { await more() } } }
                         }
                     }
                 }
@@ -102,19 +102,19 @@ struct CronRuns: View {
 }
 
 /// The place of a dot in a row that has none, so the words stand in one line.
-private struct Blank: View {
+private struct NoDot: View {
     var body: some View { Color.clear.frame(width: 8, height: 8) }
 }
 
 /// Shows the rest of a list whose words stand behind a dot's place.
-private struct MoreRow: View {
+private struct OlderRow: View {
     let title: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 16) {
-                Blank()
+                NoDot()
                 Text(title).type(.body, .medium).foregroundStyle(.fgMuted)
                 Spacer(minLength: 0)
             }
@@ -127,7 +127,7 @@ private struct MoreRow: View {
 }
 
 /// A row that folds something out under itself.
-private struct FoldRow<Title: View, Value: View>: View {
+private struct RunFold<Title: View, Value: View>: View {
     let tone: Tone?
     var busy = false
     var note: String?
@@ -139,7 +139,7 @@ private struct FoldRow<Title: View, Value: View>: View {
     var body: some View {
         Button(action: press) {
             HStack(spacing: 16) {
-                if let tone { Dot(tone, busy: busy) } else { Blank() }
+                if let tone { Dot(tone, busy: busy) } else { NoDot() }
                 VStack(alignment: .leading, spacing: 2) {
                     title.type(.body, .medium).foregroundStyle(.fg)
                     if let note {
@@ -174,10 +174,10 @@ private struct RunRow: View {
     var body: some View {
         let words = words, running = run.status == "running", failed = run.status == "failed"
         if run.status == "skipped" {
-            Row(words.title, lead: Blank(), note: words.note, value: Format.ago(run.startedAt, now: now)) { Color.clear.frame(width: 12, height: 1) }
+            Row(words.title, lead: NoDot(), note: words.note, value: Format.ago(run.startedAt, now: now)) { Color.clear.frame(width: 12, height: 1) }
         } else {
             VStack(spacing: 0) {
-                FoldRow(tone: running ? .warning : failed ? .danger : nil, busy: running, note: words.note, open: open, press: press) {
+                RunFold(tone: running ? .warning : failed ? .danger : nil, busy: running, note: words.note, open: open, press: press) {
                     Text(words.title)
                 } value: {
                     if running { Text(Format.stopwatch(now.timeIntervalSince(run.startedAt))).foregroundStyle(.warning) } else { Text(Format.ago(run.startedAt, now: now)) }
@@ -285,7 +285,7 @@ struct FunctionRequests: View {
                                 }
                             }
                             ForEach(shown) { row in RequestRow(project: project, item: item, request: row.call, now: time.date) }
-                            if hidden > 0 { MoreRow(title: "Show \(hidden) More") { withAnimation(.surface) { all = true } } }
+                            if hidden > 0 { OlderRow(title: "Show \(hidden) More") { withAnimation(.surface) { all = true } } }
                             if rows.isEmpty {
                                 EmptyRow("No recent requests") {
                                     if session.canDeploy {
@@ -358,7 +358,7 @@ private struct RequestRow: View {
     var body: some View {
         let r = request, broke = r.broke
         VStack(spacing: 0) {
-            FoldRow(tone: broke ? .danger : nil, note: broke ? (r.status > 0 ? "Answered \(r.status)" : "No answer after \(Format.latency(Double(r.durationMs)))") : nil, open: open != nil) {
+            RunFold(tone: broke ? .danger : nil, note: broke ? (r.status > 0 ? "Answered \(r.status)" : "No answer after \(Format.latency(Double(r.durationMs)))") : nil, open: open != nil) {
                 lines = nil
                 withAnimation(.surface) { open = open == nil ? r : nil }
             } title: {

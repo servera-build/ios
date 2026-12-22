@@ -174,13 +174,13 @@ struct PersonPicture: View {
 
 extension View {
     /// Marks the place of a row that is new, for a moment.
-    func fresh(_ on: Bool) -> some View { modifier(FreshRow(on: on)) }
+    func fresh(_ on: Bool) -> some View { modifier(FreshGround(on: on)) }
 
     /// Runs again whenever the window comes back to the front.
     func whenBack(_ load: @escaping () async -> Void) -> some View { modifier(WhenBack(load: load)) }
 }
 
-private struct FreshRow: ViewModifier {
+private struct FreshGround: ViewModifier {
     let on: Bool
     @State private var lit = false
 

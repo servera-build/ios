@@ -69,13 +69,6 @@ extension Text {
     }
 }
 
-extension View {
-    /// Shows for a moment which row of a list is the new one, or the one that changed.
-    func fresh(_ on: Bool) -> some View {
-        background { Rectangle().fill(.surface2).opacity(on ? 1 : 0).animation(on ? .press : .easeOut(duration: 1), value: on) }
-    }
-}
-
 /// The row that is new or has just changed, for as long as it says so.
 @MainActor
 @Observable
