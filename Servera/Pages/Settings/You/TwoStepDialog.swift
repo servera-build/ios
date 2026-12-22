@@ -14,11 +14,11 @@ struct TwoStepDialog: View {
 
     var body: some View {
         if let codes {
-            RecoveryCodes(codes: codes).transition(.opacity)
+            RecoveryCodes(codes: codes).dialogStep()
         } else if ask == .on {
-            SetUpTwoStep { got($0) }
+            SetUpTwoStep { got($0) }.dialogStep()
         } else {
-            ConfirmTwoStep(turnsOff: ask == .off) { got($0) }
+            ConfirmTwoStep(turnsOff: ask == .off) { got($0) }.dialogStep()
         }
     }
 

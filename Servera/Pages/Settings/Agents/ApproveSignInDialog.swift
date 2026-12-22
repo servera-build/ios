@@ -32,7 +32,7 @@ struct ApproveSignInDialog: View {
                 WorkButton("Deny") { await answer(false, found) }
                 WorkButton("Approve", .primary) { await answer(true, found) }.keyboardShortcut(.defaultAction)
             }
-            .transition(.opacity)
+            .dialogStep()
         } else {
             DialogFrame("Approve a Sign-In", text: "Type the code that servera login shows.") {
                 FormField("Code", error: problem) {
@@ -51,6 +51,7 @@ struct ApproveSignInDialog: View {
                 Button("Cancel") { dismiss() }.dialogButton()
                 WorkButton("Continue", .primary) { await look() }.disabled(code.count != 9).keyboardShortcut(.defaultAction)
             }
+            .dialogStep()
         }
     }
 

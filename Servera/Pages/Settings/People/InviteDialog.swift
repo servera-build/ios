@@ -33,9 +33,9 @@ struct InviteDialog: View {
                 ShareLink(item: address) { Text("Share…") }.dialogButton()
                 Button("Done") { dismiss() }.modifier(MainDialogButton())
             }
-            .transition(.opacity)
+            .dialogStep()
         } else {
-            form
+            form.dialogStep()
         }
     }
 
