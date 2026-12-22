@@ -19,7 +19,9 @@ final class MapCards {
     private(set) var items: [MapLayout.Item] = []
     /// Let go, and not yet read back from the server.
     @ObservationIgnored private var moved: [UUID: CGPoint] = [:]
-    @ObservationIgnored private var goals: [UUID: CGPoint] = [:]
+    /// Cards on their way to where they belong. Each has its own time: one that sets out does not stop another.
+    @ObservationIgnored private var ways: [UUID: Way] = [:]
+    private struct Way { let from, to: CGPoint; let start, seconds: Double }
     @ObservationIgnored private let clock = FrameClock()
 
     /// Whose lines are lit.
@@ -32,7 +34,7 @@ final class MapCards {
 
     /// Where a card is or is on its way to.
     func goal(_ id: UUID) -> CGRect? {
-        box(id).map { CGRect(origin: goals[id] ?? $0.origin, size: $0.size) }
+        box(id).map { CGRect(origin: ways[id]?.to ?? $0.origin, size: $0.size) }
     }
 
     /// All of them, where they come to rest.
@@ -58,6 +60,7 @@ final class MapCards {
         moved = moved.filter { id, _ in next.contains { $0.id == id } }
         let at = MapLayout.positions(next.map { item in moved[item.id].map { MapLayout.Item(id: item.id, x: $0.x, y: $0.y, volume: item.volume) } ?? item })
         places = places.filter { at[$0.key] != nil }
+        ways = ways.filter { at[$0.key] != nil }
         if focused.map({ at[$0] == nil }) == true { focused = nil }
         if hovered.map({ at[$0] == nil }) == true { hovered = nil }
         glide(to: at.filter { $0.key != held }, over: first ? 0 : seconds)
@@ -66,23 +69,23 @@ final class MapCards {
     // MARK: Moving
 
     private func glide(to targets: [UUID: CGPoint], over seconds: Double) {
-        var ways: [UUID: (from: CGPoint, to: CGPoint)] = [:]
-        for (id, to) in targets {
-            guard let from = places[id], seconds > 0 else { places[id] = to; goals[id] = nil; continue }
-            if from != to, goals[id] != to { ways[id] = (from, to); goals[id] = to }
+        let start = CACurrentMediaTime()
+        for (id, to) in targets where ways[id]?.to != to {
+            ways[id] = nil
+            guard let from = places[id], seconds > 0 else { if places[id] != to { places[id] = to }; continue }
+            if from != to { ways[id] = Way(from: from, to: to, start: start, seconds: seconds) }
         }
         guard !ways.isEmpty else { return }
-        let start = CACurrentMediaTime()
         clock.run { [weak self] now in
             guard let self else { return false }
-            let t = min(max((now - start) / seconds, 0), 1), share = CGFloat(MapEye.curve.value(at: t))
             var next = self.places
-            for (id, way) in ways where next[id] != nil && id != self.held {
-                next[id] = CGPoint(x: way.from.x + (way.to.x - way.from.x) * share, y: way.from.y + (way.to.y - way.from.y) * share)
-                if t >= 1 { self.goals[id] = nil }
+            for (id, way) in self.ways {
+                let t = min(max((now - way.start) / way.seconds, 0), 1), share = CGFloat(MapEye.curve.value(at: t))
+                if next[id] != nil { next[id] = CGPoint(x: way.from.x + (way.to.x - way.from.x) * share, y: way.from.y + (way.to.y - way.from.y) * share) }
+                if t >= 1 { self.ways[id] = nil }
             }
             self.places = next
-            return t < 1
+            return !self.ways.isEmpty
         }
     }
 
@@ -91,7 +94,7 @@ final class MapCards {
     func lift(_ id: UUID) {
         held = id
         pressed = nil
-        goals[id] = nil
+        ways[id] = nil
     }
 
     /// Cards go from dot to dot, so they line up by themselves.
@@ -107,7 +110,7 @@ final class MapCards {
     func drop(over seconds: Double) -> [UUID: CGPoint] {
         guard let id = held, let at = places[id] else { held = nil; return [:] }
         held = nil
-        var now = Dictionary(uniqueKeysWithValues: items.compactMap { item in (goals[item.id] ?? places[item.id]).map { (item.id, $0) } })
+        var now = Dictionary(uniqueKeysWithValues: items.compactMap { item in (ways[item.id]?.to ?? places[item.id]).map { (item.id, $0) } })
         now[id] = nil
         let rest = MapLayout.resting(at, among: now.values)
         now[id] = rest

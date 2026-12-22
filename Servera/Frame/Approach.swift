@@ -19,10 +19,14 @@ final class CardFrames {
     /// Cards whose page is on its way out of them or back: until it lands it is the card.
     fileprivate(set) var away: Set<AnyHashable> = []
     /// Asked for a card that is not marked on its own: the map knows where all of its are.
-    @ObservationIgnored var find: ((AnyHashable) -> CardPlace?)?
+    @ObservationIgnored private var finder: (owner: ObjectIdentifier, find: (AnyHashable) -> CardPlace?)?
     nonisolated static let space = "stage"
 
-    fileprivate func place(_ id: AnyHashable) -> CardPlace? { find?(id) ?? places[id] }
+    func find(for owner: AnyObject, _ find: @escaping (AnyHashable) -> CardPlace?) { finder = (ObjectIdentifier(owner), find) }
+    /// One map may be there before the other has left.
+    func stopFinding(for owner: AnyObject) { if finder?.owner == ObjectIdentifier(owner) { finder = nil } }
+
+    fileprivate func place(_ id: AnyHashable) -> CardPlace? { finder?.find(id) ?? places[id] }
 }
 
 extension EnvironmentValues {
