@@ -5,9 +5,6 @@ import UIKit
 import AppKit
 #endif
 
-// What the database and backup screens share: a way to the API that keeps an answer as it came,
-// the dashboard's number and time words (features/database/format.ts), and a few small views.
-
 private struct DBErrorBody: Decodable { let error: String; let code: String? }
 
 extension CharacterSet {
@@ -55,9 +52,6 @@ extension APIClient {
     }
 }
 
-extension ServiceContext {
-}
-
 /// A request left behind (the screen closed, a newer one replaced it): not worth a word.
 func dbCancelled(_ error: Error) -> Bool {
     if error is CancellationError { return true }
@@ -65,50 +59,8 @@ func dbCancelled(_ error: Error) -> Bool {
     return false
 }
 
-/// The dashboard's number and time words for databases.
+/// A time a database wrote as text (Postgres's "+00:00" offsets included).
 enum DBFormat {
-    private static let grouping: NumberFormatter = {
-        let f = NumberFormatter()
-        f.numberStyle = .decimal
-        f.locale = Locale(identifier: "en_US")
-        return f
-    }()
-
-    static func count(_ n: Int64) -> String { grouping.string(from: NSNumber(value: n)) ?? "\(n)" }
-    static func count(_ n: Int) -> String { count(Int64(n)) }
-
-    /// As lib/format.ts writes bytes: one decimal past bytes ("8.0 KB").
-    static func bytes(_ n: Int64) -> String {
-        let units = ["B", "KB", "MB", "GB", "TB"]
-        var v = Double(n)
-        var i = 0
-        while v >= 1024, i < units.count - 1 { v /= 1024; i += 1 }
-        return i == 0 ? "\(Int(v)) B" : String(format: "%.1f %@", v, units[i])
-    }
-
-    /// How long until a key expires, in words: "Never", "45 s", "3 h", "85 days".
-    static func ttl(_ ms: Int64) -> String {
-        if ms < 0 { return "Never" }
-        let s = Int((Double(ms) / 1000).rounded())
-        if s < 90 { return "\(s) s" }
-        let m = Int((Double(s) / 60).rounded())
-        if m < 90 { return "\(m) min" }
-        let h = Int((Double(m) / 60).rounded())
-        if h < 48 { return "\(h) h" }
-        return "\(Int((Double(h) / 24).rounded())) days"
-    }
-
-    /// "30 Apr 2034" from "2034-04-30", the same day wherever it is read.
-    static func day(_ iso: String) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_GB")
-        f.timeZone = TimeZone(identifier: "UTC")
-        f.dateFormat = "yyyy-MM-dd"
-        guard let date = f.date(from: String(iso.prefix(10))) else { return iso }
-        return date.formatted(Date.FormatStyle(locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!).day().month(.abbreviated).year())
-    }
-
-    /// A time the server wrote as text (Postgres's "+00:00" offsets included).
     static func date(_ text: String?) -> Date? {
         guard let text, !text.isEmpty else { return nil }
         if let d = ISO8601DateFormatter.withFraction.date(from: text) ?? ISO8601DateFormatter.plain.date(from: text) { return d }
@@ -120,6 +72,4 @@ enum DBFormat {
         }
         return nil
     }
-
-    static func plural(_ n: Int64, _ one: String, _ many: String) -> String { "\(count(n)) \(n == 1 ? one : many)" }
 }

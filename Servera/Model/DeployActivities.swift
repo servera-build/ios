@@ -13,12 +13,13 @@ enum DeployActivities {
         let token: String
     }
 
-    static func start(_ deployment: Deployment, context: ServiceContext) {
-        let installation = context.installation
+    static func start(_ deployment: Deployment, of service: Service, in project: ProjectModel) {
+        guard let environment = project.environmentID else { return }
+        let installation = project.installation
         guard ActivityAuthorizationInfo().areActivitiesEnabled, PushBox.grant(for: installation.id) != nil else { return }
-        let attributes = DeployAttributes(installationID: installation.id, projectID: context.projectID,
-                                          environmentID: context.environmentID, serviceID: context.service.id,
-                                          deploymentID: deployment.id, service: context.service.name,
+        let attributes = DeployAttributes(installationID: installation.id, projectID: project.id,
+                                          environmentID: environment, serviceID: service.id,
+                                          deploymentID: deployment.id, service: service.name,
                                           installation: installation.title,
                                           started: deployment.createdAt, begun: .now)
         let state = DeployAttributes.ContentState(phase: deployment.phase, since: Date().timeIntervalSince1970)

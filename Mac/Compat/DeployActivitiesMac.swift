@@ -5,8 +5,8 @@ import Foundation
 /// notification when it ends (LiveNotifier).
 @MainActor
 enum DeployActivities {
-    static func start(_ deployment: Deployment, context: ServiceContext) {
-        LiveNotifier.shared.follow(service: context.service.id)
+    static func start(_ deployment: Deployment, of service: Service, in project: ProjectModel) {
+        LiveNotifier.shared.follow(service: service.id)
     }
 }
 #endif

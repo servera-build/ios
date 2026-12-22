@@ -35,7 +35,6 @@ struct MacRootView: View {
         .environment(run)
         .onChange(of: app.current?.id, initial: true) { run.follow(app.current) }
         .frame(minWidth: 800, minHeight: 520)
-        .macWindowRoot()
         .dialog(item: $links.offered, size: .small) { ConnectSheet(link: $0) }
     }
 }
@@ -51,7 +50,6 @@ struct MacPlaceWindow: View {
                 InstallationFrame(installation, place: at.place).id(installation.server)
             }
             .frame(minWidth: 800, minHeight: 520)
-            .macWindowRoot()
         } else {
             EmptyState("Not connected", text: "This Mac is not signed in to that Servera any more.") {}
                 .frame(minWidth: 480, minHeight: 320)
@@ -104,7 +102,7 @@ struct MacWindowParts: ViewModifier {
                 guard let url = urls.first, !url.isFileURL else { return false }
                 return links.handle(url, model: app)
             }
-            .alert("Not opened", isPresented: Binding(present: $links.failure)) {
+            .alert("Not opened", isPresented: Binding(get: { links.failure != nil }, set: { if !$0 { links.failure = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(links.failure ?? "")

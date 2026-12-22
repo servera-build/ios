@@ -96,11 +96,6 @@ private struct ThisMacRows: View {
         if let error { throw HostError(message: error) }
     }
 
-    private struct HostError: LocalizedError {
-        let message: String
-        var errorDescription: String? { message }
-    }
-
     /// A Mac with a battery is a laptop.
     private static let hasLid: Bool = {
         let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()

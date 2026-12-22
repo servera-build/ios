@@ -308,12 +308,8 @@ extension Place {
         environment = destination.environmentID
         service = destination.serviceID
         deployment = destination.deploymentID
-        servicePlace = destination.tab?.place ?? (deployment != nil ? .deployments : .overview)
+        servicePlace = destination.tab ?? (deployment != nil ? .deployments : .overview)
     }
-}
-
-extension PanelTab {
-    var place: ServicePlace { ServicePlace(address: slug) ?? .overview }
 }
 
 extension Installation {

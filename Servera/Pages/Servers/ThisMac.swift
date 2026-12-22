@@ -109,7 +109,7 @@ struct ThisMacForm: View {
             if let status = host.status, status.mode == .installation, status.phase != .none {
                 taken("This Mac runs a Servera of its own. A Mac is one or the other.") {
                     // Signed in to it, its own page does this.
-                    if MacHome.shared.paired == nil { MacHomeRemove(home: .shared, bordered: true) }
+                    if MacHome.shared.paired == nil { MacHomeRemove(home: .shared).dialogButton() }
                 }
             } else if let status = host.status, status.phase != .none, !status.serves(servers.installation) {
                 taken("This Mac is a server of \(URL(string: status.installationURL ?? "")?.host() ?? "another Servera").") {

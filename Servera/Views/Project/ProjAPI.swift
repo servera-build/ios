@@ -110,16 +110,3 @@ extension APIClient {
         try await get("/projects/\(projectID.uuidString)")
     }
 }
-
-/// A deployment's state as a word and a tone.
-func projDeploymentStatus(_ status: String) -> (label: String, tone: ProjTone, busy: Bool) {
-    let word = Words.deployment(status)
-    let tone: ProjTone = switch word.tone {
-    case .success: .success
-    case .warning: .warning
-    case .danger: .danger
-    case .change: .info
-    case .neutral: .neutral
-    }
-    return (word.label, tone, word.busy)
-}

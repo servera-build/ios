@@ -311,7 +311,8 @@ struct RedLine: View {
 
 extension String {
     /// The server's words as a sentence. One that begins with an address keeps it as it is written.
-    var asSentence: String { firstMatch(of: /^[a-z]+(?=[\s,:]|$)/) == nil ? self : prefix(1).uppercased() + dropFirst() }
+    var asSentence: String { firstMatch(of: /^[a-z]+(?=[\s,:]|$)/) == nil ? self : capitalizedFirst }
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
 /// A long list inside a dialog scrolls by itself, so that what follows it stays near.

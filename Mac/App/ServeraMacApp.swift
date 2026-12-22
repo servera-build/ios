@@ -198,7 +198,7 @@ extension View {
             .buttonStyle(.borderless)
             // The shared menus draw their own chevrons, as iOS shows none.
             .menuIndicator(.hidden)
-            .toggleStyle(.ds)
+            .toggleStyle(.design)
             // A menu's toggles and pickers are the Mac's own checkmarked items: the switch style
             // above draws nothing there, and they showed only their checkmark.
             .menuStyle(.macChoices)
@@ -216,9 +216,4 @@ struct MacChoicesMenuStyle: MenuStyle {
 
 extension MenuStyle where Self == MacChoicesMenuStyle {
     static var macChoices: MacChoicesMenuStyle { MacChoicesMenuStyle() }
-}
-
-extension EnvironmentValues {
-    /// The service a Settings page is for, so it can take a section asked for it.
-    @Entry var macServiceID: UUID?
 }
