@@ -86,7 +86,8 @@ struct RootView: View {
     var body: some View {
         Group {
             if let installation = model.current {
-                InstallationFrame(installation).id(installation.id)
+                // Everything below keeps the address it was made with.
+                InstallationFrame(installation).id(installation.server).id(installation.id)
             } else {
                 WelcomeView(onLink: { offered = $0 }, onDemo: { model.startDemo() })
             }

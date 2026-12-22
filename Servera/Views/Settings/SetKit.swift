@@ -532,7 +532,7 @@ struct SetMark: View {
     @ViewBuilder
     private var iosBody: some View {
         Group {
-            if name.hasPrefix("set-") || name.hasPrefix("logo-") {
+            if name.hasPrefix("logo-") {
                 Image(name).renderingMode(.template).resizable().scaledToFit()
             } else {
                 Image(systemName: name).resizable().scaledToFit()
@@ -540,32 +540,6 @@ struct SetMark: View {
         }
         .frame(width: size, height: size)
         .foregroundStyle(tone)
-        .accessibilityHidden(true)
-    }
-}
-
-/// A GitHub account's avatar from github.com, a circle for a person and a rounded square for an
-/// organization; its initial while it loads or when it cannot.
-struct SetGitHubAvatar: View {
-    let login: String
-    var organization = false
-    var size: CGFloat = 32
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: organization ? (size <= 24 ? 4 : Theme.control) : size / 2)
-        AsyncImage(url: URL(string: "https://github.com/\(login.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? login).png?size=96")) { phase in
-            if let image = phase.image {
-                image.resizable().scaledToFill()
-            } else {
-                Text(login.prefix(1).uppercased())
-                    .font(.system(size: size * 0.38, weight: .semibold))
-                    .foregroundStyle(Theme.fgMuted)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Theme.surface3)
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(shape)
         .accessibilityHidden(true)
     }
 }
@@ -870,7 +844,7 @@ extension SetMark {
     /// The dashboard's icon where it has one for the symbol; a brand's own mark otherwise.
     @ViewBuilder
     var macBody: some View {
-        if !(name.hasPrefix("set-") || name.hasPrefix("logo-")), let icon = DSIcons(symbol: name) {
+        if !name.hasPrefix("logo-"), let icon = DSIcons(symbol: name) {
             DSIcon(icon, size: min(size, 20)).foregroundStyle(tone).frame(width: size, height: size)
         } else {
             iosBody

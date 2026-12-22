@@ -109,16 +109,14 @@ struct SetPaneView: View {
         Group {
             switch pane {
             case .workspace, .members: PeoplePane()
-            case .registries: workspaceBound { SetRegistriesPane(workspace: $0) }
             case .audit: ActivityPane()
             case .backups: SetBackupsPane()
             case .signin: SignInPane()
-            case .github: SetGitPane()
-            case .cloudflare: SetCloudflarePane()
-            case .notifications: SetNotificationsPane()
-            case .updates: SetUpdatesPane()
+            case .github, .registries: ScrollView { SourcesPane().padding(20) }
+            case .cloudflare: ScrollView { DomainsPane().padding(20) }
+            case .notifications, .phone: ScrollView { NotificationsPane().padding(20) }
+            case .updates: ScrollView { UpdatesPane().padding(20) }
             case .account: YouPane()
-            case .phone: SetPhonePane()
             case .cli, .tokens: AgentsPane()
             }
         }

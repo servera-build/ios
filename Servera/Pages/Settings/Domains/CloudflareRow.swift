@@ -1,0 +1,166 @@
+import SwiftUI
+
+/// Cloudflare as one line of Domains: with an API token, Servera sets up the DNS of services' own
+/// domains there (ADR 0023). The dialog connects it, or lists what it is used for.
+struct CloudflareRow: View {
+    @Environment(Session.self) private var session
+    @State private var found: SetCloudflare?
+    @State private var failure: String?
+    @State private var open = false
+
+    var body: some View {
+        let error = failure ?? found?.error
+        Row("Cloudflare", note: error, tone: .danger, value: error == nil ? value : nil) {
+            if found == nil { Task { await load() } } else { open = true }
+        }
+        .task { await load() }
+        .dialog(isPresented: $open, size: found?.connected == true ? .large : .medium) {
+            if let found { CloudflareDialog(found: found) { self.found = $0 } }
+        }
+    }
+
+    private var value: String? {
+        guard let found else { return nil }
+        if !found.connected { return "Not connected" }
+        return switch found.zones.count {
+        case 0: "Connected"
+        case 1: found.zones[0]
+        default: Format.plural(found.zones.count, "domain")
+        }
+    }
+
+    private func load() async {
+        do {
+            found = try await session.client.get("/settings/cloudflare")
+            failure = nil
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
+        } catch { failure = error.localizedDescription }
+    }
+}
+
+private struct CloudflareDialog: View {
+    let found: SetCloudflare
+    let changed: (SetCloudflare) -> Void
+    @Environment(Session.self) private var session
+    @Environment(Route.self) private var route
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.isWide) private var wide
+    @State private var step: Step
+    @State private var all = false
+    @State private var token = ""
+    @State private var failure: String?
+
+    private enum Step { case connect, zones, disconnect }
+    private static let first = 6
+
+    init(found: SetCloudflare, changed: @escaping (SetCloudflare) -> Void) {
+        self.found = found
+        self.changed = changed
+        _step = State(initialValue: found.connected ? .zones : .connect)
+    }
+
+    var body: some View {
+        Group {
+            switch step {
+            case .connect: form
+            case .zones: zones
+            case .disconnect:
+                QuestionFrame("Disconnect Cloudflare?",
+                              text: "Servera forgets the token. The records it set up stay in Cloudflare and keep working; moving a domain back needs the token again.",
+                              action: "Disconnect", danger: false) {
+                    try await session.client.delete("/settings/cloudflare")
+                    changed(SetCloudflare(connected: false, zones: [], domains: nil, error: nil))
+                    dismiss()
+                }
+            }
+        }
+        .transition(.opacity)
+        .animation(.surface, value: step)
+        .returnPresses()
+    }
+
+    // MARK: The token
+
+    /// Cloudflare's form for a token with these two permissions chosen.
+    private static let newToken = "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=Servera"
+
+    private var form: some View {
+        DialogFrame(found.connected ? "Replace the token" : "Connect Cloudflare",
+                    text: found.connected ? nil : "Servera then sets up the DNS of your services’ domains there, each after you confirm it.") {
+            VStack(alignment: .leading, spacing: 20) {
+                HintField("API Token", hint: "[Create one in Cloudflare](\(Self.newToken)) with Zone Read and DNS Edit, for the domains you use here.", error: failure) {
+                    Field("API Token", text: $token, secure: true, wrong: failure != nil, focusesFirst: true)
+                }
+            }
+        } footer: {
+            Button("Cancel") { if found.connected { step = .zones } else { dismiss() } }.dialogButton()
+            WorkButton(found.connected ? "Replace" : "Connect", .primary) { await save() }
+                .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .keyboardShortcut(.defaultAction)
+        }
+        .onChange(of: token) { failure = nil }
+    }
+
+    private func save() async {
+        do {
+            let st: SetCloudflare = try await session.client.call("PUT", "/settings/cloudflare", body: ["token": token.trimmingCharacters(in: .whitespacesAndNewlines)])
+            changed(st)
+            token = ""
+            step = .zones
+        } catch { failure = error.localizedDescription }
+    }
+
+    // MARK: What it is used for
+
+    private var zones: some View {
+        // One that does not arrive here comes first.
+        let domains = (found.domains ?? []).filter { !$0.live } + (found.domains ?? []).filter(\.live)
+        let shown = all || domains.count <= Self.first + 1 ? domains : Array(domains.prefix(Self.first))
+        let free = found.zones.filter { zone in !domains.contains { $0.zone == zone } }
+        return DialogFrame("Cloudflare", text: found.error) {
+            VStack(alignment: .leading, spacing: 20) {
+                if !domains.isEmpty {
+                    DialogList { VStack(spacing: 0) {
+                        ForEach(shown) { d in
+                            if d.id != shown.first?.id { Hairline() }
+                            Row(d.hostname, note: note(d), tone: d.live ? nil : .warning, value: wide ? place(d) : nil) {
+                                dismiss()
+                                route.go { $0.leaveProject(); $0.home = .projects; $0.project = d.projectId; $0.environment = d.environmentId
+                                    $0.projectPlace = .services; $0.service = d.serviceId; $0.servicePlace = .settings }
+                            }
+                        }
+                        if shown.count < domains.count {
+                            Hairline()
+                            ActionRow("Show \(domains.count - shown.count) More") { withAnimation(.panel) { all = true } }
+                        }
+                    } }
+                    .padding(.horizontal, -20)
+                }
+                if !free.isEmpty {
+                    (Text(domains.isEmpty ? "Ready for services: " : "Also ready for services: ").foregroundStyle(.fgMuted)
+                        + Text(free.prefix(12).joined(separator: ", ")).foregroundStyle(.fg)
+                        + Text(free.count > 12 ? " and \(free.count - 12) more" : "").foregroundStyle(.fgMuted))
+                        .type(.body).fixedSize(horizontal: false, vertical: true)
+                }
+                if found.zones.isEmpty, found.error == nil {
+                    Text("The token reaches no domains. Add them to it in Cloudflare, or replace it.").type(.body).foregroundStyle(.fgMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } footer: {
+            Button("Disconnect…") { step = .disconnect }.dialogButton()
+            Button("Replace Token…") { step = .connect }.dialogButton()
+        }
+    }
+
+    private func place(_ d: SetCloudflareDomain) -> String {
+        "\(d.projectName) / \(d.serviceName)\(d.environmentName == "production" ? "" : " · \(d.environmentName)")"
+    }
+
+    private func note(_ d: SetCloudflareDomain) -> String? {
+        guard !d.live else { return wide ? nil : place(d) }
+        if d.setUpByServera { return "Set up by Servera, waiting for DNS" }
+        return ["elsewhere": "Points elsewhere", "missing": "No DNS record yet", "error": "Could not be checked"][d.dnsState] ?? "Not checked yet"
+    }
+}
