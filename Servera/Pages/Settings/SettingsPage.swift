@@ -35,7 +35,7 @@ struct PaneContent: View {
     var body: some View {
         // A link can lead to a pane that is not this person's.
         if session.user != nil, pane.parent == nil, pane != .thisMac, !SettingsPane.words(for: session).contains(pane) {
-            EmptyState("\(pane.label) is for administrators", text: "Ask an administrator of this Servera to change it.")
+            EmptyState("\(pane.label) is for administrators", text: "Ask one of them to change it.")
         } else { content }
     }
 
