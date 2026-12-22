@@ -169,6 +169,7 @@ enum MacDriver {
                 try? await Task.sleep(for: .seconds(numbers.first ?? 1))
                 if !MacDebug.quiet { window?.makeKeyAndOrderFront(nil) }
             case "click" where numbers.count >= 2: await click(CGPoint(x: numbers[0], y: numbers[1]))
+            case "doubleclick" where numbers.count >= 2: for count in 1...2 { await click(CGPoint(x: numbers[0], y: numbers[1]), count) }
             case "menu" where numbers.count >= 2: await menu(at: CGPoint(x: numbers[0], y: numbers[1]), pick: args.split(separator: ",").dropFirst(2).joined(separator: ","))
             case "rightmenu" where numbers.count >= 2:
                 contextMenu(at: CGPoint(x: numbers[0], y: numbers[1]), pick: args.split(separator: ",").dropFirst(2).joined(separator: ","))
@@ -238,23 +239,23 @@ enum MacDriver {
         return NSPoint(x: p.x, y: height - p.y)
     }
 
-    private static func mouse(_ type: NSEvent.EventType, _ p: CGPoint, in window: NSWindow) {
+    private static func mouse(_ type: NSEvent.EventType, _ p: CGPoint, in window: NSWindow, _ count: Int = 1) {
         // The app's window on top at that point takes it: a sheet over the main window, say.
         let screen = window.convertPoint(toScreen: windowPoint(p, in: window))
         let target = NSApp.orderedWindows.first { $0.isVisible && $0.frame.contains(screen) && !$0.ignoresMouseEvents }
             ?? NSApp.windows.first { $0.isSheet && $0.isVisible && $0.attachedSheet == nil && $0.frame.contains(screen) } ?? window
         guard let event = NSEvent.mouseEvent(with: type, location: target.convertPoint(fromScreen: screen), modifierFlags: [],
                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber,
-                                             context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
+                                             context: nil, eventNumber: 0, clickCount: count, pressure: type == .leftMouseUp ? 0 : 1)
         else { return }
         NSApp.sendEvent(event)
     }
 
-    static func click(_ p: CGPoint) async {
+    static func click(_ p: CGPoint, _ count: Int = 1) async {
         guard let window else { return }
-        mouse(.leftMouseDown, p, in: window)
+        mouse(.leftMouseDown, p, in: window, count)
         try? await Task.sleep(for: .milliseconds(60))
-        mouse(.leftMouseUp, p, in: window)
+        mouse(.leftMouseUp, p, in: window, count)
     }
 
     /// Opens the menu at a point and picks the item with that title. A menu runs a loop of its own, so its opening is waited for before the click.

@@ -223,6 +223,8 @@ struct TypedField: View {
 
     var body: some View {
         TextEditorView(typed: typed, text: typed.text, references: typed.references, label: label, inset: inset, weight: weight, fixed: height, ground: ground)
+            // Opened again in the same place it is another text, which takes the keyboard anew.
+            .id(ObjectIdentifier(typed))
             .background(alignment: .topLeading) {
                 if typed.text.isEmpty {
                     Text(prompt).type(.caption, mono: typed.isName).foregroundStyle(.fgSubtle).lineLimit(1)
@@ -723,7 +725,8 @@ private struct PressOutside: NSViewRepresentable {
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] event in
                 guard let self, event.window === self.window, self.fields.contains(where: \.focused) else { return event }
                 if event.type == .leftMouseDown {
-                    self.outside = !self.bounds.contains(self.convert(event.locationInWindow, from: nil))
+                    // The second press of a double click on a row was meant to open it as well.
+                    self.outside = event.clickCount == 1 && !self.bounds.contains(self.convert(event.locationInWindow, from: nil))
                 } else if self.outside {
                     self.outside = false
                     Task { @MainActor in
