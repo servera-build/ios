@@ -115,6 +115,7 @@ private struct MapNode: View {
     }
 
     private var state: Word { node.service.word }
+    @Environment(\.isAway) private var away
 
     /// The largest and the smallest a name is written, and how wide each name is then.
     private static let types: [CGFloat] = [11, 9.5]
@@ -128,7 +129,7 @@ private struct MapNode: View {
 
     private var card: some View {
         let s = node.service, size = node.box.size
-        let word = state, failed = word.tone == .danger, busy = word.busy
+        let word = state, failed = word.tone == .danger && !away, busy = word.busy && !away
         let off = word == Words.service("none") || word == Words.service("stopped")
         // The part above the volume, where the map has the name; type and mark shrink with the card.
         let face = s.volume == true ? (size.height * MapLayout.cardHeight / MapLayout.withVolume).rounded() : size.height

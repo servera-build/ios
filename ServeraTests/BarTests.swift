@@ -50,9 +50,7 @@ struct BarTests {
     }
 
     @Test func addKeepsWhatWasTypedUntilItIsLeft() throws {
-        let installation = try JSONDecoder().decode(Installation.self, from: Data("""
-        {"id":"\(UUID())","server":"https://servera.example.com","deviceID":"\(UUID())","userName":"A","userEmail":"a@example.com","version":"1"}
-        """.utf8))
+        let installation = try installation("https://servera.example.com")
         let route = Route(), toasts = Toasts()
         let add = AddModel(project: nil, session: Session(installation: installation), model: InstallationModel(installation), route: route, toasts: toasts) {}
         route.show(.newProject)
@@ -68,5 +66,32 @@ struct BarTests {
         #expect(route.begun["add"] === add)
         route.adding = nil
         #expect(route.begun["add"] == nil)
+    }
+
+    /// Only silence makes what is on the page doubtful: a server that says why it cannot is there.
+    @Test func onlySilenceIsSilence() throws {
+        let home = try installation("http://192.168.1.10:8080"), far = try installation("https://servera.example.com")
+        #expect(Unanswered(URLError(.timedOut), on: far).silence)
+        #expect(Unanswered(URLError(.cannotConnectToHost), on: home).silence)
+        #expect(Unanswered(URLError(.notConnectedToInternet), on: far).offline)
+        for status in [502, 503, 504] { #expect(Unanswered(APIError(status: status, message: nil), on: far).silence) }
+        for status in [400, 403, 500] { #expect(!Unanswered(APIError(status: status, message: "No"), on: far).silence) }
+    }
+
+    /// An installation from before it said so: nothing failed with these changes, as far as anyone knows.
+    @Test func whatJustFailedIsOptional() throws {
+        let canvas = { (more: String) in
+            try APIClient.decode(CanvasService.self, from: """
+            {"service":{"id":"\(UUID())","name":"api","kind":"app"}\(more)}
+            """)
+        }
+        #expect(try canvas("").justFailed == nil)
+        #expect(try canvas(#","changes":2,"justFailed":true"#).justFailed == true)
+    }
+
+    private func installation(_ server: String) throws -> Installation {
+        try JSONDecoder().decode(Installation.self, from: Data("""
+        {"id":"\(UUID())","server":"\(server)","deviceID":"\(UUID())","userName":"A","userEmail":"a@example.com","version":"1"}
+        """.utf8))
     }
 }

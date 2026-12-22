@@ -44,13 +44,13 @@ struct CronRuns: View {
                 // The schedule goes on without the service, but nothing runs then.
                 let next = item.condition.serves ? answer.nextRunAt : nil
                 if next != nil || !runs.isEmpty {
-                    TimelineView(.periodic(from: .now, by: runs.contains { $0.status == "running" } ? 1 : 10)) { time in
+                    Ticking(every: runs.contains { $0.status == "running" } ? 1 : 10) { now in
                         Pane {
                             if let next {
-                                Row(runs.isEmpty ? "First run" : "Next run", lead: NoDot(), value: next.timeIntervalSince(time.date) > 30 ? Format.ago(next, now: time.date) : "any moment") { Color.clear.frame(width: 12, height: 1) }
+                                Row(runs.isEmpty ? "First run" : "Next run", lead: NoDot(), value: next.timeIntervalSince(now) > 30 ? Format.ago(next, now: now) : "any moment") { Color.clear.frame(width: 12, height: 1) }
                             }
                             ForEach(runs) { run in
-                                RunRow(project: project, run: run, now: time.date, open: open.contains(run.id)) {
+                                RunRow(project: project, run: run, now: now, open: open.contains(run.id)) {
                                     withAnimation(.surface) { open.formSymmetricDifference([run.id]) }
                                 }
                             }

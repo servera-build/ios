@@ -19,7 +19,7 @@ struct BarPath: View {
 
     var body: some View {
         #if os(macOS)
-        let room = BarRoom.path(in: barWidth, words: Places(place, route: route, session: session, model: model)?.words.map(\.label) ?? [])
+        let room = BarRoom.path(in: barWidth, words: Places(place, route: route, session: session, model: model)?.words.map(\.label) ?? [], saysMore: model.needsUnanswered)
         // Three names in less than this would each be a letter or two.
         let short = tight || room < 340 && place.distance == 2 && place.project.map { model.open($0).environments.count > 1 } == true
         AtMost(width: room) { names(short: short) }.environment(\.isTight, short)
@@ -241,12 +241,12 @@ enum BarRoom {
 
     static func step(_ width: CGFloat) -> CGFloat { steps.last { $0 <= width } ?? steps[0] }
 
-    static func path(in width: CGFloat, words: [String]) -> CGFloat {
+    static func path(in width: CGFloat, words: [String], saysMore: Bool = false) -> CGFloat {
         let tight = width < Size.roomy, air = PlaceWords.air(words.count, tight: tight)
         let font = NSFont.systemFont(ofSize: TypeStep.body.points, weight: .medium)
         let places = words.reduce(0) { $0 + ceil(($1 as NSString).size(withAttributes: [.font: font]).width) + 2 * air }
         // The window's own buttons, the actions with the longest the state may say, and what the toolbar keeps between them.
-        return width - 92 - places - (tight ? 174 : 242) - 10
+        return width - 92 - places - (!tight ? 242 : saysMore ? 214 : 174) - 10
     }
 }
 #endif
@@ -444,11 +444,15 @@ struct BarActions: View {
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(InstallationModel.self) private var model
+    @Environment(\.isWide) private var wide
+    @Environment(\.isTight) private var tight
+    /// While nobody answers there is nothing to add to, and its room goes to the words that say so.
+    private var waits: Bool { (tight || !wide) && model.needsUnanswered }
 
     var body: some View {
         HStack(spacing: Size.target > 40 ? 0 : 2) {
             BarButton(.search, "Search", keys: "⌘K") { route.searching = true }
-            if AddSurface.mayAdd(place.project.map(model.open), session, model) {
+            if !waits, AddSurface.mayAdd(place.project.map(model.open), session, model) {
                 BarButton(.plus, place.project == nil ? "New Project" : "Add", keys: place.project == nil ? "⇧⌘N" : "⌘N") { route.add() }
                     // Until it is known who is here, only its room.
                     .opacity(session.user == nil ? 0 : 1)

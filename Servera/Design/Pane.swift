@@ -25,6 +25,9 @@ struct Dot: View {
     var busy = false
     var size: CGFloat = 8
     var label: String?
+    @Environment(\.isAway) private var away
+    /// What waits for a deploy waits all the same.
+    private var unsure: Bool { away && tone != .change }
 
     init(_ tone: Tone, busy: Bool = false, size: CGFloat = 8, label: String? = nil) {
         self.tone = tone
@@ -35,9 +38,9 @@ struct Dot: View {
 
     var body: some View {
         Circle()
-            .fill(tone.dot)
+            .fill((unsure ? .neutral : tone).dot)
             .frame(width: size, height: size)
-            .modifier(Breathing(on: busy))
+            .modifier(Breathing(on: busy && !unsure))
             .accessibilityHidden(label == nil)
             .accessibilityLabel(label ?? "")
     }

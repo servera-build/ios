@@ -38,15 +38,15 @@ struct DeploymentsPage: View {
                     let last = list.brokenNow
                     // Once its change was put back, a failure is past without another deployment.
                     let broken = last?.status == .skipped || item.condition.is == "down" || item.condition.lastFailed == true ? last?.id : nil
-                    TimelineView(.periodic(from: .now, by: list.contains(where: \.inProgress) ? 1 : 30)) { time in
+                    Ticking(every: list.contains(where: \.inProgress) ? 1 : 30) { now in
                         // Of several from one day long past only the clock tells which was which.
-                        let days = Dictionary(grouping: list.filter { time.date.timeIntervalSince($0.createdAt) > 86400 }) { Format.ago($0.createdAt, now: time.date) }.mapValues(\.count)
+                        let days = Dictionary(grouping: list.filter { now.timeIntervalSince($0.createdAt) > 86400 }) { Format.ago($0.createdAt, now: now) }.mapValues(\.count)
                         Pane {
                             if list.isEmpty { empty }
                             ForEach(list) { d in
-                                let person = people.name(d, session: session), title = d.title(person), ago = Format.ago(d.createdAt, now: time.date)
+                                let person = people.name(d, session: session), title = d.title(person), ago = Format.ago(d.createdAt, now: now)
                                 DeploymentRow(deployment: d, title: title, who: ways[d.title(d.triggeredBy?.uuidString), default: 1] > 1 ? d.who(person) : nil, broken: d.id == broken,
-                                              at: days[ago, default: 0] > 1 ? Format.dayTime(d.createdAt) : ago, now: time.date) {
+                                              at: days[ago, default: 0] > 1 ? Format.dayTime(d.createdAt) : ago, now: now) {
                                     route.open(deployment: d.id)
                                 } menu: {
                                     DeploymentItems(project: project, item: item, deployment: d, newest: d.id == lead?.id, today: today) { started in

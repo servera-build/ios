@@ -61,6 +61,7 @@ struct InstallationFrame: View {
             .environment(\.barWidth, BarRoom.step(width))
             #endif
             .environment(\.foot, wide ? 0 : 52)
+            .environment(\.isAway, model.away)
             .environment(route)
             .environment(session)
             .environment(model)

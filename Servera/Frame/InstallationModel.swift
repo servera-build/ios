@@ -14,6 +14,10 @@ final class InstallationModel {
     /// Why the last question about what needs someone got no answer.
     private(set) var needsFailure: Unanswered?
     var needsUnanswered: Bool { needsFailure != nil }
+    /// Nobody answers, neither this question nor another.
+    var away: Bool { needsFailure?.silence == true }
+    /// When Servera last said something.
+    private(set) var answeredAt = Date.now
     /// What was deleted and can still be put back; nil until it is known, or from before it was kept.
     private(set) var deleted: DeletedList?
     private(set) var deletedFailure: String?
@@ -57,11 +61,15 @@ final class InstallationModel {
     /// Reads again whenever something changes, for as long as a window shows the installation.
     func run(_ live: LiveChanges?) async {
         while !Task.isCancelled {
-            async let projects: Void = load()
-            async let needs: Void = loadNeeds()
-            async let deleted: Void = loadDeleted()
-            _ = await (projects, needs, deleted)
-            await LiveChanges.wait(live, seconds: 15)
+            if away { await loadNeeds() }
+            if !away {
+                async let projects: Void = load()
+                async let needs: Void = loadNeeds()
+                async let deleted: Void = loadDeleted()
+                _ = await (projects, needs, deleted)
+            }
+            // While nobody answers it is asked again and again, so that the page says so no longer than it is true.
+            if away { try? await Task.sleep(for: .seconds(3)) } else { await LiveChanges.wait(live, seconds: 15) }
         }
     }
 
@@ -70,6 +78,7 @@ final class InstallationModel {
             let fresh: [ProjectSummary] = try await client.get("/projects")
             if fresh != projects { projects = fresh }
             failure = nil
+            answeredAt = .now
         } catch let error as APIError where error.signedOut {
             signedOut()
         } catch is CancellationError {
@@ -79,11 +88,13 @@ final class InstallationModel {
         }
     }
 
-    func loadNeeds() async {
+    /// A single lost answer is not worth a word: before it says that nobody answers, it asks once more.
+    func loadNeeds(doubt: Bool = true) async {
+        let asked = Date.now
         do {
-            let fresh: NeedsList = try await client.get("/needs")
-            needs = fresh
+            needs = try await Self.patiently { [client] in try await client.get("/needs") }
             needsFailure = nil
+            answeredAt = .now
         } catch let error as APIError where error.status == 404 {
             // An installation from before it kept the list: what its projects say of themselves.
             if projects == nil { await load() }
@@ -92,7 +103,26 @@ final class InstallationModel {
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
-            needsFailure = .init(error, on: installation)
+            // Slow with this one, but it answers others.
+            if (error as? URLError)?.code == .timedOut, answeredAt > asked { return }
+            let failure = Unanswered(error, on: installation)
+            if failure.silence, doubt, !away {
+                try? await Task.sleep(for: .seconds(0.7))
+                return await loadNeeds(doubt: false)
+            }
+            if !failure.silence { answeredAt = .now }
+            needsFailure = failure
+        }
+    }
+
+    /// A question that waits this long has no answer; the system itself waits a minute.
+    private static func patiently<T: Sendable>(_ ask: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask(operation: ask)
+            group.addTask { try await Task.sleep(for: .seconds(10)); throw URLError(.timedOut) }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw CancellationError() }
+            return first
         }
     }
 
@@ -139,13 +169,16 @@ struct Unanswered: Equatable {
     let text: String
     /// The device itself has no network: asking again would not help.
     let offline: Bool
+    /// Nobody spoke, as against Servera saying that it cannot.
+    let silence: Bool
 
     init(_ error: Error, on installation: Installation) {
         let code = (error as? URLError)?.code, status = (error as? APIError)?.status
         offline = !installation.isPrivate && [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(code)
+        silence = offline || code != nil || [0, 502, 503, 504].contains(status)
         if offline {
             text = "This device is offline"
-        } else if code != nil || [0, 502, 503, 504].contains(status) {
+        } else if silence {
             text = "Servera did not answer"
         } else {
             text = error.localizedDescription

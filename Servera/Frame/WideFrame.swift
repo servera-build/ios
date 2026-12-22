@@ -6,6 +6,7 @@ struct WideFrame: View {
     @Environment(InstallationModel.self) private var model
     #if os(macOS)
     @Environment(\.barWidth) private var barWidth
+    @Environment(\.isTight) private var tight
     #endif
 
     var body: some View {
@@ -30,11 +31,8 @@ struct WideFrame: View {
         #if os(macOS)
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        // The window measures an item when it comes: with other room, other items.
-        .toolbar {
-            if barWidth == BarRoom.steps[0] { bar(place) } else if barWidth == BarRoom.steps[1] { bar(place) } else if barWidth == BarRoom.steps[2] { bar(place) }
-            else if barWidth == BarRoom.steps[3] { bar(place) } else { bar(place) }
-        }
+        // The window measures an item when it comes: with other room, or more to say, other items.
+        .toolbar { if tight, model.needsUnanswered { bars(place) } else { bars(place) } }
         #else
         .safeAreaInset(edge: .top, spacing: 0) {
             BarLayout {
@@ -52,6 +50,12 @@ struct WideFrame: View {
     }
 
     #if os(macOS)
+    @ToolbarContentBuilder
+    private func bars(_ place: Place) -> some ToolbarContent {
+        if barWidth == BarRoom.steps[0] { bar(place) } else if barWidth == BarRoom.steps[1] { bar(place) } else if barWidth == BarRoom.steps[2] { bar(place) }
+        else if barWidth == BarRoom.steps[3] { bar(place) } else { bar(place) }
+    }
+
     @ToolbarContentBuilder
     private func bar(_ place: Place) -> some ToolbarContent {
         ToolbarItem(placement: .navigation) { BarPath(place: place).fixedSize().modifier(UnderSearch()) }.sharedBackgroundVisibility(.hidden)
