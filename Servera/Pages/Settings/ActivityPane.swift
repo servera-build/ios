@@ -188,18 +188,24 @@ private struct ActivityFilter: View {
 private struct LogRow: View {
     let entry: LogEntry
     let open: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
+        // The largest letters leave no room beside the words: the time goes under them.
+        let under = type.isAccessibilitySize
         Button(action: open) {
             HStack(spacing: 16) {
                 ActorMark(actor: entry.actor)
-                (Text(entry.who).font(.step(.body, .medium))
-                    + Text(" \(LogWords.sentence(entry))")
-                    + Text(inProject).foregroundStyle(.fgMuted))
-                    .font(.step(.body)).foregroundStyle(.fg).multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(Format.time(entry.at, seconds: false)).type(.body).monospacedDigit().foregroundStyle(.fgMuted).fixedSize()
+                VStack(alignment: .leading, spacing: 2) {
+                    (Text(entry.who).font(.step(.body, .medium))
+                        + Text(" \(LogWords.sentence(entry))")
+                        + Text(inProject).foregroundStyle(.fgMuted))
+                        .font(.step(.body)).foregroundStyle(.fg).multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if under { time }
+                }
+                if !under { time }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
@@ -207,6 +213,10 @@ private struct LogRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(RowPressStyle())
+    }
+
+    private var time: some View {
+        Text(Format.time(entry.at, seconds: false)).type(.body).monospacedDigit().foregroundStyle(.fgMuted).fixedSize()
     }
 
     private var inProject: String {
