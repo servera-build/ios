@@ -143,10 +143,10 @@ first question to the last. It stands in four places, on what its host gives it:
 - **On a phone** the keyboard comes when the field is touched, or where something has to be written.
   A link on the pasteboard is offered with the system's paste button; the app reads nothing unasked.
 
-**A folder dropped on the Mac app** becomes the same things ([mac.md](mac.md)). While it is dragged,
-ink in the colour of the main button gathers at the foot of the window and round a project's card; one
-target holds it at a time. Then one dialog: what it becomes, what only a person can decide, Deploy.
-The same rows say how far each is.
+**A folder** becomes the same things ([mac.md](mac.md)): by the row Folder, or dropped on a window of the
+Mac. While it is dragged, ink in the colour of the main button gathers at the foot of the window and
+round a project's card; one target holds it at a time. Then one dialog, the dashboard's: what it
+becomes, what only the person knows, Deploy. Return deploys something new; a new version is pressed.
 
 ## The map
 

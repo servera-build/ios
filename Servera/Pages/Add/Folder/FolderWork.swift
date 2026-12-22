@@ -55,7 +55,7 @@ final class FolderWork {
         let now = turn, name = name
         task = Task {
             do {
-                if one, !folder, archive == nil, !page { throw FolderProblem("\(file) alone does not run. Drop the folder it belongs to, or a .zip of that.") }
+                if one, !folder, archive == nil, !page { throw FolderProblem("\(file) alone does not run. \(FolderProblem.give) the folder it belongs to, or a .zip of that.") }
                 let packed: PackedFolder
                 if archive != nil { packed = try PackedFolder.archive(first, name: name, access: access[0]) } else {
                     packed = try await Self.away { try PackedFolder.pack(urls, name: name) { step in Task { @MainActor in self.tell(step, now) } } }
