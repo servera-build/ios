@@ -33,6 +33,8 @@ struct InstallationDomains: Decodable, Sendable, Equatable {
     var tunnel = false
     var freeNameError: String?
     var signInProviders = 0
+    /// How many people’s passkeys stop working when the dashboard moves (ADR 0111).
+    var passkeys: Int?
     var move: Move?
     var previous: Previous?
     var todo: [Todo]?

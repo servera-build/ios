@@ -7,9 +7,11 @@ struct YouPane: View {
     @Environment(\.isWide) private var wide
     @State private var security: AccountSecurity?
     @State private var devices: [SetDevice]?
+    @State private var passkeys: AccountPasskeys?
     /// Why the browsers, and the apps, are not known.
     @State private var noSecurity: Error?
     @State private var noDevices: Error?
+    @State private var noPasskeys: Error?
     @State private var open: Opened?
     @State private var locked = false
     @State private var changed = false
@@ -24,7 +26,7 @@ struct YouPane: View {
 
     var body: some View {
         Groups {
-            if let user = session.user, security != nil || noSecurity != nil, devices != nil || noDevices != nil {
+            if let user = session.user, security != nil || noSecurity != nil, devices != nil || noDevices != nil, passkeys != nil || noPasskeys != nil {
                 Pane {
                     Row(user.name.isEmpty ? user.email : user.name, lead: PersonPicture(name: user.name.isEmpty ? user.email : user.name, address: user.avatar),
                         note: wide || user.name.isEmpty ? nil : user.email, value: wide && !user.name.isEmpty ? user.email : nil) { open = .picture }
@@ -75,6 +77,7 @@ struct YouPane: View {
             let left = security?.recoveryCodesLeft ?? 10
             Row("Recovery codes", value: left > Self.fewCodes ? nil : left == 0 ? "None left" : "\(left) left") { open = .codes }.valued(.warning)
         }
+        if let passkeys, passkeys.shown { PasskeyRows(keys: passkeys, changed: load) } else if let noPasskeys { UnreadRow("Passkeys", Unread.why(noPasskeys), retry: load) }
         ForEach(security?.providers ?? []) { provider in
             if provider.connected {
                 Row("Sign In with \(provider.name)", value: "Connected")
@@ -90,7 +93,7 @@ struct YouPane: View {
         switch which {
         case .picture:
             NamePictureDialog("Name and Picture", name: session.user?.name ?? "", address: session.user?.avatar, person: true, longest: 80, save: save)
-        case .password: PasswordDialog {
+        case .password: PasswordDialog(passkeys: passkeys?.passkeys.isEmpty == false) {
             Task {
                 withAnimation(.surface) { changed = true }
                 await load()
@@ -109,7 +112,11 @@ struct YouPane: View {
         let client = session.client
         async let one: Result<AccountSecurity, Error> = Self.answer { try await client.get("/me/security") }
         async let other: Result<[SetDevice], Error> = Self.answer { try await client.get("/account/devices") }
-        let (browsers, apps) = await (one, other)
+        async let third: Result<AccountPasskeys, Error> = Self.answer {
+            // A Servera before passkeys has none.
+            do { return try await client.get("/account/passkeys") } catch let error as APIError where error.status == 404 { return AccountPasskeys() }
+        }
+        let (browsers, apps, keys) = await (one, other, third)
         guard !Task.isCancelled else { return }
         withAnimation(.panel) {
             // What was read stays when it cannot be read again.
@@ -120,6 +127,10 @@ struct YouPane: View {
             switch apps {
             case .success(let found): (devices, noDevices) = (found, nil)
             case .failure(let error): if devices == nil { noDevices = error }
+            }
+            switch keys {
+            case .success(let found): (passkeys, noPasskeys) = (found, nil)
+            case .failure(let error): if passkeys == nil { noPasskeys = error }
             }
         }
     }
@@ -145,14 +156,7 @@ private struct ConnectProvider: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Button { openURL(session.installation.dashboardURL.appending(path: "settings/you")) } label: {
-            HStack(spacing: 6) {
-                Text("Connect")
-                Icon(.arrowUpRight, size: 14)
-            }
-        }
-        .buttonStyle(.pill(.secondary, .small))
-        .help("Opens the dashboard")
-        .accessibilityLabel("Connect \(provider.name) in the dashboard")
+        InBrowser("Connect") { openURL(session.installation.dashboardURL.appending(path: "settings/you")) }
+            .accessibilityLabel("Connect \(provider.name) in the dashboard")
     }
 }

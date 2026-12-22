@@ -2,6 +2,8 @@ import SwiftUI
 
 /// A new password for the one that is known now; every browser is signed out.
 struct PasswordDialog: View {
+    /// Whoever has one of them can still sign in.
+    var passkeys = false
     let changed: () -> Void
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -27,7 +29,7 @@ struct PasswordDialog: View {
     }
 
     var body: some View {
-        DialogFrame("Change Password", text: "Your browsers are signed out.") {
+        DialogFrame("Change Password", text: "Your browsers are signed out.\(passkeys ? " Passkeys keep working: remove any that is not yours." : "")") {
             VStack(alignment: .leading, spacing: 20) {
                 FormField("Current password", error: about == .current ? words : nil, wants: current.isEmpty ? "Enter the password you have" : nil) {
                     Field("Current password", text: $current, secure: true, wrong: about == .current, focusesFirst: true)

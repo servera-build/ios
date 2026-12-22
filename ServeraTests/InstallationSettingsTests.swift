@@ -120,4 +120,45 @@ struct InstallationSettingsTests {
         #expect(LogWords.sentence(try entry("widget.create", "widget", "x")) == "created the widget x")
         #expect(LogWords.alone(try entry("widget.create", "widget", "x")) == "Created the widget x")
     }
+
+    @Test func passkeyEntries() throws {
+        func entry(_ action: String, _ data: String) throws -> LogEntry {
+            try read(#"{"id":"\#(UUID())","at":"2026-01-02T03:04:05Z","actor":{"kind":"user","name":"Ada"},"action":"\#(action)","targetKind":"user","data":\#(data)}"#)
+        }
+        #expect(LogWords.sentence(try entry("auth.login", #"{"passkey":"iPhone"}"#)) == "signed in with a passkey")
+        #expect(LogWords.sentence(try entry("auth.login", "{}")) == "signed in")
+        #expect(LogWords.sentence(try entry("auth.passkey.rename", #"{"was":"iPhone","passkey":"Phone"}"#)) == "renamed the passkey iPhone to Phone")
+        #expect(LogWords.sentence(try entry("approval.allow", #"{"asker":"Bot","what":"delete the service api"}"#)) == "allowed Bot to delete the service api")
+        #expect(LogWords.details(try entry("approval.ask", #"{"asker":"Bot","what":"restart api"}"#)).facts.isEmpty)
+    }
+
+    // MARK: Passkeys
+
+    @Test func passkeys() throws {
+        func key(_ name: String, _ usable: Bool) -> String { #"{"id":"\#(UUID())","name":"\#(name)","host":"a.example.com","usable":\#(usable),"createdAt":"2026-01-02T03:04:05Z"}"# }
+        let none: AccountPasskeys = try read(#"{"passkeys":[]}"#)
+        #expect(!none.shown)
+        #expect((try read(#"{"origin":"https://a.example.com","passkeys":[]}"#) as AccountPasskeys).shown)
+        #expect((try read("{\"passkeys\":[\(key("a", true)),\(key("b", true))]}") as AccountPasskeys).count == "2")
+        let half: AccountPasskeys = try read("{\"passkeys\":[\(key("a", true)),\(key("b", false))]}")
+        #expect(half.shown && half.count == "1 of 2 work here")
+        #expect(half.passkeys[1].note == "Made at a.example.com. It does not work here." && half.passkeys[0].note == nil)
+    }
+
+    // MARK: What a dialog still wants
+
+    @Test @MainActor func wants() {
+        let wants = Wants(), name = Wants.Want(field: "Name", words: "Enter a name"), token = Wants.Want(field: "Token", words: "Enter the token")
+        #expect(!wants.isMissing() && wants.asked == nil)
+        wants.now([name, token])
+        #expect(wants.asked == nil, "nothing is wrong before the button was pressed")
+        #expect(wants.isMissing() && wants.asked == name && wants.times == 1)
+        wants.now([token])
+        #expect(wants.asked == nil, "what was asked for is there now")
+        #expect(wants.isMissing() && wants.asked == token)
+        wants.forget()
+        #expect(wants.asked == nil && wants.isMissing() && wants.times == 3)
+        wants.now([])
+        #expect(!wants.isMissing())
+    }
 }

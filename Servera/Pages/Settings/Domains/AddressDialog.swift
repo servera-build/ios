@@ -336,7 +336,9 @@ private struct MoveStep: View {
     private func steps(_ m: InstallationDomains.Move, panelMoves: Bool) -> [String] {
         var out: [String] = []
         if panelMoves {
-            out.append("The dashboard moves there, and this app with it. In a browser you sign in once at the new address.\(servers > 1 ? " Your other servers follow by themselves." : "")")
+            let passkeys = (domains.passkeys ?? 0) > 0
+            out.append("The dashboard moves there, and this app with it. In a browser you sign in once at the new address\(passkeys ? ", with your password" : "").\(servers > 1 ? " Your other servers follow by themselves." : "")")
+            if passkeys { out.append("Passkeys made at \(domains.panel) do not work there.") }
         }
         if m.base != domains.base {
             out.append(m.renames > 0

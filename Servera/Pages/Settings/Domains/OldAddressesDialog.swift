@@ -27,8 +27,9 @@ struct OldAddressesDialog: View {
                 switch step {
                 case .list: list(both, two)
                 case .back:
+                    let passkeys = old.panel != domains.panel && (domains.passkeys ?? 0) > 0 ? " Passkeys made at \(domains.panel) stop working; those from \(old.panel) work again." : ""
                     confirmed("Move Back to \(one)?",
-                              "Every name made since the move goes back too. The addresses in use now keep answering until you retire them.",
+                              "Every name made since the move goes back too. The addresses in use now keep answering until you retire them.\(passkeys)",
                               action: "Move Back", path: "move-back", name: old.panel)
                 case .retire:
                     let left = pending
