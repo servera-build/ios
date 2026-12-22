@@ -44,7 +44,7 @@ struct HealthPage: View {
             } else if let failure = desk.failure {
                 PageError(failure, title: "The health could not be read") { await desk.load() }.frame(maxHeight: .infinity)
             } else {
-                Page { Groups { Skeleton(width: 144, height: 32); SkeletonRows(5) } }
+                Page { Groups { Skeleton(width: 144, height: 32).padding(.bottom, -16); SkeletonRows(5) } }
             }
         }
         .task {
@@ -64,7 +64,7 @@ struct HealthPage: View {
                 DrawnCheck(size: 24).foregroundStyle(.success)
                 Text("Healthy").type(.heading, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
             }
-            .padding(.bottom, all.isEmpty ? -16 : -16)
+            .padding(.bottom, -16)
         }
         if !all.isEmpty { Pane { ForEach(all, id: \.self) { finding($0) } } }
     }
@@ -135,7 +135,7 @@ private struct FindingRow<Action: View>: View {
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if let pane { Text(pane).type(.body).foregroundStyle(.fgMuted) }
+            if let pane, wide { Text(pane).type(.body).foregroundStyle(.fgMuted) }
             if chevron { Chevron().alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 } }
         }
         .padding(.leading, 20)

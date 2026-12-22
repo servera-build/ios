@@ -93,6 +93,8 @@ final class QueryDesk {
         let writes = write
         running = true
         defer { running = false }
+        // Asked before the databases are known, it would run on an empty one.
+        if databases.isEmpty { await loadDatabases() }
         let clock = ContinuousClock(), began = clock.now
         do {
             let data = try await desk.raw("POST", "database/query", body: JSONEncoder().encode(Ask(query: asked, write: writes, database: database)))

@@ -98,11 +98,12 @@ private struct StandbyRow: View {
     @State private var asking = false
     @Environment(Session.self) private var session
     @Environment(Route.self) private var route
+    @Environment(\.isWide) private var wide
 
     var body: some View {
-        let says = status.says
-        Row("Standby", note: says.problem, tone: .danger, value: says.busy ? nil : says.value) {
-            if says.busy { BusyWords(says.value) }
+        let says = status.says, under = says.busy && !wide
+        Row("Standby", note: under ? says.value : says.problem, tone: under ? nil : .danger, value: says.busy ? nil : says.value) {
+            if says.busy { if wide { BusyWords(says.value) } else { Spinner(size: 16) } }
             if status.standby?.id != nil || session.isAdmin {
                 RowMenu("More about the standby") {
                     if let id = status.standby?.id { Button("Open Standby") { route.settle { $0.service = id } } }
@@ -153,8 +154,8 @@ private struct TakeoverRow: View {
             tone: failure != nil ? .danger : !turningOn && says?.warning == true ? .warning : nil, value: session.isAdmin ? nil : takeover.automatic ? "On" : "Off") {
             if session.isAdmin {
                 if turningOn { Spinner(size: 14) }
-                Toggle(title, isOn: Binding { takeover.automatic || turningOn } set: { if $0 { Task { await turnOn() } } else { asking = true } })
-                    .labelsHidden().toggleStyle(.design).disabled(turningOn || (!takeover.automatic && !takeover.available))
+                Toggle(isOn: Binding { takeover.automatic || turningOn } set: { if $0 { Task { await turnOn() } } else { asking = true } }) { EmptyView() }
+                    .toggleStyle(.design).accessibilityLabel(title).disabled(turningOn || (!takeover.automatic && !takeover.available))
             }
         }
         .help(takeover.decides ?? "")

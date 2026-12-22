@@ -72,6 +72,8 @@ struct DataPage: View {
             }
             .padding(.horizontal, 20)
             .frame(height: 60)
+            // One line, whatever the size of the text: larger, it would not fit a phone.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             ZStack {
                 switch now {
                 case .browse:
