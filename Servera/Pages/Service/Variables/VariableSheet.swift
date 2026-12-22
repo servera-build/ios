@@ -88,7 +88,7 @@ struct VariableSheet: View {
         .overlay(alignment: .topTrailing) {
             if let v {
                 RowMenu("More for \(v.key)") { VariableFates(store: store, v: v, ask: { question = $0 }, done: { dismiss() }) }
-                    .padding(.top, 18).padding(.trailing, 70)
+                    .padding(.top, 24).padding(.trailing, 70)
             }
         }
         .animation(.surface, value: value.offers)

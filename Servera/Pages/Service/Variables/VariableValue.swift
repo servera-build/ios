@@ -22,7 +22,7 @@ struct VariableValue: View {
             let resolved = list.resolved[v.key]
             let broken = store.refs.map { refs in parts.contains { $0.reference.map { refs.gap($0, in: store.own) != nil } == true } } ?? false
             if !leads {
-                if store.shown { plain(v.value) } else { MaskedValue() }
+                if store.shown { plain(v.value.followed) } else { MaskedValue() }
             } else if store.shown, let resolved, !broken {
                 // What it is now; the mark still says that it comes from elsewhere.
                 HStack(alignment: .top, spacing: 6) {
@@ -73,7 +73,7 @@ struct VariableValue: View {
 extension String {
     /// What a reference leads to, mostly an address: shown, it breaks between its parts, and within one
     /// only where that is longer than a line. Never copied like this.
-    var followed: String { count > 1000 ? self : replacing(#/[\/@:?&=,](?=[^\/@:?&=,])/#) { "\($0.output)\u{200B}" } }
+    var followed: String { count > 1000 ? self : replacing(#/[\/@:?&=,\-](?=[^\/@:?&=,\-])/#) { "\($0.output)\u{200B}" } }
 }
 
 struct MaskedValue: View {
