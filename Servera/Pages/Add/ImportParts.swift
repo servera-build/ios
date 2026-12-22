@@ -117,6 +117,33 @@ struct TakeMark: View {
     }
 }
 
+/// An import that was started: the pill waits with it, and says why it did not work.
+@MainActor
+@Observable
+final class ImportRun {
+    private(set) var working = false
+    var failure: String?
+
+    func start(_ work: @escaping () async throws -> Void) {
+        guard !working else { return }
+        working = true
+        failure = nil
+        Task {
+            do { try await work() } catch is CancellationError {} catch { failure = ImportFailure.says(error) }
+            working = false
+        }
+    }
+}
+
+/// Why something failed that may have nothing wrong with it.
+enum ImportFailure {
+    /// Nobody answered, or only what stands in front of Servera did.
+    static func isAway(_ error: Error) -> Bool { error is URLError || [0, 502, 503, 504].contains((error as? APIError)?.status) }
+    /// The project it goes into was deleted meanwhile.
+    static func isGone(_ error: Error) -> Bool { (error as? APIError)?.status == 404 }
+    static func says(_ error: Error) -> String { isAway(error) ? "Cannot reach Servera." : isGone(error) ? "This project no longer exists." : error.localizedDescription }
+}
+
 /// The foot of an import, as the pill of changes on the map: the project's name and the one thing to do.
 struct ImportPill: View {
     /// The name, to change it: only a project that is not there yet.
@@ -125,30 +152,30 @@ struct ImportPill: View {
     let project: String
     let action: String
     let ready: Bool
-    let allowed: Bool
-    let press: () async throws -> Void
+    var allowed = true
+    let run: ImportRun
+    let press: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: name == nil ? 10 : 2) {
-                if typeSize <= .xLarge { Text("Project").type(.body).foregroundStyle(.fgMuted).fixedSize() }
-                if let name { NameField(text: name, prompt: project, submit: press) } else {
-                    Text(project).type(.body, .medium).foregroundStyle(.fg).lineLimit(1)
-                }
-            }
+        Group {
             if allowed {
-                WorkButton(action, .primary, .small, action: press)
-                    .disabled(!ready)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .accessibilityIdentifier("import")
+                HStack(spacing: 12) {
+                    HStack(spacing: name == nil ? 12 : 4) {
+                        if typeSize <= .xLarge { Text("Project").type(.body).foregroundStyle(.fgMuted).fixedSize() }
+                        if let name { NameField(text: name, called: project, submit: press) } else {
+                            Text(project).type(.body, .medium).foregroundStyle(.fg).lineLimit(1)
+                        }
+                    }
+                    button
+                }
+                .padding(.leading, 20)
+                .padding([.trailing, .vertical], 6)
             } else {
-                Text("Viewers cannot import").type(.caption).foregroundStyle(.fgMuted).padding(.trailing, 14).frame(height: Size.smallButton)
+                Text("Viewers cannot import").type(.body).foregroundStyle(.fgMuted).padding(.horizontal, 20).frame(minHeight: Size.target)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.leading, 20)
-        .padding([.trailing, .vertical], 6)
         .glass()
         // It floats, as the system's bars do, and grows as little as they do.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -156,24 +183,39 @@ struct ImportPill: View {
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
+    private var button: some View {
+        Button(action: press) {
+            // Its words make room for the wait, so the pill keeps its width.
+            Text(action).opacity(run.working ? 0 : 1).overlay { if run.working { Spinner(size: 14) } }
+        }
+        .buttonStyle(.pill(.primary, .small))
+        .fixedSize()
+        .disabled(!ready || run.working)
+        .environment(\.isWorking, run.working)
+        .keyboardShortcut(.return, modifiers: .command)
+        .accessibilityIdentifier("import")
+        .popover(isPresented: Binding(get: { run.failure != nil }, set: { if !$0 { run.failure = nil } }), arrowEdge: .top) {
+            ProblemLines(says: run.failure.map { [$0] } ?? [])
+                .padding(.horizontal, 20).padding(.vertical, 16)
+                .frame(width: 300)
+                .fixedSize(horizontal: false, vertical: true)
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+
     /// As wide as the name in it; its ground shows when it is meant.
     private struct NameField: View {
         @Binding var text: String
-        let prompt: String
-        let submit: () async throws -> Void
+        let called: String
+        let submit: () -> Void
         @State private var hovered = false
         @FocusState private var focused: Bool
-        @Environment(Toasts.self) private var toasts
 
         var body: some View {
-            Text(text.isEmpty ? prompt : text).type(.body, .medium).lineLimit(1).opacity(0).accessibilityHidden(true)
-                .padding(.trailing, 3)
-                .frame(minWidth: 28, alignment: .leading)
-                .frame(maxWidth: 180, alignment: .leading)
-                .fixedSize()
-                .frame(maxWidth: 180, alignment: .leading)
+            let shape = RoundedRectangle(cornerRadius: Corner.control, style: .continuous)
+            AsWide(from: 28, to: 180) { Text(text.isEmpty ? called : text).type(.body, .medium).lineLimit(1).padding(.trailing, 3).opacity(0).accessibilityHidden(true) }
                 .overlay {
-                    TextField("Project", text: $text, prompt: Text(prompt).foregroundStyle(.fgSubtle))
+                    TextField("Project", text: $text, prompt: Text(called).foregroundStyle(focused ? .fgSubtle : .fg))
                         .textFieldStyle(.plain)
                         .type(.body, .medium)
                         .foregroundStyle(.fg)
@@ -182,16 +224,33 @@ struct ImportPill: View {
                         #if os(iOS)
                         .submitLabel(.go)
                         #endif
-                        .onSubmit { Task { do { try await submit() } catch { toasts.fail(error) } } }
+                        .onSubmit(submit)
                 }
                 .padding(.horizontal, 8)
                 .frame(height: Size.smallButton)
-                .background { if hovered || focused { RoundedRectangle(cornerRadius: Corner.control, style: .continuous).fill(.surface2) } }
+                .background { if hovered || focused { shape.fill(.surface2) } }
+                .overlay { if focused { shape.strokeBorder(.fg, lineWidth: 1.5) } }
                 .contentShape(.rect)
                 .onTapGesture { focused = true }
                 .onHover { hovered = $0 }
                 .animation(.press, value: hovered || focused)
+                // The name it has already is what is changed, not typed again.
+                .onChange(of: focused) { if focused, text.isEmpty { text = called } else if !focused, text == called { text = "" } }
         }
+    }
+}
+
+/// As wide as what is in it, within these.
+private struct AsWide: Layout {
+    let from: CGFloat, to: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews[0].sizeThatFits(.unspecified)
+        return CGSize(width: min(max(size.width, from), to, max(proposal.width ?? to, from)), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

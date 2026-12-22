@@ -1,226 +1,185 @@
 import SwiftUI
 
-/// The project a Compose file becomes, before any of it exists: the cards, lines and dots of the map,
-/// in the places they will have.
+/// The project a Compose file becomes, before any of it exists: the map's own dots, lines, eye and
+/// keys (ServiceMap), with cards that say what each service will be.
 struct PlanMap: View {
     let services: [ComposeService]
     let positions: [String: [Double]]
     /// What the bar and the pill cover.
     let room: EdgeInsets
     let open: (String) -> Void
-    @State private var camera = MapCamera()
-    /// Where the last fit put the camera: while it is still there, another size fits again.
-    @State private var fit: MapCamera?
-    @State private var size: CGSize = .zero
-    @State private var pan: (camera: MapCamera, start: CGPoint)?
-    @State private var pinch: MapCamera?
-    @State private var hovered: String?
-
-    var body: some View {
-        let boxes = boxes
-        let world = MapLayout.bounds(boxes.values).insetBy(dx: -400, dy: -400)
-        Color.clear
-            .overlay(alignment: .topLeading) { PlanDots(offset: camera.offset, scale: camera.scale).fill(.canvasDot).allowsHitTesting(false) }
-            .overlay(alignment: .topLeading) {
-                ZStack(alignment: .topLeading) {
-                    ForEach(lines(boxes)) { line in PlanLine(from: line.from, to: line.to, lit: hovered == line.user || hovered == line.used) }
-                    ForEach(services) { service in
-                        if let box = boxes[service.name] {
-                            PlannedCard(service: service) { open(service.name) }
-                                .onHover { inside in if inside { hovered = service.name } else if hovered == service.name { hovered = nil } }
-                                .offset(x: box.minX, y: box.minY)
-                                .transition(.scale(scale: 0.92).combined(with: .opacity))
-                        }
-                    }
-                }
-                .offset(x: -world.minX, y: -world.minY)
-                .frame(width: world.width, height: world.height, alignment: .topLeading)
-                .animation(.travel, value: boxes)
-                .scaleEffect(camera.scale, anchor: .topLeading)
-                .offset(x: camera.offset.x + world.minX * camera.scale, y: camera.offset.y + world.minY * camera.scale)
-            }
-            .contentShape(.rect)
-            .clipped()
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { new in
-                size = new
-                if new.width > 0, fit == nil || camera == fit { showAll(nil) }
-            }
-            // Everything again when other services stand on the map, never for a keystroke.
-            .onChange(of: services.map(\.name)) { old, _ in showAll(old.isEmpty ? nil : .travel) }
-            .simultaneousGesture(dragging)
-            .simultaneousGesture(pinching)
-            .onTapGesture(count: 2) { at in withAnimation(.panel) { camera = camera.zoomed(to: camera.scale * 1.6, about: at) } }
-            #if os(macOS)
-            .background(MacScrollCatcher { event, point in scrolled(event, at: point); return true })
-            #endif
-    }
-
-    private var boxes: [String: CGRect] {
-        Dictionary(services.map { s in
-            let at = positions[s.name] ?? []
-            return (s.name, CGRect(x: at.first ?? 0, y: at.count > 1 ? at[1] : 0, width: MapLayout.cardWidth,
-                                   height: (s.volumes ?? []).isEmpty ? MapLayout.cardHeight : MapLayout.withVolume))
-        }, uniquingKeysWith: { a, _ in a })
-    }
-
-    private struct Line: Identifiable {
-        let user: String, used: String
-        let from: CGRect, to: CGRect
-        var id: String { "\(user) \(used)" }
-    }
-
-    private func lines(_ boxes: [String: CGRect]) -> [Line] {
-        services.flatMap { s in
-            (s.uses ?? []).compactMap { used in
-                guard let from = boxes[s.name], let to = boxes[used] else { return nil }
-                return Line(user: s.name, used: used, from: from, to: to)
-            }
-        }
-    }
-
-    private func showAll(_ animation: Animation?) {
-        guard size.width > 0 else { return }
-        let target = MapCamera.fitting(MapLayout.bounds(boxes.values), in: size, clear: room)
-        fit = target
-        if let animation { withAnimation(animation) { camera = target } } else { camera = target }
-    }
-
-    // MARK: Hands, as on the map
-
-    private var dragging: some Gesture {
-        DragGesture(minimumDistance: 3)
-            .onChanged { value in
-                if pinch != nil { pan = nil; return }
-                if pan?.start != value.startLocation { pan = (camera, value.startLocation) }
-                guard let pan else { return }
-                camera.offset = CGPoint(x: pan.camera.offset.x + value.translation.width, y: pan.camera.offset.y + value.translation.height)
-            }
-            .onEnded { value in
-                defer { pan = nil }
-                let v = value.velocity
-                guard pan != nil, pinch == nil, hypot(v.width, v.height) > 200 else { return }
-                withAnimation(.timingCurve(0.2, 0.7, 0.3, 1, duration: 0.6)) {
-                    camera.offset.x += v.width * 0.18
-                    camera.offset.y += v.height * 0.18
-                }
-            }
-    }
-
-    private var pinching: some Gesture {
-        MagnifyGesture()
-            .onChanged { value in
-                if pinch == nil { pinch = camera; pan = nil }
-                guard let pinch else { return }
-                camera = pinch.zoomed(to: pinch.scale * value.magnification, about: value.startLocation)
-            }
-            .onEnded { _ in pinch = nil }
-    }
-
-    #if os(macOS)
-    private func scrolled(_ event: NSEvent, at point: CGPoint) {
-        if event.modifierFlags.contains(.command) {
-            camera = camera.zoomed(to: camera.scale * exp(-event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 0.01 : 0.1)), about: point)
-        } else {
-            let step: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12
-            camera.offset.x += event.scrollingDeltaX * step
-            camera.offset.y += event.scrollingDeltaY * step
-        }
-    }
-    #endif
-}
-
-/// A line as the map draws its own; it follows its cards while they glide.
-private struct PlanLine: View {
-    let from: CGRect
-    let to: CGRect
-    let lit: Bool
+    @State private var eye: MapEye
+    @State private var cards: MapCards
+    @State private var hands: MapHands
+    @State private var names = Names()
+    @Environment(Route.self) private var route
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.isEnabled) private var enabled
+
+    init(services: [ComposeService], positions: [String: [Double]], room: EdgeInsets, open: @escaping (String) -> Void) {
+        self.services = services
+        self.positions = positions
+        self.room = room
+        self.open = open
+        let eye = MapEye(), cards = MapCards()
+        _eye = State(initialValue: eye)
+        _cards = State(initialValue: cards)
+        _hands = State(initialValue: MapHands(eye: eye, cards: cards))
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if lit, !still {
-                TimelineView(.animation) { time in
-                    line(phase: time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.8) / 0.8 * 10)
-                }
-            } else {
-                line(phase: 0)
-            }
-            Way(from: from, to: to, arrow: true).fill(lit ? .fg : .edge)
+            MapDots(eye: eye)
+            PlanWorld(services: services.map { (names.id($0.name), $0) }, lines: lines, eye: eye, cards: cards, open: open)
+                .modifier(Looked(eye: eye))
+                .opacity(eye.ready ? 1 : 0)
         }
-        .zIndex(lit ? 0.5 : 0)
-        .animation(.surface, value: lit)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .contentShape(.rect)
+        .clipped()
+        .modifier(MapHandling(hands: hands))
+        #if os(macOS)
+        .background { if enabled, !services.isEmpty { MapKeys(cards: cards, walk: { go(cards.step($0)) }, step: { go(cards.step(back: $0)) }, open: openFocused, leave: {}) } }
+        #endif
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            read(over: 0)
+            eye.see(size, clear: room)
+        }
+        .onChange(of: items) { was, now in
+            read(over: 0.52)
+            // Everything again when other services stand on the map, never for a keystroke.
+            if was.map(\.id) != now.map(\.id) { eye.showAll(over: was.isEmpty ? 0 : 0.28) }
+        }
+        .onChange(of: route.mapLook) { if let look = route.mapLook { self.look(look.kind) } }
+        .onChange(of: still, initial: true) { eye.still = still }
+        .onAppear {
+            let press = { (id: UUID) in if let name = names.name(id) { open(name) } }
+            hands.open = press
+            hands.openDisk = press
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Services")
     }
 
-    private func line(phase: CGFloat) -> some View {
-        Way(from: from, to: to, arrow: false).stroke(lit ? .fg : .edge, style: StrokeStyle(lineWidth: lit ? 1.5 : 1.25, dash: [5, 5], dashPhase: phase))
+    /// The map knows its cards by an id; a planned service has only its name yet.
+    private final class Names {
+        private var known: [String: UUID] = [:]
+
+        func id(_ name: String) -> UUID {
+            if let id = known[name] { return id }
+            let new = UUID()
+            known[name] = new
+            return new
+        }
+
+        func name(_ id: UUID) -> String? { known.first { $0.value == id }?.key }
     }
 
-    private struct Way: Shape {
-        var from: CGRect
-        var to: CGRect
-        let arrow: Bool
-
-        var animatableData: AnimatablePair<CGRect.AnimatableData, CGRect.AnimatableData> {
-            get { AnimatablePair(from.animatableData, to.animatableData) }
-            set { from.animatableData = newValue.first; to.animatableData = newValue.second }
+    private var items: [MapLayout.Item] {
+        services.map { s in
+            let at = positions[s.name] ?? []
+            return MapLayout.Item(id: names.id(s.name), x: at.first ?? 0, y: at.count > 1 ? at[1] : 0, volume: !(s.volumes ?? []).isEmpty)
         }
+    }
 
-        func path(in _: CGRect) -> Path {
-            let way = MapLine(from: from, to: to, gap: 4)
-            return arrow ? way.arrow(1) : way.path(radius: 12, short: MapLine.arrowLength, back: true)
+    private var lines: [Connection] {
+        services.flatMap { s in (s.uses ?? []).map { Connection(from: names.id(s.name), to: names.id($0)) } }
+    }
+
+    private func read(over seconds: Double) {
+        cards.read(items, over: still ? 0 : seconds)
+        eye.bounds = cards.bounds
+    }
+
+    private func look(_ kind: Route.MapLook.Kind) {
+        switch kind {
+        case .closer: eye.zoom(by: 1.25)
+        case .farther: eye.zoom(by: 1 / 1.25)
+        case .actual: eye.zoom(to: 1, about: CGPoint(x: eye.size.width / 2, y: eye.size.height / 2), over: 0.22)
+        case .all: eye.showAll(over: 0.28)
         }
+    }
+
+    private func go(_ id: UUID?) {
+        guard let id else { return }
+        cards.focus(id, loud: true)
+        if let box = cards.goal(id) { eye.bring(box, over: 0.28) }
+    }
+
+    private func openFocused() -> Bool {
+        guard let id = cards.focused, cards.ringed else { return false }
+        hands.open(id)
+        return true
     }
 }
 
-/// The dots cards stand on.
-private struct PlanDots: Shape {
-    var offset: CGPoint
-    var scale: CGFloat
-
-    var animatableData: AnimatablePair<CGPoint.AnimatableData, CGFloat> {
-        get { AnimatablePair(offset.animatableData, scale) }
-        set { offset.animatableData = newValue.first; scale = newValue.second }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        var gap = MapLayout.dot * scale
-        // Far out, every other dot: the pattern stays a pattern instead of a grey wash.
-        while gap < 9 { gap *= 2 }
-        let radius = max(0.7 * scale, 0.5)
-        func first(_ v: CGFloat) -> CGFloat { let r = v.truncatingRemainder(dividingBy: gap); return r > 0 ? r - gap : r }
-        var path = Path()
-        for y in stride(from: first(offset.y), through: rect.height + gap, by: gap) {
-            for x in stride(from: first(offset.x), through: rect.width + gap, by: gap) {
-                path.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
-            }
-        }
-        return path
-    }
-}
-
-/// A service that is not there yet, as its card will look (ServiceCard).
-private struct PlannedCard: View {
-    let service: ComposeService
-    let open: () -> Void
-    @State private var hovered = false
+private struct PlanWorld: View {
+    let services: [(id: UUID, service: ComposeService)]
+    let lines: [Connection]
+    let eye: MapEye
+    let cards: MapCards
+    let open: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        let volumes = service.volumes ?? []
-        Button(action: open) {
-            VStack(spacing: 0) {
-                card.zIndex(1)
-                if let first = volumes.first { strip(first.path, more: volumes.count - 1) }
+        let scale = eye.drawn
+        ZStack(alignment: .topLeading) {
+            MapLines(connections: lines, cards: cards, scale: scale)
+            ForEach(services, id: \.id) { id, service in
+                if let at = cards.places[id] {
+                    PlannedCard(service: service, sizes: CardSizes(scale: scale), hovered: cards.hovered == id, pressed: cards.pressed == id, ringed: cards.ringed && cards.focused == id) { open(service.name) }
+                        .onHover { inside in if inside { cards.hovered = id } else if cards.hovered == id { cards.hovered = nil } }
+                        .transition(still ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                        .offset(x: at.x * scale, y: at.y * scale)
+                        .zIndex(1)
+                }
             }
         }
-        .buttonStyle(CardPress())
-        .frame(width: MapLayout.cardWidth)
-        .onHover { hovered = $0 }
-        .animation(.surface, value: hovered)
+        .animation(.settle, value: services.map(\.id))
+    }
+}
+
+/// A service that is not there yet, as its card will look (ServiceCard). It is only looked at: the map
+/// takes every press.
+private struct PlannedCard: View {
+    let service: ComposeService
+    let sizes: CardSizes
+    let hovered: Bool
+    let pressed: Bool
+    let ringed: Bool
+    /// What VoiceOver does instead of a press.
+    let open: () -> Void
+
+    var body: some View {
+        let s = sizes.scale, volumes = service.volumes ?? []
+        ZStack(alignment: .top) {
+            if let first = volumes.first {
+                DiskWords(disk: .init(id: UUID(), name: "", text: volumes.count > 1 ? "\(first.path)  +\(volumes.count - 1)" : first.path, path: nil), sizes: sizes)
+                    .padding(.top, 20 * s)
+                    .frame(width: sizes.width, height: 53 * s)
+                    .background(.surface2, in: .rect(bottomLeadingRadius: sizes.corner, bottomTrailingRadius: sizes.corner, style: .continuous))
+                    .padding(.top, 60 * s)
+                    .help(volumes.map(\.path).joined(separator: "\n"))
+            }
+            words
+                .frame(width: sizes.width, height: sizes.height)
+                .background {
+                    MapGround(sizes: sizes, lift: hovered ? 1 : 0, rim: sizes.distance <= .far && service.line.warns ? .workLight : hovered ? .borderStrong : .border)
+                        .animation(.surface, value: hovered)
+                }
+                .overlay {
+                    if ringed {
+                        RoundedRectangle(cornerRadius: sizes.corner + 4 * sizes.rim, style: .continuous).stroke(.fg, lineWidth: 2 * sizes.rim).padding(-4 * sizes.rim)
+                    }
+                }
+                .scaleEffect(pressed ? 0.985 : 1)
+                .animation(.press, value: pressed)
+        }
+        .frame(width: sizes.width, height: (volumes.isEmpty ? MapLayout.cardHeight : MapLayout.withVolume) * s, alignment: .top)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([service.shownName, service.line.text, reached?.label].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open() }
         .accessibilityIdentifier("planned-\(service.name)")
     }
 
@@ -233,38 +192,29 @@ private struct PlannedCard: View {
         }
     }
 
-    private var card: some View {
-        let line = service.line
-        return HStack(spacing: 14) {
-            service.icon(size: 28).frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(service.shownName).font(.system(size: 16, weight: .semibold)).tracking(-0.16).foregroundStyle(.fg)
-                Text(line.text).font(.system(size: 13)).foregroundStyle(line.warns ? .warning : .fgMuted).help(line.text)
+    /// As much as can be read from where the map is seen (CardWords).
+    private var words: some View {
+        let s = sizes.scale, distance = sizes.distance, line = service.line
+        return HStack(spacing: 14 * s) {
+            if distance != .names {
+                service.icon(size: 28 * sizes.logo).frame(width: 32 * sizes.logo, height: 32 * sizes.logo)
             }
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let reached { Icon(reached.icon, size: 16).foregroundStyle(.fgSubtle).help(reached.label) }
+            if distance != .away {
+                VStack(alignment: distance == .names ? .center : .leading, spacing: 0) {
+                    Text(service.shownName).font(.system(size: sizes.name, weight: .semibold)).tracking(-0.01 * sizes.name).foregroundStyle(.fg).lineLimit(1)
+                    if distance >= .middle {
+                        Text(line.text).font(.system(size: sizes.line)).foregroundStyle(line.warns ? .warning : .fgMuted)
+                            .lineLimit(distance == .near && line.warns ? 2 : 1)
+                            .padding(.top, 0.25 * sizes.line)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: distance == .names ? .center : .leading)
+            }
+            if let reached, distance >= .middle { Icon(reached.icon, size: 16 * sizes.state).foregroundStyle(.fgSubtle).help(reached.label) }
         }
-        .padding(.leading, 18)
-        .padding(.trailing, 20)
-        .frame(width: MapLayout.cardWidth, height: MapLayout.cardHeight)
-        .background { RoundedRectangle(cornerRadius: Corner.card, style: .continuous).fill(.surface).depth(hovered ? .cardHover : .card, radius: Corner.card) }
-        .contentShape(.rect(cornerRadius: Corner.card, style: .continuous))
-    }
-
-    private func strip(_ path: String, more: Int) -> some View {
-        HStack(spacing: 8) {
-            Icon(.hardDrive, size: 14)
-            Text(path).lineLimit(1).truncationMode(.middle)
-            if more > 0 { Text("+\(more)") }
-            Spacer(minLength: 0)
-        }
-        .font(.system(size: 13))
-        .foregroundStyle(.fgMuted)
-        .padding(.horizontal, 20)
-        .frame(height: MapLayout.withVolume - MapLayout.cardHeight)
-        .padding(.top, 20)
-        .background(.surface2, in: .rect(bottomLeadingRadius: Corner.card, bottomTrailingRadius: Corner.card, style: .continuous))
-        .padding(.top, -20)
+        .padding(.leading, (distance == .away ? 0 : distance == .names ? 12 : 18) * s)
+        .padding(.trailing, (distance == .away ? 0 : distance == .names ? 12 : 16) * s)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

@@ -26,6 +26,7 @@ private struct ComposeImportView: View {
     @State private var opened: Opened?
     @State private var returned = 0
     @State private var hand = ComposeEditorHand()
+    @State private var run = ImportRun()
     @State private var over = false
     @FocusState private var value: String?
     @Environment(Route.self) private var route
@@ -34,6 +35,7 @@ private struct ComposeImportView: View {
     @Environment(Toasts.self) private var toasts
     @Environment(\.isWide) private var wide
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var still
 
     private enum Side { case file, map }
     private struct Opened: Identifiable { let id: String }
@@ -50,44 +52,56 @@ private struct ComposeImportView: View {
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.yaml]) { if case .success(let url) = $0 { _ = take(url) } }
             .dropDestination(for: URL.self) { urls, _ in urls.first.map(take) ?? false } isTargeted: { over = $0 }
             .dialog(item: $opened, size: .large) { PlannedServiceDialog(work: work, name: $0.id, sources: lookUpSources) }
-            .task(id: Asked(request: work.request, returned: returned)) { await work.read(again: returned > 0 && work.missesImage) }
+            .task(id: Asked(request: work.request, returned: returned)) { await work.read(again: work.missesImage) }
             .onChange(of: phase) { if phase == .active, work.missesImage { returned += 1 } }
             // The map comes first, unless the file has to be mended.
             .onChange(of: work.problem != nil) { _, trouble in if trouble { show(.file) } }
-            .onAppear {
-                #if os(macOS)
-                // A finger's keyboard would cover the page before anything was read.
-                DispatchQueue.main.async { hand.focus() }
-                #endif
-            }
+            #if os(macOS)
+            // A finger's keyboard would cover the page before anything was read.
+            .onAppear { DispatchQueue.main.async { hand.focus() } }
+            // Pasted anywhere, it is the file.
+            .background { Color.clear.macKey(9, modifiers: .command) { if let text = NSPasteboard.general.string(forType: .string), !text.isBlank { work.replace(text) } } }
+            #endif
+            // A file in hand is kept nowhere else.
+            .onChange(of: work.isEmpty, initial: true) { route.escape = work.isEmpty ? nil : {} }
+            .onDisappear { route.escape = nil }
     }
 
     @ViewBuilder
     private var page: some View {
         if wide {
             GeometryReader { geo in
-                HStack(spacing: 0) {
-                    file(height: geo.size.height)
-                        .padding([.leading, .vertical], 16)
-                        .frame(width: min(max(geo.size.width * 0.38, 340), 560))
-                    map(room: EdgeInsets(top: geo.safeAreaInsets.top + 24, leading: 0, bottom: 96, trailing: 0))
-                        .ignoresSafeArea()
-                        .overlay(alignment: .bottom) { pill.padding(.bottom, 24) }
+                let size = geo.size, side = min(max(size.width * 0.38, 340), 560), begun = work.begun
+                ZStack(alignment: .topLeading) {
+                    if begun {
+                        map(room: EdgeInsets(top: geo.safeAreaInsets.top + 24, leading: size.width * 0.03, bottom: 96, trailing: size.width * 0.03))
+                            .ignoresSafeArea()
+                            .overlay(alignment: .bottom) { pill.padding(.bottom, 24) }
+                            .padding(.leading, side + 16)
+                            .transition(.opacity)
+                    }
+                    // Until there is a file it is all the page asks for; it makes room for the map once it is read.
+                    file(height: size.height)
+                        .geometryGroup()
+                        .frame(width: begun ? side : min(640, size.width - 32), height: begun ? size.height - 32 : min(size.height * 0.6, 400))
+                        .offset(x: begun ? 16 : max(16, (size.width - 640) / 2), y: begun ? 16 : 40 + size.height * 0.04)
                 }
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .animation(still ? nil : .travel, value: begun)
             }
             .background { Rectangle().fill(.bg).ignoresSafeArea() }
         } else {
             VStack(spacing: 0) {
                 ImportHead(close: leave) {
                     ZStack {
-                        if work.isEmpty {
+                        if !work.begun {
                             Text("Compose File").type(.subtitle, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                         } else {
                             Segmented("Show", selection: $showing, options: [(.file, "File"), (.map, "Map")])
                         }
                     }
                     .transition(.opacity)
-                    .animation(.surface, value: work.isEmpty)
+                    .animation(.surface, value: work.begun)
                 }
                 GeometryReader { geo in
                     ZStack {
@@ -124,17 +138,7 @@ private struct ComposeImportView: View {
                 .overlay(alignment: .topLeading) { if work.content.isEmpty { starts } }
                 ForEach((wide ? work.problem.map { [$0] } ?? [] : []) + work.remarks) { remark in
                     Hairline()
-                    Button { line(remark) } label: {
-                        Text(remark.text).type(.body).foregroundStyle(remark == work.problem ? .danger : .fgMuted)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, minHeight: Size.row - 20, alignment: .leading)
-                            .padding(.horizontal, 20).padding(.vertical, 10)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(RemarkPress())
-                    .disabled(remark.line == nil)
-                    .accessibilityIdentifier("remark")
+                    said(remark).padding(.horizontal, 20).padding(.vertical, 10).frame(minHeight: Size.row)
                 }
             }
             .onPane()
@@ -144,10 +148,28 @@ private struct ComposeImportView: View {
         }
     }
 
+    /// What is to be said about the file, in one sentence: pressing it leads to the line.
+    @ViewBuilder
+    private func said(_ remark: ComposeRemark) -> some View {
+        let text = Text(remark.text).type(.body).foregroundStyle(remark == work.problem ? .danger : .fgMuted)
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: wide || showing == .file && remark != work.problem ? .infinity : nil, alignment: .leading)
+        if remark.again {
+            HStack(spacing: 12) {
+                text
+                WorkButton("Try Again", .secondary, .small) { await work.read(again: true) }.fixedSize()
+            }
+        } else if let line = remark.line {
+            Button { lead(to: line) } label: { text.contentShape(.rect) }.buttonStyle(.plain).accessibilityHint("Shows the line").accessibilityIdentifier("remark")
+        } else { text }
+    }
+
     @ViewBuilder
     private func values(_ height: CGFloat) -> some View {
         if !work.variables.isEmpty {
-            ComposeValuesPane(variables: work.variables, typed: $work.typed, asked: work.asked, focus: $value, tallest: max(height * 0.45, 120))
+            ComposeValuesPane(variables: work.variables, typed: $work.typed, asked: work.asked, focus: $value, tallest: max(height * (wide ? 0.6 : 0.45), 120))
+                .onSubmit(press)
                 .transition(.opacity)
         }
     }
@@ -187,7 +209,8 @@ private struct ComposeImportView: View {
             PlanMap(services: work.services, positions: work.preview?.positions ?? [:], room: room) { opened = Opened(id: $0) }
                 .opacity(trouble ? 0.4 : 1)
                 .animation(.surface, value: trouble)
-                .disabled(trouble)
+                .disabled(trouble || opened != nil)
+                .allowsHitTesting(!trouble)
             if work.reading, work.preview == nil { Waiting() }
         }
         .accessibilityElement(children: .contain)
@@ -200,7 +223,7 @@ private struct ComposeImportView: View {
             if !work.services.isEmpty {
                 ImportPill(name: work.into == nil ? $work.name : nil, project: work.into.flatMap { model.project($0)?.name } ?? work.projectName,
                            action: "Import \(Format.plural(work.services.count, "Service"))", ready: work.problem == nil,
-                           allowed: session.user == nil || session.role != "viewer", press: press)
+                           allowed: session.user == nil || session.role != "viewer", run: run, press: press)
             }
         }
         .animation(.panel, value: work.services.isEmpty)
@@ -210,16 +233,11 @@ private struct ComposeImportView: View {
     private var foot: some View {
         ZStack {
             if let problem = work.problem {
-                Button { line(problem) } label: {
-                    Text(problem.text).type(.body).foregroundStyle(.danger).multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 20).padding(.vertical, 12).frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
+                said(problem)
+                    .padding(.leading, 20).padding(.trailing, problem.again ? 6 : 20).padding(.vertical, problem.again ? 6 : 12).frame(minHeight: 44)
                 .glass(in: .rect(cornerRadius: 22, style: .continuous))
                 .padding(.horizontal, 16)
                 .transition(.opacity)
-                .accessibilityIdentifier("remark")
             } else {
                 pill
             }
@@ -234,8 +252,7 @@ private struct ComposeImportView: View {
 
     private func show(_ side: Side) { showing = side }
 
-    private func line(_ remark: ComposeRemark) {
-        guard let line = remark.line else { return }
+    private func lead(to line: Int) {
         show(.file)
         DispatchQueue.main.async { hand.show(line: line) }
     }
@@ -257,29 +274,26 @@ private struct ComposeImportView: View {
         route.open(settings: .sources)
     }
 
-    private func press() async throws {
+    private func press() {
         guard work.problem == nil, !work.services.isEmpty, session.role != "viewer" else { return }
-        if work.unanswered.isEmpty, let made = try await work.run(workspace: session.workspace?.id) {
-            guard work.into != nil else { await model.load(); route.arrive(at: made); return }
-            await model.open(made.projectID).loadServices()
-            route.go { p in
-                p.page = nil
-                p.leaveService()
-                if p.project != made.projectID { p.leaveProject(); p.project = made.projectID }
-                p.projectPlace = .services
-            }
-            return
+        run.start {
+            if work.unanswered.isEmpty, let made = try await work.run(workspace: session.workspace?.id) { return await arrive(at: made) }
+            guard work.problem == nil, let first = work.unanswered.first else { return }
+            work.asked = true
+            show(.file)
+            DispatchQueue.main.async { value = first.name }
         }
-        guard let first = work.unanswered.first else { return }
-        work.asked = true
-        show(.file)
-        DispatchQueue.main.async { value = first.name }
     }
-}
 
-/// A sentence about the file: pressing it leads to its line.
-private struct RemarkPress: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.background { if configuration.isPressed { Rectangle().fill(.surface2) } }
+    private func arrive(at made: HomeCreated) async {
+        route.escape = nil
+        guard work.into != nil else { await model.load(); route.arrive(at: made); return }
+        await model.open(made.projectID).loadServices()
+        route.go { p in
+            p.page = nil
+            p.leaveService()
+            if p.project != made.projectID { p.leaveProject(); p.project = made.projectID }
+            p.projectPlace = .services
+        }
     }
 }

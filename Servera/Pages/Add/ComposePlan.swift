@@ -104,8 +104,8 @@ extension ComposeService {
     var line: (text: String, warns: Bool) {
         if missingImage != nil { return ("Image not found", true) }
         if build != nil { return ("Needs its repository", true) }
-        let left = (notCarried ?? []).filter(\.isMissed).map(\.shortName)
-        if left.count == 1 { return ("\(left[0]) \(Pattern.has("^(Devices|Secrets)", left[0]) ? "stay" : "stays") behind", true) }
+        let left = (notCarried ?? []).filter(\.isMissed)
+        if left.count == 1 { return (left[0].short, true) }
         if left.count > 1 { return ("\(left.count) things stay behind", true) }
         return (becomes, false)
     }
@@ -118,17 +118,26 @@ extension ComposeService {
 }
 
 extension ComposeService.Note {
-    /// Whether it is missed: a file, a second port. The rest (a container's name, a network) has its
-    /// answer on Servera.
+    /// Whether it is missed: a file, a second port, a volume that was shared. The rest (a container's
+    /// name, a network) has its answer on Servera.
     var isMissed: Bool {
-        Pattern.has(#"^(env_file|port \d|file |the Docker socket|privileged|cap_add|devices|secrets and configs|network_mode: host|the image's entrypoint)"#, what)
-            // A directory of settings, not one that fills by itself.
-            || (what.hasPrefix("host directory ") && Pattern.has(" /(etc|usr|docker-entrypoint)", why))
+        Pattern.has(#"^(env_file|port \d|file |directory |command: |the Docker socket|privileged|cap_add|devices|secrets and configs|network_mode: host|volumes_from|volume \S+ shared|user: |working_dir: |the image's entrypoint|\w+=)"#, what)
+            // A directory that gets no volume in its place, or one of settings, which does not fill by itself.
+            || (what.hasPrefix("host directory ") && (!isVolume || Pattern.has(" /(etc|usr|docker-entrypoint)", why)))
     }
 
-    /// A file is called what it is called; everything else starts the sentence.
-    var shortName: String {
-        Pattern.first(#"^(?:file|host directory) .*?([^/]+)/?$"#, what)?[1] ?? Pattern.replace("^cap_add: ", in: what, with: "").sentenceStart
+    /// The host's directory is said with the volume that takes its place.
+    var isVolume: Bool { what.hasPrefix("host directory ") && why.hasSuffix(" gets a volume instead") }
+
+    /// It is missed, short enough for a card.
+    var short: String {
+        if let shared = Pattern.first(#"^volume (\S+) shared "#, what)?[1] { return "\(shared) is not shared" }
+        if let key = Pattern.first(#"^(\w+)="#, what)?[1] { return "\(key) needs a new value" }
+        if what.hasPrefix("command: ") { return "Its command stays behind" }
+        // A file is called what it is called; everything else starts the sentence.
+        let file = Pattern.first(#"^(?:file|host directory|directory) .*?([^/]+)/?$"#, what)?[1]
+        let name = file ?? Pattern.replace(#"^(user|working_dir): .*"#, in: Pattern.replace("^cap_add: ", in: what, with: ""), with: "$1").sentenceStart
+        return "\(name) \(Pattern.has("^(Devices|Secrets)", name) ? "stay" : "stays") behind"
     }
 }
 
@@ -188,7 +197,7 @@ enum ComposeValues {
 
 extension ComposePlan {
     /// What a new project is called when nobody says: the file's own name for itself, else the folder it
-    /// was fetched from, else its first app, by its image when it is only called "web".
+    /// was fetched from, else its first app that visitors reach, by its image when it is only called "web".
     func projectName(content: String, from link: String?) -> String {
         if let own = Pattern.first(##"^name:[ \t]*["']?([^"'#\s$][^"'#\n$]*?)["']?[ \t]*(?:#.*)?$"##, content, lines: true)?[1] { return own }
         if let link, let url = URL(string: link) {
@@ -200,7 +209,11 @@ extension ComposePlan {
             }
             if let found { return found }
         }
-        guard let app = services.first(where: { !$0.managed && $0.database == nil }) ?? services.first else { return "compose" }
+        // The plan is in the order of the alphabet, the file in the order somebody thought of.
+        let file = ComposeLines(content)
+        let services = services.map { ($0, file.line(of: "services.\($0.name)") ?? 0) }.sorted { $0.1 < $1.1 }.map(\.0)
+        let apps = services.filter { !$0.managed && $0.database == nil }
+        guard let app = apps.first(where: { $0.public == "domain" }) ?? apps.first ?? services.first else { return "compose" }
         if let title = app.title, !title.isEmpty { return title }
         let image = app.image.split(separator: "/").last?.split { ":@".contains($0) }.first.map(String.init)
         // Names a service has in any file.

@@ -22,6 +22,11 @@ final class ComposeImport {
     private(set) var problem: ComposeRemark?
     private(set) var remarks: [ComposeRemark] = []
     private(set) var reading = false
+    /// While its services are made they have their names in the project already: a plan read now would
+    /// name them anew.
+    private var importing = false
+    /// There is a file: until then it is all the page asks for.
+    private(set) var begun: Bool
 
     /// Where the file came from, for the project's name.
     private var origin: String?
@@ -39,11 +44,12 @@ final class ComposeImport {
         self.client = client
         self.into = into
         self.content = content
+        begun = !content.isBlank
     }
 
     var isEmpty: Bool { content.isBlank }
     var services: [ComposeService] { preview?.plan.services ?? [] }
-    var projectName: String { preview?.plan.projectName(content: content, from: origin) ?? "" }
+    var projectName: String { preview.map { $0.plan.projectName(content: $0.content, from: origin) } ?? "" }
     var missesImage: Bool { services.contains { $0.missingImage != nil } }
 
     var variables: [ComposePlan.Variable] {
@@ -102,21 +108,24 @@ final class ComposeImport {
     /// image may have its registry by now.
     func read(again: Bool = false) async {
         let now = request
-        if isEmpty { (preview, problem, remarks, answered, reading) = (nil, nil, [], nil, false); return }
+        if isEmpty { (preview, problem, remarks, answered, reading) = (nil, nil, [], nil, false); begun = false; return }
         if now == answered, !again { return }
         if !hurried { try? await Task.sleep(for: .milliseconds(450)) }
         guard !Task.isCancelled else { return }
         hurried = false
         reading = true
+        begun = true
         // A link is replaced by the file it leads to.
         let link = ComposeValues.link(in: content)
         do {
             let answer: ComposePreview = try await client.post("/compose/preview", body: link.map { ComposeRequest(url: $0, projectId: into) } ?? now)
             guard now.content == content, !Task.isCancelled else { return }
+            if importing { reading = false; return }
             if link != nil { replace(answer.content, from: link) }
             take(answer, for: request)
         } catch {
             guard now == request, !Task.isCancelled else { return }
+            if importing { reading = false; return }
             fail(error, for: now)
         }
         reading = false
@@ -130,7 +139,9 @@ final class ComposeImport {
     }
 
     private func fail(_ error: Error, for request: ComposeRequest) {
-        problem = ComposeProblem(content).read(error.localizedDescription)
+        let away = ImportFailure.isAway(error), gone = ImportFailure.isGone(error)
+        problem = away || gone ? ComposeRemark(text: ImportFailure.says(error)) : ComposeProblem(content).read(error.localizedDescription)
+        problem?.again = !gone && (away || ComposeValues.link(in: content) != nil || (error as? APIError).map { !(400..<500).contains($0.status) } ?? true)
         remarks = []
         answered = request
     }
@@ -142,6 +153,24 @@ final class ComposeImport {
     /// Makes the project if it is a new one, and the services in it. Nil when the file as it is now cannot
     /// be read or leaves something open: then that is said before anything exists.
     func run(workspace: UUID?) async throws -> HomeCreated? {
+        importing = true
+        do {
+            let made = try await create(workspace: workspace)
+            // With a project made the page is left, and what it shows stays as it was until then.
+            if made == nil { importing = false }
+            return made
+        } catch {
+            importing = false
+            // One made here is made anew by the next try; of a given one, reading the file again says so.
+            let gone = ImportFailure.isGone(error)
+            if gone { made = nil }
+            await read(again: gone && into != nil)
+            if gone, into != nil { return nil }
+            throw error
+        }
+    }
+
+    private func create(workspace: UUID?) async throws -> HomeCreated? {
         let now = request
         let fresh: ComposePreview
         if now == answered, problem == nil, let preview { fresh = preview } else {

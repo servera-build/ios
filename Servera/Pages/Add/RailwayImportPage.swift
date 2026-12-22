@@ -44,7 +44,7 @@ final class RailwayMove {
             project = nil
             if projects.isEmpty { problem = "This token sees no projects: choose their workspace when you create one" }
             if projects.count == 1 { choose(projects[0]) } else if !projects.isEmpty { go(.project) }
-        } catch { problem = error.localizedDescription }
+        } catch { problem = ImportFailure.isAway(error) ? ImportFailure.says(error) : error.localizedDescription }
     }
 
     func choose(_ next: RailwayProject) {
@@ -66,7 +66,7 @@ final class RailwayMove {
             failure = nil
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
-        } catch { failure = error.localizedDescription }
+        } catch { failure = ImportFailure.isAway(error) ? ImportFailure.says(error) : error.localizedDescription }
     }
 
     func back() {
@@ -118,22 +118,28 @@ private struct RailwayImportView: View {
     var body: some View {
         let side: CGFloat = still ? 0 : move.forward ? 24 : -24
         ZStack {
-            switch move.at {
-            case .token: TokenQuestion(move: move)
-            case .project: ProjectQuestion(move: move)
-            case .review: ReviewQuestion(move: move)
+            Group {
+                switch move.at {
+                case .token: TokenQuestion(move: move)
+                case .project: ProjectQuestion(move: move)
+                case .review: ReviewQuestion(move: move)
+                }
             }
+            .transition(.asymmetric(insertion: .offset(x: side).combined(with: .opacity), removal: .opacity))
         }
-        .transition(.asymmetric(insertion: .offset(x: side).combined(with: .opacity), removal: .opacity))
-        .id(move.at)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { Rectangle().fill(.bg).ignoresSafeArea() }
         #if os(macOS)
-        .onExitCommand { if move.at == .token { if move.token.isEmpty { route.farther() } } else { move.back() } }
+        .onExitCommand(perform: escape)
         #endif
+        .onAppear { route.escape = escape }
+        .onDisappear { route.escape = nil }
         .modifier(OnSheet(on: !wide))
         .interactiveDismissDisabled(move.at != .token)
     }
+
+    /// One question back; from the first the page is left, unless its token would be lost.
+    private func escape() { if move.at != .token { move.back() } else if move.token.isEmpty { route.farther() } }
 
     private struct OnSheet: ViewModifier {
         let on: Bool
@@ -171,7 +177,7 @@ private struct RailwayQuestion<Content: View, More: View, Foot: View>: View {
                 }
                 .frame(minHeight: Size.target)
                 if let line { Text(line).type(.lead).foregroundStyle(.fgMuted).multilineTextAlignment(.center).padding(.top, 8) }
-                content.frame(maxWidth: narrow ? 340 : .infinity).padding(.top, 32)
+                content.frame(maxWidth: narrow ? 360 : .infinity).padding(.top, 32)
             }
             .frame(maxWidth: 536)
             .padding(.horizontal, 20)
@@ -181,7 +187,8 @@ private struct RailwayQuestion<Content: View, More: View, Foot: View>: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom, spacing: 0) { foot.padding(.bottom, wide ? 24 : 8).frame(maxWidth: .infinity) }
+        // A stack: an empty foot without one lies over the whole page and takes its presses.
+        .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { foot }.padding(.bottom, wide ? 24 : 8) }
     }
 }
 
@@ -248,7 +255,7 @@ private struct ProjectQuestion: View {
 
 private struct ReviewQuestion: View {
     let move: RailwayMove
-    @State private var working = false
+    @State private var run = ImportRun()
     @State private var github: GitHub?
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
@@ -281,17 +288,17 @@ private struct ReviewQuestion: View {
                         }
                     }
                 }
-                .disabled(working)
+                .disabled(run.working)
                 .animation(.surface, value: move.plan == nil)
             }
         } more: {
             if !coming.isEmpty {
-                RowMenu { Button("Import Without Deploying") { Task { await run(deploy: false) } }.disabled(working) }.padding(.trailing, 10)
+                RowMenu { Button("Import Without Deploying") { start(deploy: false) }.disabled(run.working) }.padding(.trailing, 10)
             }
         } foot: {
             if let plan = move.plan, !plan.isEmpty {
                 ImportPill(project: plan.projectName, action: coming.isEmpty ? "Import" : "Import \(Format.plural(coming.count, "Service"))",
-                           ready: !coming.isEmpty && !working, allowed: true) { await run(deploy: true) }
+                           ready: !coming.isEmpty, run: run) { start(deploy: true) }
             }
         }
         .animation(.panel, value: move.plan == nil)
@@ -299,15 +306,13 @@ private struct ReviewQuestion: View {
         .task { github = try? await move.client.get("/github") }
     }
 
-    private func run(deploy: Bool) async {
-        working = true
-        defer { working = false }
-        do {
+    private func start(deploy: Bool) {
+        run.start {
             guard let (made, remarks) = try await move.run(deploy: deploy, workspace: session.workspace?.id) else { return }
             await model.load()
             route.arrive(at: made)
             if !remarks.isEmpty { toasts.show(remarks.joined(separator: "\n"), tone: .warning) }
-        } catch { toasts.fail(error) }
+        }
     }
 
     private func leave(_ change: (inout RailwayChoice) -> Void) {

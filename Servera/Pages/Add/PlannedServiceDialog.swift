@@ -14,9 +14,10 @@ struct PlannedServiceDialog: View {
             DialogFrame(s.shownName) {
                 DialogScroll {
                     VStack(alignment: .leading, spacing: 32) {
+                        behind(s)
                         setup(s)
                         variables(s)
-                        behind(s)
+                        moot(s)
                     }
                 }
             }
@@ -38,8 +39,8 @@ struct PlannedServiceDialog: View {
                     .toggleStyle(.design).accessibilityLabel(bucket ? "Servera Bucket" : "Managed Database")
                 }
             } else if s.build == nil {
-                Fact("Image", s.image)
-                if let why = s.missingImage?.why { fault(why) }
+                Fact("Image", s.image, note: imageNote(s), warns: s.missingImage != nil)
+                    .environment(\.openURL, OpenURLAction { _ in sources(); return .handled })
             }
             if let build = s.build {
                 let root = build.context.isEmpty || build.context == "." ? "" : ", with \(build.context) as its root directory"
@@ -62,7 +63,7 @@ struct PlannedServiceDialog: View {
             if let directory = s.workingDir { Fact("Working Directory", directory) }
             if let shared = s.shmSizeMB { Fact("Shared Memory", "\(shared) MB") }
             ForEach(s.volumes ?? [], id: \.self) { v in
-                Fact("Volume", v.path, note: v.bind == true ? "Starts empty: \(v.source ?? "its directory") stays behind" : nil)
+                Fact("Volume", v.path, note: v.bind == true ? AttributedString("Starts empty: \(v.source ?? "its directory") stays behind") : nil, warns: true)
             }
         }
     }
@@ -73,122 +74,166 @@ struct PlannedServiceDialog: View {
         withAnimation(.surface) { work.choices[name] = choice }
     }
 
-    /// Why an image cannot be pulled, and where a private one gets its registry.
-    @ViewBuilder
-    private func fault(_ why: String) -> some View {
-        if why.hasPrefix("its registry") {
-            Row("Image not found", note: "Its registry does not have it, or it is private", tone: .warning) {
-                Button("Add Registry…", action: sources).buttonStyle(.pill(.secondary, .small))
-            }
-        } else {
-            Row("Image not found", note: why.sentenceStart, tone: .warning)
-        }
+    /// Why an image cannot be pulled, and where a private one gets its registry; or why an S3 server
+    /// could not become a bucket.
+    private func imageNote(_ s: ComposeService) -> AttributedString? {
+        guard let why = s.missingImage?.why else { return s.notCarried?.first { $0.what == "bucket" }.map { AttributedString($0.why.sentenceStart) } }
+        guard why.hasPrefix("its registry") else { return AttributedString(why.sentenceStart) }
+        var place = AttributedString("Sources")
+        place.link = URL(string: "servera:sources")
+        place.underlineStyle = .single
+        return "Its registry does not have it. For a private image, add the registry in " + place
     }
 
     // MARK: Variables
 
     @ViewBuilder
     private func variables(_ s: ComposeService) -> some View {
-        let first = 6
+        let first = 8
         let list = s.variables.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
-        let shown = all || list.count <= first + 1 ? list : Array(list.prefix(first))
+        // A few more than that are shown at once.
+        let shown = all || list.count <= first + 4 ? list : Array(list.prefix(first))
         if !list.isEmpty {
             Pane("Variables") {
                 ForEach(shown, id: \.key) { key, value in
                     VariableLine(name: key, value: value, was: s.rewrites?.first { $0.variable == key }?.from,
-                                 open: work.variables.first { value == "${\($0.name)}" && (work.typed[$0.name] ?? "").isBlank })
+                                 open: work.variables.first { value == "${\($0.name)}" && (work.typed[$0.name] ?? "").isBlank }, services: work.services)
                 }
                 if shown.count < list.count { ActionRow("Show \(list.count - shown.count) More") { withAnimation(.panel) { all = true } } }
             }
         }
     }
 
-    /// A variable as the service gets it. A secret is hidden until it is pressed; a changed one says what
-    /// it was.
+    /// A variable as the service gets it, told as in its Variables. A secret is hidden until it is
+    /// pressed; a changed one says what it was.
     private struct VariableLine: View {
         let name: String
         let value: String
         let was: String?
         /// The file's own variable it waits for.
         let open: ComposePlan.Variable?
-        @State private var shown = false
+        /// All that come, for the references between them.
+        let services: [ComposeService]
+        @State private var seen = false
+        @Environment(\.isWide) private var wide
 
-        private func hint(_ secret: Bool) -> String { secret || was == nil ? "" : "\(was ?? "") in the file" }
+        private var secret: Bool {
+            open == nil && !value.isEmpty && !value.contains("${") && Pattern.has("(password|passwd|secret|token|_key$|^key$|apikey|api_key|private)", name, caseless: true)
+        }
 
         var body: some View {
-            let secret: Bool = Pattern.has("(password|passwd|secret|token|_key$|^key$|apikey|api_key|private)", name, caseless: true)
-            HStack(alignment: .firstTextBaseline, spacing: 24) {
+            if secret {
+                Button { seen.toggle() } label: { line }.buttonStyle(RowPressStyle()).accessibilityLabel("\(seen ? "Hide" : "Show") \(name)")
+            } else {
+                line.help(was.map { "\($0) in the file" } ?? "")
+            }
+        }
+
+        private var line: some View {
+            let layout = wide ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 20)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            return layout {
                 Text(name.replacingOccurrences(of: "_", with: "_\u{200B}")).type(.caption, .medium, mono: true).foregroundStyle(.fg)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: wide ? 200 : nil, alignment: .leading)
                     .accessibilityLabel(name)
-                Spacer(minLength: 0)
-                if let open {
-                    let made = ComposeValues.madeHere(open)
-                    Text(made ? "Generated" : "Needs a value").type(.caption).foregroundStyle(made ? .fgMuted : .warning)
-                } else if secret, !value.isEmpty, !shown, !value.contains("${") {
-                    Button("••••••••") { shown = true }.buttonStyle(.plain).type(.caption).foregroundStyle(.fgMuted)
-                        .padding(8).contentShape(.rect).padding(-8)
-                        .accessibilityLabel("Show \(name)")
-                } else {
-                    Text(value.isEmpty ? "\"\"" : value).type(.caption, mono: true).foregroundStyle(.fgMuted)
-                        .multilineTextAlignment(.trailing)
-                        .textSelection(.enabled)
-                        .help(hint(secret))
+                said.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, wide ? 14 : 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+
+        @ViewBuilder
+        private var said: some View {
+            if let open {
+                let made = ComposeValues.madeHere(open)
+                Text(made ? "Generated" : "Needs a value").type(.caption).foregroundStyle(made ? .fgSubtle : .warning)
+            } else if value.isEmpty {
+                Text("Empty").type(.caption).foregroundStyle(.fgSubtle)
+            } else if secret, !seen {
+                MaskedValue()
+            } else {
+                Wrap(gap: 6, line: 4) {
+                    ForEach(Array(Reference.split(value).enumerated()), id: \.offset) { _, part in
+                        if let r = part.reference { path(r) } else { plain(part.text) }
+                    }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity)
+        }
+
+        private func plain(_ text: String) -> some View {
+            Text(text).type(.caption, mono: true).foregroundStyle(.fgMuted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
+
+        private func path(_ r: Reference) -> some View {
+            let service = services.first { Reference.same($0.slug, r.scope) || Reference.same($0.shownName, r.scope) }
+            let scope = Text(r.scope.isEmpty ? "" : "\(r.scope).\u{200B}").foregroundStyle(.fgMuted)
+            let key = Text(r.key.replacingOccurrences(of: "_", with: "_\u{200B}")).foregroundStyle(.fg)
+            return HStack(spacing: 6) {
+                if let service { service.icon(size: 16).frame(width: 16, height: 16).accessibilityHidden(true) }
+                Text("\(scope)\(key)").type(.caption, mono: true).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
     // MARK: Left behind
 
-    /// What of the file does not come along: what is missed, each with why, and in one line what is not.
+    /// What of the file is missed, each with why. What has a row of its own is said there.
     @ViewBuilder
     private func behind(_ s: ComposeService) -> some View {
-        // A build, a missing image and a directory are said in their own rows.
-        let left = (s.notCarried ?? []).filter { n in !["build: ", "image ", "host directory "].contains { n.what.hasPrefix($0) } }
-        let lost = left.filter(\.isMissed), moot = left.filter { !$0.isMissed }
-        if !left.isEmpty {
-            Pane(lost.isEmpty ? nil : "Stays behind") {
-                ForEach(lost, id: \.self) { Row($0.what.sentenceStart, note: $0.why.sentenceStart) }
-                if !moot.isEmpty {
-                    Text("Not needed here: \(moot.map(\.what).joined(separator: ", "))").type(.caption).foregroundStyle(.fgMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20).padding(.vertical, 14)
-                        .help(moot.map { "\($0.what): \($0.why)" }.joined(separator: "\n"))
-                }
-            }
+        let lost = (s.notCarried ?? []).filter { $0.isMissed && !$0.isVolume }
+        if !lost.isEmpty {
+            Pane("Stays behind") { ForEach(lost, id: \.self) { Row($0.what.sentenceStart, note: $0.why.sentenceStart) } }
+        }
+    }
+
+    /// And what is not, in one line.
+    @ViewBuilder
+    private func moot(_ s: ComposeService) -> some View {
+        let moot = (s.notCarried ?? []).filter { n in !n.isMissed && !n.isVolume && n.what != "bucket" && !["build: ", "image "].contains { n.what.hasPrefix($0) } }
+        if !moot.isEmpty {
+            Text("Not needed here: \(moot.map(\.what).joined(separator: ", "))").type(.caption).foregroundStyle(.fgMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4).padding(.top, -12)
+                .help(moot.map { "\($0.what): \($0.why)" }.joined(separator: "\n"))
         }
     }
 }
 
-/// A setting that is only read here: as it is written, on more lines when it is long.
+/// A setting that is only read here, as it is written: a long one takes lines of its own.
 private struct Fact: View {
     let label: String
     let value: String
-    var note: String?
+    var note: AttributedString?
+    var warns = false
 
-    init(_ label: String, _ value: String, note: String? = nil) {
+    init(_ label: String, _ value: String, note: AttributedString? = nil, warns: Bool = false) {
         self.label = label
         self.value = value
         self.note = note
+        self.warns = warns
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 24) {
-                Text(label).type(.body, .medium).foregroundStyle(.fg).fixedSize()
-                Spacer(minLength: 0)
-                Text(value).type(.caption, mono: true).foregroundStyle(.fgMuted).multilineTextAlignment(.trailing).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 24) {
+                    name
+                    Spacer(minLength: 0)
+                    said.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 2) { name; said.fixedSize(horizontal: false, vertical: true) }
             }
-            if let note { Text(note).type(.caption).foregroundStyle(.warning).fixedSize(horizontal: false, vertical: true) }
+            if let note { Text(note).type(.caption).foregroundStyle(warns ? .warning : .fgMuted).tint(Ink.warning.color()).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, minHeight: Size.row, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: note?.runs.contains { $0.link != nil } == true ? .contain : .combine)
     }
+
+    private var name: some View { Text(label).type(.body, .medium).foregroundStyle(.fg).fixedSize() }
+    private var said: some View { Text(value).type(.caption, mono: true).foregroundStyle(.fgMuted).textSelection(.enabled) }
 }
