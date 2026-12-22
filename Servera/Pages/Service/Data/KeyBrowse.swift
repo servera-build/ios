@@ -203,10 +203,24 @@ private struct KeyView: View {
         }
     }
 
+    private var name: some View {
+        Text(verbatim: key.address).type(.body, .medium, mono: true).foregroundStyle(.fg).truncationMode(.middle).textSelection(.enabled)
+    }
+
+    @ViewBuilder
+    private var facts: some View {
+        if let detail = key.detail { Text(detail.facts).type(.caption).foregroundStyle(.fgMuted).help(key.goes.map { "Expires \(Format.dateTime($0))" } ?? "") }
+    }
+
     private var line: some View {
         HStack(spacing: 8) {
-            if wide { Text(verbatim: key.address).type(.body, .medium, mono: true).foregroundStyle(.fg).truncationMode(.middle).textSelection(.enabled) }
-            if let detail = key.detail { Text(detail.facts).type(.caption).foregroundStyle(.fgMuted).layoutPriority(wide ? 1 : 0).padding(.leading, wide ? 4 : 0).help(key.goes.map { "Expires \(Format.dateTime($0))" } ?? "") }
+            if wide {
+                // What it is goes under a name that needs the line.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { name; facts }
+                    VStack(alignment: .leading, spacing: 1) { name; facts }
+                }
+            } else { facts }
             Spacer(minLength: 0)
             if let detail = key.detail {
                 if key.draft != nil {
