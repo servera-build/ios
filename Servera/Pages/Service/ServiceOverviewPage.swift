@@ -57,7 +57,7 @@ struct ServiceOverviewPage: View {
             // Nothing takes the requests it gets, and it listens somewhere else: one press sends them there.
             // Its button says where; of several, all are told.
             Row(a.title, lead: Dot(.warning), note: a.ports?.count == 1 ? nil : a.detail, whole: true) {
-                WorkButton("Use Port \(port)", .secondary, .small) { try await project.use(port: port, for: item, deploys: item.pending == 0, route: route) }
+                WorkButton("Use Port \(port)", .secondary, .small, goesOn: item.next != nil) { try await project.use(port: port, for: item, deploys: item.pending == 0, route: route) }
             }
         } else if a.tab == "variables", !session.canDeploy {
             // A viewer has no variables to be taken to.

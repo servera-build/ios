@@ -127,8 +127,11 @@ struct WorkButton: View {
     var scale: PillStyle.Scale = .regular
     var fill = false
     var done: String?
+    /// What it began goes on at the server.
+    var goesOn = false
     let action: () async throws -> Void
-    @State private var working = false
+    @State private var pressed = false
+    private var working: Bool { pressed || goesOn }
     @State private var finished = false
     @State private var latest = Latest()
     @Environment(Toasts.self) private var toasts: Toasts?
@@ -138,13 +141,14 @@ struct WorkButton: View {
     @Environment(Wants.self) private var wants: Wants?
 
     init(_ title: String, icon: Icons? = nil, _ kind: PillStyle.Kind = .secondary, _ scale: PillStyle.Scale = .regular, fill: Bool = false,
-         done: String? = nil, action: @escaping () async throws -> Void) {
+         done: String? = nil, goesOn: Bool = false, action: @escaping () async throws -> Void) {
         self.title = title
         self.icon = icon
         self.kind = kind
         self.scale = scale
         self.fill = fill
         self.done = done
+        self.goesOn = goesOn
         self.action = action
     }
 
@@ -170,24 +174,24 @@ struct WorkButton: View {
     private func press() {
         if kind == .primary || kind == .danger, wants?.isMissing() == true { return }
         guard !working, !finished else { return }
-        working = true
+        pressed = true
         // What went wrong before is being tried again.
         toasts?.forgetFailures()
-        let pressed = Date.now
+        let at = Date.now
         Task {
             do {
                 try await (latest.action ?? action)()
                 // A server beside one answers within a double click, whose second press is not for the next work.
-                let rest = Motion.doubleClick - Date.now.timeIntervalSince(pressed)
+                let rest = Motion.doubleClick - Date.now.timeIntervalSince(at)
                 if rest > 0 { try? await Task.sleep(for: .seconds(rest)) }
-                working = false
+                pressed = false
                 if done != nil {
                     withAnimation(.surface) { finished = true }
                     try? await Task.sleep(for: .seconds(1.6))
                     withAnimation(.surface) { finished = false }
                 }
             } catch {
-                working = false
+                pressed = false
                 if !(error is CancellationError) { toasts?.fail(error) }
             }
         }
