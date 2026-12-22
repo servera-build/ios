@@ -104,6 +104,7 @@ struct PathLabel: View {
     /// In small words under the name: the environment, where the path has no room for it.
     var under: String?
     @Environment(\.isTight) private var tight
+    @Environment(\.isWide) private var wide
 
     init(_ text: String, leads: Bool = false, menu: Bool = false, news: Bool = false, image: AnyView? = nil, under: String? = nil) {
         self.under = under
@@ -116,20 +117,21 @@ struct PathLabel: View {
 
     var body: some View {
         AtMost(width: 220) {
-            // With little room the arrow goes before the name does.
-            if menu, tight {
+            // With little room the arrow goes before the name does, and on a phone the picture after it.
+            if menu, tight || !wide {
                 ViewThatFits(in: .horizontal) {
                     label(arrow: true)
                     label(arrow: false)
+                    if !wide, image != nil { label(arrow: false, pictured: false) }
                 }
             } else { label(arrow: menu) }
         }
         .contentShape(.capsule)
     }
 
-    private func label(arrow: Bool) -> some View {
+    private func label(arrow: Bool, pictured: Bool = true) -> some View {
         HStack(spacing: 6) {
-            image
+            if pictured { image }
             VStack(alignment: .leading, spacing: 0) {
                 Text(text).type(.lead, leads ? .regular : .semibold).truncationMode(.middle)
                 if let under { Text(under).type(.micro).foregroundStyle(.fgMuted) }
