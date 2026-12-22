@@ -130,23 +130,38 @@ private struct StepPage: View {
                     .navigationTransition(.zoom(sourceID: "project:\(id)", in: cards))
             }
         case .projectPane:
-            if let id = place.project, let pane = place.projectPane { ProjectPanePage(project: model.open(id), pane: pane) }
+            if let id = place.project, let pane = place.projectPane { ProjectPanePage(project: model.open(id), pane: pane).modifier(loads(id, place)) }
         case .near:
             if let id = place.project, let near = place.near {
                 NearStage(project: model.open(id), near: near)
+                    .modifier(loads(id, place))
                     .id(near)
                     .navigationTransition(.zoom(sourceID: near.card, in: cards))
             }
         case .section:
-            if let id = place.project, let item = model.open(id).item(place.service) {
-                ServiceStage(project: model.open(id), item: item, place: place, pushed: true)
-            }
+            inside(place) { ServiceStage(project: $0, item: $1, place: place, pushed: true) }
         case .deployment:
-            if let id = place.project, let item = model.open(id).item(place.service), let deployment = place.deployment {
-                DeploymentPage(project: model.open(id), item: item, deployment: deployment)
+            inside(place) { project, item in
+                if let deployment = place.deployment { DeploymentPage(project: project, item: item, deployment: deployment) }
             }
         case .terminal:
-            if let id = place.project, let item = model.open(id).item(place.service) { TerminalPage(project: model.open(id), item: item) }
+            inside(place) { TerminalPage(project: $0, item: $1) }
+        }
+    }
+
+    /// The page in front keeps its project current: the ones under it are not running, and were never
+    /// built when an address or a notification leads straight here.
+    private func loads(_ id: UUID, _ place: Place) -> ProjectLoads { ProjectLoads(project: model.open(id), environment: place.environment) }
+
+    /// A page inside a service, once the service is known.
+    @ViewBuilder
+    private func inside(_ place: Place, @ViewBuilder _ page: (ProjectModel, CanvasService) -> some View) -> some View {
+        if let id = place.project {
+            let project = model.open(id)
+            Group {
+                if let item = project.item(place.service) { page(project, item) } else { Color.clear }
+            }
+            .modifier(loads(id, place))
         }
     }
 }
