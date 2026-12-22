@@ -15,7 +15,7 @@ Nothing on this page is half built in the app: a feature is either complete or l
 ## What the Mac has beyond the iPhone app
 
 - Sign-in with the installation's address, email, password and two-step code, which pairs the Mac
-  with a device token in the Keychain (`Mac/Views/MacWelcomeView.swift`). A pasted `servera://pair`
+  with a device token in the Keychain (`Mac/Entrance/MacSignIn.swift`). A pasted `servera://pair`
   link and `servera://` links opened from anywhere work as on the iPhone.
 - A Mac structure in the dashboard's visual language ([design.md](design.md)): a sidebar
   with the workspace, Projects, Servers, Agents, Settings (a page of the main window, ⌘, or the
@@ -493,11 +493,11 @@ Web: `features/agents/AgentsPage.tsx`. iPhone: `Agents/AgentsScreen.swift`.
 
 ## 17. Auth, sign-in and welcome
 
-Web: `features/auth/*`, `features/welcome/*`. iPhone: `WelcomeView.swift`, `ConnectSheet.swift`, `Model/PairingLink.swift`, `Home/HomeWelcome.swift`, `Home/HomeNotices.swift`.
+Web: `features/auth/*`, `features/welcome/*`. iPhone: `Pages/Entrance/`, `Model/PairingLink.swift`, `Home/HomeWelcome.swift`, `Home/HomeNotices.swift`.
 
 The iPhone never signs in with credentials. It pairs through a `servera://pair` link taken from the dashboard's QR code.
 
-- **Partial: sign-in** (`LoginPage.tsx`, `SignInButtons.tsx`). The Mac signs in with the installation's address, email and password, and the two-step code or a recovery code; the session asks for a pairing code and pairs the Mac, then ends (`Mac/Views/MacWelcomeView.swift`). Still missing:
+- **Partial: sign-in** (`LoginPage.tsx`, `SignInButtons.tsx`). The Mac signs in with the installation's address, email and password, and the two-step code or a recovery code; the session asks for a pairing code and pairs the Mac, then ends (`Mac/Entrance/MacSignIn.swift`). Still missing:
   - "Continue with <provider>" buttons (OIDC, SAML, GitHub), auto-redirect to the last provider used, the `sso_error` message; an account that signs in only through a provider pairs the Mac with a pasted pairing link, which the dashboard's Connect an App dialog gives with Open on This Mac and Copy Link (ADR 0079);
   - providers-only mode;
   - the six-digit field submitting on its own.

@@ -115,6 +115,17 @@ page, its card's menu, the Mac's menu bar, Search. An action answers where it wa
 be taken back asks first and says what is lost and what stays. On a phone an action that changes what
 is online asks for Face ID, if the person wants it to.
 
+## The entrance
+
+The first minute is one picture: a field of dots with a round hollow in it. The hollow holds what is
+asked, fills while a Mac downloads and starts Linux and Servera, casts the mark, and stays open for
+the first folder. `Servera/Pages/Entrance/EntranceField.metal` draws it from one `EntrancePicture` a
+frame; `MacStage` and `PhoneStage` say how the picture moves, and every word over it is SwiftUI.
+
+What moves follows what happened: the hollow fills with the bytes that arrived, and a step is ticked
+when it is done. The canvas stops while it is covered, and draws only on a change when nothing moves.
+With Reduce Motion each state is a still picture and one dissolves into the next.
+
 ## What only one of them has
 
 **Mac**: several windows; the menu bar and its keys; a folder dropped on a window; the item in the menu
@@ -135,5 +146,9 @@ A development build opens any page without a person:
 | `-show search`, `add`, `state` or `shortcuts` | Opens that |
 | `-look dark` | iPhone: the dark appearance |
 | `-macAppearance dark`, `-macSize 1440x900` | Mac: the appearance, the window's size |
+| `-show camera`, `camera-off` or `no-link` | iPhone, not paired: the page of the camera, and what its welcome says |
+| `-pairLink "servera://pair?…"` | iPhone: asks whether to connect to that installation; the Mac takes it as `-openLink` |
+| `-macSetup "download,60"` | Mac: holds the first run in a state (`MacFirstRun.swift` lists them); `play` goes through all |
+| `-macSetupDrop static` or `node` | Mac: drops a small folder on the first run's `drop` |
 | `-macQuiet YES` | Mac: no Dock icon, and the window stays behind everything, for pictures |
 | `-macDrive "wait:1;click:350,190;key:esc"` | Mac: presses and types by itself |

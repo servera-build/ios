@@ -124,7 +124,7 @@ the main repository). A Mac is either this or a server of another installation, 
   4080 up. They can change at a start; the app takes them from the helper's status.
 - `Mac/Model/MacHome.swift` is the app's side: it follows the helper, creates the owner's account with
   the setup token, pairs the Mac and keeps the recovery keys in the Keychain.
-  `Mac/Views/MacWelcomeView.swift` and `MacHomeSetup.swift` are the screens until then;
+  `Mac/Entrance/` holds the screens until then ([design.md](design.md#the-entrance));
   `Mac/Screens/MacHomePage.swift` is This Mac in the sidebar, and what stands in the window's place
   while the installation is stopped.
 - `Installation.local` marks this installation in the app: its addresses open under `.localhost`.
