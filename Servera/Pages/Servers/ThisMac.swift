@@ -241,11 +241,11 @@ struct MacShare: View {
     }
 
     /// The usual steps, and what is chosen whether it is one or not.
-    static func steps(_ usual: [Int], _ chosen: Int) -> [Int] { Set(usual + [chosen]).sorted() }
-    static func memories(_ chosen: Int, of mac: Int) -> [Int] {
+    nonisolated static func steps(_ usual: [Int], _ chosen: Int) -> [Int] { Set(usual + [chosen]).sorted() }
+    nonisolated static func memories(_ chosen: Int, of mac: Int) -> [Int] {
         steps([2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256].filter { $0 <= max(2, mac - 4) }, chosen)
     }
-    static func disks(_ chosen: Int, from now: Int?) -> [Int] { steps([50, 100, 200, 500, 1000, 2000].filter { $0 >= now ?? 0 }, chosen) }
+    nonisolated static func disks(_ chosen: Int, from now: Int?) -> [Int] { steps([50, 100, 200, 500, 1000, 2000].filter { $0 >= now ?? 0 }, chosen) }
 }
 
 /// Changes what the server on this Mac may use.

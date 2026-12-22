@@ -23,7 +23,6 @@ struct HostStatusTests {
 }
 
 /// What a server on this Mac may use of it, and may be given later.
-@MainActor
 struct HostSizeTests {
     private let now = HostSize(cpus: 4, memoryGB: 8, diskGB: 100)
     private func refusal(_ cpus: Int, _ memory: Int, _ disk: Int) -> String? {
