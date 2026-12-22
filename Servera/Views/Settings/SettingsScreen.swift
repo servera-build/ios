@@ -108,20 +108,18 @@ struct SetPaneView: View {
     var body: some View {
         Group {
             switch pane {
-            case .workspace: workspaceBound { SetWorkspacePane(workspace: $0) }
-            case .members: workspaceBound { SetMembersPane(workspace: $0) }
+            case .workspace, .members: PeoplePane()
             case .registries: workspaceBound { SetRegistriesPane(workspace: $0) }
-            case .audit: workspaceBound { SetAuditPane(workspace: $0) }
+            case .audit: ActivityPane()
             case .backups: SetBackupsPane()
-            case .signin: SetSignInPane()
+            case .signin: SignInPane()
             case .github: SetGitPane()
             case .cloudflare: SetCloudflarePane()
             case .notifications: SetNotificationsPane()
             case .updates: SetUpdatesPane()
-            case .account: SetAccountPane()
+            case .account: YouPane()
             case .phone: SetPhonePane()
-            case .cli: SetCLIPane()
-            case .tokens: SetTokensPane()
+            case .cli, .tokens: AgentsPane()
             }
         }
         #if os(iOS)
