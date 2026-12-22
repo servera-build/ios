@@ -258,14 +258,12 @@ struct DeploymentPage: View {
     private func log(_ d: Deployment, steps: [DeployStep]) -> some View {
         let needle = query.trimmingCharacters(in: .whitespaces)
         let lines = part(of: stream.lines, steps).filter { needle.isEmpty || $0.line.localizedCaseInsensitiveContains(needle) }
-        let inset: CGFloat = wide ? 48 : 8
         if !stream.lines.isEmpty {
             if lines.isEmpty {
                 Text(needle.isEmpty ? "No lines yet" : "No lines match “\(needle)”").type(.body).foregroundStyle(.fgMuted).padding(.leading, wide ? 60 : 20).padding(.top, 12)
             } else {
-                LogView(lines: lines.map(\.shown), grows: d.inProgress || needle.isEmpty && step == nil)
+                LogView(lines: lines.map(\.shown), grows: d.inProgress || needle.isEmpty && step == nil, inset: wide ? 60 : 20)
                     .id("\(step?.rawValue ?? "")·\(needle.isEmpty)")
-                    .padding(.leading, inset)
             }
         } else if let failure = stream.failure {
             HStack(spacing: 12) {
