@@ -56,6 +56,11 @@ enum Words {
     /// The heading of a group in the list of what needs a person.
     static func rank(_ rank: String) -> Word { file.rank[rank] ?? Word(rank, .neutral) }
 
+    /// Why, where there is room for one line: up to the first stop.
+    static func brief(_ detail: String) -> String {
+        String(detail.prefix(upTo: detail.firstRange(of: #/[.:;](\s|$)/#)?.lowerBound ?? detail.endIndex))
+    }
+
     /// The state of the one list: "All fine", "2 need you", "Cannot check".
     static func needs(_ state: String, count: Int, broken: Bool) -> Word {
         guard state == "needs" else { return file.needs[state] ?? Word("Cannot check", .neutral) }

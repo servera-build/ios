@@ -269,6 +269,7 @@ targets:
     sources:
       - ServeraNotifications/NotificationService.swift
       - Shared/PushBox.swift
+      - Shared/PushWords.swift
     entitlements:
       path: Mac/ServeraMacNotifications.entitlements
       properties:
