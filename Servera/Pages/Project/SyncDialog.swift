@@ -45,7 +45,7 @@ struct SyncDialog: View {
                 if let refused { Text(refused).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).padding(.top, 16) }
                 DialogActions {
                     Text("Nothing is deployed yet").type(.caption).foregroundStyle(.fgMuted).frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
-                    Button("Cancel") { dismiss() }.dialogButton().keyboardShortcut(.cancelAction)
+                    Button("Cancel") { dismiss() }.dialogButton(leaves: true).keyboardShortcut(.cancelAction)
                     WorkButton("Copy \(count == 0 ? "Changes" : Format.plural(count, "Change"))", .primary) { await copy(all, chosen) }
                         .dialogButton()
                         .keyboardShortcut(.defaultAction)

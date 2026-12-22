@@ -75,14 +75,6 @@ final class DeployMoments {
     }
 }
 
-extension ShapeStyle where Self == Ink {
-    /// The light of work, of what went well and of what did not: brighter than the words' colours,
-    /// for lines and dots only (the dashboard's --work, --live and --failed).
-    static var workLight: Ink { Ink(Pair(Shade(0xFF9500), Shade(0xFF9F0A))) }
-    static var liveLight: Ink { Ink(Pair(Shade(0x34C759), Shade(0x30D158))) }
-    static var failedLight: Ink { Ink(Pair(Shade(0xFF3B30), Shade(0xFF453A))) }
-}
-
 /// A deploy on its card: an amber light travels round the edge at one speed. When it is live, green
 /// runs on from the light's head once around until the ring is closed; when it fails the light comes
 /// to rest where it is, in red, and in its own amber when it is held back. Core Animation draws it, so it costs the app nothing and runs on
@@ -168,10 +160,10 @@ final class RingLayer: CALayer {
             line.lineWidth = 2 * max(1, 0.8 / min(1, scale))
             line.contentsScale = pixels * max(1, scale)
         }
-        closing.strokeColor = ink(.liveLight)
+        closing.strokeColor = ink(.live)
         if phase != next { turn(to: next) }
         phase = next
-        let color = ink(next == .failed ? .failedLight : .workLight)
+        let color = ink(next == .failed ? .failed : .work)
         for ray in rays where ray.strokeColor != color {
             if next == .failed, let was = ray.strokeColor { ray.add(Self.basic("strokeColor", from: was as Any, to: color as Any, over: 0.2), forKey: "colour") }
             ray.strokeColor = color

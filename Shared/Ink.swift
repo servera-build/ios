@@ -133,7 +133,7 @@ extension Animation {
     /// Coming closer, and going back.
     static var travel: Animation { Motion.easeOutSoft.over(Motion.travelTime) }
     /// It is done: a small overshoot.
-    static var settle: Animation { Motion.easeSettle.over(Motion.settleTime) }
+    static var settle: Animation { Motion.easeSettle.over(0.42) }
     /// What leaves goes faster than it came.
     static var leave: Animation { Motion.easeInSoft.over(0.14) }
 }

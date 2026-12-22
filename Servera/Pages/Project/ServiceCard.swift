@@ -262,7 +262,7 @@ struct ServiceCard: View, Equatable {
     private func ground(_ sizes: CardSizes) -> some View {
         let loud = sizes.distance <= .far && face.trouble && !unanswered
         return MapGround(sizes: sizes, lift: held ? 2 : hovered ? 1 : 0,
-                         rim: loud ? (face.line?.tone == .danger ? .failedLight : .workLight) : held || hovered ? .borderStrong : .border)
+                         rim: loud ? (face.line?.tone == .danger ? .failed : .work) : held || hovered ? .borderStrong : .border)
             .animation(.surface, value: hovered)
     }
 
@@ -391,7 +391,7 @@ private struct StateMark: View {
     var body: some View {
         let checks = !still && !away && (face.phase == .live || face.phase == .gone && face.word.tone == .success)
         ZStack {
-            Circle().fill(away ? Tone.neutral.dot : face.word.busy ? .workLight : face.phase == .live && !still ? .liveLight : face.word.tone.dot)
+            Circle().fill(away ? Tone.neutral.dot : face.word.busy ? .work : face.phase == .live && !still ? .live : face.word.tone.dot)
                 .frame(width: 8 * size, height: 8 * size)
                 // Only its size takes time: its colour is what is so now.
                 .animation(face.phase == .live ? .easeIn(duration: 0.12).delay(0.56) : .surface) { $0.scaleEffect(face.phase == .live && !still ? 0 : 1) }
@@ -420,7 +420,7 @@ private struct MapCheck: View {
             p.addLine(to: CGPoint(x: 12.5 * s, y: 4.5 * s))
         }
         .trim(from: 0, to: drawn ? 1 : 0)
-        .stroke(.liveLight, style: StrokeStyle(lineWidth: size / 8, lineCap: .round, lineJoin: .round))
+        .stroke(.live, style: StrokeStyle(lineWidth: size / 8, lineCap: .round, lineJoin: .round))
         .frame(width: size, height: size)
         .scaleEffect(there ? 1 : 0.6)
         .opacity(there ? 1 : 0)

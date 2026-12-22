@@ -164,7 +164,7 @@ private struct PlannedCard: View {
             words
                 .frame(width: sizes.width, height: sizes.height)
                 .background {
-                    MapGround(sizes: sizes, lift: hovered ? 1 : 0, rim: sizes.distance <= .far && service.line.warns ? .workLight : hovered ? .borderStrong : .border)
+                    MapGround(sizes: sizes, lift: hovered ? 1 : 0, rim: sizes.distance <= .far && service.line.warns ? .work : hovered ? .borderStrong : .border)
                         .animation(.surface, value: hovered)
                 }
                 .overlay {

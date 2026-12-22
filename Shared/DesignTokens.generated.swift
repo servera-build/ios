@@ -27,15 +27,13 @@ extension Ink {
     /// --fg-muted
     static let fgMuted = Ink(Pair(Shade(0x58585D), Shade(0xAEAEB2)))
     /// --fg-subtle
-    static let fgSubtle = Ink(Pair(Shade(0x6E6E73), Shade(0x8E8E93)))
+    static let fgSubtle = Ink(Pair(Shade(0x68686D), Shade(0x8E8E93)), over: Pair(Shade(0x68686D), Shade(0xA1A1A6)), overPane: Pair(Shade(0x68686D), Shade(0xA1A1A6)))
     /// --accent
     static let accent = Ink(Pair(Shade(0x000000), Shade(0xFFFFFF)))
     /// --accent-hover
     static let accentHover = Ink(Pair(Shade(0x2C2C2E), Shade(0xE8E8ED)))
     /// --accent-fg
     static let accentFg = Ink(Pair(Shade(0xFFFFFF), Shade(0x000000)))
-    /// --accent-text
-    static let accentText = Ink(Pair(Shade(0x000000), Shade(0xFFFFFF)))
     /// --accent-soft
     static let accentSoft = Ink(Pair(Shade(0x000000, 0.06), Shade(0xFFFFFF, 0.1)))
     /// --ring
@@ -49,7 +47,7 @@ extension Ink {
     /// --warning-soft
     static let warningSoft = Ink(Pair(Shade(0xFF9500, 0.14), Shade(0xFF9F0A, 0.14)))
     /// --change
-    static let change = Ink(Pair(Shade(0x007AFF), Shade(0x0A84FF)))
+    static let change = Ink(Pair(Shade(0x0066D6), Shade(0x0A84FF)))
     /// --change-soft
     static let changeSoft = Ink(Pair(Shade(0x007AFF, 0.1), Shade(0x0A84FF, 0.16)))
     /// --danger
@@ -60,14 +58,16 @@ extension Ink {
     static let dangerSoft = Ink(Pair(Shade(0xFF3B30, 0.1), Shade(0xFF453A, 0.14)))
     /// --danger-fill
     static let dangerFill = Ink(Pair(Shade(0xD92B20), Shade(0xD92B20)))
-    /// --info
-    static let info = Ink(Pair(Shade(0x6E6E73), Shade(0xA1A1A6)))
-    /// --info-soft
-    static let infoSoft = Ink(Pair(Shade(0x000000, 0.05), Shade(0xFFFFFF, 0.08)))
     /// --canvas-dot
     static let canvasDot = Ink(Pair(Shade(0x000000, 0.1), Shade(0xFFFFFF, 0.1)))
     /// --edge
     static let edge = Ink(Pair(Shade(0x000000, 0.3), Shade(0xFFFFFF, 0.32)))
+    /// --work
+    static let work = Ink(Pair(Shade(0xFF9500), Shade(0xFF9F0A)))
+    /// --live
+    static let live = Ink(Pair(Shade(0x34C759), Shade(0x30D158)))
+    /// --failed
+    static let failed = Ink(Pair(Shade(0xFF3B30), Shade(0xFF453A)))
     /// --series-1
     static let series1 = Ink(Pair(Shade(0x257DE0), Shade(0x338CED)))
     /// --series-2
@@ -102,12 +102,6 @@ extension Ink {
     static let field = Ink(Pair(Shade(0xF5F5F7), Shade(0x1C1C1E)), pane: Pair(Shade(0xFFFFFF), Shade(0x232325)), over: Pair(Shade(0xF5F5F7), Shade(0x2A2A2C)), overPane: Pair(Shade(0xFFFFFF), Shade(0x363639)))
     /// --card-shade
     static let cardShade = Ink(Pair(Shade(0x000000, 0.2), Shade(0x000000, 0.8)))
-    /// --log-bg
-    static let logBg = Ink(Pair(Shade(0xF5F5F7), Shade(0x0B0B0C)))
-    /// --log-stderr
-    static let logStderr = Ink(Pair(Shade(0xD70015), Shade(0xFF6961)))
-    /// --log-system
-    static let logSystem = Ink(Pair(Shade(0x6E6E73), Shade(0xA1A1A6)))
 }
 
 extension ShapeStyle where Self == Ink {
@@ -125,7 +119,6 @@ extension ShapeStyle where Self == Ink {
     static var accent: Ink { Ink.accent }
     static var accentHover: Ink { Ink.accentHover }
     static var accentFg: Ink { Ink.accentFg }
-    static var accentText: Ink { Ink.accentText }
     static var accentSoft: Ink { Ink.accentSoft }
     static var ring: Ink { Ink.ring }
     static var success: Ink { Ink.success }
@@ -138,10 +131,11 @@ extension ShapeStyle where Self == Ink {
     static var dangerStrong: Ink { Ink.dangerStrong }
     static var dangerSoft: Ink { Ink.dangerSoft }
     static var dangerFill: Ink { Ink.dangerFill }
-    static var info: Ink { Ink.info }
-    static var infoSoft: Ink { Ink.infoSoft }
     static var canvasDot: Ink { Ink.canvasDot }
     static var edge: Ink { Ink.edge }
+    static var work: Ink { Ink.work }
+    static var live: Ink { Ink.live }
+    static var failed: Ink { Ink.failed }
     static var series1: Ink { Ink.series1 }
     static var series2: Ink { Ink.series2 }
     static var series3: Ink { Ink.series3 }
@@ -159,9 +153,6 @@ extension ShapeStyle where Self == Ink {
     static var segment: Ink { Ink.segment }
     static var field: Ink { Ink.field }
     static var cardShade: Ink { Ink.cardShade }
-    static var logBg: Ink { Ink.logBg }
-    static var logStderr: Ink { Ink.logStderr }
-    static var logSystem: Ink { Ink.logSystem }
 }
 
 // MARK: Shadows, as layers of CSS box-shadow
@@ -204,6 +195,7 @@ extension TypeStep {
 }
 
 enum Corner {
+    static let tick: CGFloat = 5
     static let xs: CGFloat = 8
     static let control: CGFloat = 12
     static let card: CGFloat = 20
@@ -223,5 +215,4 @@ extension Motion {
     static let surfaceTime: Double = 0.22
     static let panelTime: Double = 0.28
     static let travelTime: Double = 0.44
-    static let settleTime: Double = 0.42
 }
