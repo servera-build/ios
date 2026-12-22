@@ -74,6 +74,7 @@ struct ServicePreview: Decodable, Sendable, Identifiable, Hashable {
     let icon: String
     let sourceType: String
     let repo: String?
+    var image: String?
     let status: String?
     let at: Date?
     let canvasX: Double?

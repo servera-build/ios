@@ -115,12 +115,13 @@ struct StateList: View {
 
     var body: some View {
         Group {
-            if model.needsUnanswered {
+            if let failure = model.needsFailure {
                 HStack(spacing: 16) {
-                    Text("Servera does not answer").type(.body).foregroundStyle(.fg)
+                    Text(failure.text).type(.body).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    WorkButton("Try Again", .secondary, .small) { await model.loadNeeds() }
+                    if !failure.offline { WorkButton("Try Again", .secondary, .small) { await model.loadNeeds() } }
                 }
+                .frame(minHeight: 40)
                 .padding(.leading, 14)
                 .padding(.trailing, 6)
                 .padding(.vertical, 6)

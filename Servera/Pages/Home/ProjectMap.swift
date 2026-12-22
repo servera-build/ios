@@ -96,8 +96,8 @@ struct ProjectMap: View {
     }
 }
 
-/// One service on a small map: its mark, its name where there is room for one, and a colour only when
-/// it is down or on its way.
+/// One service on a small map: its mark, its name where there is room for all of it ("postg…" says less
+/// than the mark alone), and an edge in a colour only when it is down or on its way.
 private struct MapNode: View {
     let node: ProjectMap.Node
     let open: ((UUID) -> Void)?
@@ -114,30 +114,35 @@ private struct MapNode: View {
         }
     }
 
-    private var state: Word {
-        guard let status = node.service.status, !status.isEmpty else { return Word("Not Deployed", .neutral) }
-        return status == "removed" ? Word("Stopped", .neutral) : Words.deployment(status)
+    private var state: Word { node.service.word }
+
+    /// The largest and the smallest a name is written, and how wide each name is then.
+    private static let types: [CGFloat] = [11, 9.5]
+    private static var widths: [String: [CGFloat]] = [:]
+    private static func widths(of name: String) -> [CGFloat] {
+        if let known = widths[name] { return known }
+        let measured = types.map { ceil(NSAttributedString(string: name, attributes: [.font: UIFont.systemFont(ofSize: $0, weight: .medium)]).size().width) }
+        widths[name] = measured
+        return measured
     }
 
     private var card: some View {
         let s = node.service, size = node.box.size
-        let failed = ["failed", "crashed"].contains(s.status ?? ""), busy = state.busy
-        let off = (s.status ?? "").isEmpty || s.status == "removed"
-        let named = size.width >= 64
+        let word = state, failed = word.tone == .danger, busy = word.busy
+        let off = word == Words.service("none") || word == Words.service("stopped")
         // The part above the volume, where the map has the name; type and mark shrink with the card.
         let face = s.volume == true ? (size.height * MapLayout.cardHeight / MapLayout.withVolume).rounded() : size.height
-        let icon = min(named ? min(16, max(12, size.width * 0.15)) : 20, size.width * 0.6, face * 0.68)
-        let type = min(11, max(9.5, size.width * 0.125))
+        let beside = min(16, max(12, size.width * 0.15), face * 0.68)
+        let type = zip(Self.types, Self.widths(of: s.name)).first { size.width >= beside + $0 / 2 + $1 + 10 }?.0
+        let icon = type == nil ? min(20, size.width * 0.6, face * 0.68) : beside
         let shape = RoundedRectangle(cornerRadius: max(5, min(9, size.height * 0.24)), style: .continuous)
         return VStack(spacing: 0) {
-            HStack(spacing: type / 2) {
+            HStack(spacing: (type ?? 0) / 2) {
                 ServiceIcon(s, size: icon).saturation(off ? 0 : 1).opacity(off ? 0.5 : 1)
-                if named {
-                    Text(s.name).font(.system(size: type, weight: .medium)).lineLimit(1).truncationMode(.tail)
-                        .foregroundStyle(off ? .fgSubtle : failed ? .danger : .fg)
+                if let type {
+                    Text(s.name).font(.system(size: type, weight: .medium)).fixedSize().foregroundStyle(off ? .fgSubtle : .fg)
                 }
             }
-            .padding(.horizontal, 5)
             .frame(width: size.width, height: face)
             if s.volume == true {
                 Rectangle().fill(.surface2).overlay(alignment: .top) { Hairline() }
@@ -148,13 +153,6 @@ private struct MapNode: View {
         .overlay { shape.strokeBorder(failed ? AnyShapeStyle(.danger.opacity(0.65)) : busy ? AnyShapeStyle(.warning.opacity(0.65)) : AnyShapeStyle(.borderStrong), lineWidth: 1) }
         .background { shape.stroke(.fg.opacity(hovered ? 0.12 : 0), lineWidth: 6) }
         .shadow(color: .black.opacity(0.1), radius: 3, y: 2)
-        .overlay(alignment: .topTrailing) {
-            if failed || busy {
-                Dot(failed ? .danger : .warning, busy: busy, size: 7)
-                    .background { Circle().fill(.pane).padding(-2) }
-                    .offset(x: 3, y: -3)
-            }
-        }
         .animation(.surface, value: hovered)
     }
 }
