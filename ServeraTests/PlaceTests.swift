@@ -44,7 +44,9 @@ struct PlaceTests {
     @Test func projects() throws {
         #expect(try place(Self.at) == Place(project: Self.project))
         #expect(try place("\(Self.at)?env=\(Self.other)") == Place(project: Self.project, environment: Self.other))
-        #expect(try place("\(Self.at)/logs?q=timeout") == Place(project: Self.project, projectPlace: .logs, logs: "timeout"))
+        let logs = try place("\(Self.at)/logs?q=timeout")
+        #expect(logs.projectPlace == .logs)
+        #expect(logs.asked.q == "timeout")
         for name in ["health", "observability"] { #expect(try place("\(Self.at)/\(name)").projectPlace == .health, "\(name)") }
         for pane in ProjectPane.allCases {
             let expected = Place(project: Self.project, projectPlace: .settings, projectPane: pane)
