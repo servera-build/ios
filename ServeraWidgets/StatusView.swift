@@ -156,6 +156,8 @@ struct StatusView: View {
             lines(glance.state == .fine ? Array(glance.facts.prefix(2)) : glance.lines).font(.subheadline).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        // Any larger, and the second line loses its verb.
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityElement(children: .combine)
     }
 
