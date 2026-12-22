@@ -84,4 +84,17 @@ struct HeldBackTests {
         let next: [String: Any] = ["id": UUID().uuidString, "status": "deploying", "createdAt": "2026-12-22T10:00:00Z", "statusDetail": "Waiting for prices"]
         #expect(try CardFace.line(of: item(["is": "online", "doing": "deploying"], ["next": next]), installation: nil) == .init(text: "Waiting for prices", tone: .work))
     }
+
+    @Test func aSwitchThatIsOnByItself() {
+        let path = "deploy.pageCheck"
+        func config(_ on: JSONValue) -> JSONValue { .object(["deploy": .object(["pageCheck": on])]) }
+        #expect(SettingRules.isOn(path, .null) && SettingRules.isOn(path, .bool(true)) && !SettingRules.isOn(path, .bool(false)))
+        #expect(SettingRules.isSet(config(.bool(false)), path) && !SettingRules.isSet(config(.bool(true)), path) && !SettingRules.isSet(config(.null), path))
+        #expect(SettingRules.same(config(.bool(true)), config(.null), path) && !SettingRules.same(config(.bool(false)), config(.null), path))
+        // Silence would leave it off.
+        var on = config(.bool(true))
+        SettingRules.putBack(&on, deployed: config(.null))
+        #expect(on[path] == .bool(true))
+        #expect(ChangeWords.value(path, nil) == "on" && ChangeWords.value(path, .bool(false)) == "off" && SettingRules.words(path, .null) == "on")
+    }
 }

@@ -535,7 +535,7 @@ enum ChangeWords {
         "deploy.healthcheckCommand": "Health check command", "deploy.liveness": "Keep checking", "deploy.restartPolicy": "Restart policy",
         "deploy.maxRestarts": "Maximum restarts", "deploy.replicas": "Replicas", "deploy.cronSchedule": "Cron schedule",
         "deploy.resources.cpus": "CPU limit", "deploy.resources.memoryMB": "Memory limit", "deploy.drainSeconds": "Draining", "deploy.overlapSeconds": "Overlap",
-        "networking.port": "Port", "networking.aliases": "Private names",
+        "deploy.pageCheck": "Check pages before going live", "networking.port": "Port", "networking.aliases": "Private names",
         "deploy.scale.minInstances": "Always running", "deploy.scale.maxInstances": "At most", "deploy.scale.concurrency": "Requests per instance",
         "deploy.scale.pauseAfterSeconds": "Pause after", "deploy.scale.stopAfterSeconds": "Stop after", "deploy.scale.timeoutSeconds": "Request timeout",
     ]
@@ -558,6 +558,8 @@ enum ChangeWords {
 
     /// A setting's value in words; nil when it is not set.
     static func value(_ path: String, _ value: JSONValue?) -> String? {
+        // On when it is not set (ADR 0105).
+        if path == "deploy.pageCheck" { return value == .bool(false) ? "off" : "on" }
         if switches.contains(path) { return value == .bool(true) ? "on" : "off" }
         func plain(_ n: Double) -> String { n == n.rounded() && abs(n) < 1e15 ? String(Int64(n)) : String(n) }
         switch value {

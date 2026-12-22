@@ -192,6 +192,7 @@ enum SearchSettings {
         .init("deploy", "Start command", "run cmd entrypoint", row: "deploy.startCommand", { started($0) || database($0) }),
         .init("deploy", "Pre-deploy command", "migrate migrations release before deploy", row: "deploy.preDeployCommand", started),
         .init("deploy", "Health check", "healthcheck ready liveness probe zero downtime timeout path", row: "deploy.healthcheckPath", { app($0) && !$0.cron }),
+        .init("deploy", "Check pages before going live", "first visitor smoke test held back broken page leaked secret key", row: "deploy.pageCheck", { started($0) && !$0.cron }),
         .init("deploy", "Cron schedule", "cron job periodic timer every hour", row: "deploy.cronSchedule", app),
         .init("deploy", "Restart policy", "crash always on failure retries", row: "deploy.restartPolicy", { (app($0) || database($0)) && lasting($0) }),
         .init("deploy", "Working directory", "workdir cwd", row: "deploy.workingDir", started),

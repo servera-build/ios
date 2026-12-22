@@ -177,6 +177,7 @@ enum ProjSetting {
         "deploy.restartPolicy": "Restart policy", "deploy.maxRestarts": "Maximum restarts", "deploy.replicas": "Replicas",
         "deploy.cronSchedule": "Cron schedule", "deploy.resources.cpus": "CPU limit", "deploy.resources.memoryMB": "Memory limit",
         "deploy.drainSeconds": "Draining", "deploy.overlapSeconds": "Overlap", "networking.port": "Port",
+        "deploy.pageCheck": "Check pages before going live",
         "networking.aliases": "Private names",
     ]
     private static let units = [
@@ -189,6 +190,8 @@ enum ProjSetting {
 
     /// A value in words; nil when it is not set.
     static func value(_ path: String, _ value: JSONValue?) -> String? {
+        // On when it is not set (ADR 0105).
+        if path == "deploy.pageCheck" { return value == .bool(false) ? "off" : "on" }
         if switches.contains(path) { return value == .bool(true) ? "on" : "off" }
         switch value ?? .null {
         case .null: return nil

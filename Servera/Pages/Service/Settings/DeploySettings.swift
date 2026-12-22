@@ -6,6 +6,8 @@ struct DeploySettings: View {
     /// A schedule comes first, for it changes what the service is; decided when the pane opens, so
     /// that nothing moves.
     @State private var scheduled: Bool?
+    /// An installation from before ADR 0105 opens no pages.
+    @State private var opensPages = true
 
     private struct Entry { let id: String; var works = true; var also: String? }
 
@@ -21,6 +23,8 @@ struct DeploySettings: View {
                 Entry(id: "deploy.healthcheckPath", works: !cron, also: "deploy.healthcheckCommand"),
             ]), id: \.id) { row($0.id) }
             Advanced(shown((first ? [] : [Entry(id: "deploy.cronSchedule")]) + [
+                // Two versions never share a volume, so there is nothing to compare with.
+                Entry(id: "deploy.pageCheck", works: opensPages && !cron && !function && (settings.item.volumes ?? []).isEmpty),
                 Entry(id: "deploy.restartPolicy", works: !cron && !serverless, also: "deploy.maxRestarts"),
                 Entry(id: "deploy.user", works: !function),
                 Entry(id: "deploy.workingDir", works: !function),
@@ -30,6 +34,7 @@ struct DeploySettings: View {
             ])) { row($0) }
         }
         .onAppear { if scheduled == nil { scheduled = first } }
+        .task { do { opensPages = try await settings.project.publicVariables(of: settings.service) != nil } catch {} }
     }
 
     /// One that does nothing for this kind of service is only there to be taken away.
@@ -47,6 +52,7 @@ struct DeploySettings: View {
         case "deploy.preDeployCommand": TextSetting(id, hint: "Runs once in the new version before it starts, for migrations.", prompt: "None", mono: true, long: true)
         case "deploy.healthcheckPath": HealthCheckSetting()
         case "deploy.cronSchedule": ScheduleSetting()
+        case "deploy.pageCheck": SwitchSetting(id, hint: "A new version whose pages break, or show a secret, is held back.")
         case "deploy.restartPolicy": RestartSetting()
         case "deploy.user": TextSetting(id, hint: "Whom the process runs as, in place of the image’s own user.", prompt: "Automatic", check: SettingCheck.user, mono: true)
         case "deploy.workingDir":
