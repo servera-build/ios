@@ -70,7 +70,7 @@ enum ColumnType {
 
 /// What a binary value is, from the hex a database writes it in.
 struct BinaryValue: Equatable {
-    /// "PNG image, 24 KB", or "Binary, 1.2 MB".
+    /// "PNG image · 24 KB", or "Binary · 1.2 MB".
     let text: String
     /// What a file of it is called at its end.
     let ending: String
@@ -92,7 +92,7 @@ struct BinaryValue: Equatable {
         let start = hex.prefix(32).lowercased()
         var mark = Self.marks.first { start.hasPrefix($0.hex) } ?? ("", "Binary", "bin", false)
         if start.hasPrefix("52494646"), start.dropFirst(16).hasPrefix("57454250") { mark = ("", "WebP image", "webp", true) }
-        text = cut ? mark.name : "\(mark.name), \(Format.bytes(Double(size)))"
+        text = cut ? mark.name : "\(mark.name) · \(Format.bytes(Double(size)))"
         ending = mark.ending
         image = mark.image
     }
@@ -144,6 +144,45 @@ enum RowText {
         return ([names] + rows).map { $0.map(cell).joined(separator: "\t") }.joined(separator: "\n")
     }
 
+    /// The values of a sheet's cells, or of rows copied here, by row. Nil when it is one value, which
+    /// may well have tabs and lines of its own.
+    static func cells(_ text: String, html: String = "") -> [[String]]? {
+        var text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        if text.hasSuffix("\n") { text.removeLast() }
+        var rows: [[String]] = [[]], at = text.startIndex
+        while true {
+            if let (value, end) = quoted(text, at) {
+                rows[rows.count - 1].append(value)
+                at = end
+            } else {
+                let end = text[at...].firstIndex { $0 == "\t" || $0 == "\n" } ?? text.endIndex
+                rows[rows.count - 1].append(String(text[at..<end]))
+                at = end
+            }
+            guard at < text.endIndex else { break }
+            if text[at] == "\n" { rows.append([]) }
+            at = text.index(after: at)
+        }
+        guard rows.allSatisfy({ $0.count == rows[0].count }) else { return nil }
+        let marked = html.lowercased().ranges(of: "<tr").count
+        return rows[0].count > 1 || marked == rows.count ? rows : nil
+    }
+
+    /// A cell with a tab, a line or a quote in it stands in quotes.
+    private static func quoted(_ text: String, _ start: String.Index) -> (value: String, end: String.Index)? {
+        guard start < text.endIndex, text[start] == "\"" else { return nil }
+        var value = "", at = text.index(after: start)
+        while at < text.endIndex {
+            let next = text.index(after: at)
+            if text[at] != "\"" { value.append(text[at]); at = next; continue }
+            if next == text.endIndex || text[next] == "\t" || text[next] == "\n" { return (value, next) }
+            guard text[next] == "\"" else { return nil }
+            value.append("\"")
+            at = text.index(after: next)
+        }
+        return nil
+    }
+
     /// As a CSV file; NULL is an empty field, an empty text a quoted one.
     static func csv(_ names: [String], _ rows: [[String?]]) -> String {
         func field(_ v: String?) -> String {
@@ -168,14 +207,17 @@ enum RowText {
 
 /// What a statement did, from the words the database answers with: "UPDATE 3", "CREATE TABLE".
 enum StatusWords {
-    static func of(_ status: String?) -> String {
+    /// MySQL tells how many rows it touched, whatever was asked.
+    static func of(_ status: String?, asked: String = "") -> String {
         let status = status ?? ""
         if let g = status.groups(#"^(INSERT 0|UPDATE|DELETE|MERGE|COPY|SELECT) (\d+)$"#), let verb = g[1], let n = g[2].flatMap(Int.init) {
             return "\(Format.plural(n, "row")) \(["INSERT 0": "added", "DELETE": "deleted", "COPY": "copied", "SELECT": "added"][verb] ?? "changed")"
         }
-        if let g = status.groups(#"^(\d+) rows? affected$"#), let n = g[1].flatMap(Int.init) { return "\(Format.plural(n, "row")) changed" }
+        let affected = status.groups(#"^([\d,]+) rows? affected$"#)?[1].flatMap { Int($0.replacing(",", with: "")) }
+        let about = affected == nil ? nil : asked.groups(#"^\s*(create|drop|alter|truncate)\s+(?:or replace\s+)?(?:unique\s+)?(\w+)"#, options: .caseInsensitive)
+        if let affected, about == nil { return "\(Format.plural(affected, "row")) changed" }
         let past = ["create": "created", "drop": "dropped", "alter": "changed", "truncate": "emptied", "refresh": "refreshed"]
-        if let g = status.groups(#"^(\w+) ([A-Z ]+)$"#), let did = g[1]?.lowercased(), let word = past[did], let what = g[2] { return "\(what.lowercased().sentence) \(word)" }
+        if let g = about ?? status.groups(#"^(\w+) ([A-Z ]+)$"#), let did = g[1]?.lowercased(), let word = past[did], let what = g[2] { return "\(what.lowercased().sentence) \(word)" }
         return "Done"
     }
 }

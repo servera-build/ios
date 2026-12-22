@@ -19,7 +19,7 @@ struct DataPage: View {
             if item.deployment?.status != .active {
                 NotRunning(project: project, item: item)
             } else if session.role == "viewer" {
-                EmptyState("Viewers do not see the data")
+                EmptyState("Viewers cannot see a database’s data")
             } else if let engine = desk.engine {
                 views(desk, engine)
             } else if desk.asked {
@@ -198,6 +198,35 @@ extension DataDesk {
         if name.hasPrefix("mysql") || name.hasPrefix("mariadb") { return "mysql" }
         if name.hasPrefix("redis") || name.hasPrefix("valkey") { return "redis" }
         return name.hasPrefix("mongo") ? "mongo" : nil
+    }
+}
+
+/// "Saved", said for a moment beside what was pressed.
+struct Answered: View {
+    let text: String
+    /// Goes up by one each time there is something to say.
+    let count: Int
+    @State private var shown = false
+
+    var body: some View {
+        ZStack {
+            if shown {
+                HStack(spacing: 6) {
+                    DrawnCheck(size: 14).foregroundStyle(.success)
+                    Text(text).type(.caption).foregroundStyle(.fgMuted).fixedSize()
+                }
+                .padding(.trailing, 4)
+                .transition(.opacity)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .task(id: count) {
+            guard count > 0 else { return }
+            withAnimation(.surface) { shown = true }
+            try? await Task.sleep(for: .seconds(1.6))
+            withAnimation(.surface) { shown = false }
+        }
+        .sensoryFeedback(.success, trigger: count)
     }
 }
 

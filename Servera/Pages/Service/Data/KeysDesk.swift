@@ -48,6 +48,23 @@ final class KeysDesk {
         }
     }
 
+    /// Return may come before its answer: the first key is told once that is there.
+    func find() async -> String? {
+        asking?.cancel()
+        if Self.pattern(typed) != pattern {
+            pattern = Self.pattern(typed)
+            await reload()
+        }
+        while keys?.isEmpty == true, more, failure == nil { await readOn() }
+        return keys?.first?.address
+    }
+
+    /// The key after this one, or else the one before it.
+    func beside(_ address: String) -> String? {
+        guard let keys, let at = keys.firstIndex(where: { $0.address == address }) else { return nil }
+        return (keys.indices.contains(at + 1) ? keys[at + 1] : at > 0 ? keys[at - 1] : nil)?.address
+    }
+
     func reload() async {
         guard desk.engine == "redis" else { return }
         question += 1
@@ -72,12 +89,24 @@ final class KeysDesk {
             guard mine == question else { return }
             var known = Set<String>()
             keys = ((start == "0" ? [] : keys ?? []) + page.keys).filter { known.insert($0.hex).inserted }
-                .sorted { ($0.key.text ?? $0.hex).localizedStandardCompare($1.key.text ?? $1.hex) == .orderedAscending }
+                .map { ($0, Self.order($0)) }.sorted { $0.1.localizedCompare($1.1) == .orderedAscending }.map(\.0)
             total = page.total
             cursor = page.cursor
             failure = nil
             if first == nil { first = keys?.first?.address }
         } catch where dbCancelled(error) {} catch { if mine == question { failure = error.localizedDescription } }
+    }
+
+    /// By their names, user:2 before user:10. The digits in an id like 0c6ad stand among its letters
+    /// and count as such.
+    private static let numbers = try! NSRegularExpression(pattern: #"(?<![a-z\d])\d+(?![a-z\d])"#, options: .caseInsensitive)
+    private static func order(_ key: DBRedisKey) -> String {
+        var name = key.key.text ?? key.hex
+        for match in numbers.matches(in: name, range: NSRange(name.startIndex..., in: name)).reversed() {
+            guard match.range.length < 20, let at = Range(match.range, in: name)?.lowerBound else { continue }
+            name.insert(contentsOf: String(repeating: "0", count: 20 - match.range.length), at: at)
+        }
+        return name
     }
 
     func key(_ address: String) -> KeyDesk {
@@ -88,9 +117,46 @@ final class KeysDesk {
         return made
     }
 
+    private struct Write: Encodable {
+        let op: String
+        let key: String
+        var value: String?
+        var ttl: Int64?
+        var type: String?
+        var changes: [KeyChange]?
+    }
+
+    private func send(_ write: Write) async throws {
+        do { _ = try await desk.raw("POST", "database/key", body: JSONEncoder().encode(write)) } catch let error as APIError where write.type != nil && error.message?.contains("unknown field") == true {
+            // An older installation changes strings only.
+            throw APIError(status: error.status, message: "Update Servera to change what a \(DBRedisKey.word(write.type!)) holds.")
+        }
+    }
+
+    /// The held changes to what one key holds: all of them, or none.
+    func write(_ id: String, _ held: TableEdits) async throws {
+        let type = String(id.prefix { $0 != " " })
+        try await send(Write(op: "edit", key: String(id.dropFirst(type.count + 1)), type: type, changes: KeyChange.of(type, held)))
+    }
+
+    /// The key of these edits.
+    func named(_ id: String) -> KeyDesk? { opened[String(id.split(separator: " ").last ?? "")] }
+    func reread(_ id: String) async { await named(id)?.load() }
+
+    func create(_ name: String, _ type: String, _ first: [String: String], ttl: Int64) async throws {
+        var write = Write(op: "create", key: KeyName.hex(name), ttl: ttl)
+        if type == "string" { write.value = first["value"] ?? "" } else {
+            var edits = TableEdits()
+            edits.add(first.mapValues(Optional.some))
+            write.type = type
+            write.changes = try KeyChange.of(type, edits)
+        }
+        try await send(write)
+        await reload()
+    }
+
     func write(_ op: String, _ hex: String, value: String? = nil, ttl: Int64? = nil) async throws {
-        struct Body: Encodable { let op: String; let key: String; let value: String?; let ttl: Int64? }
-        _ = try await desk.raw("POST", "database/key", body: JSONEncoder().encode(Body(op: op, key: hex, value: value, ttl: ttl)))
+        try await send(Write(op: op, key: hex, value: value, ttl: ttl))
         if op == "delete" {
             keys?.removeAll { $0.hex == hex }
             total = max(0, total - 1)
@@ -115,7 +181,10 @@ final class KeyDesk {
     var draft: String?
     var reading: Int?
     private(set) var look: [GridColumn] = []
+    /// What it holds, without the changes that wait.
     private(set) var rows: [DataRow] = []
+    /// When it goes; nothing when it stays, or for longer than calendars reach.
+    private(set) var goes: Date?
     @ObservationIgnored let handle = GridHandle()
 
     init(_ desk: DataDesk, _ address: String, _ hex: String) {
@@ -139,6 +208,7 @@ final class KeyDesk {
             let next: DBRedisKeyDetail = try await desk.get("database/key", ["key": hex])
             detail = next
             (look, rows) = next.table
+            goes = next.ttl < 0 || next.ttl > 100_000_000_000_000 ? nil : Date.now.addingTimeInterval(Double(next.ttl) / 1000)
             gone = false
             failure = nil
         } catch where dbCancelled(error) {} catch {
@@ -150,8 +220,8 @@ final class KeyDesk {
     func save() async throws {
         guard let draft, let text else { return }
         if changed { try await desk.keys.write("set", hex, value: JSONText.rewrite(was: text, typed: draft)) }
-        self.draft = nil
         await load()
+        self.draft = nil
     }
 }
 
@@ -164,26 +234,29 @@ enum KeyName {
 extension DBRedisKey {
     var address: String { key.text.flatMap { KeyName.isHex($0) ? nil : $0 } ?? "0x\(hex)" }
 
-    /// How long it stays, in its largest unit; nothing when it stays.
+    /// How long it stays, about, in its largest unit; nothing when it stays.
     static func left(_ ms: Int64) -> String? {
         guard ms >= 0 else { return nil }
-        let unit = [86_400_000, 3_600_000, 60_000, 1000].first { ms >= $0 }
-        return Format.duration(unit.map { Double(ms - ms % $0) / 1000 } ?? 0)
+        let units: [Double] = [86_400_000, 3_600_000, 60_000, 1000]
+        func near(_ unit: Double) -> Double { (Double(ms) / unit).rounded() * unit }
+        // Two hours are two hours a moment after they were set, too.
+        let unit = units.enumerated().first { near(units[min($0.offset + 1, 3)]) >= $0.element }?.element
+        return Format.duration(unit.map { near($0) / 1000 } ?? 0)
     }
 
     static func word(_ type: String) -> String { type == "zset" ? "sorted set" : type }
 }
 
 extension DBRedisValue {
-    /// Bytes that are no text, in words: "PNG image, 24 KB".
+    /// Bytes that are no text, in words: "PNG image · 24 KB".
     var words: String {
         let names = ["image/png": "PNG image", "image/jpeg": "JPEG image", "image/gif": "GIF image", "image/webp": "WebP image", "application/gzip": "gzip archive", "application/pdf": "PDF"]
-        return "\(mime.flatMap { names[$0] } ?? "Binary"), \(Format.bytes(Double(bytes)))"
+        return "\(mime.flatMap { names[$0] } ?? "Binary") · \(Format.bytes(Double(bytes)))"
     }
 }
 
 extension DBRedisKeyDetail {
-    /// What it is, in one line: "hash, 12 fields, 1.2 KB, expires in 3 hr".
+    /// What it is, in one line: "hash · 12 fields · 1.2 KB · expires in 3 hr".
     var facts: String {
         let words = ["hash": ("field", "fields"), "list": ("item", "items"), "set": ("member", "members"), "zset": ("member", "members"), "stream": ("entry", "entries")][type]
         var parts = [DBRedisKey.word(type)]
@@ -194,7 +267,7 @@ extension DBRedisKeyDetail {
             parts.append(words == nil ? "first \(Format.bytes(Double(value?.bytes ?? 0))) shown" : "\(type == "stream" ? "newest" : "first") \(Format.count(shown)) shown")
         }
         if let left = DBRedisKey.left(ttl) { parts.append("expires in \(left)") }
-        return parts.joined(separator: ", ")
+        return parts.joined(separator: " · ")
     }
 
     /// Fields, items, members or entries as the grid shows them.
