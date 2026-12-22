@@ -124,12 +124,32 @@ final class MacFirstDrop {
     private func live(_ item: CanvasService, on stage: MacStage) async {
         let domain = item.domains?.first
         let url = domain.flatMap { installation.url($0.hostname, localHostname: $0.localHostname) }
-        let shot = MacPageShot()
-        self.shot = shot
-        stage.page = await (url == nil ? nil : shot.take(url!)) ?? Self.blank(name)
-        self.shot = nil
+        var page: CGImage?
+        if let url, await answers(url) {
+            let shot = MacPageShot()
+            self.shot = shot
+            page = await shot.take(url)
+            self.shot = nil
+        }
+        guard !left else { return }
+        stage.page = page ?? Self.blank(name)
         stage.enter(.live)
         withAnimation(.surface) { state = .live(url) }
+    }
+
+    /// The app runs a moment before its address leads to it: "live" is said when the address answers.
+    /// Whether it answers with a page.
+    private func answers(_ url: URL) async -> Bool {
+        let session = URLSession(configuration: .ephemeral)
+        let until = Date.now.addingTimeInterval(120)
+        while !left, Date.now < until {
+            if let (data, response) = try? await session.data(for: URLRequest(url: url, timeoutInterval: 8)), let status = (response as? HTTPURLResponse)?.statusCode {
+                let nothingYet = status == 404 && data.starts(with: Data("No service is deployed".utf8))
+                if !nothingYet, ![502, 503, 504].contains(status) { return status < 400 }
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        return false
     }
 
     /// The plate of an app that answers with no page.
