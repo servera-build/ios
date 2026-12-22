@@ -56,8 +56,10 @@ final class PhoneStage: EntranceScene {
                 p.set(rings: [.init(centre: centre, radius: 12 + 620 * s * (1 - 0.16 * s / 1.6), strength: 0.5 * Ease.smooth(max(0, 1 - s / 1.6)) * min(1, s * 9))])
             }
         }
-        // The words have quiet ground of their own.
-        p.set(calm: .init(rect: words.insetBy(dx: -20, dy: 6), amount: 1, far: 90),
+        // The field ends where the words begin: above them, or beside them.
+        let beside = words.minX > room.midX
+        let quiet = CGRect(x: beside ? words.minX - 20 : 0, y: beside ? 0 : words.minY + 6, width: w, height: h)
+        p.set(calm: .init(rect: quiet, amount: 1, far: 90),
               .init(rect: CGRect(x: 0, y: h - 40, width: w, height: 80), amount: 1, far: 60))
 
         if t > 0.9 {

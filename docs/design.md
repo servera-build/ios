@@ -126,6 +126,9 @@ What moves follows what happened: the hollow fills with the bytes that arrived, 
 when it is done. The canvas stops while it is covered, and draws only on a change when nothing moves.
 With Reduce Motion each state is a still picture and one dissolves into the next.
 
+Connect Another is the same entrance: a dialog on the Mac, a page on the iPhone and iPad. The field ends
+where words begin, so that no dot stands behind them.
+
 ## What only one of them has
 
 **Mac**: several windows; the menu bar and its keys; a folder dropped on a window; the item in the menu
@@ -143,7 +146,7 @@ A development build opens any page without a person:
 | `-demo YES` | Opens the demo ([demo.md](demo.md)) |
 | `-server http://127.0.0.1:8080 -token srv_…` | Opens that installation for this launch, without pairing |
 | `-at "/projects/storefront?service=api&tab=logs"` | Opens a place by the dashboard's address; names work too |
-| `-show search`, `add`, `state` or `shortcuts` | Opens that |
+| `-show search`, `add`, `state`, `shortcuts` or `connect` | Opens that |
 | `-look dark` | iPhone: the dark appearance |
 | `-macAppearance dark`, `-macSize 1440x900` | Mac: the appearance, the window's size |
 | `-show camera`, `camera-off` or `no-link` | iPhone, not paired: the page of the camera, and what its welcome says |

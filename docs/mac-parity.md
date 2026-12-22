@@ -497,7 +497,7 @@ Web: `features/auth/*`, `features/welcome/*`. iPhone: `Pages/Entrance/`, `Model/
 
 The iPhone never signs in with credentials. It pairs through a `servera://pair` link taken from the dashboard's QR code.
 
-- **Partial: sign-in** (`LoginPage.tsx`, `SignInButtons.tsx`). The Mac signs in with the installation's address, email and password, and the two-step code or a recovery code; the session asks for a pairing code and pairs the Mac, then ends (`Mac/Entrance/MacSignIn.swift`). Still missing:
+- **Partial: sign-in** (`LoginPage.tsx`, `SignInButtons.tsx`). The Mac signs in with the installation's address, email and password, and the two-step code or a recovery code, and gives the server's own command for a lost password or lost codes; the session asks for a pairing code and pairs the Mac, then ends (`Mac/Entrance/MacSignIn.swift`). Still missing:
   - "Continue with <provider>" buttons (OIDC, SAML, GitHub), auto-redirect to the last provider used, the `sso_error` message; an account that signs in only through a provider pairs the Mac with a pasted pairing link, which the dashboard's Connect iPhone or Mac dialog gives with Open on This Mac and Copy Link (ADR 0079);
   - providers-only mode.
 - **Partial: first-run setup** (`SetupPage.tsx`). For an installation on this Mac the app creates the owner's account itself (`Mac/Model/MacHome.swift`). Missing for any other installation:
