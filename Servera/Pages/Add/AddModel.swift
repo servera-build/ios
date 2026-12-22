@@ -42,6 +42,7 @@ final class AddModel {
     private(set) var compose: (file: AddComposeFile, reading: AddReading<AddComposePreview>)?
     /// Asks for a file.
     var choosingFile = false
+    var choosingFolder = false
     /// Counts the times the field should take the keyboard, and the times the list should show the row in view.
     var focuses = 0
     private(set) var follows = 0
@@ -387,6 +388,13 @@ final class AddModel {
         done()
         route.compose = content
         route.show(.importCompose(project: project?.id))
+    }
+
+    /// The dialog of a folder stands over the page, not in here.
+    func chose(folder url: URL) {
+        let ask = FolderAsk(urls: [url], place: project.map { FolderPlace(project: $0.id, environment: $0.environmentID) } ?? FolderPlace(workspace: workspace?.id))
+        done()
+        route.folder = ask
     }
 
     func chose(file url: URL) {

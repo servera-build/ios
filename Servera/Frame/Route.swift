@@ -21,6 +21,8 @@ final class Route {
     var showingState = false
     /// A dialog that belongs to no page (FrameDialog).
     var dialog: FrameDialog?
+    /// A folder was dropped or chosen, to be put online (FolderHost).
+    var folder: FolderAsk?
     /// The list of shortcuts is open.
     var showingShortcuts = false
 

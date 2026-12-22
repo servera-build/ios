@@ -1,5 +1,4 @@
 import Compression
-import CryptoKit
 import Darwin
 import Foundation
 
@@ -51,68 +50,6 @@ enum DropArchiveError: Error, LocalizedError, Equatable {
 /// Unicode-normalized, which could order two paths differently from the server.
 private func byteOrder(_ a: String, _ b: String) -> Bool {
     a.utf8.lexicographicallyPrecedes(b.utf8)
-}
-
-// MARK: - CRC-32
-
-/// CRC-32 (IEEE 802.3), the checksum zip and gzip both carry. Slicing by eight keeps a 1 GB zip's
-/// check well under the time it takes to inflate it.
-struct CRC32 {
-    private var state: UInt32 = 0xFFFF_FFFF
-
-    var value: UInt32 { ~state }
-
-    /// Eight 256-entry tables: table 0 is the classic byte-at-a-time one, table k advances a byte
-    /// that sits k bytes further back.
-    private static let tables: [UInt32] = {
-        var t = [UInt32](repeating: 0, count: 8 * 256)
-        for i in 0..<256 {
-            var c = UInt32(i)
-            for _ in 0..<8 { c = c & 1 == 1 ? 0xEDB8_8320 ^ (c >> 1) : c >> 1 }
-            t[i] = c
-        }
-        for i in 0..<256 {
-            for k in 1..<8 {
-                let prev = t[(k - 1) * 256 + i]
-                t[k * 256 + i] = t[Int(prev & 0xFF)] ^ (prev >> 8)
-            }
-        }
-        return t
-    }()
-
-    mutating func update(_ bytes: UnsafeRawBufferPointer) {
-        guard var p = bytes.baseAddress, !bytes.isEmpty else { return }
-        var n = bytes.count
-        var c = state
-        Self.tables.withUnsafeBufferPointer { t in
-            while n >= 8 {
-                let lo = c ^ p.loadUnaligned(as: UInt32.self).littleEndian
-                let hi = p.loadUnaligned(fromByteOffset: 4, as: UInt32.self).littleEndian
-                c = t[7 * 256 + Int(lo & 0xFF)] ^ t[6 * 256 + Int((lo >> 8) & 0xFF)]
-                    ^ t[5 * 256 + Int((lo >> 16) & 0xFF)] ^ t[4 * 256 + Int(lo >> 24)]
-                    ^ t[3 * 256 + Int(hi & 0xFF)] ^ t[2 * 256 + Int((hi >> 8) & 0xFF)]
-                    ^ t[1 * 256 + Int((hi >> 16) & 0xFF)] ^ t[Int(hi >> 24)]
-                p += 8
-                n -= 8
-            }
-            while n > 0 {
-                c = t[Int((c ^ UInt32(p.load(as: UInt8.self))) & 0xFF)] ^ (c >> 8)
-                p += 1
-                n -= 1
-            }
-        }
-        state = c
-    }
-
-    mutating func update(_ data: Data) {
-        data.withUnsafeBytes { update($0) }
-    }
-
-    static func checksum(_ data: Data) -> UInt32 {
-        var crc = CRC32()
-        crc.update(data)
-        return crc.value
-    }
 }
 
 // MARK: - Folder
@@ -499,243 +436,32 @@ enum DropArchive {
         var done: Int64 = 0
         progress(0)
 
-        let gzip = try GzipFileWriter(url: to)
+        let archive = try TarGz(url: to)
         var finished = false
-        defer { if !finished { gzip.abandon() } }
+        defer { if !finished { archive.abandon() } }
 
-        let zeros = [UInt8](repeating: 0, count: 1024)
         for (name, entry) in chosen {
             if let target = entry.linkTarget {
-                try writeHeader(name: name, link: target, size: 0, mode: 0o777, to: gzip)
+                try archive.add(name, link: target)
                 continue
             }
             let contents = try tree.data(entry.path)
             // The size written is what was read: a file that changed since the walk stays consistent.
-            try writeHeader(name: name, link: nil, size: Int64(contents.count),
-                            mode: entry.executable ? 0o755 : 0o644, to: gzip)
+            try archive.begin(name, size: Int64(contents.count), executable: entry.executable)
             let chunk = 1 << 20
             var offset = 0
             while offset < contents.count {
                 let end = min(offset + chunk, contents.count)
-                try contents[(contents.startIndex + offset)..<(contents.startIndex + end)].withUnsafeBytes {
-                    try gzip.write($0)
-                }
+                try contents[(contents.startIndex + offset)..<(contents.startIndex + end)].withUnsafeBytes { try archive.write($0) }
                 done += Int64(end - offset)
                 offset = end
                 progress(min(1, Double(done) / Double(totalInput)))
             }
-            let pad = (512 - contents.count % 512) % 512
-            if pad > 0 { try zeros.withUnsafeBytes { try gzip.write(UnsafeRawBufferPointer(rebasing: $0[0..<pad])) } }
+            try archive.end()
         }
-        // Two empty blocks end a tar.
-        try zeros.withUnsafeBytes { try gzip.write($0) }
-        let result = try gzip.finish()
+        let result = try archive.finish()
         finished = true
         progress(1)
         return result
-    }
-
-    // MARK: tar
-
-    private static func writeHeader(name: String, link: String?, size: Int64, mode: Int,
-                                     to gzip: GzipFileWriter) throws {
-        let nameBytes = Array(name.utf8)
-        let linkBytes = link.map { Array($0.utf8) } ?? []
-        let ascii = { (b: [UInt8]) in b.allSatisfy { $0 < 0x80 } }
-
-        // ustar holds a name up to 100 bytes, or 255 split at a "/" into prefix and name. Anything
-        // longer, or not ASCII, goes into a PAX record that readers prefer over the header's fields.
-        var pax: [(String, [UInt8])] = []
-        var headerName = nameBytes
-        var headerPrefix: [UInt8] = []
-        if !ascii(nameBytes) {
-            pax.append(("path", nameBytes))
-        } else if nameBytes.count > 100 {
-            if let split = ustarSplit(nameBytes) {
-                headerPrefix = Array(nameBytes[..<split])
-                headerName = Array(nameBytes[(split + 1)...])
-            } else {
-                pax.append(("path", nameBytes))
-            }
-        }
-        if !pax.isEmpty { headerName = Array(nameBytes.suffix(100)) }
-        if linkBytes.count > 100 || !ascii(linkBytes) { pax.append(("linkpath", linkBytes)) }
-        if size > 0o77777777777 { pax.append(("size", Array(String(size).utf8))) }
-
-        if !pax.isEmpty {
-            var records: [UInt8] = []
-            for (key, value) in pax { records += paxRecord(key, value) }
-            let base = (name as NSString).lastPathComponent
-            let paxName = Array(("PaxHeaders.0/" + base).utf8.prefix(100))
-            try gzip.write(header(name: paxName, prefix: [], link: [], size: Int64(records.count),
-                                  mode: 0o644, type: UInt8(ascii: "x")))
-            try gzip.write(records + [UInt8](repeating: 0, count: (512 - records.count % 512) % 512))
-        }
-        try gzip.write(header(name: headerName, prefix: headerPrefix, link: Array(linkBytes.prefix(100)),
-                              size: link == nil ? min(size, 0o77777777777) : 0, mode: mode,
-                              type: link == nil ? UInt8(ascii: "0") : UInt8(ascii: "2")))
-    }
-
-    /// The index of a "/" that splits a name into a ustar prefix (≤ 155 bytes) and name (≤ 100).
-    private static func ustarSplit(_ name: [UInt8]) -> Int? {
-        guard name.count <= 256 else { return nil }
-        for i in name.indices where name[i] == UInt8(ascii: "/") {
-            if i > 155 { return nil }
-            if i > 0 && name.count - i - 1 <= 100 && name.count - i - 1 > 0 { return i }
-        }
-        return nil
-    }
-
-    /// "<length> <key>=<value>\n", where the length counts its own digits.
-    private static func paxRecord(_ key: String, _ value: [UInt8]) -> [UInt8] {
-        let body = 1 + key.utf8.count + 1 + value.count + 1
-        var length = body + String(body).count
-        if String(length).count != String(body).count { length = body + String(length).count }
-        return Array("\(length) \(key)=".utf8) + value + [UInt8(ascii: "\n")]
-    }
-
-    private static func header(name: [UInt8], prefix: [UInt8], link: [UInt8], size: Int64, mode: Int,
-                               type: UInt8) -> [UInt8] {
-        var h = [UInt8](repeating: 0, count: 512)
-        func put(_ bytes: [UInt8], at offset: Int, max: Int) {
-            for (i, b) in bytes.prefix(max).enumerated() { h[offset + i] = b }
-        }
-        func octal(_ value: Int64, at offset: Int, width: Int) {
-            // width - 1 zero-padded digits and a NUL, as Go and bsdtar write them.
-            let digits = String(value, radix: 8)
-            put(Array((String(repeating: "0", count: max(0, width - 1 - digits.count)) + digits).utf8),
-                at: offset, max: width - 1)
-        }
-        put(name, at: 0, max: 100)
-        octal(Int64(mode), at: 100, width: 8)
-        octal(0, at: 108, width: 8)
-        octal(0, at: 116, width: 8)
-        octal(size, at: 124, width: 12)
-        octal(0, at: 136, width: 12)
-        h[156] = type
-        put(link, at: 157, max: 100)
-        put(Array("ustar\0".utf8), at: 257, max: 6)
-        put(Array("00".utf8), at: 263, max: 2)
-        put(prefix, at: 345, max: 155)
-        // The checksum counts its own field as spaces.
-        for i in 148..<156 { h[i] = UInt8(ascii: " ") }
-        let sum = h.reduce(0) { $0 + Int($1) }
-        let digits = String(sum, radix: 8)
-        put(Array((String(repeating: "0", count: max(0, 6 - digits.count)) + digits).utf8), at: 148, max: 6)
-        h[154] = 0
-        h[155] = UInt8(ascii: " ")
-        return h
-    }
-}
-
-// MARK: - gzip
-
-/// Writes a gzip file (RFC 1952) as bytes arrive: raw DEFLATE from the Compression framework
-/// between gzip's own header and trailer, hashed with SHA-256 on the way to disk.
-private final class GzipFileWriter {
-    private let url: URL
-    private let handle: FileHandle
-    private let stream: UnsafeMutablePointer<compression_stream>
-    private let outCapacity = 1 << 20
-    private let out: UnsafeMutablePointer<UInt8>
-    private var crc = CRC32()
-    private var inputSize: UInt32 = 0
-    private var hasher = SHA256()
-    private var written: Int64 = 0
-    private var closed = false
-
-    init(url: URL) throws {
-        self.url = url
-        guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil) else {
-            throw DropArchiveError.unreadable("the archive cannot be written")
-        }
-        handle = try FileHandle(forWritingTo: url)
-        stream = .allocate(capacity: 1)
-        out = .allocate(capacity: outCapacity)
-        guard compression_stream_init(stream, COMPRESSION_STREAM_ENCODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
-            // Every property is set, so deinit runs: mark it closed and free by hand.
-            closed = true
-            stream.deallocate()
-            out.deallocate()
-            try? handle.close()
-            throw DropArchiveError.unreadable("the compressor cannot start")
-        }
-        stream.pointee.dst_ptr = out
-        stream.pointee.dst_size = outCapacity
-        // ID1 ID2, CM deflate, no flags, MTIME 0, XFL 0, OS unknown.
-        try emit([0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 255])
-    }
-
-    deinit {
-        if !closed { release() }
-    }
-
-    func write(_ bytes: [UInt8]) throws {
-        try bytes.withUnsafeBytes { try write($0) }
-    }
-
-    func write(_ bytes: UnsafeRawBufferPointer) throws {
-        guard let base = bytes.baseAddress, !bytes.isEmpty else { return }
-        crc.update(bytes)
-        inputSize &+= UInt32(truncatingIfNeeded: bytes.count)
-        stream.pointee.src_ptr = base.assumingMemoryBound(to: UInt8.self)
-        stream.pointee.src_size = bytes.count
-        while stream.pointee.src_size > 0 {
-            guard compression_stream_process(stream, 0) == COMPRESSION_STATUS_OK else {
-                throw DropArchiveError.unreadable("the compressor failed")
-            }
-            if stream.pointee.dst_size == 0 { try drain() }
-        }
-    }
-
-    /// Ends the stream, writes the trailer and closes the file.
-    func finish() throws -> (bytes: Int64, sha256: String) {
-        stream.pointee.src_size = 0
-        while true {
-            let status = compression_stream_process(stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
-            guard status != COMPRESSION_STATUS_ERROR else { throw DropArchiveError.unreadable("the compressor failed") }
-            if status == COMPRESSION_STATUS_END || stream.pointee.dst_size == 0 { try drain() }
-            if status == COMPRESSION_STATUS_END { break }
-        }
-        let c = crc.value
-        let n = inputSize
-        try emit([UInt8(c & 0xFF), UInt8((c >> 8) & 0xFF), UInt8((c >> 16) & 0xFF), UInt8(c >> 24),
-                  UInt8(n & 0xFF), UInt8((n >> 8) & 0xFF), UInt8((n >> 16) & 0xFF), UInt8(n >> 24)])
-        try handle.synchronize()
-        release()
-        let hex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
-        return (written, hex)
-    }
-
-    /// Closes and removes a half-written archive.
-    func abandon() {
-        if !closed { release() }
-        try? FileManager.default.removeItem(at: url)
-    }
-
-    private func drain() throws {
-        let count = outCapacity - stream.pointee.dst_size
-        if count > 0 { try emit(UnsafeRawBufferPointer(start: out, count: count)) }
-        stream.pointee.dst_ptr = out
-        stream.pointee.dst_size = outCapacity
-    }
-
-    private func emit(_ bytes: [UInt8]) throws {
-        try bytes.withUnsafeBytes { try emit($0) }
-    }
-
-    private func emit(_ bytes: UnsafeRawBufferPointer) throws {
-        hasher.update(bufferPointer: bytes)
-        try handle.write(contentsOf: Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: bytes.baseAddress!),
-                                          count: bytes.count, deallocator: .none))
-        written += Int64(bytes.count)
-    }
-
-    private func release() {
-        closed = true
-        compression_stream_destroy(stream)
-        stream.deallocate()
-        out.deallocate()
-        try? handle.close()
     }
 }

@@ -39,7 +39,6 @@ struct MapPage: View {
         }
         .overlay(alignment: .topLeading) { MovingPanel(project: project).padding(.leading, wide ? 16 : 12).padding(.top, 8) }
         .overlay(alignment: .bottom) { ChangesPill(project: project).padding(.bottom, foot) }
-        .takesFolders(project)
         .id(project.environmentID)
     }
 

@@ -109,6 +109,7 @@ struct HomeStage: View {
             .transition(.opacity)
         }
         .animation(.surface, value: place.home)
+        .takesFolders()
     }
 }
 
@@ -127,6 +128,7 @@ struct ProjectStage: View {
             NearStage(project: project, near: near)
         }
         .modifier(ProjectLoads(project: project, environment: place.environment))
+        .takesFolders(project)
     }
 }
 
