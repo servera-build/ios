@@ -173,7 +173,7 @@ private struct BringBackDialog: View {
                     text: failure ?? plan?.words(loss.service) ?? "Looking at both databases…") {
             if let plan, !left.isEmpty {
                 Pane {
-                    ForEach(left.prefix(Self.most)) { Row(plan.name($0), note: $0.why, value: "Left alone") }
+                    ForEach(left.prefix(Self.most)) { LeftAlone(name: plan.name($0), why: $0.why) }
                     if left.count > Self.most { Row("\(left.count - Self.most) more", value: "Left alone") }
                 }
             }
@@ -204,6 +204,35 @@ private struct BringBackDialog: View {
         } catch let error as URLError where error.code == .cancelled {
         } catch { (plan, failure) = (nil, (error as? APIError)?.message.map(BackupReason.sentence) ?? error.said) }
     }
+}
+
+/// A table that stays as it is. Its name is read to its end: another one may begin the same way.
+private struct LeftAlone: View {
+    let name: String
+    let why: String?
+    @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let under = !wide || size.isAccessibilitySize
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name.breaking).type(.body, .medium).foregroundStyle(.fg).accessibilityLabel(name)
+                if under { value }
+                if let why { Text(why).type(.caption).foregroundStyle(.fgMuted) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            if !under { value.fixedSize() }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .frame(minHeight: Size.row)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var value: some View { Text("Left alone").type(.body).foregroundStyle(.fgMuted) }
 }
 
 /// Follows what became of lost tables while the page of a database is in view, and says once how what was
