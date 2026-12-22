@@ -23,11 +23,11 @@ struct DeployActivityWidget: Widget {
             } compactLeading: {
                 Mark().frame(width: 18, height: 18).foregroundStyle(.white).padding(.leading, 2)
             } compactTrailing: {
-                DeployRing(phase: phase, size: 20).padding(.trailing, 1)
+                ActivityRing(phase: phase, size: 20).padding(.trailing, 1)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(phase.sentence(context.attributes.service))
             } minimal: {
-                DeployRing(phase: phase, size: 22)
+                ActivityRing(phase: phase, size: 22)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(phase.sentence(context.attributes.service))
             }
