@@ -33,7 +33,7 @@ struct LossRow: View {
             // Too much to say beside a button on a phone: it goes under the words, in line with them. Very
             // large type has no room for the menu either.
             if button ? !wide || size.isAccessibilitySize : menu && size.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 8) {
                     line(words) { EmptyView() }
                     HStack(spacing: 16) {
                         if button { next(words) }
