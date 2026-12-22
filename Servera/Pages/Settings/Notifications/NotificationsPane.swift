@@ -14,7 +14,7 @@ struct NotificationsPane: View {
 
     var body: some View {
         Groups {
-            DeviceNotifications(alone: !session.isAdmin)
+            if session.user == nil { UnknownPerson() } else { DeviceNotifications(alone: !session.isAdmin) }
             if session.isAdmin {
                 Loaded(found, failure: failure, rows: 3, retry: load) { d in
                     channels(d)
