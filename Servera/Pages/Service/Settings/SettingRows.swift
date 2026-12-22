@@ -769,8 +769,8 @@ struct FormInput: View {
     }
 
     private var read: some View {
-        let set = !text.isEmpty
-        return Text(set ? unit.map { "\(text) \($0)" } ?? text : prompt)
+        let set = !text.isEmpty, shown = set ? text : prompt
+        return Text(unit.flatMap { Double(shown) == nil ? nil : "\(shown) \($0)" } ?? shown)
             .type(mono && set ? .caption : .body, mono: mono && set).foregroundStyle(set ? .fg : .fgMuted).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)
