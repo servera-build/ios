@@ -5,7 +5,7 @@ struct VolumeUsagePage: View {
     let project: ProjectModel
     let item: CanvasService
     let volume: VolumeSummary
-    @State private var hours = 168
+    @State private var hours: Int
     @State private var usage: VolumeHistory?
     @State private var failure: String?
     @State private var servers: [VolumeServer] = []
@@ -18,18 +18,29 @@ struct VolumeUsagePage: View {
         let series: [Line]?
     }
 
+    init(project: ProjectModel, item: CanvasService, volume: VolumeSummary) {
+        self.project = project
+        self.item = item
+        self.volume = volume
+        // A week, or for a volume younger than that the shortest range that holds all of its life.
+        let age = volume.createdAt.map { Date.now.timeIntervalSince($0) } ?? .infinity
+        _hours = State(initialValue: Self.ranges.first { age < Double($0.value) * 3600 }?.value ?? 168)
+    }
+
     static let ranges: [(value: Int, label: String, name: String)] = [(1, "1 hr", "last hour"), (6, "6 hr", "last 6 hours"), (24, "24 hr", "last 24 hours"), (168, "7 days", "last 7 days")]
 
     var body: some View {
         let server = servers.first { $0.id == volume.nodeId }
-        let used = usage?.points.last?.value ?? volume.usedBytes.map(Double.init) ?? 0
+        let history = usage?.ending(with: volume.usedBytes.map(Double.init))
+        let used = history?.points.last?.value ?? volume.usedBytes.map(Double.init) ?? 0
+        let measured = used > 0 || history?.points.isEmpty == false
         let free = server?.capacity?.diskFree, total = server?.capacity?.diskBytes.flatMap { $0 > 0 ? $0 : nil }
         let full = free.flatMap { f in total.flatMap { DiskPane.tight(free: f, of: $0) } }
         Page {
             Groups {
-                BackupHead(says: BackupHeadline(tone: full ?? (used > 0 ? .success : .neutral), title: used > 0 ? "\(Format.bytes(used)) used" : "Not measured yet"),
+                BackupHead(says: BackupHeadline(tone: full ?? (measured ? .success : .neutral), title: measured ? "\(Format.bytes(used)) used" : "Not measured yet"),
                            trouble: full.flatMap { tone in server.map { ("\($0.name) is almost full", tone) } }) { EmptyView() }
-                VolumeChart(name: volume.name ?? "This volume", history: usage, failure: failure, span: Self.ranges.first { $0.value == hours }!.name, hours: $hours) { asked += 1 }
+                VolumeChart(name: volume.name ?? "This volume", history: history, made: volume.createdAt, failure: failure, hours: $hours) { asked += 1 }
                 if let server, let free, let total { DiskPane(volume: volume.name ?? "This volume", server: server.name, used: used, free: free, total: total, full: full) }
             }
         }
@@ -48,6 +59,7 @@ struct VolumeUsagePage: View {
     }
 
     private func load() async {
+        let range = Self.ranges.first { $0.value == hours }!.name
         var query = project.query
         query["metric"] = "disk"
         query["since"] = "\(hours)h"
@@ -57,7 +69,7 @@ struct VolumeUsagePage: View {
             guard !Task.isCancelled else { return }
             let mine = answer.series?.first { $0.id.lowercased() == volume.id?.uuidString.lowercased() }
             withAnimation(.surface) {
-                usage = VolumeHistory(times: answer.times ?? [], values: mine?.values ?? [], step: answer.step.map(ChartSteps.seconds) ?? 0)
+                usage = VolumeHistory(times: answer.times ?? [], values: mine?.values ?? [], step: answer.step.map(ChartSteps.seconds) ?? 0, range: range)
                 failure = nil
             }
         } catch is CancellationError {} catch {
@@ -72,25 +84,42 @@ struct VolumeHistory: Equatable {
     let values: [Double?]
     /// How long one value covers.
     let step: TimeInterval
+    /// "last 7 days": what was asked for.
+    let range: String
 
-    init(times: [Date], values: [Double?], step: TimeInterval) {
+    init(times: [Date], values: [Double?], step: TimeInterval, range: String) {
+        self.range = range
         self.times = times
         self.values = times.indices.map { values.indices.contains($0) ? values[$0] : nil }
         self.step = step > 0 ? step : times.count > 1 ? times[1].timeIntervalSince(times[0]) : 60
     }
 
+    /// The values are averages over a step; `newest` is the last measurement itself, which the line ends with.
+    func ending(with newest: Double?) -> Self {
+        guard let newest, let last = values.lastIndex(where: { $0 != nil }) else { return self }
+        var values = values
+        values[last] = newest
+        return Self(times: times, values: values, step: step, range: range)
+    }
+
     struct Point: Equatable { let date: Date; let value: Double }
     var points: [Point] { zip(times, values).compactMap { date, value in value.map { Point(date: date, value: $0) } } }
 
+    /// When it was measured first, where that is not the start of the range. A step may begin before the
+    /// volume was made.
+    func first(made: Date?) -> Date? {
+        guard let from = times.first, let to = times.last, let first = points.first?.date,
+              first.timeIntervalSince(from) > to.timeIntervalSince(from) * 0.05 else { return nil }
+        return max(first, made ?? first)
+    }
+
     /// "+1.2 GB in the last 7 days". It says since when, where it was not measured from the start.
-    func grew(_ span: String) -> String? {
+    func grew(made: Date?) -> String? {
         let points = points
-        guard points.count > 1, let first = points.first, let last = points.last, let from = times.first, let to = times.last else { return nil }
-        let growth = last.value - first.value
-        let late = first.date.timeIntervalSince(from) > to.timeIntervalSince(from) * 0.05
-        let when = late ? "since \(clock(first.date))" : "in the \(span)"
-        // Below a megabyte it is not worth a number.
-        return abs(growth) < 1_048_576 ? "No change \(when)" : "\(growth > 0 ? "+" : "−")\(Format.bytes(abs(growth))) \(when)"
+        guard points.count > 1, let first = points.first, let last = points.last else { return nil }
+        let growth = (last.value - first.value).rounded()
+        let when = self.first(made: made).map { "since \(BackupTime.inSentence($0))" } ?? "in the \(range)"
+        return growth == 0 ? "No change \(when)" : "\(growth > 0 ? "+" : "−")\(Format.bytes(abs(growth))) \(when)"
     }
 
     /// A time on it: with its day, where it spans several.
@@ -104,40 +133,50 @@ struct VolumeHistory: Equatable {
 private struct VolumeChart: View {
     let name: String
     let history: VolumeHistory?
+    let made: Date?
     let failure: String?
-    let span: String
     @Binding var hours: Int
     let retry: () -> Void
     @Environment(\.isWide) private var wide
 
-    private let height: CGFloat = 220
+    @State private var clock = ChartClock()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 12) {
             let layout = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             layout {
-                Text(words).type(.body).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                Group {
+                    if history == nil, failure == nil { Skeleton(width: 176).frame(height: 20) } else { words.type(.body).monospacedDigit().lineLimit(2) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Segmented("Time range", selection: $hours, options: VolumeUsagePage.ranges.map { ($0.value, $0.label) })
             }
+            .padding(.horizontal, 20)
             if let failure, history == nil {
                 HStack(spacing: 16) {
                     Text(failure).type(.body).foregroundStyle(.danger).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                     Button("Try Again", action: retry).buttonStyle(.pill(.secondary, .small))
                 }
-            } else if history == nil {
-                Color.clear.frame(height: height)
-            } else if let history, history.points.count > 1 {
-                TimeChart("Usage over time", times: history.times, series: [.init(id: "used", name: name, values: history.values)], unit: .bytes, step: history.step, height: height)
+                .padding(.horizontal, 20)
+            } else if history.map({ $0.points.count > 1 }) ?? true {
+                TimeChart("Usage over time", times: history?.times ?? [], series: [.init(id: "used", name: name, values: history?.values ?? [])], unit: .bytes, step: history?.step ?? 60,
+                          height: 232, empty: "", bare: true)
+                    .environment(\.chartClock, clock)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
+        .padding(.top, 16)
+        .padding(.bottom, history.map { $0.points.count > 1 } ?? (failure == nil) ? 0 : 16)
         .onPane()
     }
 
-    private var words: String {
-        guard let history else { return " " }
-        return history.grew(span) ?? history.points.first.map { "Measured first at \(history.clock($0.date))" } ?? "Measured every few minutes while the server is online"
+    /// The moment pointed at, else how it grew.
+    private var words: Text {
+        guard let history else { return Text(verbatim: "") }
+        if let at = clock.at, let i = history.times.firstIndex(of: at), let value = history.values[i] {
+            return Text("\(Text(Format.bytes(value)).fontWeight(.medium).foregroundStyle(.fg)) \(history.clock(at))").foregroundStyle(.fgMuted)
+        }
+        let said = history.grew(made: made) ?? history.points.first.map { "First measured \(history.first(made: made).map { BackupTime.inSentence($0) } ?? history.clock($0.date))" }
+        return Text(said ?? "Measured every few minutes while the server is online").foregroundStyle(.fgMuted)
     }
 }
 
