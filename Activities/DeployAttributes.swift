@@ -40,12 +40,14 @@ struct DeployPhase: Equatable {
 
     init(_ name: String) { self.name = name }
 
-    var word: Word { Words.deployment(name) }
+    /// The installation stopped it before it went live (ADR 0105); no status of its own.
+    var held: Bool { name == "held" }
+    var word: Word { held ? Words.lastHeld : Words.deployment(name) }
     var working: Bool { word.busy }
     var live: Bool { name == "active" }
     var failed: Bool { name == "failed" || name == "crashed" }
 
-    /// "api is deploying", "api is live", "api failed".
+    /// "api is deploying", "api is live", "api failed", "api was held back".
     func sentence(_ service: String) -> String { service + " " + said }
 
     /// What the sentence says of the service: "is deploying".
@@ -54,6 +56,7 @@ struct DeployPhase: Equatable {
         case _ where working: "is deploying"
         case "active": "is live"
         case "failed": "failed"
+        case "held": "was held back"
         case "crashed": "is down"
         case "removed": "is stopped"
         default: "was not deployed"
@@ -61,14 +64,14 @@ struct DeployPhase: Equatable {
     }
 
     /// The word under the sentence, while it says something the sentence does not.
-    var note: String? { live || failed || ["deploying", "removed"].contains(name) ? nil : word.label }
+    var note: String? { live || failed || held || ["deploying", "removed"].contains(name) ? nil : word.label }
 
     /// How much of the ring is closed. One that did not make it stops short.
     var share: Double {
         switch name {
         case "waiting", "queued", "moving": 0.08
         case "building": 0.4
-        case "deploying": 0.8
+        case "deploying", "held": 0.8
         case "active": 1
         default: 0.6
         }

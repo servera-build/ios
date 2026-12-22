@@ -28,7 +28,7 @@ struct DeployLine: View {
     }
 
     /// "Building · 0:42" while it works, counting by itself; then "1 min 12 s", or "After 1 min 12 s" where
-    /// it failed.
+    /// it stopped.
     private var under: Text? {
         let phase = DeployPhase(state.phase)
         if phase.working {
@@ -39,15 +39,16 @@ struct DeployLine: View {
     }
 
     private var took: String? {
-        guard let started = attributes.started, DeployPhase(state.phase).live || DeployPhase(state.phase).failed else { return nil }
+        let phase = DeployPhase(state.phase)
+        guard let started = attributes.started, phase.live || phase.failed || phase.held else { return nil }
         let seconds = state.sinceDate.timeIntervalSince(started)
         guard seconds >= 1 else { return nil }
-        return (DeployPhase(state.phase).failed ? "After " : "") + Format.duration(seconds.rounded())
+        return (phase.live ? "" : "After ") + Format.duration(seconds.rounded())
     }
 }
 
 /// The way from building to live: an amber line that closes round the mark, green with a check when
-/// it is live, red where it stopped.
+/// it is live, red where it failed and amber still where it was held back.
 struct ActivityRing: View {
     let phase: DeployPhase
     let size: CGFloat

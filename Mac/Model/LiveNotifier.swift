@@ -5,7 +5,7 @@ import UserNotifications
 /// What the Mac knows of each installation between screens, asked every 20 seconds: what needs
 /// someone (GET /needs) and the projects, for the menu bar and for notifications. Where the
 /// installation does not send its notifications here (ADR 0082), the Mac watches for itself and says
-/// it: a deploy that went live or failed, a service that is down.
+/// it: a deploy that went live, failed or was held back, a service that is down.
 @MainActor
 @Observable
 final class LiveNotifier {
@@ -137,14 +137,21 @@ final class LiveNotifier {
         let asked = ended && followed.remove(service.id) != nil
         guard asked || !Self.isQuiet(installation.id) else { return }
         let destination = Destination(installationID: installation.id, projectID: project.id, serviceID: service.id, tab: .deployments)
-        if ended, now == "active" {
-            post(title: "\(service.name) is live", body: project.name, destination: destination)
-        } else if ["failed", "crashed"].contains(now) {
-            // The list of what needs someone says why, once it has it.
-            let why = needs[installation.id]?.rows.first { $0.rank == "broken" && $0.action.url.localizedCaseInsensitiveContains(service.id.uuidString) }?.detail
-            post(title: "\(service.name) \(now == "crashed" ? "is down" : "failed")", body: [why.map(Words.brief), project.name].compactMap { $0 }.joined(separator: " · "),
-                 destination: destination)
-        }
+        guard let title = Self.said(of: service, ended: ended, now: now) else { return }
+        // The list of what needs someone says why, once it has it.
+        let why = title == "\(service.name) is live" ? nil : needs[installation.id]?.rows.first {
+            ($0.rank == "broken" || $0.id.hasPrefix("deploy-failed:")) && $0.action.url.localizedCaseInsensitiveContains(service.id.uuidString)
+        }?.detail
+        post(title: title, body: [why.map(Words.brief), project.name].compactMap { $0 }.joined(separator: " · "), destination: destination)
+    }
+
+    /// What became of a service. One whose new version failed or was held back is online all the same, with
+    /// the version before it.
+    private static func said(of service: ServicePreview, ended: Bool, now: String) -> String? {
+        let name = service.name
+        if ended, service.state?.lastFailed == true { return service.state?.lastHeld == true ? "\(name) was held back" : "\(name) failed" }
+        if ended, now == "active" { return "\(name) is live" }
+        return now == "crashed" ? "\(name) is down" : now == "failed" ? "\(name) failed" : nil
     }
 
     private func post(title: String, body: String, destination: Destination) {

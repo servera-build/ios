@@ -21,10 +21,14 @@ struct PushWords: Equatable {
             (self.title, self.body) = (title, sentence)
             return
         }
-        self.title = say.replacing("{name}", with: name)
         // "api (shop/production) failed to deploy: the build failed"
-        if let found = sentence.firstMatch(of: /\(([^()]+)\/([^()\/]+)\)[^:]*(?::\s*(.+))?/.dotMatchesNewlines()) {
-            self.body = [found.3.map { Self.reason(String($0)) }, Self.place(found.1, found.2)].compactMap { $0 }.joined(separator: " · ")
+        let found = sentence.firstMatch(of: /\(([^()]+)\/([^()\/]+)\)[^:]*(?::\s*(.+))?/.dotMatchesNewlines())
+        let why = found.flatMap(\.output.3).map(String.init), heldBack = "Held back. "
+        // Nothing failed: the new version was not put live (ADR 0105).
+        let held = why?.hasPrefix(heldBack) == true
+        self.title = held ? "\(name) was held back" : say.replacing("{name}", with: name)
+        if let found {
+            self.body = [why.map { Self.reason(held ? String($0.dropFirst(heldBack.count)) : $0) }, Self.place(found.1, found.2)].compactMap { $0 }.joined(separator: " · ")
         } else if let rest = sentence.firstMatch(of: /^[^:.]*:\s+(.+)$/.dotMatchesNewlines()) {
             self.body = Self.capital(String(rest.1))
         } else {

@@ -155,6 +155,8 @@ in Review, a card under the pill that just left) does not take its second half (
 
 A deploy is an amber light that travels round its card, drawn by Core Animation (`DeployRing`). When it
 is live the ring closes once in green and a check is drawn; when it fails the card says why, in red.
+What was held back before it went live (ADR 0105) is no failure: its light rests in amber, and every place that
+names it, from the card to the notification, says "held back" in amber.
 Where motion is reduced only the words change. Nothing is drawn while nothing is deployed.
 
 ## Coming closer
@@ -191,7 +193,7 @@ On a phone an action that changes what is online asks for Face ID, if the person
 Widgets, Live Activities, notifications and the Mac's menu bar say the same words as the bar: "All
 fine", "2 need you", "api is down", "api is deploying", "api is live". Trouble comes first and names
 the thing, not its project; each line opens the place where it is mended. A deploy is a ring round the
-mark: amber while it works, closed and green with a check when it is live, red where it stopped. Where
+mark: amber while it works, closed and green with a check when it is live, red where it failed, amber still where it was held back. Where
 the system takes the colours away (the Lock Screen, tinted and clear Home Screens) the same picture
 holds by shape alone: a check, a number, a full dot or an open one.
 

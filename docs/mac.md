@@ -37,7 +37,7 @@ as a Developer ID–signed, notarized disk image.
   `dsPageLeading()` gives a page's system-sized text the dashboard's line box (1.45 of the size).
 - **`Mac/Model/LiveNotifier.swift`** asks each paired installation for its projects every 20
   seconds. It feeds the menu bar, and for an installation whose notifications are not on (below)
-  it posts a local notification when a deploy goes live, fails, or a service crashes. Once they
+  it posts a local notification when a deploy goes live, fails or is held back, or a service crashes. Once they
   are turned off in Settings it says only how a deploy started on this Mac ended.
 - **Notifications** come as the iPhone's do (ADR 0077, and 0082 in the main repository): through
   the relay, sealed to a key only this Mac holds, delivered by Apple even while the app is closed.
