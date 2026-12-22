@@ -4,17 +4,21 @@ import SwiftUI
 struct MapPage: View {
     let project: ProjectModel
     @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
     @Environment(\.isWide) private var wide
     @State private var refit = 0
+    @State private var arranging = false
+
+    private var mayChange: Bool { session.workspace?.role != "viewer" }
 
     var body: some View {
         GeometryReader { geo in
-            let room = EdgeInsets(top: geo.safeAreaInsets.top + 32, leading: 0, bottom: max(geo.safeAreaInsets.bottom, 24) + 64, trailing: 0)
+            let count = project.services?.count ?? 0
             ZStack {
                 Rectangle().fill(.bg)
                 if let services = project.services {
-                    ServiceMap(project: project, services: services, room: room, refit: refit)
+                    ServiceMap(project: project, services: services, room: room(geo), mayChange: mayChange, refit: refit)
                     if services.isEmpty { EmptyProject() }
                 } else if let failure = project.failure {
                     PageError(failure) { await project.load() }
@@ -24,9 +28,11 @@ struct MapPage: View {
             }
             .ignoresSafeArea()
             .contextMenu {
-                Button("Add…") { route.add() }
-                Button("Arrange") { Task { await arrange() } }.disabled((project.services?.count ?? 0) < 2)
-                Button("Show Everything") { refit += 1 }.disabled((project.services ?? []).isEmpty)
+                if mayChange {
+                    Button("Add…") { route.add() }
+                    if count > 1 { Button("Arrange") { Task { await arrange() } }.disabled(arranging) }
+                }
+                if count > 0 { Button("Show Everything") { refit += 1 } }
             }
         }
         .overlay(alignment: .topLeading) { MovingPanel(project: project).padding(.leading, wide ? 16 : 12).padding(.top, 8) }
@@ -35,21 +41,33 @@ struct MapPage: View {
         .id(project.environmentID)
     }
 
+    /// What the bar and the pills cover, and a little air at the sides.
+    private func room(_ geo: GeometryProxy) -> EdgeInsets {
+        let side = wide ? (geo.size.width * 0.06).rounded() : 16
+        return EdgeInsets(top: geo.safeAreaInsets.top + 32, leading: geo.safeAreaInsets.leading + side,
+                          bottom: max(geo.safeAreaInsets.bottom, 24) + (wide ? 72 : 64), trailing: geo.safeAreaInsets.trailing + side)
+    }
+
     private struct Arranged: Decodable, Sendable {
         struct Point: Decodable, Sendable { let x: Double; let y: Double }
         let before: [String: Point]
     }
 
-    /// Lays the map out again from its lines: apps above what they use, databases at the bottom. Undo
-    /// puts every card back.
+    /// Lays the map out again from its lines: apps above what they use, databases at the bottom. The
+    /// cards glide to their places, and Put Back takes them to where they were.
     private func arrange() async {
+        arranging = true
+        defer { arranging = false }
         do {
             let answer: Arranged = try await project.client.call("POST", "/projects/\(project.id.uuidString)/arrange", query: project.query)
             await project.loadServices()
             refit += 1
-            toasts.show("Arranged", action: "Undo") {
+            toasts.show("Arranged", action: "Put Back") {
                 Task {
-                    for (id, p) in answer.before { if let id = UUID(uuidString: id) { try? await project.move(id, to: CGPoint(x: p.x, y: p.y)) } }
+                    do {
+                        for (id, p) in answer.before { try await project.client.patch("/services/\(id)", body: ["canvasX": p.x, "canvasY": p.y]) }
+                    } catch { toasts.fail(error) }
+                    await project.loadServices()
                     refit += 1
                 }
             }

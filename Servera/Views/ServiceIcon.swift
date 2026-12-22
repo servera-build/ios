@@ -33,9 +33,10 @@ struct ServiceIcon: View {
                 .frame(width: size, height: size)
         case let .mark(icon):
             TemplateMark(icon: icon, size: size)
-        case let .symbol(name):
-            Image(systemName: name)
-                .font(.system(size: size * 0.66, weight: .regular))
+        case let .line(icon):
+            DSIconShape(icon: icon)
+                .stroke(style: StrokeStyle(lineWidth: size / 14, lineCap: .round, lineJoin: .round))
+                .frame(width: size * 0.86, height: size * 0.86)
                 .foregroundStyle(Theme.fg)
                 .frame(width: size, height: size)
         }
@@ -45,7 +46,7 @@ struct ServiceIcon: View {
         case logo(String, lift: Bool)
         case github
         case mark(String)
-        case symbol(String)
+        case line(DSIcons)
     }
 
     private static let logos: [String: (String, Bool)] = [
@@ -58,18 +59,18 @@ struct ServiceIcon: View {
     ]
 
     private var mark: Mark {
-        if kind == "bucket" { return .symbol("archivebox") }
+        if kind == "bucket" { return .line(.archive) }
         if let logo = Self.logos[template ?? ""] ?? Self.logos[icon ?? ""] { return .logo(logo.0, lift: logo.1) }
         // The mark of the template an app came from (stacks.go sets its icon), as the dashboard's.
         if let icon, TemplateMark.has(icon) || remote?.mark(icon) != nil { return .mark(icon) }
         if sourceType == "image", let logo = Self.logo(ofImage: image) { return .logo(logo.0, lift: logo.1) }
-        if kind == "database" { return .symbol("cylinder") }
+        if kind == "database" { return .line(.database) }
         switch sourceType {
         case "repo":
-            return (repo ?? "").contains("gitlab") ? .symbol("arrow.triangle.branch") : .github
+            return (repo ?? "").contains("gitlab") ? .line(.gitBranch) : .github
         case "image": return .logo("logo-docker", lift: false)
-        case "code": return .symbol("curlybraces")
-        default: return .symbol("shippingbox")
+        case "code": return .line(.braces)
+        default: return .line(.box)
         }
     }
 

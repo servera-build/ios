@@ -58,6 +58,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        # The map moves at the display's own rate.
+        CADisableMinimumFrameDurationOnPhone: true
         # Only encryption built into iOS (HTTPS, and CryptoKit's HPKE for notifications): exempt,
         # nothing to declare for export.
         ITSAppUsesNonExemptEncryption: false
