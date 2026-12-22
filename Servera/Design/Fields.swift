@@ -132,11 +132,12 @@ struct SwitchStyle: ToggleStyle {
     private struct Switch: View {
         let configuration: Configuration
         @Environment(\.isEnabled) private var enabled
+        @Environment(\.labelsVisibility) private var labels
 
         var body: some View {
             Button { configuration.isOn.toggle() } label: {
                 HStack(spacing: 12) {
-                    configuration.label
+                    if labels != .hidden { configuration.label }
                     Capsule()
                         .fill(configuration.isOn ? .accent : .surface3)
                         .frame(width: 44, height: 26)
@@ -153,6 +154,7 @@ struct SwitchStyle: ToggleStyle {
             }
             .buttonStyle(.plain)
             .opacity(enabled ? 1 : 0.5)
+            .accessibilityLabel { _ in configuration.label }
             .accessibilityAddTraits(.isToggle)
             .accessibilityValue(configuration.isOn ? "On" : "Off")
             .sensoryFeedback(.selection, trigger: configuration.isOn)

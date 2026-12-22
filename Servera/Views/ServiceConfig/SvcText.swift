@@ -12,56 +12,6 @@ enum SvcEvents {
 
 // MARK: Settings
 
-/// Drops empty or inactive form fields and keeps the rest of a config (normalize.ts).
-func svcNormalize(_ input: JSONValue) -> JSONValue {
-    var c = input
-    func str(_ path: String) -> JSONValue {
-        let s = c[path].string ?? ""
-        return s.trimmingCharacters(in: .whitespaces).isEmpty ? .null : .string(s)
-    }
-    func positive(_ path: String) -> JSONValue {
-        if let n = c[path].double, n != 0 { return .number(n) }
-        return .null
-    }
-    let isRepo = c["source.type"].string == "repo"
-    let autoDeploy = c["source.autoDeploy"]
-    c["source.repo"] = isRepo ? str("source.repo") : .null
-    c["source.branch"] = isRepo ? str("source.branch") : .null
-    c["source.rootDir"] = isRepo ? str("source.rootDir") : .null
-    c["source.watchPaths"] = isRepo && !(c["source.watchPaths"].array ?? []).isEmpty ? c["source.watchPaths"] : .null
-    c["source.image"] = isRepo ? .null : str("source.image")
-    c["source.autoDeploy"] = isRepo ? autoDeploy : .bool(false)
-    c["source.waitForCI"] = isRepo && autoDeploy == .bool(true) && c["source.waitForCI"] == .bool(true) ? .bool(true) : .null
-    let builder = c["build.builder"].string ?? ""
-    c["build.builder"] = isRepo && !builder.isEmpty ? .string(builder) : .null
-    c["build.dockerfilePath"] = isRepo ? str("build.dockerfilePath") : .null
-    c["build.buildCommand"] = isRepo ? str("build.buildCommand") : .null
-    c["build.staticDir"] = isRepo && builder == "static" ? str("build.staticDir") : .null
-    c["build.spaFallback"] = isRepo && builder == "static" && c["build.spaFallback"] == .bool(true) ? .bool(true) : .null
-    c["deploy.startCommand"] = str("deploy.startCommand")
-    c["deploy.preDeployCommand"] = str("deploy.preDeployCommand")
-    let hasPath = !(c["deploy.healthcheckPath"].string ?? "").isEmpty
-    c["deploy.healthcheckPath"] = str("deploy.healthcheckPath")
-    c["deploy.healthcheckTimeout"] = hasPath ? positive("deploy.healthcheckTimeout") : .null
-    c["deploy.cronSchedule"] = str("deploy.cronSchedule")
-    if (c["deploy.restartPolicy"].string ?? "").isEmpty { c["deploy.restartPolicy"] = .null }
-    c["deploy.resources.cpus"] = positive("deploy.resources.cpus")
-    c["deploy.resources.memoryMB"] = positive("deploy.resources.memoryMB")
-    if c["deploy.resources"].isNull { c["deploy.resources"] = .object([:]) }
-    c["networking.port"] = positive("networking.port")
-    if c["networking"].isNull { c["networking"] = .object([:]) }
-    c["backup.schedule"] = str("backup.schedule")
-    c["backup.retentionDays"] = positive("backup.retentionDays")
-    if c["backup"].isNull { c["backup"] = .object([:]) }
-    if c["build"].isNull { c["build"] = .object([:]) }
-    return c
-}
-
-/// Common schedules, offered wherever a cron schedule is set (UTC).
-let svcCronPresets: [(String, String)] = [
-    ("Every 15 minutes", "*/15 * * * *"), ("Hourly", "0 * * * *"), ("Daily at 03:00", "0 3 * * *"), ("Weekly", "0 3 * * 1"),
-]
-
 /// Backup schedules in words (lib/backupSchedule.ts).
 let svcBackupPresets: [(id: String, label: String, cron: String)] = [
     ("daily", "Every day", "17 3 * * *"), ("six-hours", "Every 6 hours", "17 */6 * * *"),
@@ -76,12 +26,7 @@ func svcDescribeBackup(_ cron: String?) -> String {
     svcBackupPresets.first { $0.cron == (cron ?? "").trimmingCharacters(in: .whitespaces) }.map { $0.label.lowercased() } ?? "on \(cron ?? "")"
 }
 
-/// A domain's state in words (lib/domainState.ts): only "live" is the good state.
-func svcDomainState(_ d: SvcDomain) -> (label: String, tone: SvcTone) {
-    svcDNSState(d.dns?.state, provider: d.dns?.provider)
-}
-
-/// The same, from a DNS state and the provider it points to (dnsState).
+/// A domain's state in words, from what its DNS says and the provider it points to (dnsState).
 func svcDNSState(_ state: String?, provider: String?) -> (label: String, tone: SvcTone) {
     switch state {
     case "live": ("Live", .success)
@@ -96,14 +41,6 @@ func svcDNSState(_ state: String?, provider: String?) -> (label: String, tone: S
 }
 
 enum SvcTone { case success, warning, danger, neutral }
-
-/// The windows a domain's rate limit is set in (lib/rateLimit.ts).
-let svcRateWindows: [(seconds: Int, label: String, short: String)] = [(1, "second", "s"), (60, "minute", "min"), (3600, "hour", "h")]
-
-func svcRateLabel(_ rl: SvcRateLimit) -> String {
-    let w = svcRateWindows.first { $0.seconds == rl.windowSeconds }
-    return "\(rl.requests.formatted())/\(w?.short ?? "\(rl.windowSeconds)s")"
-}
 
 /// A repository as the dashboard names it (lib/github.ts).
 enum SvcRepo {

@@ -37,75 +37,6 @@ struct SvcServiceChanges: Decodable, Sendable {
 
 // MARK: Networking
 
-struct SvcRateLimit: Codable, Sendable, Hashable {
-    let requests: Int
-    let windowSeconds: Int
-}
-
-struct SvcCfRecord: Decodable, Sendable, Hashable {
-    let id: String?
-    let type: String
-    let name: String
-    let content: String
-    let proxied: Bool
-}
-
-/// A public domain of a service, with what its DNS says (GET /services/{id}/domains).
-struct SvcDomain: Decodable, Sendable, Identifiable {
-    struct DNS: Decodable, Sendable {
-        let state: String?
-        let detail: String?
-        let found: [String]?
-        let checkedAt: Date?
-        let certExpiresAt: Date?
-        let provider: String?
-        let dnsHost: String?
-    }
-    struct Record: Decodable, Sendable, Hashable {
-        let type: String
-        let name: String
-        let value: String
-    }
-    struct Cloudflare: Decodable, Sendable {
-        let appliedAt: Date?
-        let created: [SvcCfRecord]?
-        let previous: [SvcCfRecord]?
-        let zone: String?
-    }
-    let id: UUID
-    let hostname: String
-    let kind: String
-    let targetPort: Int?
-    let protected: Bool?
-    let rateLimit: SvcRateLimit?
-    let records: [Record]?
-    let dns: DNS?
-    let cloudflare: Cloudflare?
-    let cloudflareZone: String?
-
-    var isProtected: Bool { protected == true }
-    /// Its name on the computer a private installation runs on (ADR 0099), until it is published.
-    let localHostname: String?
-    var shown: String { localHostname ?? hostname }
-    func url(_ installation: Installation) -> URL? { installation.url(hostname, localHostname: localHostname) }
-    func address(_ installation: Installation) -> String { installation.address(hostname, localHostname: localHostname) }
-}
-
-/// What Servera would change in Cloudflare to set a domain up (GET /domains/{id}/cloudflare).
-struct SvcCloudflarePlan: Decodable, Sendable {
-    struct Change: Decodable, Sendable {
-        let action: String
-        let before: SvcCfRecord?
-        let after: SvcCfRecord?
-    }
-    let changes: [Change]?
-    let done: Bool
-    let hash: String
-    let zone: String
-}
-
-struct SvcCloudflareStatus: Decodable, Sendable { let connected: Bool }
-
 struct SvcTCPProxy: Decodable, Sendable, Identifiable {
     let id: UUID
     let domain: String
@@ -143,8 +74,6 @@ struct SvcBackup: Decodable, Sendable, Identifiable {
     let offsiteDetail: String?
 }
 
-struct SvcRecovery: Decodable, Sendable { let offsite: Bool? }
-
 /// GET /projects/{id}/observability: values over time, one series per volume for "disk".
 struct SvcSeriesResult: Decodable, Sendable {
     struct Series: Decodable, Sendable {
@@ -174,78 +103,7 @@ struct SvcNode: Decodable, Sendable, Identifiable {
     let capacity: Capacity?
 }
 
-struct SvcMoveResult: Decodable, Sendable { let node: String }
-
-struct SvcImageUpdateInfo: Decodable, Sendable {
-    let serviceId: UUID
-    let image: String
-    let currentDigest: String?
-    let currentVersion: String?
-    let latestDigest: String?
-    let latestVersion: String?
-    let foundAt: Date
-}
-
-/// The exact image a deployment runs, from GET /deployments/{id}.
-struct SvcDeploymentDigest: Decodable, Sendable {
-    struct Inner: Decodable, Sendable {
-        struct Source: Decodable, Sendable { let digest: String?; let image: String? }
-        let source: Source?
-    }
-    let deployment: Inner
-}
-
-struct SvcRuntime: Decodable, Sendable {
-    let key: String
-    let name: String
-    let version: String
-}
-
-struct SvcGitRepo: Decodable, Sendable, Identifiable {
-    let fullName: String
-    let provider: String?
-    let cloneUrl: String?
-    let connection: String?
-    let defaultBranch: String?
-    let `private`: Bool?
-    let pushedAt: Date?
-
-    /// What a picked repository becomes in a service's source: GitHub's owner/name, or the address.
-    var source: String { provider != nil && provider != "github" && !(cloneUrl ?? "").isEmpty ? cloneUrl! : fullName }
-    var id: String { source }
-}
-
-struct SvcBranches: Decodable, Sendable {
-    let branches: [String]?
-    let defaultBranch: String?
-}
-
 struct SvcRegistries: Decodable, Sendable {
     struct Credential: Decodable, Sendable { let registry: String; let username: String }
     let registries: [Credential]?
-}
-
-// MARK: Alerts
-
-struct SvcMonitor: Decodable, Sendable, Identifiable {
-    let id: UUID
-    let metric: String
-    let comparison: String
-    let threshold: Double
-    let durationMinutes: Int
-    let enabled: Bool
-    let state: String
-    let lastValue: Double?
-}
-
-struct SvcMonitors: Decodable, Sendable {
-    let monitors: [SvcMonitor]
-    let metrics: [String: String]
-}
-
-struct SvcCreateMonitor: Encodable, Sendable {
-    let metric: String
-    let comparison: String
-    let threshold: Double
-    let durationMinutes: Int
 }
