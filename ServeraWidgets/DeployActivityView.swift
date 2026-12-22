@@ -16,14 +16,15 @@ struct DeployLine: View {
                     Text(attributes.service).truncationMode(.middle)
                     Text(phase.said).fixedSize()
                 }
-                .font(.system(size: 17, weight: .semibold)).tracking(-0.2).foregroundStyle(.fg).lineLimit(1)
+                .scaledFont(17, .semibold).tracking(-0.2).foregroundStyle(.fg).lineLimit(1)
                 .accessibilityElement(children: .combine)
-                if let under { under.font(.system(size: 15)).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(1) }
+                if let under { under.monospacedDigit().scaledFont(15).foregroundStyle(.fgMuted).lineLimit(1) }
             }
             .contentTransition(.opacity)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: 42)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     /// "Building · 0:42" while it works, counting by itself; then "1 min 12 s", or "After 1 min 12 s" where

@@ -21,6 +21,8 @@ struct StatusView: View {
             default: small
             }
         }
+        // The largest at which every line still fits.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .widgetURL(glance.link)
     }
 
@@ -32,10 +34,10 @@ struct StatusView: View {
     private func top(count: Bool = false) -> some View {
         HStack(spacing: 8) {
             Mark().frame(width: 20, height: 20).foregroundStyle(ink(.fg)).widgetAccentable()
-            if let name = glance.name { Text(name).font(.system(size: 12, weight: .medium)).foregroundStyle(ink(.fgSubtle)).lineLimit(1).truncationMode(.middle) }
+            if let name = glance.name { Text(name).scaledFont(12, .medium).foregroundStyle(ink(.fgSubtle)).lineLimit(1).truncationMode(.middle) }
             Spacer(minLength: 0)
             if count {
-                Text(glance.headline).font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(ink(.fgMuted)).fixedSize()
+                Text(glance.headline).scaledFont(13, .medium).monospacedDigit().foregroundStyle(ink(.fgMuted)).fixedSize()
             } else {
                 Lamp(tone: glance.word.tone, size: 10)
             }
@@ -55,12 +57,12 @@ struct StatusView: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(glance.headline)
-                .font(.system(size: grounded ? 20 : 26, weight: .semibold))
+                .scaledFont(grounded ? 20 : 26, .semibold)
                 .tracking(-0.3)
                 .foregroundStyle(ink(.fg))
                 .lineLimit(glance.count == 1 ? 2 : 1)
                 .minimumScaleFactor(0.75)
-            if !glance.lines.isEmpty { lines(glance.lines).font(.system(size: 13)).foregroundStyle(ink(.fgMuted)) }
+            if !glance.lines.isEmpty { lines(glance.lines).scaledFont(13).foregroundStyle(ink(.fgMuted)) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
@@ -113,14 +115,14 @@ struct StatusView: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Lamp(tone: need.broken ? .danger : .warning, size: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1.5 }
             VStack(alignment: .leading, spacing: 1) {
-                Text(need.title).font(.system(size: 15, weight: .medium)).foregroundStyle(ink(.fg))
+                Text(need.title).scaledFont(15, .medium).foregroundStyle(ink(.fg))
                 if why, let line = need.line {
                     // Half a name says nothing: where both do not fit, the reason stands alone.
                     ViewThatFits(in: .horizontal) {
                         Text(line)
                         Text(need.reason ?? line)
                     }
-                    .font(.system(size: 13)).foregroundStyle(ink(.fgMuted))
+                    .scaledFont(13).foregroundStyle(ink(.fgMuted))
                 }
             }
             .lineLimit(1)
@@ -135,7 +137,7 @@ struct StatusView: View {
             ForEach(glance.facts.prefix(4), id: \.self) { fact in
                 HStack(spacing: size * 0.55) {
                     DSIcon(.check, size: size, stroke: 2.5).foregroundStyle(ink(.success)).widgetAccentable()
-                    Text(fact).font(.system(size: size)).foregroundStyle(ink(.fgMuted)).lineLimit(1)
+                    Text(fact).scaledFont(size).foregroundStyle(ink(.fgMuted)).lineLimit(1)
                 }
             }
         }
@@ -217,4 +219,17 @@ struct Lamp: View {
         case .change: .change
         }
     }
+}
+
+/// A size of the design that grows with the reader's own text size.
+private struct ScaledFont: ViewModifier {
+    @ScaledMetric(relativeTo: .body) private var scale = 1.0
+    let size: CGFloat
+    let weight: Font.Weight
+
+    func body(content: Content) -> some View { content.font(.system(size: size * scale, weight: weight)) }
+}
+
+extension View {
+    func scaledFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View { modifier(ScaledFont(size: size, weight: weight)) }
 }
