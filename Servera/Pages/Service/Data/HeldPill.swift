@@ -53,6 +53,8 @@ struct HeldPill: View {
                 .padding(.trailing, 6)
                 .padding(.vertical, Size.target > 40 ? 0 : 6)
                 .glass()
+                // It has one height, as its buttons, and all of it stays on the screen.
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if let applied = desk.applied {
                 HStack(spacing: 10) {
@@ -86,7 +88,7 @@ struct HeldPill: View {
 private struct Meanwhile: View {
     let met: [TableEdits.Met]
     let desk: DataDesk
-    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.isWide) private var wide
 
     /// As many values as are read at a glance; the rest is counted.
     private static let shown = 4
@@ -100,14 +102,15 @@ private struct Meanwhile: View {
             if !values.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(values.prefix(Self.shown).enumerated()), id: \.offset) { _, v in
-                        // A long name leaves the values their part of the line; in very large type it has its own.
-                        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
-                        layout {
-                            Text(v.0).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle)
-                            HStack(spacing: 8) {
-                                value(v.1.theirs, mine: false)
-                                Icon(.arrowRight, size: 14).foregroundStyle(.fgSubtle).accessibilityLabel("to")
-                                value(v.1.mine, mine: true)
+                        // Where one line does not hold them, the values have a line of their own under the name.
+                        Group {
+                            if wide {
+                                HStack(spacing: 8) { name(v.0); both(v.1) }
+                            } else {
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: 8) { name(v.0); both(v.1) }
+                                    VStack(alignment: .leading, spacing: 2) { name(v.0); both(v.1) }
+                                }
                             }
                         }
                         .accessibilityElement(children: .combine)
@@ -121,6 +124,16 @@ private struct Meanwhile: View {
                 if !values.isEmpty { Button("Use Mine") { Task { await desk.settle(mine: true) } }.buttonStyle(.pill(.secondary, .small)) }
                 Button(values.isEmpty ? "Discard My Change" : "Keep Theirs") { Task { await desk.settle(mine: false) } }.buttonStyle(.pill(.secondary, .small))
             }
+        }
+    }
+
+    private func name(_ text: String) -> some View { Text(text).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle) }
+
+    private func both(_ values: TableEdits.Met.Value) -> some View {
+        HStack(spacing: 8) {
+            value(values.theirs, mine: false)
+            Icon(.arrowRight, size: 14).foregroundStyle(.fgSubtle).accessibilityLabel("to")
+            value(values.mine, mine: true)
         }
     }
 
