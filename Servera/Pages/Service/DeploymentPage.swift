@@ -14,6 +14,7 @@ struct DeploymentPage: View {
     @State private var today: JSONValue?
     @State private var people = DeployPeople()
     /// The step whose part of the log is in view; nil for all of it.
+    @Environment(\.dynamicTypeSize) private var large
     @State private var step: DeployStep.Kind?
     @State private var searching = false
     @State private var query = ""
@@ -109,7 +110,7 @@ struct DeploymentPage: View {
     private func facts(_ d: Deployment) -> some View {
         TimelineView(.periodic(from: .now, by: 30)) { time in
             let who = d.who(people.name(d, session: session))
-            HStack(spacing: 0) {
+            (large.isAccessibilitySize ? AnyLayout(FlowRow(spacing: 0, lines: 0)) : AnyLayout(HStackLayout(spacing: 0))) {
                 Text([who, wide ? d.branch : nil].compactMap { $0 }.joined(separator: " · ")).lineLimit(1)
                 if let sha = d.shortSHA, !sha.isEmpty {
                     Text(" · ")
