@@ -106,7 +106,10 @@ struct LogPlaces<Head: View, Lines: View, Detail: View>: View {
         }
         .overlay {
             if wide, !beside, let open {
-                detail(open, false).padding(.top, 8).background { Rectangle().fill(.bg) }.transition(.opacity)
+                detail(open, false).padding(.top, 8)
+                    // The lines go to the very edge, so what covers them does too.
+                    .background { Rectangle().fill(.bg).ignoresSafeArea(edges: .bottom) }
+                    .transition(.opacity)
             }
         }
         .animation(.surface, value: open == nil)
