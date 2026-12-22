@@ -239,7 +239,7 @@ private struct WorkspaceRows: View {
                 only ? "It is your only workspace. Make another one first." : nil,
                 projects > 0 ? "It has \(Format.plural(projects, "project")). Move or delete \(projects == 1 ? "it" : "them") first." : nil,
             ].compactMap { $0 }.joined(separator: " "), closes: false) { EmptyView() } footer: {
-                Button("Done") { open = nil }.modifier(MainDialogButton())
+                Button("Done") { open = nil }.modifier(MainDialogButton(leaves: true))
             }
         }
     }

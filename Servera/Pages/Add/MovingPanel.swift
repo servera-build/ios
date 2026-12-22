@@ -396,7 +396,7 @@ private struct TokenQuestionFrame: View {
 
     @ViewBuilder
     private var footer: some View {
-        Button("Cancel") { dismiss() }.dialogButton()
+        Button("Cancel") { dismiss() }.dialogButton(leaves: true)
         WorkButton(action, .primary, action: perform).dialogButton().disabled(asks && token.isBlank).keyboardShortcut(.defaultAction)
     }
 }

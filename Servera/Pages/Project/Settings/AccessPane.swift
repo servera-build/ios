@@ -177,7 +177,7 @@ private struct TokenDialog: View {
                 }
                 .onChange(of: name) { problem = nil }
             } footer: {
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
                 WorkButton("Create", .primary) { await create() }.disabled(trimmed.isEmpty)
             }
         }

@@ -92,7 +92,7 @@ private struct CloudflareDialog: View {
                 }
             }
         } footer: {
-            Button("Cancel") { if found.connected { step = .zones } else { dismiss() } }.dialogButton()
+            Button("Cancel") { if found.connected { step = .zones } else { dismiss() } }.dialogButton(leaves: !found.connected)
             WorkButton(found.connected ? "Replace" : "Connect", .primary) { await save() }
                 .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .keyboardShortcut(.defaultAction)

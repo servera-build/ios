@@ -202,7 +202,7 @@ private struct ApproveDialog: View {
                 .buttonStyle(.plain)
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Run", .primary) {
                 try await model.approve(request, project)
                 dismiss()

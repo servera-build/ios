@@ -48,7 +48,7 @@ struct ApproveSignInDialog: View {
                     if neat != now { code = neat } else { problem = nil }
                 }
             } footer: {
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
                 WorkButton("Continue", .primary) { await look() }.disabled(code.count != 9).keyboardShortcut(.defaultAction)
             }
             .dialogStep()

@@ -45,7 +45,7 @@ struct NewWorkspace: View {
             }
             .animation(.panel, value: accounts.count)
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Create", .primary) { await create() }.disabled(typed.isEmpty).keyboardShortcut(.defaultAction)
         }
         .task { await load() }

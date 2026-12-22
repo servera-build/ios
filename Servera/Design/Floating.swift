@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // What floats: a dialog, a toast. A menu is always the system's own.
@@ -15,6 +16,8 @@ struct DialogFrame<Content: View, Footer: View>: View {
     var closes = true
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
+    /// One of the buttons at the end closes it: then there is no X, which would be the same twice.
+    @State private var hasWayOut = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.interactiveDismissOff) private var locked
 
@@ -39,7 +42,7 @@ struct DialogFrame<Content: View, Footer: View>: View {
                     if let text { Text(text).type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 0)
-                if closes {
+                if closes, !hasWayOut {
                     IconButton(.x, "Close", size: 20) { dismiss() }
                         .keyboardShortcut(.cancelAction)
                         .disabled(locked)
@@ -51,13 +54,32 @@ struct DialogFrame<Content: View, Footer: View>: View {
             Group(subviews: content) { parts in
                 if !parts.isEmpty { VStack(alignment: .leading, spacing: 0) { parts }.padding(.top, 20) }
             }
+            DialogNotes().padding(.top, 16)
             if Footer.self != EmptyView.self {
                 DialogActions { footer }.padding(.top, 24)
             }
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onPreferenceChange(WayOut.self) { hasWayOut = $0 }
+        // Escape closes it all the same.
+        .background {
+            if closes, hasWayOut { Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).disabled(locked).opacity(0).accessibilityHidden(true) }
+        }
+        .preference(key: SaysNotes.self, value: true)
     }
+}
+
+/// A button at the end of a dialog closes it.
+struct WayOut: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// The dialog says in itself what a toast would say.
+private struct SaysNotes: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 extension DialogFrame {
@@ -116,10 +138,31 @@ enum DialogSize: CGFloat {
 private struct DialogSurface: ViewModifier {
     let size: DialogSize
     let locked: Bool
+    /// Off from the moment it starts to leave.
+    let isOpen: Bool
     @State private var height: CGFloat = 0
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    /// A sheet is a window's own layer: what it floats itself (toasts) comes along.
+    @State private var place = Toasts.Place()
+    @State private var says = false
+    @Environment(\.isWide) private var wide
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var tall
+    #endif
+    @Environment(Toasts.self) private var toasts: Toasts?
+
     func body(content: Content) -> some View {
+        surface(VStack(alignment: .leading, spacing: 0) {
+            content
+            if !says { DialogNotes().padding(.horizontal, 24).padding(.bottom, 24) }
+        })
+        .environment(\.notePlace, isOpen ? place : nil)
+        .onPreferenceChange(SaysNotes.self) { says = $0 }
+        .onAppear { toasts?.show(in: place) }
+        // What was read in it is not said again on the page.
+        .onChange(of: isOpen) { if !isOpen { toasts?.forgetFailures(); toasts?.leave(place) } }
+        .onDisappear { toasts?.leave(place) }
+    }
+
+    private func surface(_ content: some View) -> some View {
         #if os(macOS)
         content
             .modifier(ReturnPresses())
@@ -136,15 +179,66 @@ private struct DialogSurface: ViewModifier {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
+        .modifier(FieldOverKeyboard())
+        // The room under its last button is its own, not the system's on top of it.
+        .ignoresSafeArea(.container, edges: .bottom)
         .modifier(OverGround())
-        .presentationDetents(height > 0 ? [.height(height)] : [.medium])
+        .presentationDetents(height > 0 ? [.height(max(1, height - (wide && tall == .regular ? 0 : Self.homeBar)))] : [.medium])
         .presentationCornerRadius(Corner.dialog)
         .presentationSizing(.form.fitted(horizontal: false, vertical: true))
+        // On a phone on its side too it is as high as what it says.
+        .presentationCompactAdaptation(horizontal: .sheet, vertical: .sheet)
         .interactiveDismissDisabled(locked)
         .environment(\.interactiveDismissOff, locked)
         #endif
     }
+
+    #if os(iOS)
+    /// What a sheet adds under the height it is given.
+    private static var homeBar: CGFloat {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 0
+    }
+    #endif
 }
+
+#if os(iOS)
+/// The system keeps the words that are typed over the keyboard, but not the field round them.
+private struct FieldOverKeyboard: ViewModifier {
+    @State private var top: CGFloat?
+    /// From the words to the edge of their field, and what stays free under it.
+    private static let under: CGFloat = 14 + 16
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(Self.named(UIResponder.keyboardDidShowNotification)) { note in
+                top = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
+                show()
+            }
+            .onReceive(Self.named(UIResponder.keyboardDidHideNotification)) { _ in top = nil }
+            // From one field to the next the keyboard stays, and the system scrolls first.
+            .onReceive(Self.named(UITextField.textDidBeginEditingNotification).merge(with: Self.named(UITextView.textDidBeginEditingNotification))) { _ in
+                guard top != nil else { return }
+                Task { try? await Task.sleep(for: .seconds(0.3)); show() }
+            }
+    }
+
+    private static func named(_ name: Notification.Name) -> NotificationCenter.Publisher { NotificationCenter.default.publisher(for: name) }
+
+    private func show() {
+        guard let top, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
+              let field = window.firstResponder, field.bounds.height < 80,
+              let scroll = sequence(first: field.superview, next: { $0?.superview }).compactMap({ $0 as? UIScrollView }).last else { return }
+        let hidden = field.convert(field.bounds, to: window.screen.coordinateSpace).maxY + Self.under - top
+        if hidden > 1 { scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: scroll.contentOffset.y + hidden), animated: true) }
+    }
+}
+
+private extension UIView {
+    var firstResponder: UIView? {
+        isFirstResponder ? self : subviews.lazy.compactMap(\.firstResponder).first
+    }
+}
+#endif
 
 private struct OverGround: ViewModifier {
     func body(content: Content) -> some View {
@@ -157,12 +251,12 @@ private struct OverGround: ViewModifier {
 extension View {
     /// Asks for something over the page. `locked` keeps it open while it works.
     func dialog(isPresented: Binding<Bool>, size: DialogSize = .medium, locked: Bool = false, @ViewBuilder content: @escaping () -> some View) -> some View {
-        sheet(isPresented: isPresented) { content().modifier(DialogSurface(size: size, locked: locked)).modifier(ToastLayer()) }
+        sheet(isPresented: isPresented) { content().modifier(DialogSurface(size: size, locked: locked, isOpen: isPresented.wrappedValue)) }
     }
 
     func dialog<Item: Identifiable>(item: Binding<Item?>, size: DialogSize = .medium, locked: Bool = false,
                                     @ViewBuilder content: @escaping (Item) -> some View) -> some View {
-        sheet(item: item) { content($0).modifier(DialogSurface(size: size, locked: locked)).modifier(ToastLayer()) }
+        sheet(item: item) { content($0).modifier(DialogSurface(size: size, locked: locked, isOpen: item.wrappedValue != nil)) }
     }
 
     /// The last question before something that matters: what will happen, then Cancel and the action.
@@ -232,7 +326,7 @@ struct QuestionFrame: View {
                     .padding(.top, details == nil && typing == nil ? 0 : 16)
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton(action, danger ? .danger : .primary, action: work)
                 .dialogButton()
                 .disabled(typing != nil && typed != typing)
@@ -261,8 +355,8 @@ private struct DialogButton: ViewModifier {
 }
 
 extension View {
-    /// A plain button at the end of a dialog, as its width asks.
-    func dialogButton() -> some View { modifier(DialogButton()) }
+    /// A plain button at the end of a dialog, as its width asks. One that `leaves` closes it.
+    func dialogButton(leaves: Bool = false) -> some View { modifier(DialogButton()).preference(key: WayOut.self, value: leaves) }
 }
 
 // MARK: - Over a laptop's page
@@ -367,6 +461,44 @@ final class Toasts {
     func fail(_ text: String) { show(text, tone: .danger) }
 
     func remove(_ id: UUID) { withAnimation(.leave) { notes.removeAll { $0.id == id } } }
+
+    /// They were read, or what they are about is tried again.
+    func forgetFailures() {
+        guard notes.contains(where: { $0.tone == .danger && !$0.news }) else { return }
+        withAnimation(.leave) { notes.removeAll { $0.tone == .danger && !$0.news } }
+    }
+}
+
+extension EnvironmentValues {
+    /// Where the notes of the dialog this is in go.
+    @Entry var notePlace: Toasts.Place?
+}
+
+/// The notes of a dialog, as lines over its buttons: a toast would lie on them, or on the field one types in.
+private struct DialogNotes: View {
+    @Environment(\.notePlace) private var place
+    @Environment(Toasts.self) private var toasts: Toasts?
+
+    var body: some View {
+        let notes = place.flatMap { toasts?.notes(in: $0, page: false) } ?? []
+        if !notes.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(notes) { note in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(note.text).foregroundStyle(note.tone == .danger ? .danger : .fg).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        if let title = note.actionTitle {
+                            Button(title) { note.action?(); toasts?.remove(note.id) }.buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(.fg)
+                        }
+                    }
+                    .type(.body)
+                    .transition(.opacity)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.updatesFrequently)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 }
 
 /// Where toasts show: at the foot, on a wide window in its right corner, as the dashboard has them.

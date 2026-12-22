@@ -18,17 +18,19 @@ struct ServiceStage: View {
 
     var body: some View {
         ZStack {
-            // On a phone these are steps of their own.
-            if place.terminal, wide {
-                TerminalPage(project: project, item: item)
-            } else if let deployment = place.deployment, wide {
-                DeploymentPage(project: project, item: item, deployment: deployment)
-            } else {
-                page
+            ZStack {
+                // On a phone these are steps of their own.
+                if place.terminal, wide {
+                    TerminalPage(project: project, item: item)
+                } else if let deployment = place.deployment, wide {
+                    DeploymentPage(project: project, item: item, deployment: deployment)
+                } else {
+                    page
+                }
             }
+            .id(current)
+            .transition(.opacity)
         }
-        .transition(.opacity)
-        .id(current)
         .animation(.surface, value: current)
         .onPreferenceChange(OwnFoot.self) { ownFoot = $0 }
         .overlay(alignment: .bottom) { if !ownFoot { ChangesPill(project: project, only: item.id).padding(.bottom, wide ? 24 : 12) } }

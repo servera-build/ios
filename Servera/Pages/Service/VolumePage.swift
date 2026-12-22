@@ -143,7 +143,7 @@ private struct MoveVolumeDialog: View {
                     .type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Move", .primary) {
                 guard let target else { return }
                 let moved: Moved = try await project.client.call("POST", "/services/\(item.id.uuidString)/move", query: project.query, body: Target(nodeId: target.id))

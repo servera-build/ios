@@ -135,7 +135,7 @@ struct ThisMacForm: View {
             Text(why).type(.body).foregroundStyle(.fgMuted)
             DialogActions {
                 action()
-                Button("Close") { dismiss() }.dialogButton()
+                Button("Close") { dismiss() }.dialogButton(leaves: true)
             }
         }
     }
@@ -160,7 +160,7 @@ struct ThisMacForm: View {
                 Toggle(isOn: $keepAwake) { EmptyView() }.toggleStyle(.design).accessibilityLabel("Keep this Mac awake")
             }
             DialogActions {
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
                 WorkButton("Use This Mac", .primary) { try await use() }.disabled(!valid).keyboardShortcut(.defaultAction)
             }
             .padding(.top, 4)

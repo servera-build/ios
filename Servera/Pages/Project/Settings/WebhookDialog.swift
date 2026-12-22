@@ -72,7 +72,7 @@ struct WebhookDialog: View {
                     Button("Add Header", action: addHeader).buttonStyle(.pill(.ghost)).padding(.leading, -24)
                         .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
                 }
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
                 WorkButton(webhook == nil ? "Add" : "Save", .primary) { await save() }.disabled(webhook == nil && trimmed.isEmpty)
             }
         }

@@ -256,7 +256,7 @@ struct RegistryForm: View {
                 if let problem { TroubleNote(problem.problem, error: problem.error ?? "The sign-in failed") }
             }
         } footer: {
-            Button(back == nil ? "Cancel" : "Back") { if let back { back() } else { dismiss() } }.dialogButton()
+            Button(back == nil ? "Cancel" : "Back") { if let back { back() } else { dismiss() } }.dialogButton(leaves: back == nil)
             if problem?.problem != nil { WorkButton("Save Anyway") { await save(skipCheck: true) } }
             WorkButton(registry == nil ? "Connect" : "Save", .primary) { await save(skipCheck: false) }.disabled(!ready).keyboardShortcut(.defaultAction)
         }

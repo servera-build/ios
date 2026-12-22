@@ -308,7 +308,7 @@ private struct WorkspacesDialog: View {
                 RedLine(failure)
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Save", .primary) { await save() }.keyboardShortcut(.defaultAction)
         }
     }

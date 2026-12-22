@@ -273,7 +273,7 @@ private struct MoveProjectDialog: View {
                 }
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Move", .primary) {
                 guard let target else { return }
                 try await project.client.send("POST", "/projects/\(project.id.uuidString)/move", body: ["workspaceId": target.id.uuidString.lowercased()])

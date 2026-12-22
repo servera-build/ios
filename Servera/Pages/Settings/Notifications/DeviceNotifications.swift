@@ -159,7 +159,7 @@ private struct DeviceEvents: View {
             DialogList(cap: 480) { list }
         } footer: {
             WorkButton("Send a Test", done: "Sent") { try await session.client.post("/devices/current/notifications/test") }
-            Button("Done") { dismiss() }.modifier(MainDialogButton())
+            Button("Done") { dismiss() }.modifier(MainDialogButton(leaves: true))
         }
     }
 

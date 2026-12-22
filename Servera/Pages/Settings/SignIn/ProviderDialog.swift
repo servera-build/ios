@@ -107,7 +107,7 @@ private struct ProviderSheet: View {
                 Link("Guide", destination: URL(string: "https://github.com/servera-build/servera/blob/main/docs/guides/sign-in.md")!).buttonStyle(.pill(.ghost))
                 Button("Back", action: back).dialogButton()
             } else {
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             }
             WorkButton(provider == nil ? "Add Provider" : "Save", .primary) { await save() }.disabled(!form.complete(preset, saved: provider)).keyboardShortcut(.defaultAction)
         }

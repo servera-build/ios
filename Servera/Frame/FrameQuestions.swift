@@ -160,7 +160,7 @@ private struct NewWorkspaceDialog: View {
                 }
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Create", .primary) { try await create() }.disabled(named.isEmpty)
         }
         .onChange(of: name) { if name.count > 60 { name = String(name.prefix(60)) } }

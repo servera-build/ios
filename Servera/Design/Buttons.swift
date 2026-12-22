@@ -30,6 +30,10 @@ private struct Pill<Label: View>: View {
     @State private var hovered = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.isWorking) private var working
+    @Environment(\.dynamicTypeSize) private var size
+
+    /// The one button under a form or on an empty page has the room to grow with its words.
+    private var grows: Bool { scale == .tall && size > .xxLarge }
 
     private var height: CGFloat {
         switch scale {
@@ -66,13 +70,15 @@ private struct Pill<Label: View>: View {
         label
             .labelStyle(PillLabelStyle(gap: scale == .small ? 6 : 8))
             .type(scale == .small ? .caption : scale == .tall ? .lead : .body, .medium)
-            .lineLimit(1)
-            // It has one height, so its words stop growing where they would leave it.
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .lineLimit(grows ? 3 : 1)
+            .multilineTextAlignment(.center)
+            // The others have one height, so their words stop growing where they would leave it.
+            .dynamicTypeSize(...(scale == .tall ? DynamicTypeSize.accessibility5 : .xxLarge))
             .foregroundStyle(ink)
+            .padding(.vertical, grows ? 10 : 0)
             .padding(.horizontal, scale == .small ? 14 : scale == .tall ? 20 : 16)
             .frame(maxWidth: fill ? .infinity : nil)
-            .frame(height: height)
+            .frame(minHeight: height, maxHeight: grows ? nil : height)
             .background { if let ground { Capsule().fill(ground) } }
             .contentShape(.capsule)
             .opacity(!enabled && !working && kind != .primary && kind != .danger ? 0.5 : 1)
@@ -80,7 +86,7 @@ private struct Pill<Label: View>: View {
             .animation(.press, value: pressed)
             .animation(.press, value: hovered)
             .onHover { hovered = $0 }
-            .fixedSize(horizontal: !fill, vertical: true)
+            .fixedSize(horizontal: !fill && !grows, vertical: true)
             // A small one still takes a finger.
             .frame(minHeight: scale == .small ? Size.target : nil)
     }
@@ -163,6 +169,8 @@ struct WorkButton: View {
     private func press() {
         guard !working, !finished else { return }
         working = true
+        // What went wrong before is being tried again.
+        toasts?.forgetFailures()
         Task {
             do {
                 try await (latest.action ?? action)()
@@ -182,10 +190,12 @@ struct WorkButton: View {
 
 /// A dialog's main button where there is no work to wait for: "Done".
 struct MainDialogButton: ViewModifier {
+    /// It closes the dialog and does nothing else.
+    var leaves = false
     @Environment(\.fillsActions) private var fills
 
     func body(content: Content) -> some View {
-        content.buttonStyle(.pill(.primary, fills ? .tall : .regular, fill: fills)).keyboardShortcut(.defaultAction)
+        content.buttonStyle(.pill(.primary, fills ? .tall : .regular, fill: fills)).keyboardShortcut(.defaultAction).preference(key: WayOut.self, value: leaves)
     }
 }
 

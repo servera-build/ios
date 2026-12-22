@@ -56,7 +56,7 @@ struct SwitchDialog: View {
             if !steps.isEmpty, plan?.blocker == nil {
                 Text("If it fails, Railway goes on as before").type(.caption).foregroundStyle(.fgMuted).frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
             }
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton(leads ? "Switch" : pause ? "Pause and Copy" : "Copy", .primary) { await begin(pause) }
                 .dialogButton()
                 .keyboardShortcut(.defaultAction)

@@ -82,7 +82,7 @@ private struct AddStandby: View {
                 if let failure { Trouble(failure) }
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Add Standby", .primary) {
                 failure = nil
                 do { try await settings.addStandby(); dismiss() } catch { failure = error.localizedDescription }

@@ -53,7 +53,7 @@ struct PasswordDialog: View {
                 if let failure, about == .all { Problem(failure) }
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Change", .primary) { await change() }.disabled(!ready).keyboardShortcut(.defaultAction)
         }
         .modifier(Asking(proof: $proof))

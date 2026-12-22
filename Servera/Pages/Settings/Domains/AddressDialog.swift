@@ -98,7 +98,7 @@ private struct NamesStep: View {
             }
         } footer: {
             if wide, !each { Button("Choose Each Name", action: chooseEach).buttonStyle(.pill(.ghost)).modifier(AsideButton()) }
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Continue", .primary) { await stage() }.disabled(check?.valid != true).keyboardShortcut(.defaultAction)
         }
         // Asked a moment after typing stops: a name half typed is not worth asking about.
@@ -172,7 +172,7 @@ private struct RecordsStep: View {
             if wide { table } else { list }
         } footer: {
             CancelMove(changed: changed)
-            Button("Close") { dismiss() }.dialogButton()
+            Button("Close") { dismiss() }.dialogButton(leaves: true)
         }
         .animation(.surface, value: names)
     }
@@ -325,7 +325,7 @@ private struct MoveStep: View {
                 }
             } footer: {
                 CancelMove(changed: changed)
-                Button("Not Now") { dismiss() }.dialogButton()
+                Button("Not Now") { dismiss() }.dialogButton(leaves: true)
                 WorkButton("Move", .primary) { await commit() }.disabled(proof.password.isEmpty || (tellFirst && !told)).keyboardShortcut(.defaultAction)
             }
             .task { if panelMoves, let nodes: [Empty] = try? await session.client.get("/nodes") { servers = nodes.count } }

@@ -47,7 +47,7 @@ struct GroupsDialog: View {
             }
             .animation(.panel, value: named.isEmpty)
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Save", .primary) { await save() }.keyboardShortcut(.defaultAction)
         }
         .modifier(Asking(proof: $proof))

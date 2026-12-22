@@ -26,7 +26,7 @@ struct ConnectSheet: View {
             }
             .animation(.surface, value: failure)
         } footer: {
-            Button(over ? "Close" : "Cancel") { dismiss() }.dialogButton()
+            Button(over ? "Close" : "Cancel") { dismiss() }.dialogButton(leaves: true)
             if !over {
                 WorkButton(failure == nil ? "Connect" : "Try Again", .primary, action: connect)
                     .dialogButton()

@@ -82,7 +82,7 @@ private struct SetUpTwoStep: View {
                 .frame(maxWidth: .infinity)
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             if starting == nil { WorkButton("Turn On", .primary) { try await enable() }.disabled(code.count != 6).keyboardShortcut(.defaultAction) }
         }
         .modifier(Asking(proof: $proof))
@@ -140,7 +140,7 @@ private struct ConfirmTwoStep: View {
                 if let failure { Problem(failure) }
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton(turnsOff ? "Turn Off" : "Make New Codes", turnsOff ? .danger : .primary) { await run() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!identity.ready)

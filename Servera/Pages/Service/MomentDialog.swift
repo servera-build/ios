@@ -69,7 +69,7 @@ struct MomentDialog: View {
                 .padding(.bottom, -8)
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Restore", .primary) {
                 guard wrong == nil, await confirmsRestore(name) else { return }
                 dismiss()

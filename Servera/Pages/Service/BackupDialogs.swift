@@ -61,7 +61,7 @@ struct RestoreBackupDialog: View {
                         .opacity(subject.running ? 1 : 0.5)
                 }
             } footer: {
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
                 WorkButton("Restore", replaces ? .danger : .primary) {
                     guard await confirmsRestore(subject.name) else { return }
                     dismiss()
@@ -105,7 +105,7 @@ struct RestoreFromList: View {
                     .type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Restore", .danger) {
                 guard let backup = list.first(where: { $0.id == chosen }), await confirmsRestore(subject.name) else { return }
                 dismiss()
@@ -142,7 +142,7 @@ struct RestoreTestsDialog: View {
                 }
             }
         } footer: {
-            Button("Close") { dismiss() }.dialogButton()
+            Button("Close") { dismiss() }.dialogButton(leaves: true)
             if member { WorkButton(keeper.testing ? "Testing…" : "Test Now", .primary) { await keeper.test(toasts: toasts) }.disabled(!possible || keeper.testing) }
         }
     }
@@ -182,7 +182,7 @@ struct ImportDataDialog: View {
                     .onChange(of: address) { wrong = false }
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Import", .danger) {
                 guard written.contains(/^[a-z+]+:\/\/\S+$/.ignoresCase()) else { return wrong = true }
                 guard await confirmsRestore(subject.name) else { return }
@@ -217,7 +217,7 @@ struct ScheduleDialog: View {
                     #endif
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Save", .primary) { finish() }.disabled(first == nil).keyboardShortcut(.defaultAction)
         }
     }
