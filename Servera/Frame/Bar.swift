@@ -313,31 +313,19 @@ struct BarButton: View {
     }
 }
 
-/// The page fades out under the bar.
+/// The page fades out under the bar, whatever the system has above it.
 struct BarFade: View {
-    /// The bar's height, where it stands inside the safe area.
-    var bar: CGFloat = 0
+    /// The bar lies over the page here, below what the system keeps clear.
+    var over: CGFloat = 0
 
     var body: some View {
-        fade
-            .frame(maxHeight: .infinity, alignment: .top)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    #if os(macOS)
-    private var fade: some View {
-        LinearGradient(stops: [.init(color: Ink.bg.color(), location: 0.65), .init(color: Ink.bg.color().opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-            .frame(height: 80)
-            .frame(maxHeight: .infinity, alignment: .top)
-            .ignoresSafeArea()
-    }
-    #else
-    private var fade: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(.bg).frame(height: max(bar, 1)).background { Rectangle().fill(.bg).ignoresSafeArea(edges: .top) }
-            LinearGradient(colors: [Ink.bg.color(), Ink.bg.color().opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 16)
+        GeometryReader { geo in
+            let bar = geo.safeAreaInsets.top + over, height = bar + (over > 0 ? 16 : 28)
+            LinearGradient(stops: [.init(color: Ink.bg.color(), location: max(0, bar - 4) / height), .init(color: Ink.bg.color().opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: height)
+                .ignoresSafeArea()
         }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
-    #endif
 }
