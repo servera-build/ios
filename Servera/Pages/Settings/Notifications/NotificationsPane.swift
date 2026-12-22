@@ -139,6 +139,7 @@ private struct ChannelRow: View {
     private var problem: String? { channel.lastError.isEmpty ? nil : channel.lastProblem?.line ?? setPlainError(channel.lastError) }
 
     private func test() async {
+        guard !testing else { return }
         testing = true
         do {
             let result: SetCheckResult = try await session.client.call("POST", "/settings/notifications/\(channel.id)/test")

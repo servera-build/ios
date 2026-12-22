@@ -114,7 +114,7 @@ struct APIClient: Sendable {
     /// Asks, and gives the answer as it came; a refusal is thrown in the installation's own words.
     private func ask<B: Encodable>(_ method: String, _ path: String, query: [String: String], body: B?, headers: [String: String] = [:]) async throws -> (Data, HTTPURLResponse?) {
         var components = URLComponents(url: server.appending(path: "/api/v1" + path), resolvingAgainstBaseURL: false)!
-        if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
         var request = URLRequest(url: components.url!)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -128,12 +128,20 @@ struct APIClient: Sendable {
         #endif
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(body)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            request.httpBody = try encoder.encode(body)
         }
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        if method == "GET" { return try await answer(to: request) }
+        let what = [method, components.url!.absoluteString, token ?? "", headers.sorted { $0.key < $1.key }.map { "\($0): \($1)" }.joined()].map { Data($0.utf8) }
+        return try await OnePress.shared.send(what + [request.httpBody ?? Data()]) { [request] in try await answer(to: request) }
+    }
+
+    private func answer(to request: URLRequest) async throws -> (Data, HTTPURLResponse?) {
         let (data, response): (Data, URLResponse)
         // A question is answered at once; the system waits a minute before it calls that a silence.
-        let late = method == "GET" ? Task { [server] in
+        let late = request.httpMethod == "GET" ? Task { [server] in
             try await Task.sleep(for: .seconds(10))
             Silence.heard(from: server)
         } : nil

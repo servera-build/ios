@@ -393,6 +393,7 @@ private struct BucketBackup: View {
 
     /// `asIs`: also when the backup loses what the bucket no longer has.
     private func run(asIs: Bool = false) async {
+        guard !running else { return }
         withAnimation(.surface) { running = true }
         do {
             try await bucket.project.client.post(bucket.path + "/mirror", query: bucket.project.query.merging(asIs ? ["asIs": "true"] : [:]) { $1 })
