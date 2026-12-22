@@ -4,11 +4,15 @@ import SwiftUI
 /// 0108). It lies over the place one was at, outside the app like the page that signs one in.
 struct ApprovePage: View {
     let id: UUID
-    var body: some View { ApproveQuestion(id: id).id(id) }
+    /// Goes on to the next question, or away.
+    let go: (UUID?) -> Void
+    var body: some View { ApproveQuestion(id: id, go: go).id(id) }
 }
 
 private struct ApproveQuestion: View {
     let id: UUID
+    let go: (UUID?) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var question: Approval?
     /// It could not be read. `gone`: there is none, or it is not theirs to see.
     @State private var unread: (why: String, gone: Bool)?
@@ -19,7 +23,6 @@ private struct ApproveQuestion: View {
     @State private var failure: String?
     /// The next question they can answer, once it is known whether there is one.
     @State private var next: UUID??
-    @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(InstallationModel.self) private var model
     @Environment(\.isWide) private var wide
@@ -42,6 +45,8 @@ private struct ApproveQuestion: View {
                 .multilineTextAlignment(.center)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // So large that the words scroll, they stop under the cross.
+            .padding(.top, textSize.isAccessibilitySize && !wide ? 52 : 0)
         }
         .overlay(alignment: .topLeading) {
             // Wide, the bar has the way back.
@@ -66,6 +71,7 @@ private struct ApproveQuestion: View {
     }
 
     private func top(_ geo: GeometryProxy) -> CGFloat {
+        if textSize.isAccessibilitySize { return wide ? 24 : 0 }
         let above = geo.safeAreaInsets.top
         return max(24, (geo.size.height + above + geo.safeAreaInsets.bottom) / 2 - 190 - above)
     }
@@ -131,7 +137,7 @@ private struct ApproveQuestion: View {
             ApprovePair {
                 if question.canTakeBack { answer("Take Back", false, question) }
                 if let next {
-                    Button("Next Question") { route.settle { $0.page = .question(next) } }.buttonStyle(.pill(.secondary, .tall, fill: true))
+                    Button("Next Question") { go(next) }.buttonStyle(.pill(.secondary, .tall, fill: true))
                 } else { done }
             }
             .padding(.top, 32)
@@ -156,9 +162,12 @@ private struct ApproveQuestion: View {
 
     private func answer(_ title: String, _ allow: Bool, _ question: Approval) -> some View {
         Button { Task { await say(allow, question) } } label: {
-            HStack(spacing: 8) {
-                if answering == allow { Spinner(size: 14) }
-                Text(title)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    if answering == allow { Spinner(size: 14) }
+                    Text(title).fixedSize()
+                }
+                if answering == allow { Text(title).opacity(0).overlay { Spinner(size: 14) } } else { Text(title) }
             }
             // On the narrowest phone "Allow for an Hour" fits beside the other.
             .padding(.horizontal, -8)
@@ -176,7 +185,7 @@ private struct ApproveQuestion: View {
 
     // MARK: Calls
 
-    private func leave() { route.farther() }
+    private func leave() { go(nil) }
 
     private func load() async {
         do {

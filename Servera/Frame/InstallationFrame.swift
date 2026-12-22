@@ -15,9 +15,18 @@ struct InstallationFrame: View {
     @State private var width: CGFloat = 0
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismiss
+    /// This window was opened for a question, and goes with it.
+    private let asks: Bool
+    #endif
 
     init(_ installation: Installation, place: Place = Place()) {
         self.installation = installation
+        #if os(macOS)
+        asks = place.question != nil
+        #endif
         _route = State(initialValue: Route(place))
         _session = State(initialValue: Session(installation: installation))
         _model = State(initialValue: InstallationModel(installation))
@@ -38,7 +47,7 @@ struct InstallationFrame: View {
         // Started without a network: the installation answers now, so it can say who this is.
         .task(id: live.connected) { if live.connected, session.user == nil { await session.load() } }
         #if DEBUG
-        .task { await DebugStart.follow(route, model) }
+        .task { if route.place.question == nil { await DebugStart.follow(route, model) } }
         #endif
         // On a phone only while someone looks: a connection held open in the background is power
         // spent on nothing.
@@ -49,6 +58,7 @@ struct InstallationFrame: View {
         .onChange(of: route.place.project) { if route.place.project == nil { terminals.closeAll() } }
         #if os(macOS)
         .onChange(of: live.revision) { LiveNotifier.shared.poke() }
+        .onChange(of: route.place.question == nil) { if asks, route.place.question == nil { dismiss() } }
         #endif
     }
 
@@ -104,8 +114,22 @@ struct InstallationFrame: View {
         guard MacWindows.shared.leads(route) else { return }
         #endif
         app.errand = nil
+        if let question = errand.place.question, askAlone(question) { return }
         route.follow(errand.place)
         if errand.showsState { route.showingState = true }
+    }
+
+    /// A question does not wait for a dialog to be closed, nor closes it: with something in hand it opens
+    /// over that, on a Mac in a window of its own.
+    private func askAlone(_ question: UUID) -> Bool {
+        #if os(macOS)
+        guard route.isBusy || MacWindows.shared.hasSheet(route) else { return false }
+        openWindow(id: "place", value: MacPlace(installation: installation.id, place: Place(page: .question(question))))
+        return true
+        #else
+        guard route.place.question == nil else { return false }
+        return ApproveSheet.show(question, busy: wide && route.isBusy) { ApproveSheet(question: $0).environment(session).environment(model) }
+        #endif
     }
 
     private func ask() {

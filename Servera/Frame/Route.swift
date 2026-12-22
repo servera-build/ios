@@ -156,8 +156,13 @@ final class Route {
     /// Goes where a link, a row or a notification leads. A question is asked over the place one is at,
     /// and answering it leads back there.
     func follow(_ next: Place) {
-        if let page = next.page, next.question != nil { show(page) } else { go(to: next) }
+        guard let page = next.page, next.question != nil else { return go(to: next) }
+        (searching, showingState) = (false, false)
+        show(page)
     }
+
+    /// Something is begun that a page over it would end.
+    var isBusy: Bool { work != nil || adding != nil || place.page == .newProject }
 
     func show(_ page: FullPage) { go { $0.page = page } }
 
