@@ -340,7 +340,7 @@ private struct Expiry: View {
     static let units: [(value: Int64, label: String)] = [(0, "Never"), (1000, "Seconds"), (60_000, "Minutes"), (3_600_000, "Hours"), (86_400_000, "Days")]
 
     var body: some View {
-        HStack(spacing: 8) {
+        FieldRow(spacing: 8) {
             if unit > 0 {
                 Field("Amount", text: Binding { amount } set: { amount = $0.filter(\.isNumber) })
                     #if os(iOS)
@@ -384,9 +384,9 @@ private struct AddKey: View {
     var body: some View {
         DialogFrame("Add Key") {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 12) {
+                FieldRow {
                     FormField("Key", wants: name.isEmpty ? "Enter a key" : nil) { Field("Key", text: $name, mono: true, focusesFirst: true) }
-                    FormField("Type") { PickerButton("Type", selection: $type, options: Self.types.map { ($0.0, $0.1) }, asField: true) }.frame(width: 132)
+                    FormField("Type") { PickerButton("Type", selection: $type, options: Self.types.map { ($0.0, $0.1) }, asField: true) }.fieldWidth(132)
                 }
                 ForEach(parts, id: \.name) { part in
                     let text = Binding { first[part.name] ?? "" } set: { first[part.name] = $0 }

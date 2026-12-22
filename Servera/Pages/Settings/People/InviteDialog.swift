@@ -44,7 +44,7 @@ struct InviteDialog: View {
         DialogFrame("Invite to \(workspace.name)") {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .top, spacing: 12) {
+                    FieldRow {
                         FormField("Email", error: aboutAddress ? failure?.said : nil, wants: typed.isEmpty ? "Enter an address" : nil) {
                             Field("Email", text: $email, prompt: "name@example.com", wrong: aboutAddress, focusesFirst: true)
                                 .autocorrectionDisabled()
@@ -56,7 +56,7 @@ struct InviteDialog: View {
                         FormField("Role") {
                             PickerButton("Role", selection: $role, options: PeopleRules.roles(for: workspace.role ?? "viewer").map { ($0.role, $0.label) }, asField: true)
                         }
-                        .frame(width: 128)
+                        .fieldWidth(128)
                     }
                     // What is wrong takes its line, so nothing moves.
                     if !aboutAddress { Text(PeopleRules.roles.first { $0.role == role }?.hint ?? "").type(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true) }

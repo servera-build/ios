@@ -357,7 +357,7 @@ struct EmailServerForm: View {
         DialogFrame(title, text: text) {
             VStack(alignment: .leading, spacing: 20) {
                 FormField("Host", wants: input.host.isEmpty ? "Enter the host" : nil) { Field("Host", text: $host, prompt: "smtp.example.com", focusesFirst: !smtp.configured).addressWords() }
-                HStack(alignment: .top, spacing: 16) {
+                FieldRow {
                     FormField("Port", wants: (1..<65536).contains(input.port) ? nil : "From 1 to 65535") {
                         Field("Port", text: Binding(get: { port }, set: { port = $0.filter(\.isNumber) }))
                             #if os(iOS)

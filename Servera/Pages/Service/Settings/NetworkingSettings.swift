@@ -391,7 +391,7 @@ private struct RateLimitDialog: View {
                     removal: domain.rateLimit == nil ? nil : ("Remove Limit", { try await set(0, 0) })) {
             try await set(Int(requests) ?? 0, per)
         } fields: {
-            HStack(alignment: .top, spacing: 12) {
+            FieldRow {
                 FormInput(label: "Requests", text: $requests, keys: .number, focusesFirst: true, check: check, wants: "Enter a number")
                 FormField("Per") { PickerButton("Per", selection: $per, options: windows, asField: true) }
             }

@@ -260,7 +260,7 @@ private struct InstancesDialog: View {
             dismiss()
         } fields: {
             ForEach(more ? Self.entries.indices : 0..<1, id: \.self) { i in
-                HStack(alignment: .top, spacing: 12) {
+                FieldRow {
                     ForEach(Self.entries[i], id: \.key) { entry in
                         FormInput(label: entry.label, text: Binding(get: { text[entry.key] ?? "" }, set: { text[entry.key] = $0 }), prompt: entry.prompt,
                                   unit: entry.unit, keys: .number, check: check(entry))

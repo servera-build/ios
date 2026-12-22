@@ -145,7 +145,7 @@ struct ThisMacForm: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 20) {
             FormField("Name", error: valid || name.isEmpty ? nil : Self.form, wants: valid ? nil : name.isEmpty ? "Enter a name" : Self.form) { Field("Name", text: $name, wrong: !valid && !name.isEmpty) }
-            HStack(alignment: .top, spacing: 12) {
+            FieldRow {
                 FormField("CPU") {
                     PickerButton("CPU", selection: $cpus, options: (1...max(2, HostClient.cores)).map { ($0, "\($0) vCPU") }, asField: true)
                 }

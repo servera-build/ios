@@ -138,7 +138,7 @@ private struct HoursFields: View {
             }
             .sensoryFeedback(.selection, trigger: hours.days)
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
+                FieldRow {
                     FormField("From") { PickerButton("From", selection: $hours.startHour, options: clock, asField: true) }
                     FormField("To") { PickerButton("To", selection: $hours.endHour, options: clock, asField: true) }
                 }

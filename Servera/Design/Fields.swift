@@ -137,6 +137,29 @@ private struct ReturnBeginsLine: ViewModifier {
 }
 #endif
 
+/// Short fields side by side, or under each other where the largest text leaves them no room.
+struct FieldRow<Content: View>: View {
+    var spacing: CGFloat = 12
+    @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 20)) : AnyLayout(HStackLayout(alignment: .top, spacing: spacing))
+        layout { content }
+    }
+}
+
+private struct FieldWidth: ViewModifier {
+    let width: CGFloat
+    @Environment(\.dynamicTypeSize) private var size
+    func body(content: Content) -> some View { content.frame(width: size.isAccessibilitySize ? nil : width) }
+}
+
+extension View {
+    /// How wide a field of a `FieldRow` is as long as it stands beside another.
+    func fieldWidth(_ width: CGFloat) -> some View { modifier(FieldWidth(width: width)) }
+}
+
 /// A field with its name over it, and under it what is wrong or, rarely, a word of help, which may hold a link.
 struct FormField<Content: View>: View {
     let label: String

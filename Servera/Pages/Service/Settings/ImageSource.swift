@@ -217,7 +217,7 @@ private struct UpdateWindowDialog: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
+                FieldRow {
                     FormField("From") { PickerButton("From", selection: $window.start, options: hours, asField: true) }
                     FormField("To") { PickerButton("To", selection: $window.end, options: hours, asField: true) }
                 }
