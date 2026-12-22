@@ -107,7 +107,7 @@ private struct CloudflareDialog: View {
             changed(st)
             token = ""
             step = .zones
-        } catch { failure = error.localizedDescription }
+        } catch { failure = error.said }
     }
 
     // MARK: What it is used for

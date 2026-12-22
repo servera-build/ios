@@ -146,7 +146,7 @@ private struct NameRow: View {
                 withAnimation(.press) { saved = false }
             } catch {
                 saving = false
-                withAnimation(.surface) { problem = error.localizedDescription }
+                withAnimation(.surface) { problem = error.said }
             }
         }
     }
@@ -255,7 +255,7 @@ private struct PictureRow: View {
                 async let details: Void = project.load()
                 async let list: Void = model.load()
                 _ = await (details, list)
-            } catch { withAnimation(.surface) { problem = error.localizedDescription } }
+            } catch { withAnimation(.surface) { problem = error.said } }
         }
     }
 

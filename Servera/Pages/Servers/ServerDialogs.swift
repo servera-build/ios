@@ -397,7 +397,7 @@ struct AddServerDialog: View {
             let added = try await servers.add(name.trimmingCharacters(in: .whitespaces), behindRouter: kind == .computer)
             withAnimation(.panel) { join = added }
         } catch let error as APIError {
-            wrong = error.status == 409 ? "Another server has this name" : error.localizedDescription
+            wrong = error.status == 409 ? "Another server has this name" : error.said
         }
     }
 }

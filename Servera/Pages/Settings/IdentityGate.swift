@@ -79,7 +79,7 @@ private struct IdentityQuestion: View {
             Button("Cancel") { gate.answer(CancellationError()) }.dialogButton(leaves: true).disabled(confirmed)
             WorkButton("Confirm", .primary) {
                 do { try await client.send("POST", "/me/confirm", body: identity.trimmed) } catch {
-                    failure = error.localizedDescription
+                    failure = error.said
                     return
                 }
                 confirmed = true

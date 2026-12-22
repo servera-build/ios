@@ -15,3 +15,11 @@ enum Unread {
     /// A reason that says it all, whatever was asked.
     static func saysAll(_ reason: String) -> Bool { [away, offline].contains(reason) }
 }
+
+extension Error {
+    /// Why something that was asked for did not happen: the installation's own words, or that nobody answered.
+    var said: String {
+        guard Unread.isAway(self), (self as? APIError)?.message == nil else { return localizedDescription }
+        return (self as? URLError)?.code == .notConnectedToInternet ? Unread.why(self) : "Cannot reach Servera. Try again in a moment."
+    }
+}

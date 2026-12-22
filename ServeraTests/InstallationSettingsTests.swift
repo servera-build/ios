@@ -148,6 +148,16 @@ struct InstallationSettingsTests {
         #expect(half.passkeys[1].note == "Made at a.example.com. It does not work here." && half.passkeys[0].note == nil)
     }
 
+    // MARK: Without an answer
+
+    @Test func saidWithoutAnAnswer() {
+        #expect((URLError(.networkConnectionLost) as Error).said == "Cannot reach Servera. Try again in a moment.")
+        #expect((URLError(.notConnectedToInternet) as Error).said == "This device is offline")
+        #expect((APIError(status: 502, message: nil) as Error).said == "Cannot reach Servera. Try again in a moment.")
+        #expect((APIError(status: 503, message: "hz-2 does not answer") as Error).said == "Hz-2 does not answer")
+        #expect((APIError(status: 403, message: "the password is not right") as Error).said == "The password is not right")
+    }
+
     // MARK: What a dialog still wants
 
     @Test @MainActor func wants() {

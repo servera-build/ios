@@ -248,7 +248,7 @@ struct ReviewChanges: View {
             let listed = Set((review?.services ?? []).flatMap { part in part.changes.map { "\(part.id)|\($0.id)" } })
             leaving.formIntersection(listed)
         } catch is CancellationError {
-        } catch { if review == nil { failure = error.localizedDescription } else { problems = [error.localizedDescription] } }
+        } catch { if review == nil { failure = error.said } else { problems = [error.said] } }
     }
 
     private func undo(_ undo: Review.Undo, of service: UUID) async throws {
@@ -269,7 +269,7 @@ struct ReviewChanges: View {
                 await settle()
             } catch {
                 withAnimation(.surface) { _ = leaving.remove(id) }
-                problems = [error.localizedDescription]
+                problems = [error.said]
             }
         }
     }
@@ -278,7 +278,7 @@ struct ReviewChanges: View {
         problems = []
         var failed: [String] = []
         for part in review.undos {
-            do { try await undo(part.undo, of: part.id) } catch { failed.append("\(part.name): \(error.localizedDescription)") }
+            do { try await undo(part.undo, of: part.id) } catch { failed.append("\(part.name): \(error.said)") }
         }
         await settle()
         problems = failed

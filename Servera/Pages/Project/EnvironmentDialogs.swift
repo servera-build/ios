@@ -45,7 +45,7 @@ struct NewEnvironmentDialog: View {
             await project.load()
             dismiss()
             if let made { made(new.id) } else { route.go { $0.environment = new.id } }
-        } catch { withAnimation(.surface) { problem = error.localizedDescription } }
+        } catch { withAnimation(.surface) { problem = error.said } }
     }
 }
 
@@ -79,7 +79,7 @@ struct RenameEnvironmentDialog: View {
             await project.load()
             dismiss()
             renamed()
-        } catch { withAnimation(.surface) { problem = error.localizedDescription } }
+        } catch { withAnimation(.surface) { problem = error.said } }
     }
 }
 
