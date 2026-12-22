@@ -17,9 +17,11 @@ struct ServeraMacApp: App {
 
     var body: some Scene {
         WindowGroup("Servera", id: "main") {
-            MacRootView()
-                .macStyle()
-                .environment(delegate.model)
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "macMenu") { MacStatusPicture().environment(delegate.model) } else { root }
+            #else
+            root
+            #endif
         }
         .defaultSize(width: 1440, height: 900)
         .windowToolbarStyle(.unified)
@@ -46,6 +48,8 @@ struct ServeraMacApp: App {
         }
         .menuBarExtraStyle(.window)
     }
+
+    private var root: some View { MacRootView().macStyle().environment(delegate.model) }
 }
 
 /// The app's side of notifications and links: a tapped notification opens the place its `link`

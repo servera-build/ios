@@ -10,64 +10,34 @@ as a Developer ID–signed, notarized disk image.
 ## How it is put together
 
 - **Shared code.** The target compiles `Servera/` and `Shared/` as the iPhone app does, minus the
-  iPhone's app entry (`App/ServeraApp.swift`), Live Activities (`Model/DeployActivities.swift`) and
-  its tab shell (`Views/InstallationView.swift`). The few iOS-only pieces inside shared files are
-  fenced with `#if os(iOS)`: the QR scanner, the terminal's key bar, the function editor's UIKit
-  text view, a navigation bar's look.
-- **`Mac/Compat/`** says in AppKit's words the UIKit names the shared code uses (`UIColor`'s dynamic
-  colours, `UIImage`, `UIPasteboard`, a keyboard type, a navigation bar's title mode), and holds the
-  Mac's own terminal host (SwiftTerm's Mac view) and function editor (an `NSTextView` with a line
-  number gutter).
-- **`Mac/App/`** is the app: its scenes (the main window, project windows, the menu bar item), the
-  menu commands and keyboard shortcuts, links and notifications.
-- **`Mac/Design/`** is the dashboard's design system for the Mac: tokens and icons generated from
-  the dashboard, and its components ([design.md](design.md)).
-- **`Mac/Shell/`** is the window: its sidebar (the workspace, Projects, Servers, Agents, Settings, the
-  projects, the account), its toolbar items and the project's pickers and popovers, all in the
-  dashboard's visual language.
-- **`Mac/Screens/`** holds the screens rebuilt on those components: Projects, New Project, Settings,
-  the service panel, its Overview and the deployment row. **`Mac/Views/`** holds the rest of the
-  Mac's own views: the sign-in screen, the project's detail, the ⌘K palettes (floating over the
-  window, as Spotlight does), the service's logs, This Mac and the menu bar's status.
-- **Shared screens with a Mac body.** Where a screen is shared with the iPhone (the settings panes,
-  project settings, deployments, logs, servers, agents), its `body` picks a `macBody` under
-  `#if os(macOS)` and keeps the iPhone's as it was. The form kits (`Servera/Views/Kit/Form.swift`,
-  `SetKit.swift`, `ProjKit.swift`, `SvcKit.swift`) draw the dashboard's rows on the Mac; `KitInset`
-  holds the measures that differ (a setting row's 24 points, a list row's avatar), and
-  `dsPageLeading()` gives a page's system-sized text the dashboard's line box (1.45 of the size).
-- **`Mac/Model/LiveNotifier.swift`** asks each paired installation for its projects every 20
-  seconds. It feeds the menu bar, and for an installation whose notifications are not on (below)
-  it posts a local notification when a deploy goes live, fails, or a service crashes. Once they
-  are turned off in Settings it says only how a deploy started on this Mac ended.
+  iPhone's entry (`App/ServeraApp.swift`) and Live Activities (`Model/DeployActivities.swift`). Every
+  page, the bar and the kit are in there, once for both ([design.md](design.md)); they adapt to the
+  width of the window, and `#if os(macOS)` is only for what is the system's own.
+- **`Mac/App/`** is the app: its scenes (the main window, a window for one place, the menu bar item),
+  links and notifications, updates. **`Mac/Frame/`** is its windows, menus and keys.
+- **`Mac/Entrance/`** is the first minute and a first run on this Mac.
+- **`Mac/Views/`** holds the menu bar's menu and what is seen while a folder is dragged and dropped.
+- **`Mac/Compat/`** says in AppKit's words the UIKit names the shared code uses, and holds the key and
+  scroll monitors.
+- **`Mac/Design/`** is what is left of the design before: controls and overlays some of the Mac's own
+  views still draw with. Nothing new uses it.
+- **`Mac/Model/LiveNotifier.swift`** asks each paired installation every 20 seconds what needs someone
+  and how its projects are. It feeds the menu bar, and for an installation whose notifications are not
+  on (below) it posts a local notification when a deploy goes live, fails, or a service is down. Once
+  they are turned off in Settings it says only how a deploy started on this Mac ended.
+- **The menu bar's menu** is a window (`MenuBarExtra`), so it goes through its rows by keys itself:
+  arrows, Return, Escape. One row is lit, by the keys or by the pointer.
 - **Notifications** come as the iPhone's do (ADR 0077, and 0082 in the main repository): through
   the relay, sealed to a key only this Mac holds, delivered by Apple even while the app is closed.
-  `ServeraMacNotifications` (`build.servera.mac.notifications`) opens them. Settings →
-  Notifications has the switch for this Mac first; **What it gets** lists the installation's catalog
-  with a switch for each kind and a test. macOS is asked for permission when the switch goes on.
-
-A shared view that needs a Mac hook reads it under `#if os(macOS)`: the service panel offers
-itself to the Service menu, the add menu opens the form the palette asks for, and the terminal and
-the function editor live inside the panel. Some things the Mac needs that the iPhone does not yet
-(the bucket Overview, cron runs, the HTTP log, the change stream) are built for both but switched on
-for the Mac only, so the iPhone 1.0 behaves as it did.
-
-Three Mac rules worth knowing before changing the shell:
-
-- **Menus read the window in front when they run.** SwiftUI keeps a menu item's action from the
-  render that made it, so a `@FocusedValue` captured at launch stays nil. Each window offers its
-  main view, project and service to `MacActive` (`Mac/App/MacCommands.swift`), and the commands ask
-  it for the key window's.
-- **Nothing is presented from a toolbar item.** A sheet, popover or dialog attached to a toolbar
-  item never shows on the Mac. The toolbar's add menu, the project bar's buttons and the environment
-  menu forward to a hidden instance of themselves in the window's content (`presents: true`), which
-  shows the form, panel or sheet; a server's actions sit in its page.
+  `ServeraMacNotifications` (`build.servera.mac.notifications`) opens them and puts them in the app's
+  words (`Shared/PushWords.swift`).
 - **Links go to the main window in front.** The scenes take no external events
   (`handlesExternalEvents(matching: [])`); the app delegate hands every URL to `MacLinks`, which
   opens a main window when none is open, and only the front one follows it.
 
-Live updates: `Servera/Model/LiveChanges.swift` follows `GET /changes`; screens that poll call
-`LiveChanges.wait(live, seconds:, project:)`, which sleeps as before where no `LiveChanges` is in
-the environment (the iPhone) and waits for a change that touches the project on the Mac.
+Live updates: `Servera/Model/LiveChanges.swift` follows `GET /changes` in both apps; screens that poll
+call `LiveChanges.wait(live, seconds:, project:)`, which waits for a change that touches the project,
+or sleeps where an installation has no stream.
 
 ## Dropping a folder
 
@@ -97,8 +67,8 @@ Servers → This Mac → **Use This Mac** makes the Mac a server of the installa
   run of itself started. Its state is `state.json` in Lima's home, in its container.
 - `HostShared/HostProtocol.swift`: the XPC protocol and the JSON status both sides read; every field
   may be missing, so an app and a helper of different versions still talk.
-- `Mac/Model/HostClient.swift` registers the helper and calls it; `Mac/Screens/MacThisMac.swift` is
-  the section and the resources dialog.
+- `Mac/Model/HostClient.swift` registers the helper and calls it; `Servera/Pages/Servers/ThisMac.swift`
+  is what Servers says of it.
 - **Lima** is fetched by `scripts/fetch-lima.sh` (a pinned version, checked against its SHA-256
   sums, `limactl` made universal with `lipo`, cached in `~/Library/Caches/servera-build`) into
   `build/lima`, and the build's **Embed Lima** phase (`scripts/embed-lima.sh`) copies it into
@@ -189,7 +159,8 @@ xcodebuild -project Servera.xcodeproj -scheme ServeraMac -derivedDataPath build/
 
 The tests run in the `DebugHost` build, under names of its own, never as the installed app.
 `ServeraMacTests` (words, numbers, addresses, and a walk through every page of the demo inside the
-app) needs neither the pointer nor a window in front: add `-only-testing:ServeraMacTests`. `-macMenu YES` shows the menu bar's menu alone in a window.
+app) needs neither the pointer nor a window in front: add `-only-testing:ServeraMacTests`. `-macMenu YES` shows the menu bar's menu in place
+of the pages.
 
 `-macDrive "<steps>"` drives the window with events without XCUITest: `wait:2`, `click:x,y` and `drag:x1,y1,x2,y2` (in the
 main window's content, top left origin, delivered to whichever of the app's windows is on top

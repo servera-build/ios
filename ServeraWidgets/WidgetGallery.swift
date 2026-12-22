@@ -32,7 +32,7 @@ struct WidgetGallery: View {
             if index.isMultiple(of: 2) {
                 HStack(spacing: 22) {
                     home(glance, .systemSmall, 170, 170, mode)
-                    home([Glance.one, .many, .out][index / 2], .systemSmall, 170, 170, mode)
+                    home([Glance.one, .named, .out][index / 2], .systemSmall, 170, 170, mode)
                 }
             }
             home(glance, .systemMedium, 364, 170, mode)
@@ -117,6 +117,7 @@ private extension Glance {
         .init(id: "4", title: "hel1-b is almost full", reason: "4.1 GB of 80 GB is free. Builds stop when it is full.", place: "", broken: false, address: "/"),
     ]
     static let one = Glance(state: .needs, count: 1, needs: [trouble[0]])
+    static let named = Glance(name: "servera.example.com", state: .needs, count: 1, needs: [trouble[0]])
     static let two = Glance(name: "servera.example.com", state: .needs, count: 2, needs: Array(trouble[1...2]))
     static let many = Glance(state: .needs, count: 12, needs: trouble)
     static let unknown = Glance(name: "servera.example.com", state: .unknown, why: "Servera does not answer")

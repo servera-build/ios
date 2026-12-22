@@ -68,7 +68,7 @@ final class MacHome {
     var stateLine: String {
         guard exists, let status else { return "Not running" }
         return switch status.phase {
-        case .running: "Running"
+        case .running: "Online"
         case .starting, .installing, .creating, .joining: "Starting"
         case .stopping: "Stopping"
         case .removing: "Removing"

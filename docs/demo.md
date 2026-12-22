@@ -14,7 +14,9 @@ installation, keyed by method, path and query. No screen knows it is in the demo
 
 - Times in an answer move forward by how long ago it was recorded, so a deploy made "45 minutes
   ago" stays 45 minutes ago and a chart of the last day has its points.
-- A query the recording did not see (another time range) gets that path's recorded answer.
+- A query the recording did not see (another time range) gets that path's closest recorded answer,
+  and a project's logs only the lines of the services and with the words asked for.
+- `WalkTests.demoAnswersEverything` opens every page and fails with what the demo has no answer for.
 - A live stream (logs) plays what was recorded and stays open, as a quiet one would.
 - Anything that would change something (POST, PUT, PATCH, DELETE) answers 403 with "This is a
   demo: nothing in it changes." The screens show it as they show any refusal.

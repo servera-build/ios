@@ -31,10 +31,10 @@ struct StatusView: View {
 
     // MARK: Home Screen
 
-    private func top(count: Bool = false) -> some View {
+    private func top(named: Bool = true, count: Bool = false) -> some View {
         HStack(spacing: 8) {
             Mark().frame(width: 20, height: 20).foregroundStyle(ink(.fg)).widgetAccentable()
-            if let name = glance.name { Text(name).scaledFont(12, .medium).foregroundStyle(ink(.fgSubtle)).lineLimit(1).truncationMode(.middle) }
+            if named { name }
             Spacer(minLength: 0)
             if count {
                 Text(glance.headline).scaledFont(13, .medium).monospacedDigit().foregroundStyle(ink(.fgMuted)).fixedSize()
@@ -45,10 +45,16 @@ struct StatusView: View {
         .frame(height: 20)
     }
 
+    @ViewBuilder private var name: some View {
+        if let name = glance.name { Text(name).scaledFont(12, .medium).foregroundStyle(ink(.fgSubtle)).lineLimit(1).minimumScaleFactor(0.8).truncationMode(.middle) }
+    }
+
+    /// Too narrow for the name between the mark and the lamp: it has the line over the words.
     private var small: some View {
         VStack(alignment: .leading, spacing: 0) {
-            top()
+            top(named: false)
             Spacer(minLength: 6)
+            name.padding(.bottom, 2)
             words
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

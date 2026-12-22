@@ -14,8 +14,16 @@ final class LiveNotifier {
     /// Each installation's projects and its list of what needs someone, as last asked.
     private(set) var projects: [UUID: [ProjectSummary]] = [:]
     private(set) var needs: [UUID: NeedsList] = [:]
-    /// The installations that gave no answer last time.
-    private(set) var unanswered: Set<UUID> = []
+    /// The installations whose state is not known since the last look, and why.
+    private(set) var silent: [UUID: Silence] = [:]
+
+    enum Silence {
+        case noAnswer
+        /// It answered, and does not know this Mac any more.
+        case signedOut
+
+        init(_ error: any Error) { self = (error as? APIError)?.signedOut == true ? .signedOut : .noAnswer }
+    }
 
     private(set) var authorization: UNAuthorizationStatus = .notDetermined
 
@@ -90,28 +98,29 @@ final class LiveNotifier {
     }
 
     private func check() async {
+        // What was known of one that is gone needs nobody.
+        let known = Set(installations().map(\.id))
+        for id in Set(needs.keys).union(projects.keys).union(silent.keys).subtracting(known) { forget(id) }
         for installation in installations() {
             // This Mac's own answers only while its VM runs; what is at its port otherwise is not it.
             guard installation.local == nil || MacHome.shared.running else {
-                projects[installation.id] = nil
-                needs[installation.id] = nil
-                unanswered.remove(installation.id)
+                forget(installation.id)
                 continue
             }
-            let client = installation.client()
-            guard let list: [ProjectSummary] = try? await client.get("/projects") else {
-                unanswered.insert(installation.id)
+            let client = installation.client(), list: [ProjectSummary]
+            do { list = try await client.get("/projects") } catch {
+                silent[installation.id] = Silence(error)
                 continue
             }
             do {
                 needs[installation.id] = try await client.get("/needs") as NeedsList
-                unanswered.remove(installation.id)
+                silent[installation.id] = nil
             } catch let error as APIError where error.status == 404 {
                 // An installation from before it kept the list: what its projects say of themselves.
                 needs[installation.id] = NeedsList(projects: list)
-                unanswered.remove(installation.id)
+                silent[installation.id] = nil
             } catch {
-                unanswered.insert(installation.id)
+                silent[installation.id] = Silence(error)
             }
             let first = projects[installation.id] == nil
             projects[installation.id] = list
@@ -125,6 +134,12 @@ final class LiveNotifier {
                 }
             }
         }
+    }
+
+    private func forget(_ installation: UUID) {
+        projects[installation] = nil
+        needs[installation] = nil
+        silent[installation] = nil
     }
 
     private static let moving: Set<String> = ["waiting", "moving", "queued", "building", "deploying"]
@@ -159,10 +174,13 @@ final class LiveNotifier {
 
     /// How an installation is, as the bar of its window says it; nil until it was asked.
     func word(_ installation: UUID) -> Word? {
-        if unanswered.contains(installation) { return Words.needs("unknown", count: 0, broken: false) }
-        return needs[installation]?.word
+        switch silent[installation] {
+        case .noAnswer: Words.needs("unknown", count: 0, broken: false)
+        case .signedOut: Word("Not connected", .neutral)
+        case nil: needs[installation]?.word
+        }
     }
 
     /// Something needs someone, in any of them.
-    var needsSomeone: Bool { needs.contains { !unanswered.contains($0.key) && $0.value.state == "needs" } }
+    var needsSomeone: Bool { needs.contains { silent[$0.key] == nil && $0.value.state == "needs" } }
 }
