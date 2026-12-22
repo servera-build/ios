@@ -108,8 +108,11 @@ struct VariableRow: View {
     @State private var hovered = false
     @State private var seen = true
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var size
 
     private var cell: OpenCell? { store.cell?.key == v.key ? store.cell : nil }
+    /// In very large text a phone has no room for a word beside the name.
+    private var stacks: Bool { !wide && size.isAccessibilitySize }
 
     var body: some View {
         let cell = cell
@@ -126,6 +129,7 @@ struct VariableRow: View {
         } end: {
             end(cell)
         } under: {
+            if stacks, cell == nil, let change = list.changes[v.key] { ChangeWord(change: change).padding(.vertical, 3) }
             if let cell, cell.part == .name, let error = cell.error {
                 Text(error).type(.caption).foregroundStyle(.danger).padding(.bottom, 6)
             } else if cell == nil, let problem = store.problems[v.key] {
@@ -169,7 +173,7 @@ struct VariableRow: View {
             Spinner(size: 14).foregroundStyle(.fgSubtle).padding(.horizontal, 4).transition(.opacity)
         } else if store.saved.contains(v.key) {
             HStack(spacing: 4) { DrawnCheck(size: 14); if wide { Text("Saved").type(.caption) } }.foregroundStyle(.success).transition(.opacity)
-        } else if cell == nil, let change = list.changes[v.key] {
+        } else if cell == nil, !stacks, let change = list.changes[v.key] {
             ChangeWord(change: change)
         }
         if wide {
