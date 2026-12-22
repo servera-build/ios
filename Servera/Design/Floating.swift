@@ -278,12 +278,19 @@ final class Toasts {
     }
 
     private(set) var notes: [Note] = []
+    /// Pills that float at the foot of a page: toasts show above them where they would cover one.
+    private var pills: Set<UUID> = []
+    var above: CGFloat { pills.isEmpty ? 0 : 56 }
+
+    func pill(_ id: UUID, shows: Bool) {
+        if shows { pills.insert(id) } else if pills.contains(id) { pills.remove(id) }
+    }
 
     func show(_ text: String, tone: Tone = .success, action: String? = nil, perform: (() -> Void)? = nil) {
         let note = Note(text: text, tone: tone, actionTitle: action, action: perform)
         withAnimation(.panel) { notes = Array((notes + [note]).suffix(3)) }
         Task {
-            try? await Task.sleep(for: .seconds(action == nil ? 3.5 : 7))
+            try? await Task.sleep(for: .seconds(action == nil && tone != .danger ? 3.5 : 10))
             remove(note.id)
         }
     }
@@ -294,15 +301,17 @@ final class Toasts {
     func remove(_ id: UUID) { withAnimation(.leave) { notes.removeAll { $0.id == id } } }
 }
 
-/// Where toasts show: over the foot of the window, in the middle.
+/// Where toasts show: at the foot, on a wide window in its right corner, as the dashboard has them.
 struct ToastLayer: ViewModifier {
+    var corner = false
+    @State private var width: CGFloat = 0
     @Environment(Toasts.self) private var toasts: Toasts?
     @Environment(\.foot) private var foot
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .bottom) {
+        content.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }.overlay(alignment: corner ? .bottomTrailing : .bottom) {
             if let toasts {
-                VStack(spacing: 8) {
+                VStack(alignment: corner ? .trailing : .center, spacing: 8) {
                     ForEach(toasts.notes) { note in
                         HStack(spacing: 10) {
                             switch note.tone {
@@ -326,9 +335,10 @@ struct ToastLayer: ViewModifier {
                         .accessibilityAddTraits(.updatesFrequently)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, max(20, foot + 12))
-                .frame(maxWidth: 520)
+                .padding(.horizontal, corner ? 24 : 16)
+                .padding(.bottom, max(corner ? 24 : 20, foot + 12) + (corner && width > 1024 ? 0 : toasts.above))
+                .frame(maxWidth: 520, alignment: corner ? .trailing : .center)
+                .animation(.panel, value: toasts.above)
             }
         }
     }
