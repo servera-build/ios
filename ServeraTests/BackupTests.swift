@@ -70,6 +70,12 @@ struct BackupTests {
         #expect(facts(page([backup(80)], running: false)) == ["The next one is made when it runs again", "No test restore yet"])
     }
 
+    @Test func saysAScheduleOfOnesOwnAsTheDashboardDoes() {
+        #expect(BackupSchedule.words("0 3 * * 1") == "Mondays at 03:00 UTC")
+        #expect(BackupSchedule.words(" 30 1,13 * * 1-5 ") == "30 1,13 * * 1-5 UTC")
+        #expect(BackupSchedule.words(nil) == "Never")
+    }
+
     @Test func saysWhenThereIsNothingYet() {
         #expect(page().title == "No backup yet")
         #expect(page(unscheduled: true).title == "Not backed up")

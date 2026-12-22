@@ -139,7 +139,7 @@ enum BackupSchedule: String, CaseIterable {
         case .sixHours: "Every 6 hours"
         case .hourly: "Every hour"
         case .off: "Never"
-        case nil: "On \((cron ?? "").trimmingCharacters(in: .whitespaces))"
+        case nil: Schedule.words(cron ?? "").sentence
         }
     }
 
