@@ -121,14 +121,39 @@ The same rows say how far each is.
 
 ## The map
 
-The project's services as cards on a grid of dots, the same positions as on the dashboard. A trackpad
-or two fingers move and zoom it, a drag moves a card, and a right-click or a long press opens the
-card's menu. The zoom pill appears while the pointer is over the map; fingers need none.
+The project's services as cards on a grid of dots, in the same places as on the dashboard. Pressing a
+card comes closer to it.
+
+| | iPhone and iPad | Mac |
+|---|---|---|
+| Move the map | One finger | Scroll, or drag the ground |
+| Zoom | Pinch; a double tap comes closer | Pinch, ⌘-scroll, a double click, the pill, ⌘+ and ⌘− |
+| Open | Tap | Click, or Return on the card the keys are on |
+| Its menu | Long press | Right-click |
+| Move a card | Hold it, then drag | Drag it |
+| Go from card to card | | Arrows by where they stand, Tab as they are read |
+
+The eye (`MapEye`) and the cards (`MapCards`) are moved frame by frame, so a hand can take over at any
+moment. Cards are laid out at the size they are seen and stretched only while the zoom changes: their
+text is sharp at every zoom. From afar a card says less: first its last line goes, then its state is a
+dot on its icon, and at last only the icon is left.
+
+A deploy is an amber light that travels round its card, drawn by Core Animation (`DeployRing`). When it
+is live the ring closes once in green and a check is drawn; when it fails the card says why, in red.
+Where motion is reduced only the words change. Nothing is drawn while nothing is deployed.
+
+## Coming closer
+
+On a wide window a page grows out of the card that was pressed, and goes back into it (`Approach`). It
+can be turned round at any moment. A page whose card is not in sight fades instead. On a phone it is
+the system's own zoom, which the swipe back from the edge takes back by hand.
 
 ## Changes
 
-What was saved and not deployed is one blue pill at the foot: "2 changes", **Review**, **Deploy**. On a
-phone it stands over the places.
+What was saved and not deployed is one pill at the foot, on the map and in a service: "2 changes",
+**Review**, **Deploy** (⇧↵). On a phone it stands over the places. Review lists every change by
+service: what runs now and what will, who made it, and a way to put it back. A service can be left out
+of the deploy, and the deploy given a note.
 
 ## Actions
 

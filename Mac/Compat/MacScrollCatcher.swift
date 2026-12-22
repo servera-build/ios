@@ -26,6 +26,15 @@ struct MacScrollCatcher: NSViewRepresentable {
         var handle: ((NSEvent, CGPoint) -> Bool)?
         private var monitor: Any?
 
+        /// A window that is filmed stands under all others.
+        private static var driven: Bool {
+            #if DEBUG
+            MacDebug.quiet
+            #else
+            false
+            #endif
+        }
+
         override var isFlipped: Bool { true }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -47,7 +56,7 @@ struct MacScrollCatcher: NSViewRepresentable {
                     // An event posted without a window carries a screen point: the window must be the
                     // one under it.
                     let screen = event.locationInWindow
-                    guard NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == window.windowNumber else { return event }
+                    guard Self.driven || NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == window.windowNumber else { return event }
                     inWindow = window.convertPoint(fromScreen: screen)
                 }
                 let point = self.convert(inWindow, from: nil)

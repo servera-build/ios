@@ -9,7 +9,7 @@ enum MapLayout {
     static let withVolume: CGFloat = 113
     /// The dots of the map; cards move from one to the next.
     static let dot: CGFloat = 20
-    private static let across: CGFloat = 340
+    private static let across: CGFloat = 360
     private static let down: CGFloat = 180
 
     struct Item: Hashable, Sendable {
@@ -41,6 +41,9 @@ enum MapLayout {
         return apart(out)
     }
 
+    /// Whether two cards, whatever hangs under them, would have less than a dot between them.
+    private static func collide(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < cardWidth + dot && abs(a.y - b.y) < withVolume + dot }
+
     /// Cards placed by hand when they were narrower can overlap now: the lower one moves down.
     private static func apart(_ placed: [(id: UUID, at: CGPoint)]) -> [UUID: CGPoint] {
         var done: [CGPoint] = []
@@ -48,14 +51,60 @@ enum MapLayout {
         for (id, at) in placed.sorted(by: { ($0.at.y, $0.at.x) < ($1.at.y, $1.at.x) }) {
             var p = at
             var tries = 0
-            while tries < 50, done.contains(where: { abs($0.x - p.x) < cardWidth + 24 && abs($0.y - p.y) < withVolume + 24 }) {
-                p.y += 24
+            while tries < 50, done.contains(where: { collide($0, p) }) {
+                p.y += dot
                 tries += 1
             }
             done.append(p)
             out[id] = p
         }
         return out
+    }
+
+    /// Where a card that was let go comes to rest: there, or in the nearest free place beside what is
+    /// there already.
+    static func resting(_ at: CGPoint, among others: some Collection<CGPoint>) -> CGPoint {
+        let near = others.filter { abs($0.x - at.x) < 3 * across && abs($0.y - at.y) < 3 * down }
+        guard near.contains(where: { collide($0, at) }) else { return at }
+        var best = at, least = CGFloat.infinity
+        for x in stride(from: -across, through: across, by: dot) {
+            for y in stride(from: -down, through: down, by: dot) where hypot(x, y) < least {
+                let p = CGPoint(x: at.x + x, y: at.y + y)
+                if !near.contains(where: { collide($0, p) }) { (best, least) = (p, hypot(x, y)) }
+            }
+        }
+        return best
+    }
+
+    // MARK: From card to card
+
+    enum Way { case left, right, up, down }
+
+    /// Row by row from the top, each from the left. Cards less than half a card apart stand in one row.
+    static func reading(_ places: [UUID: CGPoint]) -> [UUID] {
+        var rows: [[(id: UUID, at: CGPoint)]] = []
+        for (id, at) in places.sorted(by: { ($0.value.y, $0.value.x) < ($1.value.y, $1.value.x) }) {
+            if let first = rows.last?.first, at.y - first.at.y < cardHeight / 2 { rows[rows.count - 1].append((id, at)) } else { rows.append([(id, at)]) }
+        }
+        return rows.flatMap { $0.sorted { $0.at.x < $1.at.x }.map(\.id) }
+    }
+
+    /// The card an arrow leads to: the nearest that way, one straight ahead before one off to the
+    /// side. Left and right stay near the row; up and down take whatever the next row has.
+    static func next(_ way: Way, from: UUID, in places: [UUID: CGPoint]) -> UUID? {
+        guard let here = places[from] else { return nil }
+        let level = way == .left || way == .right
+        var best: (id: UUID, cost: CGFloat)?
+        for id in reading(places) {
+            guard let at = places[id] else { continue }
+            let dx = at.x - here.x, dy = at.y - here.y
+            let ahead = switch way { case .left: -dx; case .right: dx; case .up: -dy; case .down: dy }
+            let aside = abs(level ? dy : dx)
+            if level ? ahead <= 0 || aside > ahead : ahead < cardHeight / 2 { continue }
+            let cost = ahead + 2 * aside
+            if best == nil || cost < best!.cost { best = (id, cost) }
+        }
+        return best?.id
     }
 
     static func boxes(_ items: [Item], at positions: [UUID: CGPoint]) -> [UUID: CGRect] {
@@ -122,8 +171,9 @@ struct MapLine: Equatable {
         across ? CGVector(dx: to.x >= from.x ? 1 : -1, dy: 0) : CGVector(dx: 0, dy: to.y >= from.y ? 1 : -1)
     }
 
-    /// Right angles with round corners, `short` of its end by the arrow's length.
-    func path(radius: CGFloat, short: CGFloat = 0) -> Path {
+    /// Right angles with round corners, `short` of its end by the arrow's length. `back`: drawn from
+    /// its end, so that its dashes line up with those of others that end there.
+    func path(radius: CGFloat, short: CGFloat = 0, back: Bool = false) -> Path {
         let end = CGPoint(x: to.x - direction.dx * short, y: to.y - direction.dy * short)
         var points = [from]
         if across, abs(from.y - end.y) >= 0.5 {
@@ -134,6 +184,7 @@ struct MapLine: Equatable {
             points += [CGPoint(x: from.x, y: mid), CGPoint(x: end.x, y: mid)]
         }
         points.append(end)
+        if back { points.reverse() }
         var path = Path()
         path.move(to: points[0])
         for i in 1..<points.count {
@@ -147,9 +198,9 @@ struct MapLine: Equatable {
 
     static let arrowLength: CGFloat = 7
 
-    func arrow() -> Path {
-        let d = direction, half: CGFloat = 4.5
-        let base = CGPoint(x: to.x - d.dx * Self.arrowLength, y: to.y - d.dy * Self.arrowLength)
+    func arrow(_ size: CGFloat = 1) -> Path {
+        let d = direction, half: CGFloat = 4.5 * size, length = Self.arrowLength * size
+        let base = CGPoint(x: to.x - d.dx * length, y: to.y - d.dy * length)
         var path = Path()
         path.move(to: to)
         path.addLine(to: CGPoint(x: base.x - d.dy * half, y: base.y + d.dx * half))

@@ -207,7 +207,7 @@ enum MacDriver {
     /// The main window: points are given in its content, whatever sheet is in front of it.
     private static var window: NSWindow? {
         let key = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
-        return key?.sheetParent ?? key
+        return sequence(first: key, next: { $0?.sheetParent }).compactMap { $0 }.last
     }
 
     /// A point from the content's top left to the window's own coordinates.
@@ -220,7 +220,7 @@ enum MacDriver {
         // The app's window on top at that point takes it: a sheet over the main window, say.
         let screen = window.convertPoint(toScreen: windowPoint(p, in: window))
         let target = NSApp.orderedWindows.first { $0.isVisible && $0.frame.contains(screen) && !$0.ignoresMouseEvents }
-            ?? NSApp.windows.first { $0.isSheet && $0.isVisible && $0.frame.contains(screen) } ?? window
+            ?? NSApp.windows.first { $0.isSheet && $0.isVisible && $0.attachedSheet == nil && $0.frame.contains(screen) } ?? window
         guard let event = NSEvent.mouseEvent(with: type, location: target.convertPoint(fromScreen: screen), modifierFlags: [],
                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber,
                                              context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
