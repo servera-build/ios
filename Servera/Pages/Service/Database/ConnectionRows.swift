@@ -32,6 +32,63 @@ struct ConnectionRow: View {
     }
 }
 
+/// Everything a client asks for, a press away beside the database's state. For those who may read its variables.
+struct ConnectButton: View {
+    let project: ProjectModel
+    let item: CanvasService
+    @State private var open = false
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        if session.canDeploy, DatabaseKind.of(item.service) != nil {
+            Button("Connect") { open = true }
+                .buttonStyle(.pill())
+                .accessibilityIdentifier("connect")
+                .dialog(isPresented: $open, size: .large) { ConnectionDialog(settings: DatabaseSettings(project, item)) }
+        }
+    }
+}
+
+/// How a database is reached, in one line: its connection string without the password, the public one
+/// where it has one. `otherwise` stands there for whoever may not read it, and for one Servera does not know.
+struct ConnectionString<Otherwise: View>: View {
+    let project: ProjectModel
+    let item: CanvasService
+    @ViewBuilder let otherwise: Otherwise
+    @State private var way: DatabaseWay?
+    @State private var failed = false
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        if !session.canDeploy || DatabaseKind.of(item.service) == nil || item.condition.is == "none" || (failed && way == nil) { otherwise } else {
+            Pane {
+                HStack(spacing: 16) {
+                    if let way {
+                        let text = way.url ?? "\(way.host):\(way.port)"
+                        Text(verbatim: DatabaseWay.masked(text, "•••")).type(.body, .medium).foregroundStyle(.fg).lineLimit(1).truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if way.id == .inside { Text("Private").type(.body).foregroundStyle(.fgMuted).fixedSize() }
+                        CopyButton(text, label: "Copy Connection String").padding(.trailing, -10)
+                    } else {
+                        Skeleton(width: 288)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .frame(minHeight: Size.row)
+                .accessibilityIdentifier("connection-string")
+            }
+            // Another deployment may have come with another password or another way in.
+            .task(id: "\(item.id) \(item.deployment?.id.uuidString ?? "")") {
+                do {
+                    way = DatabaseWay.all(item.service, try await DatabaseSettings(project, item).variables()).last { $0.id != .pooled }
+                    failed = way == nil
+                } catch where dbCancelled(error) {} catch { failed = true }
+            }
+        }
+    }
+}
+
 private struct ConnectionDialog: View {
     let settings: DatabaseSettings
     @State private var ways: [DatabaseWay]?
@@ -228,7 +285,7 @@ struct DatabaseWay: Identifiable {
     }
 
     /// The password may hold an @ of its own; the last one ends it.
-    static func masked(_ url: String) -> String {
+    static func masked(_ url: String, _ dots: String = dots) -> String {
         guard let part = url.groups(#"^(\w+://[^:@/]*:)(.+)(@[^@]*)$"#), let before = part[1], let after = part[3] else { return url }
         return before + dots + after
     }

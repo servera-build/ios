@@ -6,28 +6,82 @@ struct ServiceOverviewPage: View {
     let project: ProjectModel
     let item: CanvasService
     @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
+    @Environment(InstallationModel.self) private var model
+    @Environment(Toasts.self) private var toasts
 
     var body: some View {
+        // What is only worth doing is in the one list; but without a source this row is the only way on.
+        let attention = item.attention?.filter { $0.idea != true || $0.kind == "source" } ?? []
         let serves = item.condition.serves
         Page {
             Groups {
                 ServiceHead(project: project, item: item)
                 ServiceFailure(project: project, item: item)
-                if let attention = item.attention?.filter({ $0.idea != true }), !attention.isEmpty {
-                    Pane {
-                        ForEach(attention, id: \.self) { a in
-                            Row(a.title, lead: Dot(.warning), note: a.detail, value: a.place) {
-                                route.open(service: item.id, at: ServicePlace(address: a.tab) ?? .overview, section: a.section)
-                            }
-                        }
-                    }
-                }
-                ServiceReach(project: project, item: item)
+                if !attention.isEmpty { Pane { ForEach(attention, id: \.self) { needs($0) } } }
+                if item.service.restoredFrom != nil, serves { RestoredFrom(project: project, item: item) }
+                if item.service.kind == "database" {
+                    ConnectionString(project: project, item: item) { ServiceReach(project: project, item: item) }
+                } else { ServiceReach(project: project, item: item) }
                 // Nothing measures the runs of a cron job.
                 if serves, item.schedule == nil { ServiceUsage(project: project, item: item) }
                 if item.schedule != nil { CronRuns(project: project, item: item) }
                 if item.serverless, serves { FunctionRequests(project: project, item: item) }
                 UnwellReplicas(item: item)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func needs(_ a: ProjAttention) -> some View {
+        let open = { route.open(service: item.id, at: ServicePlace(address: a.tab) ?? .overview, section: a.section) }
+        if let gone = a.deleted, session.isWorkspaceAdmin {
+            // What it misses comes back from here; everything else is mended where it is set.
+            Row(a.title, lead: Dot(.warning), note: a.detail) {
+                WorkButton("Put Back", .secondary, .small) {
+                    await model.putBack(gone.id, name: gone.name, toasts: toasts)
+                    await project.loadServices()
+                }
+            }
+        } else if a.idea == true {
+            Row(a.title, note: a.detail, value: a.place, action: open)
+        } else {
+            Row(a.title, lead: Dot(.warning), note: a.detail, value: a.place, action: open)
+        }
+    }
+}
+
+/// On a database restored beside another one: who still uses the other, and the way to have them use
+/// this one. Their variables change, and wait for a deployment as any change does.
+private struct RestoredFrom: View {
+    let project: ProjectModel
+    let item: CanvasService
+    @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
+    @Environment(Toasts.self) private var toasts
+
+    var body: some View {
+        let from = item.service.restoredFrom, services = project.services ?? []
+        let users = services.filter { user in
+            user.service.standbyOf == nil && user.service.restoredFrom == nil && project.connections.contains { $0.from == user.id && $0.to == from }
+        }
+        if let from = services.first(where: { $0.id == from }), !users.isEmpty {
+            let names = users.count > 3 ? Format.plural(users.count, "service") : listed(users.map(\.service.name)), use = users.count == 1 ? "uses" : "use"
+            Pane {
+                Row("\(names) \(use) \(from.service.name)") {
+                    if session.canDeploy {
+                        WorkButton("Use This One", .secondary, .small) {
+                            #if os(iOS)
+                            guard await OwnerCheck.confirm("Have \(names) use \(item.service.name)") else { return }
+                            #endif
+                            try await project.client.post("/services/\(item.id.uuidString)/use-instead", query: project.query)
+                            toasts.show("\(names) \(use) this database from the next deployment", action: "Show Changes") { [route, id = project.id, environment = project.environmentID] in
+                                route.open(project: id, environment: environment)
+                            }
+                            await project.loadServices()
+                        }
+                    }
+                }
             }
         }
     }
@@ -42,10 +96,17 @@ struct ServiceHead: View {
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
-    @Environment(\.openURL) private var openURL
-    @Environment(\.isWide) private var wide
     /// How many of a serverless function run now, from its gateway (ADR 0067).
     @State private var activity: FnActivity?
+    /// Its server, while that does not answer and nobody can say how the service is.
+    @State private var silent: Silent?
+
+    private struct Silent: Decodable, Sendable {
+        let id: UUID
+        let name: String
+        /// Only an admin of the installation is told more about a server than its name.
+        let lastSeenAt: Date?
+    }
 
     var body: some View {
         let word = item.condition.word
@@ -61,6 +122,14 @@ struct ServiceHead: View {
                 actions
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task(id: item.condition.is == "unknown" ? item.deployment?.nodeId : nil) {
+            guard item.condition.is == "unknown", let node = item.deployment?.nodeId else { silent = nil; return }
+            while !Task.isCancelled {
+                let nodes: [Silent]? = try? await project.client.get("/nodes")
+                silent = nodes?.first { $0.id == node } ?? silent
+                try? await Task.sleep(for: .seconds(30))
+            }
         }
         .task(id: item.id) {
             guard item.serverless else { return }
@@ -79,8 +148,11 @@ struct ServiceHead: View {
                     .type(.heading, .semibold)
                     .foregroundStyle(.fg)
                     .contentTransition(.opacity)
-                if let aside = aside(word) {
-                    Text(aside).type(.lead).monospacedDigit().foregroundStyle(.fgMuted)
+                TimelineView(.periodic(from: .now, by: word.busy ? 1 : 30)) { time in
+                    if let aside = aside(word, now: time.date) {
+                        let says = Text(aside.says).type(.lead).monospacedDigit().foregroundStyle(.fgMuted)
+                        if let open = aside.open { Button(action: open) { says }.buttonStyle(.plain) } else { says.help(aside.exactly ?? "") }
+                    }
                 }
             }
         }
@@ -90,41 +162,43 @@ struct ServiceHead: View {
         .accessibilityIdentifier("service-state")
     }
 
-    private func aside(_ word: Word) -> String? {
-        if word.busy { return nil }
+    /// Beside the state: how long it has been so, or what there is to know instead. `open` leads to where it is seen to.
+    private func aside(_ word: Word, now: Date) -> (says: String, exactly: String?, open: (() -> Void)?)? {
         let state = item.condition, d = item.deployment
-        if let schedule = item.schedule, state.serves { return Schedule.words(schedule) }
-        if state.is == "none", !item.hasSource { return "Connect a repository or an image in Settings" }
+        func held(_ since: Date?) -> (String, String?, (() -> Void)?)? {
+            since.map { (Format.ago($0, now: now).replacing(#/ ago$/#, with: ""), "Since \(Format.dateTime($0))", nil) }
+        }
+        if word.busy {
+            guard let going = item.going else { return nil }
+            if let waits = going.waitsFor { return (waits, nil, going.silentPort == nil ? nil : { route.open(service: item.id, at: .settings, section: "networking") }) }
+            return going.buildStartedAt == nil ? nil : (Format.stopwatch(now.timeIntervalSince(going.runningSince)), nil, nil)
+        }
+        if state.is == "unknown" {
+            return silent.map { server in
+                (server.lastSeenAt.map { "\(server.name) last answered \(Format.ago($0, now: now))" } ?? "\(server.name) does not answer", nil,
+                 session.isAdmin ? { route.open(server: server.id) } : nil)
+            }
+        }
+        if let schedule = item.schedule, state.serves { return (Schedule.words(schedule), nil, nil) }
         // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
-        if item.serverless, state.serves { return activity.flatMap { $0.running > 1 ? Format.plural($0.running, "instance") : nil } }
-        guard let since = d?.status == .active ? (d?.liveAt ?? d?.startedAt) : (d?.finishedAt ?? d?.updatedAt) else { return nil }
-        return Format.ago(since).replacing(#/ ago$/#, with: "")
+        if item.serverless, state.serves { return activity.flatMap { $0.running > 1 ? (Format.plural($0.running, "instance"), nil, nil) : nil } }
+        return switch state.is {
+        case "online": held(d?.liveAt ?? d?.startedAt)
+        case "down", "stopped": held(d?.finishedAt ?? d?.updatedAt)
+        default: nil
+        }
     }
 
-    @ViewBuilder
     private var actions: some View {
-        let all = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: session.workspace?.role == "viewer")
+        let all = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: !session.canDeploy)
         // What there is to do before anything else can happen is a button; the rest waits in the menu.
-        let lead = all.first.flatMap { [.deploy, .wake, .run].contains($0) ? $0 : nil }
-        HStack(spacing: 8) {
-            // The first one is the deployment itself, not one that comes after it.
-            if let next = item.next ?? item.deployment.flatMap({ $0.inProgress ? $0 : nil }), lead == nil {
-                Button("View Build") { route.open(deployment: next.id) }.buttonStyle(.pill())
+        let lead = all.first { $0.button != nil }
+        return HStack(spacing: 8) {
+            if let going = item.going { Button("View Log") { route.open(deployment: going.id) }.buttonStyle(.pill()) }
+            if let lead, let kind = lead.button {
+                WorkButton(lead.label(item), kind) { try await project.perform(lead, on: item, route: route, toasts: toasts) }
             }
-            if let lead {
-                WorkButton(lead.label(item), .primary) { try await project.perform(lead, on: item, route: route, toasts: toasts) }
-            }
-            // A phone has no room for both; the address below opens too.
-            if wide || item.next == nil, item.condition.serves, let domain = item.domains?.primary, let url = domain.url(project.installation) {
-                Button { openURL(url) } label: {
-                    HStack(spacing: 6) {
-                        Text("Open")
-                        Icon(.arrowUpRight, size: 16).foregroundStyle(.fgMuted)
-                    }
-                }
-                .buttonStyle(.pill())
-                .accessibilityIdentifier("open-service")
-            }
+            if item.service.kind == "database", item.condition.serves { ConnectButton(project: project, item: item) }
             if all.contains(where: { $0 != lead }) {
                 Menu { ServiceActionItems(project: project, item: item, lead: lead) } label: {
                     Icon(.ellipsis).foregroundStyle(.fg).frame(width: Size.button, height: Size.button)
@@ -216,6 +290,11 @@ struct ServiceReach: View {
     @Environment(\.openURL) private var openURL
     @State private var proxies: [SvcTCPProxy] = []
     @State private var all = false
+    /// The first account's name and password, once they are read.
+    @State private var account: (user: String?, password: String)?
+    /// Its password is sealed, or was taken away since: nobody is told of an account they cannot use.
+    @State private var noAccount = false
+    @Environment(Session.self) private var session
 
     var body: some View {
         let domains = (item.domains ?? []).ordered
@@ -228,7 +307,15 @@ struct ServiceReach: View {
                     HStack(spacing: 16) {
                         Group {
                             if domain.openable, let url = domain.url(project.installation) {
-                                Button(domain.shown) { openURL(url) }.buttonStyle(AddressStyle())
+                                Button { openURL(url) } label: {
+                                    HStack(spacing: 4) {
+                                        Text(domain.shown)
+                                        Icon(.arrowUpRight, size: 16).foregroundStyle(.fgSubtle)
+                                    }
+                                }
+                                .buttonStyle(AddressStyle())
+                                .accessibilityLabel(domain.shown)
+                                .accessibilityHint("Opens it")
                             } else {
                                 Text(domain.hostname).type(.body, .medium).foregroundStyle(.fg)
                             }
@@ -245,6 +332,7 @@ struct ServiceReach: View {
                     .frame(minHeight: Size.row)
                 }
                 if domains.count > 3, !all { ActionRow("Show \(domains.count - 3) More") { withAnimation(.surface) { all = true } } }
+                if let signIn = item.signIn, session.canDeploy { signInRow(signIn, at: domains.primary) }
                 ForEach(proxies) { proxy in
                     Row("\(proxy.domain):\(String(proxy.publicPort))") {
                         HStack(spacing: 6) {
@@ -258,7 +346,7 @@ struct ServiceReach: View {
                     let host = "\(item.service.slug ?? item.service.name).servera.internal" + (item.config?.networking?.port.map { ":\($0)" } ?? "")
                     Row(host, value: "Private") {
                         HStack(spacing: 8) {
-                            if item.service.kind == "app" { WorkButton("Add Address", .secondary, .small) { try await generate() } }
+                            if item.service.kind == "app", session.canDeploy { WorkButton("Generate Domain", .secondary, .small) { try await generate() } }
                             CopyButton(host).padding(.trailing, -10)
                         }
                     }
@@ -267,7 +355,44 @@ struct ServiceReach: View {
             .task(id: item.id) {
                 proxies = (try? await project.client.get("/services/\(item.id.uuidString)/tcp-proxies", query: project.query)) ?? proxies
             }
+            .task(id: item.signIn) { await readAccount() }
         }
+    }
+
+    /// Who to sign in as the first time, where the template made an account: nobody else would say.
+    @ViewBuilder
+    private func signInRow(_ signIn: FirstSignIn, at domain: DomainSummary?) -> some View {
+        if !noAccount {
+            HStack(spacing: 16) {
+                Group {
+                    if let path = signIn.path, let url = domain?.url(project.installation).flatMap({ URL(string: path, relativeTo: $0) }) {
+                        Button("First sign-in at \(path)") { openURL(url) }.buttonStyle(AddressStyle())
+                    } else { Text("First sign-in").type(.body, .medium).foregroundStyle(.fg) }
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                if let account {
+                    Text([account.user, DatabaseWay.dots].compactMap(\.self).joined(separator: "  ")).type(.body).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle)
+                        .accessibilityLabel(account.user ?? "")
+                    CopyButton(account.password, label: "Copy Password").padding(.trailing, -10)
+                }
+            }
+            .padding(.horizontal, 20)
+            .frame(minHeight: Size.row)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("first-sign-in")
+        }
+    }
+
+    private func readAccount() async {
+        struct Held: Decodable, Sendable { let resolved: [String: String]?, sealed: [String]? }
+        account = nil
+        noAccount = false
+        guard let signIn = item.signIn, session.canDeploy,
+              let held: Held = try? await project.client.get("/services/\(item.id.uuidString)/variables", query: project.query) else { return }
+        let values = held.resolved ?? [:]
+        guard held.sealed?.contains(signIn.passwordVariable) != true, let password = values[signIn.passwordVariable], !password.isEmpty else { noAccount = true; return }
+        account = (signIn.userVariable.flatMap { values[$0] } ?? signIn.user, password)
     }
 
     private func generate() async throws {
@@ -321,17 +446,21 @@ struct ServiceUsage: View {
     let item: CanvasService
     @State private var resources: ResourceMetrics?
     @State private var http: HTTPMetrics?
+    /// Why nobody can say how many requests there are.
+    @State private var failure: String?
+    @State private var now = Date.now
     @Environment(\.isWide) private var wide
 
     private var answers: Bool { item.service.kind != "database" && !(item.domains ?? []).isEmpty }
 
     var body: some View {
-        let points = resources?.points ?? [], limits = item.config?.deploy?.resources
-        let requests = Trend("Requests", value: Format.count(Int(http?.summary?.requests ?? 0)),
-                             points: (http?.points ?? []).map { ($0.ts, $0.requests) }) { Format.count(Int($0.rounded())) }
-        let cpu = Trend("CPU", value: Format.percent(item.cpuPercent ?? 0), points: points.map { ($0.ts, $0.cpuPercent) },
+        let points = resources?.points ?? [], limits = item.config?.deploy?.resources, rate = http?.rate ?? []
+        let window = now.addingTimeInterval(-86400)...now
+        let figure: Trend.Figure = rate.last.map { .known(Format.perMinute($0.value)) } ?? (http == nil && failure == nil ? .loading : .unknown(failure))
+        let requests = Trend("Requests", figure, points: rate, window: window, format: Format.perMinute)
+        let cpu = Trend("CPU", item.cpuPercent.map { .known(Format.percent($0)) } ?? .unknown(nil), points: points.map { ($0.ts, $0.cpuPercent) }, window: window,
                         limit: limits?.cpus.flatMap { $0 > 0 ? $0 * 100 : nil }, format: Format.percent)
-        let memory = Trend("Memory", value: Format.megabytes(item.memoryMB ?? 0), points: points.map { ($0.ts, $0.memoryBytes / 1_048_576) },
+        let memory = Trend("Memory", item.memoryMB.map { .known(Format.megabytes($0)) } ?? .unknown(nil), points: points.map { ($0.ts, $0.memoryBytes / 1_048_576) }, window: window,
                            limit: limits?.memoryMB.flatMap { $0 > 0 ? $0 : nil }, format: Format.megabytes)
         Group {
             if wide {
@@ -349,14 +478,28 @@ struct ServiceUsage: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Usage over the last day")
-        .task(id: item.id) {
+        .task(id: "\(item.id) \(answers)") {
             while !Task.isCancelled {
                 let path = "/services/\(item.id.uuidString)", query = project.query.merging(["since": "24h"]) { $1 }
-                resources = (try? await project.client.get("\(path)/metrics", query: query)) ?? resources
-                if answers { http = (try? await project.client.get("\(path)/http-metrics", query: query)) ?? http }
+                async let used: ResourceMetrics? = try? project.client.get("\(path)/metrics", query: query)
+                if answers {
+                    do { http = try await project.client.get("\(path)/http-metrics", query: query); failure = nil } catch { if !Task.isCancelled { failure = error.localizedDescription } }
+                }
+                resources = await used ?? resources
+                now = .now
                 try? await Task.sleep(for: .seconds(60))
             }
         }
+    }
+}
+
+extension HTTPMetrics {
+    /// Requests a minute, by the steps they were counted in. The newest step is still being counted, so
+    /// it says less than there is and is left out.
+    var rate: [(date: Date, value: Double)] {
+        guard points.count > 1 else { return [] }
+        let minutes = points[1].ts.timeIntervalSince(points[0].ts) / 60
+        return points.dropLast().map { ($0.ts, $0.requests / minutes) }
     }
 }
 
