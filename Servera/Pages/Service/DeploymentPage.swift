@@ -427,7 +427,7 @@ private struct DeploymentSteps: View {
                     .frame(minHeight: Size.target)
                     .contentShape(.capsule)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StepStyle())
                 .disabled(step.seq == nil)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
@@ -446,6 +446,13 @@ private struct DeploymentSteps: View {
         case .failed: .danger
         case .stopped: .fgMuted
         }
+    }
+}
+
+/// The plain style fades what cannot be pressed; a step without lines keeps the ink of its state.
+private struct StepStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 

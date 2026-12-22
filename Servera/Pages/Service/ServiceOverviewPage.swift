@@ -39,8 +39,6 @@ struct ServiceOverviewPage: View {
 struct ServiceHead: View {
     let project: ProjectModel
     let item: CanvasService
-    /// What a bucket holds, in place of since when it is as it is.
-    var holds: String?
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
@@ -93,7 +91,6 @@ struct ServiceHead: View {
 
     private func aside(_ word: Word) -> String? {
         if word.busy { return nil }
-        if let holds { return holds }
         let state = item.condition, d = item.deployment
         if let schedule = item.schedule, state.serves { return "\(Cron.words(schedule)) (UTC)" }
         if state.is == "none", !item.hasSource { return "Connect a repository or an image in Settings" }
@@ -109,7 +106,8 @@ struct ServiceHead: View {
         // What there is to do before anything else can happen is a button; the rest waits in the menu.
         let lead = all.first.flatMap { [.deploy, .wake, .run].contains($0) ? $0 : nil }
         HStack(spacing: 8) {
-            if let next = item.next, lead == nil {
+            // The first one is the deployment itself, not one that comes after it.
+            if let next = item.next ?? item.deployment.flatMap({ $0.inProgress ? $0 : nil }), lead == nil {
                 Button("View Build") { route.open(deployment: next.id) }.buttonStyle(.pill())
             }
             if let lead {

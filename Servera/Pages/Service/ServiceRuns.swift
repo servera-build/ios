@@ -362,13 +362,13 @@ private struct RequestRow: View {
                 lines = nil
                 withAnimation(.surface) { open = open == nil ? r : nil }
             } title: {
-                Text("\(Text(r.method).foregroundStyle(.fgMuted).fontWeight(.regular)) \(open?.path ?? r.place)").lineLimit(open == nil ? 1 : nil)
+                Text("\(Text(r.method).foregroundStyle(.fgMuted).fontWeight(.regular)) \(open?.path ?? r.place)").lineLimit(open == nil ? 1 : nil).truncationMode(.middle)
             } value: {
                 HStack(spacing: 0) {
                     if !broke, wide || r.status >= 400 {
                         Text((r.cold == true ? "cold start, " : "") + (r.status < 400 ? Format.latency(Double(r.durationMs)) : String(r.status)))
                     }
-                    Text(Format.ago(r.date, now: now)).frame(minWidth: 88, alignment: .trailing)
+                    Text(Format.ago(r.date, now: now)).frame(minWidth: wide ? 88 : nil, alignment: .trailing).padding(.leading, wide ? 0 : 12)
                 }
             }
             if let open { printed(open).transition(.opacity) }

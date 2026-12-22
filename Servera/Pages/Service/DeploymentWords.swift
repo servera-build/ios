@@ -322,8 +322,8 @@ extension Deployment {
 
         struct Part { let id: DeployStep.Kind, label: String, from: Date?, to: Date?, seq: Int? }
         var all: [Part] = []
-        if trigger == "move", status == .moving { all.append(Part(id: .move, label: "Move", from: createdAt, to: nil, seq: nil)) }
-        all.append(Part(id: .build, label: sourceType == "image" ? "Pull" : "Build", from: buildStartedAt, to: built, seq: lines.first?.seq))
+        if trigger == "move", status == .moving { all.append(Part(id: .move, label: "Move", from: createdAt, to: nil, seq: lines.first?.seq)) }
+        all.append(Part(id: .build, label: sourceType == "image" ? "Pull" : "Build", from: buildStartedAt, to: built, seq: buildStartedAt == nil ? nil : lines.first?.seq))
         if set("deploy.preDeployCommand") != nil, over == nil || prepare != nil {
             all.append(Part(id: .prepare, label: "Pre-Deploy", from: prepare?.ts, to: start?.ts ?? startedAt, seq: prepare?.seq))
         }
