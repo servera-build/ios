@@ -316,6 +316,8 @@ struct Deployment: Decodable, Sendable, Hashable, Identifiable {
     let status: DeploymentStatus
     let statusDetail: String?
     let trigger: String?
+    /// Who asked for it; nobody did when a push or Servera itself began it.
+    var triggeredBy: UUID?
     let source: Source?
     let image: String?
     let nodeId: UUID?

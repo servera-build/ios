@@ -494,3 +494,7 @@ enum DeploymentTone {
 
     static func label(_ status: DeploymentStatus) -> String { Words.deployment(status.rawValue).label }
 }
+
+extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}

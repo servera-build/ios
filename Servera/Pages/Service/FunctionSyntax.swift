@@ -4,7 +4,7 @@ import UIKit
 import AppKit
 #endif
 
-/// A function file's colours, as the dashboard's editor gives them (CodeEditor.tsx, --syntax-*):
+/// A function file's colours, as the dashboard's editor gives them (--syntax-*):
 /// keywords, strings, numbers and types in their own colour, comments quiet and in italics. One
 /// pass of one pattern per language, so a // inside a string stays part of the string.
 @MainActor
@@ -184,5 +184,20 @@ enum FnSyntax {
             return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
                            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
         }
+    }
+}
+
+extension String {
+    /// Where a line begins and its column, both counted from 1, as a place without length.
+    func lineRange(_ line: Int, _ column: Int) -> NSRange {
+        let text = self as NSString
+        var start = 0
+        for _ in 1..<max(line, 1) {
+            let end = NSMaxRange(text.lineRange(for: NSRange(location: start, length: 0)))
+            if end >= text.length { break }
+            start = end
+        }
+        let whole = text.lineRange(for: NSRange(location: start, length: 0))
+        return NSRange(location: min(start + max(column - 1, 0), max(whole.location, NSMaxRange(whole) - 1)), length: 0)
     }
 }

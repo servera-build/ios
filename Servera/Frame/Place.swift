@@ -20,14 +20,14 @@ enum ProjectPlace: String, CaseIterable, Codable, Sendable, Identifiable {
 
 /// The words in the bar inside a service or a volume, by what it is.
 enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
-    case overview, code, data, deployments, files, backups, logs, variables, settings
+    case overview, code, data, deployments, backups, logs, variables, settings
     var id: Self { self }
     var label: String { rawValue.capitalized }
 
     /// The first one always answers "is it all right?".
     static func of(_ item: CanvasService) -> [ServicePlace] {
         switch item.service.kind {
-        case "bucket": return [.overview, .files, .settings]
+        case "bucket": return [.overview, .settings]
         // A standby's backups are its database's (ADR 0032).
         case "database": return [.overview, .data] + (item.service.standbyOf == nil ? [.backups] : []) + [.logs, .settings]
         default: return [.overview] + (item.config?.source?.type == "code" ? [.code] : []) + [.deployments, .logs, .variables, .settings]
@@ -37,7 +37,7 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
     /// The same, from the little the list of projects says, while the project itself is on its way.
     static func of(_ preview: ServicePreview) -> [ServicePlace] {
         switch preview.kind {
-        case "bucket": [.overview, .files, .settings]
+        case "bucket": [.overview, .settings]
         case "database": [.overview, .data, .backups, .logs, .settings]
         default: [.overview] + (preview.sourceType == "code" ? [.code] : []) + [.deployments, .logs, .variables, .settings]
         }
@@ -48,7 +48,7 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
 
     /// By the name an address has for it, today's or an earlier version's.
     init?(address name: String) {
-        let old: [String: ServicePlace] = ["bucket": .files, "database": .data, "metrics": .overview, "terminal": .overview]
+        let old: [String: ServicePlace] = ["bucket": .overview, "files": .overview, "database": .data, "metrics": .overview, "terminal": .overview]
         guard let place = ServicePlace(rawValue: name) ?? old[name] else { return nil }
         self = place
     }

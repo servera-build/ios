@@ -1,11 +1,7 @@
-import SwiftUI
-#if canImport(UIKit)
-import UIKit
-#else
-import AppKit
-#endif
-
 #if os(iOS)
+import SwiftUI
+import UIKit
+
 /// What the editor shares with the key bar above the keyboard: the variable names to offer after
 /// process.env. and its kin, and a way to put text where the caret is.
 @MainActor @Observable
@@ -33,6 +29,19 @@ final class FnEditorBridge {
         textView?.resignFirstResponder()
     }
 
+    /// Opens the search in this file.
+    func find() { textView?.findInteraction?.presentFindNavigator(showingReplace: false) }
+
+    /// Shows a line, the caret at its column, both from 1.
+    func go(line: Int, column: Int) {
+        guard let textView else { return }
+        let range = textView.text.lineRange(line, column)
+        textView.becomeFirstResponder()
+        textView.selectedRange = range
+        textView.scrollRangeToVisible(NSRange(location: max(0, range.location - 200), length: min(range.location, 200) + 1))
+        textView.scrollRangeToVisible(range)
+    }
+
     private func replace(_ range: NSRange, with text: String, in textView: UITextView) {
         guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
               let end = textView.position(from: start, offset: range.length),
@@ -41,9 +50,8 @@ final class FnEditorBridge {
     }
 }
 
-/// A function file's editor (CodeEditor.tsx): monospaced, line numbers in a gutter, the dashboard's
-/// syntax colours, no autocorrection or smart punctuation, a new line keeps the indent of the one
-/// before. Long lines wrap: on a phone that reads better than scrolling sideways.
+/// A function file's editor: monospaced, line numbers in a gutter, the dashboard's syntax colours, no
+/// autocorrection or smart punctuation, a new line keeps the indent of the one before. Long lines wrap.
 struct FnEditor: UIViewRepresentable {
     let path: String
     @Binding var text: String
@@ -71,6 +79,7 @@ struct FnEditor: UIViewRepresentable {
         view.inlinePredictionType = .no
         view.alwaysBounceVertical = true
         view.keyboardDismissMode = .interactive
+        view.isFindInteractionEnabled = true
         view.accessibilityIdentifier = "code-editor"
         view.inputAssistantItem.leadingBarButtonGroups = []
         view.inputAssistantItem.trailingBarButtonGroups = []
@@ -105,7 +114,8 @@ struct FnEditor: UIViewRepresentable {
             let host = UIHostingController(rootView: FnKeyBar(bridge: parent.bridge, indent: parent.indent))
             host.view.backgroundColor = .clear
             host.view.translatesAutoresizingMaskIntoConstraints = false
-            let bar = UIInputView(frame: CGRect(x: 0, y: 0, width: 0, height: 48), inputViewStyle: .keyboard)
+            host.safeAreaRegions = []
+            let bar = UIInputView(frame: CGRect(x: 0, y: 0, width: 0, height: 52), inputViewStyle: .default)
             bar.allowsSelfSizing = false
             bar.addSubview(host.view)
             NSLayoutConstraint.activate([
@@ -225,8 +235,18 @@ final class FnCodeTextView: UITextView {
         layout.addTextContainer(container)
         let view = FnCodeTextView(frame: .zero, textContainer: container)
         view.storage = storage
-        view.textContainerInset = UIEdgeInsets(top: 12, left: 38, bottom: 24, right: 14)
+        // The page does not make room for the keyboard: the text does.
+        NotificationCenter.default.addObserver(view, selector: #selector(keyboardMoves(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        view.textContainerInset = UIEdgeInsets(top: 8, left: 38, bottom: 88, right: 14)
         return view
+    }
+
+    @objc private func keyboardMoves(_ note: Notification) {
+        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let window else { return }
+        let top = convert(window.convert(end, from: window.screen.coordinateSpace), from: window).minY - contentOffset.y
+        let covered = end.minY < window.screen.bounds.height ? max(0, bounds.height - top) : 0
+        contentInset.bottom = covered
+        verticalScrollIndicatorInsets.bottom = covered
     }
 
     /// The text changed: recount the lines and widen the inset if a digit was added.
@@ -300,6 +320,32 @@ final class FnLineNumbers: NSLayoutManager {
         // The empty last line after a final new line, or an empty file's only line.
         let extra = extraLineFragmentRect
         if extra.height > 0 { draw(lineStarts.count, top: extra.minY) }
+    }
+}
+
+/// Above the keyboard while a file is edited: the variable names that complete what is typed, or else
+/// the keys code needs that a phone's keyboard hides.
+struct FnKeyBar: View {
+    let bridge: FnEditorBridge
+    let indent: String
+
+    var body: some View {
+        KeyRow {
+            if bridge.suggestions.isEmpty {
+                key("Tab") { bridge.insert(indent) }
+                ForEach(["{", "}", "(", ")", "[", "]", "=", ";", ":", "\"", "'", "`", "/", "<", ">", "$"], id: \.self) { k in key(k) { bridge.insert(k) } }
+            } else {
+                ForEach(bridge.suggestions, id: \.self) { name in
+                    Button { bridge.accept(name) } label: { Text(name).type(.caption, mono: true) }.buttonStyle(KeyCap()).accessibilityIdentifier("suggestion-\(name)")
+                }
+            }
+        } hide: {
+            bridge.endEditing()
+        }
+    }
+
+    private func key(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(KeyCap())
     }
 }
 #endif

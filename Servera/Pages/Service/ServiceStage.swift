@@ -8,6 +8,8 @@ struct ServiceStage: View {
     /// A step of a phone's stack of its own: a pane of Settings, without the list before it.
     var pushed = false
     @Environment(\.isWide) private var wide
+    /// The page in view has a pill of its own at the foot.
+    @State private var ownFoot = false
 
     private var current: ServicePlace {
         ServicePlace.of(item).contains(place.servicePlace) ? place.servicePlace : .overview
@@ -27,7 +29,8 @@ struct ServiceStage: View {
         .transition(.opacity)
         .id(current)
         .animation(.surface, value: current)
-        .overlay(alignment: .bottom) { ChangesPill(project: project, only: item.id).padding(.bottom, wide ? 24 : 12) }
+        .onPreferenceChange(OwnFoot.self) { ownFoot = $0 }
+        .overlay(alignment: .bottom) { if !ownFoot { ChangesPill(project: project, only: item.id).padding(.bottom, wide ? 24 : 12) } }
     }
 
     @ViewBuilder
@@ -38,10 +41,10 @@ struct ServiceStage: View {
         case .code: CodePage(project: project, item: item)
         case .data: DataPage(project: project, item: item)
         case .deployments: DeploymentsPage(project: project, item: item)
-        case .files: FilesPage(project: project, item: item)
         case .backups: BackupsPage(project: project, item: item)
         case .logs: ServiceLogsPage(project: project, item: item)
         case .variables: VariablesPage(project: project, item: item)
+        case .settings where item.service.kind == "bucket": BucketSettingsPage(project: project, item: item)
         case .settings: ServiceSettingsPage(project: project, item: item, section: place.section, pushed: pushed)
         }
     }
