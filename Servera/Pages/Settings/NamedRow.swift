@@ -76,8 +76,9 @@ struct NamedRow<Lead: View, Trail: View>: View {
                         + Text(aside.map { "  \($0)" } ?? "").font(.step(.body)).foregroundStyle(.fgMuted))
                         .lineLimit(wide ? 1 : 3)
                         .help(name)
+                    // The room beside a spacer is there once, so that a name that fits stays on its line.
                     if noteUnderBoth {
-                        Spacer(minLength: 0)
+                        Spacer(minLength: 0).padding(.leading, -16)
                         worth
                     }
                 }
@@ -91,7 +92,7 @@ struct NamedRow<Lead: View, Trail: View>: View {
             .multilineTextAlignment(.leading)
             .layoutPriority(isLabel ? 2 : 0)
             if !noteUnderBoth {
-                Spacer(minLength: 0)
+                Spacer(minLength: 0).padding(.leading, value == nil ? 0 : -16)
                 worth
             }
         }
