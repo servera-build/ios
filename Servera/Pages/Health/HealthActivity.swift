@@ -174,7 +174,7 @@ final class HealthActivity {
         }
     }
 
-    private static let did = ["added": "Added", "edited": "Changed", "removed": "Removed"]
+    private static let did = ["added": "Added", "edited": "Changed", "removed": "Deleted"]
 
     /// A label inside a sentence: "Start command" is "start command", "CPU limit" stays.
     private static func lower(_ s: String) -> String { s.prefixMatch(of: #/[A-Z][a-z]/#) != nil ? s.prefix(1).lowercased() + s.dropFirst() : s }

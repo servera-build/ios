@@ -42,7 +42,6 @@ struct RecentlyDeletedDialog: View {
                           action: "Delete for Good", typing: item.name) {
                 try await model.installation.client().delete("/deleted/\(item.id.uuidString)")
                 ending = nil
-                toasts.show("\(item.name) is gone for good", tone: .neutral)
                 await model.loadDeleted()
                 leaveWhenEmpty()
             }
@@ -51,10 +50,7 @@ struct RecentlyDeletedDialog: View {
 
     private var items: [DeletedList.Item] { (model.deleted?.items ?? []).filter { project == nil || $0.projectId == project } }
 
-    /// Another one of the same name was deleted here too.
-    private func twin(_ item: DeletedList.Item) -> Bool {
-        items.contains { $0.id != item.id && $0.kind == item.kind && $0.name == item.name && ($0.projectId == item.projectId || item.kind == "project") }
-    }
+    private func twin(_ item: DeletedList.Item) -> Bool { item.hasTwin(in: items) }
 
     private func putBack(_ item: DeletedList.Item) {
         // The next one takes the place of the one put back: the second half of a double click is not for it.
@@ -76,7 +72,7 @@ private struct DeletedRow: View {
     let item: DeletedList.Item
     /// Says which project it was in.
     let named: Bool
-    /// When tells it from another one of its name.
+    /// Another one has the same name and as long to go: when it was deleted tells them apart.
     let twin: Bool
     let returning: Bool
     let locked: Bool
@@ -85,16 +81,13 @@ private struct DeletedRow: View {
     @Environment(\.isWide) private var wide
     @Environment(\.dynamicTypeSize) private var text
 
-    private static let day: TimeInterval = 86400
-
-    /// When it goes is worth a word only once it is near.
-    private var left: String? {
-        let left = item.keptUntil.timeIntervalSinceNow
-        return left < 3 * Self.day ? left < Self.day ? "Last day" : "\(Format.plural(Int(left / Self.day), "day")) left" : nil
+    private var days: Int { item.daysLeft() }
+    private var left: Text {
+        Text(days < 1 ? "Last day" : "\(Format.plural(days, "day")) left").foregroundStyle(days < 3 ? .warning : .fgSubtle)
     }
 
     /// What is cut is at the end, so what tells it apart goes first.
-    private var place: String { [twin ? Format.ago(item.deletedAt) : nil, named && item.kind != "project" ? item.project : nil].compactMap(\.self).joined(separator: ", ") }
+    private var place: String { [twin ? Format.dayTime(item.deletedAt) : nil, named && item.kind != "project" ? item.project : nil].compactMap(\.self).joined(separator: ", ") }
 
     private var icon: (Icons, String) {
         switch item.kind {
@@ -120,16 +113,14 @@ private struct DeletedRow: View {
                     // The name has the line to itself.
                     VStack(alignment: .leading, spacing: 2) {
                         name
-                        if left != nil || !place.isEmpty {
-                            Text("\(Text(left ?? "").foregroundStyle(.warning))\(Text(verbatim: (left == nil || place.isEmpty ? "" : ", ") + place).foregroundStyle(.fgSubtle))").type(.caption)
-                        }
+                        Text("\(left)\(Text(verbatim: place.isEmpty ? "" : ", \(place)").foregroundStyle(.fgSubtle))").type(.caption)
                     }
                 }
                 Spacer(minLength: 0)
             }
             .lineLimit(large ? 3 : 1)
             HStack(spacing: 12) {
-                if wide, let left { Text(left).type(.caption).foregroundStyle(.warning).lineLimit(1).fixedSize() }
+                if wide { left.type(.caption).lineLimit(1).fixedSize().help("Deleted \(Format.dateTime(item.deletedAt))") }
                 Button(action: putBack) {
                     HStack(spacing: 6) {
                         if returning { Spinner(size: 14) }

@@ -168,9 +168,11 @@ final class VariableStore {
         async let waiting: Changes? = try? client.get("\(path)/changes", query: query)
         let held: Held = try await client.get("\(path)/variables", query: query)
         let changes = await waiting
+        let resolved = held.resolved ?? [:], unreadable = Set(held.sealed ?? []), provided = held.provided ?? []
         return Read(
             list: VariableList(
-                variables: held.variables, resolved: held.resolved ?? [:], unreadable: Set(held.sealed ?? []), provided: held.provided ?? [], warnings: held.warnings ?? [],
+                variables: held.variables, resolved: resolved, unreadable: unreadable, provided: provided,
+                shared: VariableList.shared(variables: held.variables, resolved: resolved, unreadable: unreadable, provided: provided), warnings: held.warnings ?? [],
                 isPublic: Set(held.public ?? []), changes: Dictionary((changes?.variables ?? []).map { ($0.key, $0) }, uniquingKeysWith: { $1 })),
             deployed: changes?.deploymentId != nil, restorable: changes?.variablesRestorable == true)
     }
