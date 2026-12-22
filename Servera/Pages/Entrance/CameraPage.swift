@@ -111,7 +111,9 @@ private final class LensStage: EntranceScene {
         if !reduced, s < 1.2 {
             p.set(rings: [.init(centre: centre, radius: lens.width / 2 - 20 + 760 * s, strength: 1.1 * Ease.smooth(1 - s / 1.2) * min(1, s * 12))])
         }
-        p.set(calm: .init(rect: CGRect(x: size.width / 2 - words.width / 2, y: lens.maxY + Self.gap(size), width: words.width, height: words.height), amount: 0.95, far: 90))
+        // As on the first page, the field ends above the words.
+        let line = lens.maxY + Self.gap(size)
+        p.set(calm: .init(rect: CGRect(x: 0, y: line, width: size.width, height: size.height - line), amount: 1, far: 70))
         return p
     }
 }

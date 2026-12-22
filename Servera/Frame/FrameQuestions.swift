@@ -30,7 +30,12 @@ struct FrameQuestions: ViewModifier {
             .dialog(item: showing { $0.size == .small }, size: .small) { inside($0) }
             .dialog(item: showing { $0.size == .medium }, size: .medium) { inside($0) }
             .dialog(item: showing { $0.size == .large }, size: .large) { inside($0) }
+            #if os(macOS)
             .sheet(item: showing { $0 == .connect }) { _ in ConnectAnother { route.dialog = nil } }
+            #else
+            // It is the first page again, so it is shown as that.
+            .fullScreenCover(item: showing { $0 == .connect }) { _ in ConnectAnother { route.dialog = nil } }
+            #endif
             .modifier(DeletedNews())
     }
 
