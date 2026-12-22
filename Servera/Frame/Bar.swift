@@ -450,6 +450,9 @@ struct BarActions: View {
             BarButton(.search, "Search", keys: "⌘K") { route.searching = true }
             if AddSurface.mayAdd(place.project.map(model.open), session, model) {
                 BarButton(.plus, place.project == nil ? "New Project" : "Add", keys: place.project == nil ? "⇧⌘N" : "⌘N") { route.add() }
+                    // Until it is known who is here, only its room.
+                    .opacity(session.user == nil ? 0 : 1)
+                    .disabled(session.user == nil)
             }
             StateControl()
             AccountMenu()
