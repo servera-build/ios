@@ -55,7 +55,8 @@ struct LogView: View {
     var words: [String] = []
     /// The line to begin at, instead of the newest.
     var start: Int?
-    /// The line that is open. With `onSelect`, pressing a line opens it and the arrow keys go on.
+    /// The line that is open, with all of its message. With `onSelect`, pressing a line opens it and the
+    /// arrow keys go on.
     var selected: Int?
     var onSelect: ((Int?) -> Void)?
     /// Reads further back, or further on; left out when there is nothing more.
@@ -216,13 +217,52 @@ enum LogClock {
 }
 
 extension LogView.Line {
-    /// Whether it reads as going on from the line before it: a frame of a stack, or the end of something printed.
-    var continues: Bool {
-        let u = text.utf8
-        guard let first = u.first else { return false }
-        if first == 0x09 || text.hasPrefix("  ") || text.hasPrefix("at ") || text.hasPrefix("Caused by") { return true }
-        if first == UInt8(ascii: "."), text.hasPrefix("... "), text.hasSuffix(" more") { return true }
-        guard first == UInt8(ascii: "}") || first == UInt8(ascii: "]") || first == UInt8(ascii: ")") else { return false }
-        return u.count < 12 && u.allSatisfy { [0x7D, 0x5D, 0x29, 0x3B, 0x2C].contains($0) }
+    /// Whether it goes on from the line before it: a program wrote both in one breath, a stack trace or
+    /// something printed, and they are read as one message.
+    func goesOn(from last: LogView.Line) -> Bool {
+        place != nil && place == last.place && (continues || continues(last.text)) && abs(at.timeIntervalSince(last.at)) < 1
     }
+
+    /// Whether it begins as a line does that goes on from any before it: blank, set in, closing what
+    /// was opened, or a step of a stack trace. Thousands of lines are asked, so most are told by a letter.
+    private var continues: Bool {
+        guard let first = text.utf8.first else { return true }
+        switch first {
+        case 0x09: return true
+        case 0x20: return text.hasPrefix("  ") || text.utf8.allSatisfy { $0 == 0x20 }
+        case UInt8(ascii: "}"), UInt8(ascii: "]"), UInt8(ascii: ")"): return text.wholeMatch(of: /[}\])]+[;,]?/) != nil
+        case UInt8(ascii: "a"): return text.hasPrefix("at ")
+        case UInt8(ascii: "C"): return text.prefixMatch(of: /Caused by\b/) != nil
+        case UInt8(ascii: "."): return text.prefixMatch(of: /\.{3} \d+ more/) != nil
+        case UInt8(ascii: "g"): return text.prefixMatch(of: /goroutine \d+ \[/) != nil
+        case UInt8(ascii: "c"): return text.hasPrefix("created by ")
+        case UInt8(ascii: "S"): return text == "Stack trace:"
+        case UInt8(ascii: "#"): return text.prefixMatch(of: /#\d+ (?:\S+\(\d+\)|\{main\})/) != nil
+        case UInt8(ascii: "D"): return text.hasPrefix("During handling of the above ")
+        case UInt8(ascii: "T"): return text.hasPrefix("The above exception ")
+        default: return false
+        }
+    }
+
+    /// The same for one that goes on only from a certain other: a call in Go after the place of the one
+    /// before it, what Python raised after where.
+    private func continues(_ last: String) -> Bool {
+        if text.utf8.last == UInt8(ascii: ")"), last.hasPrefix("goroutine ") || (last.hasPrefix("    ") && last.firstMatch(of: /\.(?:go|s):\d/) != nil),
+           text.wholeMatch(of: /[\w.\/-]+\.\S+\(.*\)/) != nil { return true }
+        guard last.hasPrefix("  "), last.prefixMatch(of: /[ ]{2,}(?! |at )/) != nil else { return false }
+        return text.prefixMatch(of: /(?:[a-z_]\w*(?:\.\w+)+|\w*(?:Error|Exception|Exit|Interrupt|Timeout|Warning))(?:: |:?$)/) != nil
+    }
+}
+
+extension [LogView.Line] {
+    /// The first and the last line of the message that the line at a place is part of.
+    func message(at place: Int) -> ClosedRange<Int> {
+        var first = place, last = place
+        while first > 0, self[first].goesOn(from: self[first - 1]) { first -= 1 }
+        while last + 1 < count, self[last + 1].goesOn(from: self[last]) { last += 1 }
+        return first...last
+    }
+
+    /// The lines that messages begin with: one stands for all of its message.
+    var firsts: [LogView.Line] { indices.filter { $0 == 0 || !self[$0].goesOn(from: self[$0 - 1]) }.map { self[$0] } }
 }

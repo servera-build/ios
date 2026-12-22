@@ -226,14 +226,14 @@ struct LogRecord: Identifiable, Sendable, Equatable {
         return Date(timeIntervalSince1970: Double(days * 86400 + h * 3600 + mi * 60 + s - zone) + fraction)
     }
 
-    /// Everything that is known about it, as JSON.
-    func json(project: UUID? = nil, environment: UUID? = nil) -> WrittenJSON {
+    /// Everything that is known about it, as JSON. `message`: all of what it says, when it goes on over other lines.
+    func json(_ message: String? = nil, project: UUID? = nil, environment: UUID? = nil) -> WrittenJSON {
         var tags: [(name: String, value: WrittenJSON)] = []
         if let project { tags.append(("project", .string(project.uuidString.lowercased()))) }
         if let environment { tags.append(("environment", .string(environment.uuidString.lowercased()))) }
         if let service { tags.append(("service", .string(service.uuidString.lowercased()))) }
         tags += [("serviceName", .string(serviceName)), ("deployment", .string(deployment)), ("replica", .string(replica)), ("stream", .string(stream))]
-        return .object([("timestamp", .string(ts)), ("message", .string(message)), ("severity", .string(level)), ("attributes", .object(attributes)), ("tags", .object(tags))])
+        return .object([("timestamp", .string(ts)), ("message", .string(message ?? self.message)), ("severity", .string(level)), ("attributes", .object(attributes)), ("tags", .object(tags))])
     }
 }
 

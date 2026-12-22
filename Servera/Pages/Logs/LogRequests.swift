@@ -176,7 +176,7 @@ struct LogRequests<Lead: View>: View {
             Color.clear.frame(height: wide ? 12 : 8)
         } list: { _ in
             if feed?.all == nil {
-                if let failure = feed?.failure { PageError(failure) { await feed?.retry() }.frame(maxHeight: .infinity) } else { LogShapes() }
+                if let failure = feed?.failure { PageError(failure) { await feed?.retry() }.frame(maxHeight: .infinity) } else { LogShapes(stacks: true) }
             } else if shown.isEmpty, feed?.more != true {
                 EmptyState(q.isEmpty ? "No requests yet" : "Nothing matches") { if !q.isEmpty { Button("Clear Search") { q = "" }.buttonStyle(.pill()) } }
                     .frame(maxHeight: .infinity)
@@ -224,7 +224,7 @@ private struct RequestDetail: View {
             // It is logged when it is answered, so what the service wrote about it came before.
             let source = LogSource(client: project.client, project: project.id, environment: project.query, service: item.id)
             let span = LogSpan(entry.ts - entry.durationMs / 1000 - 1, entry.ts + 1)
-            output = (try? await source.page("", span, limit: 12))?.lines.map(\.line) ?? []
+            output = (try? await source.page("", span, limit: 50))?.lines.map(\.line).firsts.suffix(12) ?? []
         }
     }
 }

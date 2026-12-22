@@ -133,7 +133,7 @@ final class LogDriver {
             follows = props.follows
             if let start = props.start ?? props.selected, let at = layout.place(start) {
                 follows = false
-                centre(layout.items[at])
+                centre(layout.span(layout.message(at)))
             } else if follows { host.put(last) }
         } else if follows {
             host.put(last)
@@ -145,9 +145,11 @@ final class LogDriver {
         show()
     }
 
-    private func centre(_ item: LogLayout.Item) {
+    /// Puts a message in the middle, or its beginning at the top when it is longer than the list.
+    private func centre(_ span: ClosedRange<CGFloat>) {
         guard let host else { return }
-        host.put(min(last, max(0, item.y - (host.viewport.height - props.foot - item.height) / 2)))
+        let room = host.viewport.height - props.foot - (span.upperBound - span.lowerBound)
+        host.put(min(last, max(0, span.lowerBound - max(40, room / 2))))
     }
 
     private func select(from before: Int?) {
@@ -159,13 +161,13 @@ final class LogDriver {
             return
         }
         guard let at = layout.place(selected) else { return }
-        let item = layout.items[at]
-        let seen = (host.offset + 40)...max(host.offset + 40, host.offset + host.viewport.height - props.foot - 24)
-        if item.y < seen.lowerBound || item.bottom > seen.upperBound {
-            if item.y > host.offset + host.viewport.height || item.bottom < host.offset { centre(item) } else if item.y < seen.lowerBound { host.put(max(0, item.y - 40)) } else {
-                host.put(min(last, item.bottom + 24 + props.foot - host.viewport.height))
-            }
-        }
+        let span = layout.span(layout.message(at))
+        let top = host.offset + 40, bottom = host.offset + host.viewport.height - props.foot - 24
+        // Where it is out of sight, or longer than the list, it is put in place; where a part is in sight, only that far.
+        if span.lowerBound > host.offset + host.viewport.height || span.upperBound < host.offset { centre(span) }
+        else if span.upperBound - span.lowerBound > bottom - top { if span.lowerBound > bottom - 60 { host.put(min(last, span.lowerBound - 40)) } }
+        else if span.lowerBound < top { host.put(max(0, span.lowerBound - 40)) }
+        else if span.upperBound > bottom { host.put(min(last, span.upperBound + 24 + props.foot - host.viewport.height)) }
         show()
     }
 
@@ -209,14 +211,19 @@ final class LogDriver {
 
     // MARK: Asked of it
 
-    func press(_ line: Int) { props.onSelect?(line == props.selected ? nil : line) }
+    /// Any line of a message opens it, and pressing the open one closes it.
+    func press(_ line: Int) {
+        guard let message = layout.message(of: line) else { return }
+        let isOpen = props.selected.flatMap(layout.place).map(message.contains) ?? false
+        props.onSelect?(isOpen ? nil : layout.items[message.lowerBound].line.id)
+    }
 
     func step(_ by: Int) {
         guard let onSelect = props.onSelect, let host, !layout.items.isEmpty else { return }
-        let at = props.selected.flatMap(layout.place)
+        let open = layout.message(of: props.selected)
         // Without an open line the arrows begin at the last one in sight.
-        let next = at.map { $0 + by } ?? layout.item(at: host.offset + host.viewport.height - props.foot - 8)
-        if let next, layout.items.indices.contains(next) { onSelect(layout.items[next].line.id) }
+        let next = open.map { by < 0 ? $0.lowerBound - 1 : $0.upperBound + 1 } ?? layout.item(at: host.offset + host.viewport.height - props.foot - 8)
+        if let next, layout.items.indices.contains(next) { onSelect(layout.items[layout.message(next).lowerBound].line.id) }
     }
 
     enum Way { case pageUp, pageDown, start, end }
@@ -250,6 +257,7 @@ final class LogCanvas: LogPlatformView {
     var inks: LogInks?
     private var tiles: [Int: LogTile] = [:]
     private var spare: [LogTile] = []
+    /// The first line of the message the pointer is on.
     private(set) var hovered: Int?
     /// What was marked to be copied: from a letter of a line to one of another.
     private(set) var marked: (from: Spot, to: Spot)?
@@ -298,11 +306,12 @@ final class LogCanvas: LogPlatformView {
     /// Draws again what an open line, a pointer or a mark has changed.
     func mark() { redraw() }
 
-    func isLit(_ line: Int) -> Bool { line == hovered || line == driver?.props.selected }
+    /// The lines of the open message, and of the one the pointer is on.
+    var lit: [ClosedRange<Int>] { [layout?.message(of: hovered), layout?.message(of: driver?.props.selected)].compactMap { $0 } }
 
     private func redraw(_ line: Int?) {
-        guard let line, let at = layout?.place(line) else { return }
-        for tile in tiles.values where tile.items.contains(at) { tile.redraw() }
+        guard let message = layout?.message(of: line) else { return }
+        for tile in tiles.values where tile.items.overlaps(message) { tile.redraw() }
     }
 
     // MARK: Letters
@@ -348,11 +357,10 @@ final class LogCanvas: LogPlatformView {
         redraw()
     }
 
-    /// What Copy takes: what is marked, or the line that is meant.
+    /// What Copy takes: what is marked, or the message that is meant.
     func copying(_ line: Int?) -> String? {
         if let markedText { return markedText }
-        guard let line, let at = layout?.place(line) else { return nil }
-        return layout?.items[at].shape.text as String?
+        return layout?.message(of: line).flatMap { layout?.text($0) }
     }
 
     #if os(macOS)
@@ -380,7 +388,7 @@ final class LogCanvas: LogPlatformView {
 
     private func hover(_ point: CGPoint?) {
         guard driver?.props.onSelect != nil else { return }
-        let next = point.flatMap { p in visibleRect.contains(p) && p.y < (layout?.height ?? 0) ? layout?.item(at: p.y).map { layout!.items[$0].line.id } : nil }
+        let next = point.flatMap { p in visibleRect.contains(p) && p.y < (layout?.height ?? 0) ? layout?.item(at: p.y).map { layout!.items[layout!.message($0).lowerBound].line.id } : nil }
         guard next != hovered else { return }
         let before = hovered
         hovered = next
@@ -451,9 +459,8 @@ final class LogCanvas: LogPlatformView {
     #else
     func menu(at point: CGPoint) -> (text: String, row: CGRect)? {
         guard let layout, let at = layout.item(at: point.y), point.y < layout.height else { return nil }
-        let item = layout.items[at]
-        let top = item.day == nil ? 0 : LogLayout.dayHeight
-        return (item.shape.text as String, CGRect(x: 8, y: item.y + top, width: bounds.width - 16, height: item.height - top))
+        let message = layout.message(at), span = layout.span(message)
+        return (layout.text(message), CGRect(x: 8, y: span.lowerBound, width: bounds.width - 16, height: span.upperBound - span.lowerBound))
     }
     #endif
 }
@@ -520,9 +527,10 @@ final class LogTile: LogPlatformView {
         context.translateBy(x: 0, y: -frame.minY)
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         let pen = LogPen(context: context, layout: layout, inks: inks)
+        let lit = canvas.lit
         for i in items {
             let item = layout.items[i]
-            pen.draw(item, lit: canvas.isLit(item.line.id), marked: canvas.marks(in: item.line.id, at: i, length: item.shape.text.length))
+            pen.draw(item, lit: lit.contains { $0.contains(i) }, marked: canvas.marks(in: item.line.id, at: i, length: item.shape.text.length))
         }
     }
 
@@ -615,7 +623,7 @@ private struct LogPen {
         let headY = stacks ? rowsY - layout.row : rowsY
         if !stacks || layout.head(item) > 0 {
             // Several lines of one second say it once; pointing at one says it again.
-            if lit || stacks || item.mark.isDisjoint(with: [.sameTime, .goesOn]) {
+            if !item.mark.contains(.goesOn), lit || stacks || !item.mark.contains(.sameTime) {
                 write(LogClock.text(item.line.at), layout.font, inks.subtle, x: look.inset, y: headY + baseline)
             }
             if !item.mark.contains(.goesOn) {
