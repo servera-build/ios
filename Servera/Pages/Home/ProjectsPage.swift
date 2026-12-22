@@ -6,6 +6,7 @@ struct ProjectsPage: View {
     @Environment(Session.self) private var session
     @Environment(Route.self) private var route
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var text
     /// The projects as they stood when someone came to look at them.
     @State private var held: [UUID] = []
 
@@ -76,7 +77,8 @@ struct ProjectsPage: View {
     private func columns(_ count: Int) -> [GridItem] {
         let gap: CGFloat = wide ? 20 : 12
         if count < 3, wide { return Array(repeating: GridItem(.flexible(maximum: 360), spacing: gap), count: count) }
-        if count == 1 { return [GridItem(.flexible(maximum: 360))] }
+        // Letters made large need the room of both.
+        if count == 1 || !wide && text.isAccessibilitySize { return [GridItem(.flexible(maximum: 360))] }
         if !wide { return Array(repeating: GridItem(.flexible(), spacing: gap), count: 2) }
         return [GridItem(.adaptive(minimum: count > 12 ? 200 : 300), spacing: gap)]
     }
@@ -118,7 +120,7 @@ private struct ProjectTile: View {
             }
             .padding(.horizontal, 4)
             .padding(.top, 6)
-            .frame(height: 44)
+            .frame(minHeight: 44)
             .contentShape(.rect)
             .onTapGesture(perform: open)
             .help(note.text == nil ? "" : note.whole)

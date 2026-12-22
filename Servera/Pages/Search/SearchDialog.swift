@@ -53,7 +53,11 @@ struct SearchDialog: View {
                 .textInputAutocapitalization(.never)
                 .submitLabel(.go)
                 #endif
-                .onSubmit { choose(choice.current) }
+                .onSubmit {
+                    // With nothing to open yet, one goes on typing.
+                    if choice.current == nil || choice.current?.leads == .does(.again) { focused = true }
+                    choose(choice.current)
+                }
                 .onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown, .escape], phases: [.down, .repeat]) { press in key(press) }
                 #if os(macOS)
                 .background { Color.clear.modifier(OpensInWindow { choose(choice.current, window: true) }) }
@@ -263,6 +267,7 @@ private struct SearchRow: View {
     /// `true` for a window of its own.
     let choose: (Bool) -> Void
     @Environment(InstallationModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var text
 
     var body: some View {
         let chosen = shows && choice.current?.id == line.id
@@ -275,7 +280,7 @@ private struct SearchRow: View {
         } label: {
             HStack(spacing: 12) {
                 mark.frame(width: 24, height: 24).foregroundStyle(line.danger ? .danger : .fgMuted)
-                HStack(spacing: 8) {
+                (text.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))) {
                     Text(line.name).type(.lead).foregroundStyle(line.danger ? .danger : .fg).layoutPriority(1)
                     if let place = line.place { Text(place).type(.body).foregroundStyle(.fgSubtle) }
                 }

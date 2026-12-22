@@ -83,6 +83,7 @@ private struct DeletedRow: View {
     let putBack: () -> Void
     let end: () -> Void
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var text
 
     private static let day: TimeInterval = 86400
 
@@ -105,56 +106,67 @@ private struct DeletedRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Group {
-                if let mark = item.mark {
-                    ServiceIcon(kind: mark.kind, template: mark.template, icon: mark.icon, sourceType: nil, repo: nil, image: nil, size: 20)
+        // Letters made large have a line of their own, and what one does about it stands under them.
+        let large = text.isAccessibilitySize
+        (large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))) {
+            HStack(spacing: 12) {
+                mark
+                if wide {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        name.layoutPriority(1)
+                        if !place.isEmpty { Text(place).type(.caption).foregroundStyle(.fgSubtle) }
+                    }
                 } else {
-                    Icon(icon.0, size: 20).foregroundStyle(.fgMuted)
-                }
-            }
-            .frame(width: 24)
-            .accessibilityHidden(false)
-            .accessibilityLabel(icon.1)
-            if wide {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    name.layoutPriority(1)
-                    if !place.isEmpty { Text(place).type(.caption).foregroundStyle(.fgSubtle) }
-                }
-                .lineLimit(1)
-            } else {
-                // The name has the line to itself.
-                VStack(alignment: .leading, spacing: 2) {
-                    name
-                    if left != nil || !place.isEmpty {
-                        Text("\(Text(left ?? "").foregroundStyle(.warning))\(Text(verbatim: (left == nil || place.isEmpty ? "" : ", ") + place).foregroundStyle(.fgSubtle))").type(.caption)
+                    // The name has the line to itself.
+                    VStack(alignment: .leading, spacing: 2) {
+                        name
+                        if left != nil || !place.isEmpty {
+                            Text("\(Text(left ?? "").foregroundStyle(.warning))\(Text(verbatim: (left == nil || place.isEmpty ? "" : ", ") + place).foregroundStyle(.fgSubtle))").type(.caption)
+                        }
                     }
                 }
-                .lineLimit(1)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
-            if wide, let left { Text(left).type(.caption).foregroundStyle(.warning).lineLimit(1).fixedSize() }
-            Button(action: putBack) {
-                HStack(spacing: 6) {
-                    if returning { Spinner(size: 14) }
-                    Text("Put Back")
+            .lineLimit(large ? 3 : 1)
+            HStack(spacing: 12) {
+                if wide, let left { Text(left).type(.caption).foregroundStyle(.warning).lineLimit(1).fixedSize() }
+                Button(action: putBack) {
+                    HStack(spacing: 6) {
+                        if returning { Spinner(size: 14) }
+                        Text("Put Back")
+                    }
                 }
-            }
-            .buttonStyle(.pill(.secondary, .small))
-            .environment(\.isWorking, returning)
-            .disabled(locked)
-            .accessibilityLabel("Put Back \(item.name)")
-            RowMenu("More for \(item.name)") {
-                Section {
-                    Text("Deleted \(Format.ago(item.deletedAt))\(item.by)")
-                    Text("\((item.bytes ?? 0) > 0 ? "\(Format.bytes(item.bytes.map(Double.init))), kept" : "Kept") until \(Format.shortDate(item.keptUntil))")
+                .buttonStyle(.pill(.secondary, .small))
+                .environment(\.isWorking, returning)
+                .disabled(locked)
+                .accessibilityLabel("Put Back \(item.name)")
+                RowMenu("More for \(item.name)") {
+                    Section {
+                        Text("Deleted \(Format.ago(item.deletedAt))\(item.by)")
+                        Text("\((item.bytes ?? 0) > 0 ? "\(Format.bytes(item.bytes.map(Double.init))), kept" : "Kept") until \(Format.shortDate(item.keptUntil))")
+                    }
+                    Button("Delete for Good…", role: .destructive, action: end)
                 }
-                Button("Delete for Good…", role: .destructive, action: end)
+                .disabled(locked)
             }
-            .disabled(locked)
+            .padding(.leading, large ? 36 : 0)
         }
+        .padding(.vertical, large ? 10 : 0)
         .frame(minHeight: wide ? Size.row : 60)
         .accessibilityElement(children: .contain)
+    }
+
+    private var mark: some View {
+        Group {
+            if let mark = item.mark {
+                ServiceIcon(kind: mark.kind, template: mark.template, icon: mark.icon, sourceType: nil, repo: nil, image: nil, size: 20)
+            } else {
+                Icon(icon.0, size: 20).foregroundStyle(.fgMuted)
+            }
+        }
+        .frame(width: 24)
+        .accessibilityHidden(false)
+        .accessibilityLabel(icon.1)
     }
 
     private var name: some View { Text(item.name).type(.body, .medium).foregroundStyle(.fg) }
