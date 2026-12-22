@@ -48,6 +48,7 @@ hand. It has no ground of its own; what scrolls under it fades out.
   buttons stand in line with it, and full screen works as in any app.
 - **On a phone** the places float at the foot in one pill of glass, where the thumb is. The logo
   stands at the root only; everywhere else an arrow stands in its place.
+  A terminal has no pill: it would lie on the last lines and on the keys.
 - Where a window is narrower than `Size.roomy`, an arrow stands for the names above the open one and the
   state is a dot with its count.
 - Menus are the system's own, with words and no icons.
@@ -67,6 +68,7 @@ stand side by side, the whole window for lines and tables. It has no title: the 
 | `ActionRow`, `EmptyRow` | The line that adds something; the line that says there is nothing |
 | `SettingsFrame` | A list of words and the chosen pane beside it; on a phone a list that leads to it |
 | `Closer` | A page one step closer than the one it covers: a deployment, a terminal |
+| `StateHead` | How something is, large, what else there is to know, and what to do. In one line where it fits, under each other where not |
 | `EmptyState`, `PageError`, `SkeletonRows`, `Loaded` | Nothing yet, not reachable, on its way |
 | `.dialog`, `.confirm` | A question or a form over the page: a sheet with the dashboard's inside |
 | `Field`, `SwitchRow`, `Segmented`, `Choice`, `PickerButton` | Controls |
