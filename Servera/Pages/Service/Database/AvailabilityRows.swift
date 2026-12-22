@@ -101,8 +101,9 @@ private struct StandbyRow: View {
     @Environment(\.isWide) private var wide
 
     var body: some View {
-        let says = status.says, under = says.busy && !wide
-        Row("Standby", note: under ? says.value : says.problem, tone: under ? nil : .danger, value: says.busy ? nil : says.value) {
+        // A phone has no room for a server's name beside another: there it stands under the title.
+        let says = status.says, under = !wide && says.problem == nil
+        Row("Standby", note: under ? says.value : says.problem, tone: under ? nil : .danger, value: says.busy || under ? nil : says.value) {
             if says.busy { if wide { BusyWords(says.value) } else { Spinner(size: 16) } }
             if status.standby?.id != nil || session.isAdmin {
                 RowMenu("More about the standby") {
