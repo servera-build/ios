@@ -77,7 +77,7 @@ struct SettingRow<Lead: View, Control: View>: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(title).type(.body, .medium).foregroundStyle(.fg)
-                    .lineLimit(note == nil ? 1 : 2)
+                    .lineLimit(stacks ? 1 : 2)
                     .fixedSize(horizontal: stacks && wide, vertical: true)
                     .help(hint ?? "")
                 if let waiting { Dot(.change, label: waiting).help(waiting).transition(.scale.combined(with: .opacity)) }
@@ -238,7 +238,8 @@ struct SettingField: View {
                 .textFieldStyle(.plain)
                 .labelsHidden()
                 .lineLimit(long ? 1...8 : 1...1)
-                .type(mono ? .caption : .body, mono: mono)
+                // An empty field is as high as the word that stands for it.
+                .type(mono && !text.wrappedValue.isEmpty ? .caption : .body, mono: mono && !text.wrappedValue.isEmpty)
                 .foregroundStyle(.fg)
                 .focused($focused)
                 .onSubmit { focused = false; commit() }
@@ -573,7 +574,8 @@ struct FieldFace<Content: View>: View {
             Spacer(minLength: 0)
             if arrow { Icon(.chevronDown, size: 16).foregroundStyle(.fgMuted) }
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, 14)
+        .padding(.trailing, 12)
         .frame(maxWidth: .infinity, minHeight: Size.field)
         .background(.field, in: .rect(cornerRadius: Corner.control, style: .continuous))
         .contentShape(.rect)

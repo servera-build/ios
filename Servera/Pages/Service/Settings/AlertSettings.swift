@@ -102,6 +102,7 @@ struct AlertSettings: View {
     @Environment(ServiceSettings.self) private var settings
     @Environment(Route.self) private var route
     @Environment(Toasts.self) private var toasts
+    @Environment(\.isWide) private var wide
     @State private var list: AlertList?
     @State private var failure: String?
     @State private var edited: Edited?
@@ -159,7 +160,10 @@ struct AlertSettings: View {
     }
 
     private func row(_ alert: Alert) -> some View {
-        SettingRow(alert.givenName ?? alert.watches, note: alert.note, tone: alert.isOn ? .danger : nil, value: alert.enabled ? alert.span : "Paused") {
+        let span = alert.enabled ? alert.span : "Paused"
+        // On a phone the name needs the whole width.
+        return SettingRow(alert.givenName ?? alert.watches, note: wide ? alert.note : [span, alert.note].compactMap { $0 }.joined(separator: " · "), tone: alert.isOn ? .danger : nil,
+                          value: wide ? span : nil) {
             if settings.canEdit {
                 RowMenu("More for \(alert.givenName ?? alert.watches)") {
                     Button("Edit…") { edited = Edited(alert: alert) }

@@ -98,7 +98,7 @@ private struct RepositorySetting: View {
                     }
                 }
             } else {
-                SettingRow("Repository", waiting: settings.waiting("source.repo"), value: label) { GitMark(repo: repo) }
+                RepositoryValue(repo: repo, text: label)
             }
         }
         .dialog(isPresented: $picking) {
@@ -113,6 +113,23 @@ private struct RepositorySetting: View {
             }
         }
         .modifier(SourceDialogs(asking: $asking, name: label))
+    }
+}
+
+/// A repository that is only shown.
+private struct RepositoryValue: View {
+    let repo: String
+    let text: String
+    var hint: String?
+    @Environment(ServiceSettings.self) private var settings
+
+    var body: some View {
+        SettingRow("Repository", hint: hint, waiting: settings.waiting("source.repo")) {
+            HStack(spacing: 8) {
+                GitMark(repo: repo, size: 16)
+                Text(text).type(.body).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle)
+            }
+        }
     }
 }
 
@@ -212,9 +229,8 @@ private struct FunctionSource: View {
             RuntimeSetting()
             RunsSetting()
             if let repo = settings["source.repo"].string, !repo.isEmpty {
-                SettingRow("Repository", hint: "Its files are changed there: a push deploys them.",
-                           value: [SvcRepo.label(repo), settings["source.rootDir"].string, settings["source.branch"].string].compactMap { $0 }.filter { !$0.isEmpty }
-                               .joined(separator: " · ")) { GitMark(repo: repo) }
+                let from = [SvcRepo.label(repo), settings["source.rootDir"].string, settings["source.branch"].string].compactMap { $0 }.filter { !$0.isEmpty }
+                RepositoryValue(repo: repo, text: from.joined(separator: " · "), hint: "Its files are changed there: a push deploys them.")
             }
         }
     }

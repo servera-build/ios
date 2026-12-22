@@ -168,8 +168,7 @@ struct PickRow<Label: View>: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                label.lineLimit(1)
-                Spacer(minLength: 0)
+                HStack(spacing: 12) { label.lineLimit(1) }.frame(maxWidth: .infinity, alignment: .leading)
                 if on { Icon(.check, size: 16) }
             }
             .type(.body)
