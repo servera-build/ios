@@ -282,6 +282,7 @@ struct ActionRow<End: View>: View {
                 }
                 .foregroundStyle(danger ? .danger : .fgMuted)
                 .padding(.horizontal, 20)
+                .padding(.vertical, 10)
                 .frame(minHeight: Size.row)
                 .contentShape(.rect)
             }
