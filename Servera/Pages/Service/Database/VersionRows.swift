@@ -312,7 +312,7 @@ private struct RebuildAsk: View {
                         if !version.targets.isEmpty {
                             choices {
                                 ForEach(version.targets, id: \.self) { v in
-                                    Choice("PostgreSQL \(v)", text: v != version.major ? "Up from \(version.major)" : version.serveraImage ? "To sort by code point" : "With Servera's extensions",
+                                    Choice("PostgreSQL \(v)", text: v != version.major ? "Up from \(version.major)" : version.serveraImage ? "To sort by code point" : "With Servera’s extensions",
                                            badge: v == version.major ? "Now" : v == version.targets.first ? "Newest" : nil, on: !custom && v == picked) { own = false; target = v }
                                 }
                                 Choice("Another image", text: "Citus, ParadeDB or your own", on: custom) { own = true }

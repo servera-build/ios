@@ -169,7 +169,7 @@ private struct HistoryList: View {
     var body: some View {
         let found = history.filter { text.isEmpty || $0.localizedCaseInsensitiveContains(text) }
         VStack(spacing: 6) {
-            if history.count > 12 { FindField("Search history", text: $text).padding(.horizontal, 4) }
+            if history.count > 12 { FindField("Search queries", text: $text).padding(.horizontal, 4) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(found, id: \.self) { query in
