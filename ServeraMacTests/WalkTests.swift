@@ -149,6 +149,27 @@ struct WalkTests {
         #expect(route.adding != nil)
     }
 
+    /// Every page of every service: the demo has an answer for all they ask, so that none of them says
+    /// that Servera did not answer. App Review sees the app through it.
+    @Test func demoAnswersEverything() async throws {
+        let (_, route) = try await window()
+        await home(route)
+        func look(_ go: () -> Void) async throws { go(); try await Task.sleep(for: .milliseconds(700)) }
+        for place in [HomePlace.servers, .settings, .projects] { try await look { route.home(place) } }
+        for pane in SettingsPane.allCases { try await look { route.open(settings: pane) } }
+        for name in ["storefront", "analytics", "docs"] {
+            let project = try demo(name)
+            for place in ProjectPlace.allCases { try await look { route.open(project: project.id, at: place) } }
+            for pane in ["general", "variables", "environments", "access", "webhooks"] { try await look { route.go { $0.section = pane } } }
+            for service in project.preview {
+                for place in ServicePlace.allCases { try await look { route.open(project: project.id); route.open(service: service.id, at: place) } }
+            }
+        }
+        try await look { route.add() }
+        try await look { route.showingState = true }
+        #expect(DemoAnswers.shared.missing == [])
+    }
+
     private func home(_ route: Route) async {
         route.searching = false; route.showingState = false; route.adding = nil
         route.home()
