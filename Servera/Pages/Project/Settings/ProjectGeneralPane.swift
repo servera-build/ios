@@ -82,6 +82,9 @@ private struct NameRow: View {
             }
         }
         .onChange(of: focused) { if !focused { commit() } }
+        #if os(macOS)
+        .modifier(LeftByClick(active: focused) { focused = false })
+        #endif
         .onDisappear(perform: commit)
     }
 
@@ -144,6 +147,37 @@ private struct NameRow: View {
         }
     }
 }
+
+#if os(macOS)
+/// A click anywhere else leaves the field: on a Mac it would keep the keyboard, and nothing be saved.
+private struct LeftByClick: ViewModifier {
+    let active: Bool
+    let leave: () -> Void
+    @State private var frame = CGRect.zero
+    @State private var monitor: Any?
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+            .onChange(of: active) { if active { watch() } else { stop() } }
+            .onDisappear(perform: stop)
+    }
+
+    private func watch() {
+        stop()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+            if let height = event.window?.contentView?.bounds.height,
+               !frame.contains(CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)) { leave() }
+            return event
+        }
+    }
+
+    private func stop() {
+        monitor.map(NSEvent.removeMonitor)
+        monitor = nil
+    }
+}
+#endif
 
 // MARK: - Its picture
 

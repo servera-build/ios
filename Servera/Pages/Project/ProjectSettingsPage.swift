@@ -35,10 +35,21 @@ private struct ProjectPaneContent: View {
     @Environment(Session.self) private var session
 
     var body: some View {
-        if project.project == nil {
-            if let failure = project.failure { PageError(failure) { await project.load() } } else { SkeletonRows(3) }
-        } else {
-            content
+        Group {
+            if project.project == nil, let failure = project.failure {
+                PageError(failure) { await project.load() }
+            } else if project.project == nil || session.user == nil {
+                SkeletonRows(3)
+            } else {
+                content
+            }
+        }
+        .task {
+            // What may be changed here depends on who is signed in: that is asked until it is known.
+            while session.user == nil, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                if session.user == nil { await session.load() }
+            }
         }
     }
 

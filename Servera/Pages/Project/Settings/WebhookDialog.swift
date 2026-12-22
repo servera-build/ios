@@ -19,6 +19,8 @@ struct WebhookDialog: View {
     @State private var only: Set<UUID>?
     @State private var headers: [Header]
     @State private var problem: String?
+    /// What went wrong that is not about the address.
+    @State private var failure: String?
     /// Said once Add was pressed with nothing chosen.
     @State private var incomplete = false
     @State private var secret: String?
@@ -61,12 +63,15 @@ struct WebhookDialog: View {
                     eventChoice
                     environmentChoice
                     headerFields
+                    if let failure {
+                        Text(failure).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .scrollsInDialog()
             } footer: {
                 if wide, takesHeaders {
-                    Button("Add Header", action: addHeader).buttonStyle(.pill(.ghost)).padding(.leading, -18)
-                    Spacer(minLength: 0)
+                    Button("Add Header", action: addHeader).buttonStyle(.pill(.ghost)).padding(.leading, -24)
+                        .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
                 }
                 Button("Cancel") { dismiss() }.dialogButton()
                 WorkButton(webhook == nil ? "Add" : "Save", .primary, presses: presses) { await save() }.disabled(webhook == nil && trimmed.isEmpty)
@@ -189,6 +194,7 @@ struct WebhookDialog: View {
     }
 
     private func save() async {
+        failure = nil
         incomplete = (which == .some && events.isEmpty) || only?.isEmpty == true
         guard !incomplete else { return }
         var changed: [String: String?] = [:]
@@ -212,7 +218,13 @@ struct WebhookDialog: View {
                 await saved(answer.webhook.id)
                 if answer.webhook.format == "servera" { withAnimation(.panel) { secret = answer.secret } } else { dismiss() }
             }
-        } catch { withAnimation(.surface) { problem = error.localizedDescription } }
+        } catch {
+            let said = error.localizedDescription
+            withAnimation(.surface) {
+                // The server calls it by its name in the request; it is read under the address here.
+                if let named = said.firstMatch(of: /(?i)^url (destination )?/) { problem = "The address " + said[named.range.upperBound...] } else { failure = said }
+            }
+        }
     }
 }
 
