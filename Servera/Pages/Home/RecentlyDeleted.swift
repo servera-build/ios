@@ -137,15 +137,25 @@ struct DeletedNews: ViewModifier {
     @Environment(InstallationModel.self) private var model
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
+    @Environment(Route.self) private var route
+    /// The notes that offer to put something back.
+    @State private var notes: [UUID: UUID] = [:]
 
     func body(content: Content) -> some View {
         content.onChange(of: model.deleted) { before, now in
             // What was there when the window opened is no news.
             guard let before, let now else { return }
+            for (item, note) in notes where !now.items.contains(where: { $0.id == item }) {
+                toasts.remove(note)
+                notes[item] = nil
+            }
+            // The list itself is open.
+            if route.dialog == .deleted { return }
             for item in now.items where !before.items.contains(where: { $0.id == item.id }) && (item.byToken == true || item.deletedBy != session.user?.name) {
                 toasts.show("\(item.name) was deleted\(item.by)", tone: .neutral, action: "Put Back") {
                     Task { await model.putBack(item.id, name: item.name, toasts: toasts) }
                 }
+                notes[item.id] = toasts.notes.last?.id
             }
         }
     }

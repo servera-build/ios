@@ -130,7 +130,7 @@ final class AtHandUITests: XCTestCase {
         for _ in 0..<12 where !link.isHittable { app.swipeUp() }
         shot(app, "deleted-link")
         link.tap()
-        XCTAssertTrue(app.buttons["Put Back"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Put Back'")).firstMatch.waitForExistence(timeout: 5))
         sleep(1)
         shot(app, "deleted")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for'")).firstMatch.tap()
@@ -144,20 +144,24 @@ final class AtHandUITests: XCTestCase {
     }
 
     /// At a real installation, with PROJECT naming a project made for this: it becomes a favorite and
-    /// stops being one, is deleted, put back, deleted again and then for good.
+    /// stops being one, is deleted, put back and deleted again.
     @MainActor
     func testFavoriteAndPutBack() async throws {
         guard let name = env["PROJECT"], let at = env["AT"], let token = env["TOKEN"] else { throw XCTSkip("Needs AT, TOKEN and PROJECT") }
-        func ask(_ method: String, _ path: String) async throws -> Data {
+        func ask(_ method: String, _ path: String, _ body: [String: String]? = nil) async throws -> Data {
             var request = URLRequest(url: URL(string: at + "/api/v1" + path)!)
             request.httpMethod = method
             request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            if let body {
+                request.httpBody = try JSONEncoder().encode(body)
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
             return try await URLSession.shared.data(for: request).0
         }
         func delete() async throws {
             let text = String(decoding: try await ask("GET", "/projects"), as: UTF8.self)
             let id = try XCTUnwrap(text.firstMatch(of: try Regex("\"id\":\"([0-9a-f-]+)\",\"workspaceId\":\"[0-9a-f-]+\",\"name\":\"\(name)\""))?[1].substring)
-            _ = try await ask("DELETE", "/projects/\(id)")
+            _ = try await ask("DELETE", "/projects/\(id)", ["confirmName": name])
         }
         let app = launch()
         let tile = app.buttons["project-\(name)"]
@@ -178,6 +182,7 @@ final class AtHandUITests: XCTestCase {
         shot(app, "put-back")
         back.tap()
         XCTAssertTrue(back.waitForNonExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Put Back"].exists, "a note still offers what is back")
         shot(app, "is-back")
         app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(tile.waitForExistence(timeout: 20))
@@ -195,7 +200,9 @@ final class AtHandUITests: XCTestCase {
         field.typeText(name)
         shot(app, "for-good")
         app.buttons["Delete for Good"].firstMatch.tap()
-        XCTAssertTrue(back.waitForNonExistence(timeout: 20))
+        // The way into the test is a token, and a token may not do this.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'paired app'")).firstMatch.waitForExistence(timeout: 10))
+        shot(app, "for-good-refused")
     }
 
     // MARK: -
