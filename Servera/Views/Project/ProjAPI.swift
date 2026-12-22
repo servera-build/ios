@@ -143,30 +143,6 @@ struct ProjChangeSets: Decodable, Sendable {
     let changeSets: [ChangeSet]
 }
 
-/// GET /projects/{id}/environments/compare: what differs between two environments (ADR 0057).
-struct ProjComparison: Decodable, Sendable {
-    struct Setting: Decodable, Sendable, Hashable {
-        let path: String
-        let from: JSONValue?
-        let to: JSONValue?
-        let suggested: Bool
-    }
-    struct Variable: Decodable, Sendable, Hashable {
-        let key: String
-        let change: String
-        let sealed: Bool?
-        let suggested: Bool
-    }
-    struct Service: Decodable, Sendable {
-        let serviceId: UUID
-        let name: String
-        let settings: [Setting]
-        let variables: [Variable]
-    }
-    let services: [Service]
-    let shared: [Variable]
-}
-
 /// A database the installation offers (GET /templates).
 struct ProjTemplate: Decodable, Sendable, Identifiable {
     let key: String
@@ -367,102 +343,6 @@ struct ProjGitHubStatus: Decodable, Sendable {
     let staticToken: Bool?
     let installUrl: String?
     let installations: [Installation]?
-}
-
-/// GET /projects/{id}/migration: the move from Railway kept with an imported project (ADR 0025).
-struct ProjMigration: Decodable, Sendable {
-    struct Env: Decodable, Sendable {
-        struct Service: Decodable, Sendable {
-            let serviceId: UUID
-            let name: String
-            let kind: String
-            let engine: String?
-        }
-        struct Copy: Decodable, Sendable {
-            struct Count: Decodable, Sendable {
-                let name: String
-                let source: Int
-                let target: Int
-            }
-            let serviceId: UUID
-            let state: String
-            let error: String?
-            let finishedAt: Date?
-            let counts: [Count]?
-        }
-        let environmentId: UUID
-        let name: String
-        let services: [Service]
-        let copies: [Copy]
-        let cutover: ProjCutover?
-    }
-    let railwayProjectId: String
-    let railwayProjectName: String
-    let hasToken: Bool
-    let environments: [Env]
-    let finishedAt: Date?
-}
-
-struct ProjCutover: Decodable, Sendable {
-    struct Step: Decodable, Sendable {
-        let id: String
-        let title: String
-        let state: String
-        let detail: String?
-    }
-    struct Domain: Decodable, Sendable {
-        let domainId: UUID
-        let mode: String
-        let switched: Bool
-    }
-    let state: String
-    let pause: Bool
-    let error: String?
-    let finishedAt: Date?
-    let steps: [Step]
-    let domains: [Domain]
-    let stopped: [String]
-}
-
-/// GET /projects/{id}/migration/cutover: what switching an environment will do.
-struct ProjCutoverPlan: Decodable, Sendable {
-    struct Domain: Decodable, Sendable, Identifiable {
-        struct Record: Decodable, Sendable, Hashable {
-            let type: String
-            let name: String
-            let value: String
-        }
-        struct Plan: Decodable, Sendable {
-            struct Change: Decodable, Sendable {
-                struct Rec: Decodable, Sendable {
-                    let type: String
-                    let content: String
-                    let proxied: Bool
-                }
-                let action: String
-                let before: Rec?
-                let after: Rec?
-            }
-            let hash: String
-            let changes: [Change]?
-        }
-        let domainId: UUID
-        let hostname: String
-        let service: String
-        let state: String
-        let mode: String
-        let proxy: Bool
-        let provider: String?
-        let note: String?
-        let records: [Record]?
-        let plan: Plan?
-        var id: UUID { domainId }
-    }
-    let hasToken: Bool
-    let apps: [String]
-    let databases: [String]
-    let domains: [Domain]
-    let blocker: String?
 }
 
 extension APIClient {

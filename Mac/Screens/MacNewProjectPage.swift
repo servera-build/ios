@@ -201,14 +201,7 @@ struct MacNewProjectPage: View {
     enum Page: Equatable { case root, repo, database, template, image }
 
     var body: some View {
-        if importing == .compose, let model {
-            // A page of its own, as the dashboard's /import/compose is.
-            MacComposeImportPage(model: model, back: { importing = nil })
-                .navigationTitle("New Project")
-                .toast(Binding(get: { model.toast }, set: { model.toast = $0 }))
-        } else {
-            picker
-        }
+        picker
     }
 
     private var picker: some View {
@@ -228,15 +221,6 @@ struct MacNewProjectPage: View {
                 .overlay(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 1))
                 .dsShadow(Self.lift, radius: DS.Radius.panel)
                 .padding(.top, proxy.size.height * 0.18)
-            }
-        }
-        .sheet(item: Binding(get: { importing == .compose ? nil : importing }, set: { importing = $0 })) { route in
-            if let model {
-                Group {
-                    HomeRailwayImport(model: model)
-                }
-                .frame(minWidth: 620, minHeight: 560)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { importing = nil } } }
             }
         }
         .onAppear {

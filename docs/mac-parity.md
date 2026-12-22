@@ -108,23 +108,12 @@ Web: `features/projects/ProjectsPage.tsx`, `app/HomeBar.tsx`. iPhone: `Installat
 
 ## 3. New project flows
 
-Web: `features/new/NewProjectPage.tsx`, `features/compose/*`, `features/projects/ImportRailwayDialog.tsx`. iPhone: `Home/HomeNewProject.swift`, `HomeComposeImport.swift`, `HomeRailwayImport.swift`.
+Web: `features/new/NewProjectPage.tsx`, `features/compose/*`, `features/projects/ImportRailwayDialog.tsx`. iPhone: `Home/HomeNewProject.swift`.
 
 The palette (repository, database with earlier majors, template catalog with categories, image with examples, bucket, Compose, Railway, empty project, "let your AI agent build it") is at parity. Gaps:
 
-- Compose import into an existing project: at parity on the Mac (the project's + menu and palette,
-  and a `.yml`/`.yaml` dropped on the canvas). The iPhone's + menu item still does nothing.
-- **Missing: drag and drop of the Compose file.**
-  - Web: a drop zone on the File tab (`ComposeImportPage.tsx` `onDrop`).
-  - iPhone: uses `fileImporter` only.
-  - *Mac note:* drag and drop is expected on a Mac.
-- **Partial: Compose editor.**
-  - Web: the YAML is syntax-highlighted (`compose/yamlHighlight.tsx`) and Tab inserts two spaces.
-  - iPhone: a plain text editor.
-  - Mac: Tab inserts two spaces (a tab would break the YAML); no highlighting.
-- **Partial: Compose preview.**
-  - Web: the services are drawn as a canvas preview (`ComposePreviewCanvas.tsx`) and clicking one opens its inspector (`ComposeInspector.tsx`).
-  - iPhone: shows a list and a sheet. *Mac note:* desktop layout only; the same data is shown.
+- Importing a Compose file and moving from Railway are one page each for both apps (`Servera/Pages/Add`),
+  at parity with the dashboard.
 - **Keyboard (palette):**
   - Web: arrow keys move through the rows, Enter picks, Esc or Backspace on an empty field goes back a level (`PaletteInput`), and Enter deploys a typed image.
   - iPhone: none.
@@ -145,9 +134,8 @@ Web: `features/project/ProjectPage.tsx`, `ProjectCanvas.tsx`, `ConnectionEdge.ts
 - **Partial: floating toolbar.**
   - Web: **Find ⌘K** and **Add** buttons over the canvas, both opening the command palette.
   - Mac: the "+" menu and a ⌘ palette button in the window toolbar; no buttons over the canvas itself.
-- **Partial: migration panel placement.**
-  - Web: the Railway move panel sits on the canvas, under the pending-changes bar, and can be folded (`MigrationPanel.tsx`, "Fold").
-  - iPhone: a bar button opens it in a sheet, and only while the current environment is moving.
+- The Railway move: at parity (`Pages/Add/MovingPanel.swift`). A pill over the map opens to its steps; on a
+  phone they are a sheet.
 - **Keyboard:** at parity on the Mac: Esc closes the inspector, ⌘K opens the palette, ⇧↵ deploys the pending changes (not while typing).
 
 ## 5. Project bar and its panels

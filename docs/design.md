@@ -103,6 +103,13 @@ The project's services as cards on a grid of dots, the same positions as on the 
 or two fingers move and zoom it, a drag moves a card, and a right-click or a long press opens the
 card's menu. The zoom pill appears while the pointer is over the map; fingers need none.
 
+What a Compose file becomes is drawn with the same cards, lines and dots before any of it exists
+(`PlanMap`). A wide window shows the file beside its map; a phone shows one of the two and a switch between
+them.
+
+A move from Railway is one glass pill over the top left of the map that says how far it is. It opens to
+its steps in place; on a phone they are a sheet.
+
 ## Changes
 
 What was saved and not deployed is one blue pill at the foot: "2 changes", **Review**, **Deploy**. On a

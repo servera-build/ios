@@ -133,8 +133,7 @@ struct HomeNewProjectSheet: View {
                             case .database: HomeDatabasePage(model: model)
                             case .template: HomeTemplatePage(model: model)
                             case .image(let query): HomeImagePage(model: model, initialQuery: query)
-                            case .compose: HomeComposeImport(model: model)
-                            case .railway: HomeRailwayImport(model: model)
+                            case .compose, .railway: EmptyView()
                             }
                         }
                         .toast(Binding(get: { model.toast }, set: { model.toast = $0 }))
@@ -163,6 +162,7 @@ private struct HomeNewRoot: View {
     @State private var query = ""
     @State private var stacks: [HomeStack] = []
     @State private var copied = false
+    @Environment(Route.self) private var route
 
     private struct Choice: Identifiable {
         let id: String
@@ -194,9 +194,9 @@ private struct HomeNewRoot: View {
             Choice(id: "bucket", words: "bucket storage s3 files object", title: "Bucket",
                    icon: .symbol("archivebox"), busy: "bucket") { model.bucket() },
             Choice(id: "compose", words: "docker compose yaml yml file import stack", title: "Docker Compose",
-                   icon: .symbol("doc.text"), more: true) { path.append(.compose) },
+                   icon: .symbol("doc.text"), more: true) { route.go { $0.page = .importCompose(project: nil) } },
             Choice(id: "railway", words: "import railway move migrate", title: "Import from Railway",
-                   icon: .symbol("square.and.arrow.down")) { path.append(.railway) },
+                   icon: .symbol("square.and.arrow.down")) { route.go { $0.page = .importRailway } },
             Choice(id: "empty", words: "empty project blank", title: "Empty Project",
                    icon: .symbol("square.dashed"), busy: "empty") { model.empty() },
         ]
