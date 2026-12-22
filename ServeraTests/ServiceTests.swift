@@ -42,13 +42,12 @@ struct ServiceTests {
     @Test func stoppedAndPast() throws {
         let live = #""startedAt": "2026-12-20T10:01:00Z", "liveAt": "2026-12-20T10:01:00Z""#
         let stopped = try deployment("removed", "stopped by user", live), replaced = try deployment("removed", "replaced by a newer deployment", live)
-        var item = try service(#""state": {"is": "stopped"}"#)
-        item.deployment = stopped
+        func holds(_ d: Deployment) throws -> CanvasService { try service(#""state": {"is": "none"}, "deployment": {"id": "\#(d.id.uuidString)", "status": "\#(d.status.rawValue)", "createdAt": "2026-12-20T10:00:00Z"}"#) }
+        let item = try holds(stopped), since = try holds(deployment("active", "", live))
         #expect(stopped.againLabel(item) == "Start" && !stopped.isPast(item) && stopped.word(in: item).label == "Stopped")
         #expect(replaced.againLabel(item) == "Redeploy" && replaced.isPast(item))
-        item.deployment = try deployment("active", "", live)
-        #expect(stopped.isPast(item) && stopped.word(in: item).label == "Removed")
-        #expect(try !deployment("failed").isPast(item) && !deployment("active", "", live).isPast(item))
+        #expect(stopped.isPast(since) && stopped.word(in: since).label == "Removed")
+        #expect(try !deployment("failed").isPast(since) && !deployment("active", "", live).isPast(since))
     }
 
     /// What ends at once is mended where it says what to run: in its code, its command, or its image.

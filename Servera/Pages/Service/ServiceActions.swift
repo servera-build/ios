@@ -88,12 +88,12 @@ extension ProjectModel {
             if !showsCard(route) { toasts.show("\(name) is waking up") }
         case .run:
             try await client.post("\(path)/cron/run", query: query)
-            asksForRuns()
             // Its page says so itself: the run opens in the list as soon as it is recorded.
             if route.place.service != item.id { toasts.show("A run of \(name) started") }
+            await wait(forRuns: true, of: item)
         case .stopRun:
             try await client.post("\(path)/cron/stop", query: query)
-            asksForRuns()
+            await wait(forRuns: false, of: item)
         case .deploy:
             guard await owner("Deploy \(name)") else { return }
             follow(try await client.call("POST", "\(path)/deployments", query: query), of: item)
@@ -108,6 +108,13 @@ extension ProjectModel {
         case .delete: route.asking = ServiceQuestion(kind: .delete, project: id, service: item.id); return
         }
         await loadServices()
+    }
+
+    /// A run is recorded a moment after it was asked for. Until then its button waits: it would offer the same again.
+    private func wait(forRuns going: Bool, of item: CanvasService) async {
+        asksForRuns()
+        let asked = Date.now
+        while runs(item) != going, Date.now.timeIntervalSince(asked) < 1.5 { try? await Task.sleep(for: .seconds(0.1)) }
     }
 
     /// The map is in view, and a card tells itself what became of an action.
