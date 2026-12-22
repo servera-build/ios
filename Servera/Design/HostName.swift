@@ -22,7 +22,7 @@ struct HostName: View {
 
     var body: some View {
         Group {
-            if opens { Text("\(Text(name.breaking))\u{2060}\u{00A0}\(Text(Self.arrow).baselineOffset(-3).foregroundStyle(.fgSubtle))") } else { Text(name.breaking) }
+            if opens { Text("\(Text(name.breaking))\(Text("\u{2060}\u{00A0}\(Text(Self.arrow).baselineOffset(-3))").foregroundStyle(.fgSubtle).underline(false))") } else { Text(name.breaking) }
         }
         .lineSpacing(3)
         // No language: a word that does not fit would get the hyphen of its own.

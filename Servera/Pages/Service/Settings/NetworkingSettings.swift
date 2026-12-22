@@ -302,8 +302,8 @@ private struct AddDomain: View {
     var body: some View {
         let hostname = SettingCheck.address(text).hostname, checkPort = SettingCheck.whole(1...65535)
         let check = { (text: String) in
-            let name = SettingCheck.address(text).hostname
-            return SettingCheck.domain(name) ?? (addresses.domains?.contains { $0.hostname == name } == true ? "This service has it already." : nil)
+            let (name, end) = SettingCheck.address(text)
+            return SettingCheck.domain(name) ?? (port.isEmpty && !SettingCheck.hasScheme(text) ? end.flatMap(checkPort) : nil) ?? (addresses.domains?.contains { $0.hostname == name } == true ? "This service has it already." : nil)
         }
         if let added {
             DomainDetails(id: added)
