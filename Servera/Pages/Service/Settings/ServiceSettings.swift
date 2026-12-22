@@ -115,18 +115,18 @@ final class ServiceSettings {
     }
 
     /// Saves one change. The settings are stored whole, so changes are saved one after another, each
-    /// on what the server has then.
+    /// on what the server has then, also when somebody else saves another one at that moment.
     func save(_ change: @escaping Change) async throws {
         let edit = Edit(change: change), before = last
         edits.append(edit)
         let task = Task {
             _ = await before?.result
             defer { edits.removeAll { $0.id == edit.id } }
-            var config: JSONValue = try await client.get("\(path)/config", query: query)
-            change(&config)
-            SettingRules.clean(&config)
-            SettingRules.putBack(&config, deployed: deployed)
-            saved = try await client.call("PUT", "\(path)/config", query: query, body: config)
+            saved = try await client.changeConfig(of: service, query: query) { config in
+                change(&config)
+                SettingRules.clean(&config)
+                SettingRules.putBack(&config, deployed: self.deployed)
+            }
         }
         last = task
         try await Saving.hold { try await task.value }
@@ -148,7 +148,7 @@ final class ServiceSettings {
         guard let config, let deployed else { return nil }
         let waiting = paths.filter { !SettingRules.same(config, deployed, $0) }
         guard let first = waiting.first else { return nil }
-        return Self.notDeployed(waiting.count == 1 ? SettingRules.words(first, deployed[first]) : nil)
+        return Self.notDeployed(waiting.count == 1 ? ChangeWords.value(first, deployed[first]) : nil)
     }
 
     /// What the mark of a change says, with what runs now where that is one value.
@@ -175,13 +175,6 @@ enum SettingRules {
         "deploy.drainSeconds": "Draining", "deploy.overlapSeconds": "Overlap", "networking.port": "Port",
     ]
 
-    private static let units: [String: String] = [
-        "deploy.shmSizeMB": " MB", "deploy.healthcheckTimeout": "s", "deploy.drainSeconds": "s", "deploy.overlapSeconds": "s",
-        "deploy.resources.memoryMB": " MB", "deploy.resources.cpus": " vCPU",
-    ]
-
-    private static let switches: Set = ["source.autoDeploy", "source.waitForCI", "build.spaFallback", "deploy.liveness"]
-
     private static func unset(_ path: String, _ value: JSONValue) -> Bool {
         switch value {
         case .null, .bool(false): true
@@ -202,18 +195,6 @@ enum SettingRules {
 
     static func same(_ a: JSONValue, _ b: JSONValue, _ path: String) -> Bool {
         (!isSet(a, path) && !isSet(b, path)) || a[path] == b[path]
-    }
-
-    /// A setting's value in words; nil when it is not set.
-    static func words(_ path: String, _ value: JSONValue) -> String? {
-        if switches.contains(path) { return value.bool == true ? "on" : "off" }
-        guard !unset(path, value) else { return nil }
-        switch value {
-        case .number(let n): return SettingCheck.plain(n) + (units[path] ?? "")
-        case .string(let text): return text
-        case .array(let list): return list.compactMap(\.string).joined(separator: ", ")
-        default: return nil
-        }
     }
 
     /// A default that was edited and put back is written as the deployment has it (set to 10, or not

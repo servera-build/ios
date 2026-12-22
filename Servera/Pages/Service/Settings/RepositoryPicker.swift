@@ -331,7 +331,7 @@ struct ImageForm: View {
     var body: some View {
         let check = { (typed: String) in SettingCheck.image(typed.trimmingCharacters(in: .whitespacesAndNewlines)) }
         let image = image.trimmingCharacters(in: .whitespacesAndNewlines)
-        SettingForm(title, text: text, submit: "Use Image", ready: !image.isEmpty && check(image) == nil) {
+        SettingForm(title, text: text, submit: "Use Image", ready: !image.isEmpty, wrong: check(image) != nil) {
             try await save(image)
             dismiss()
         } fields: {

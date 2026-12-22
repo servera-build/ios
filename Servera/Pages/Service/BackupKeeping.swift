@@ -51,7 +51,7 @@ struct BackupKeeping: View {
         }
     }
 
-    private func save(_ field: BackupSaving.Field, _ change: @escaping (inout ServiceConfig.Backup) -> Void) {
+    private func save(_ field: BackupSaving.Field, _ change: @escaping @MainActor (inout ServiceConfig.Backup) -> Void) {
         Task { await saving.save(field, subject, toasts: toasts, change: change) }
     }
 

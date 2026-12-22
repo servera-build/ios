@@ -123,8 +123,9 @@ private struct HealthCheckDialog: View {
     var body: some View {
         let path = path.trimmingCharacters(in: .whitespaces), command = command.trimmingCharacters(in: .whitespacesAndNewlines).replacing(/\s*\n\s*/, with: " ")
         let checkTimeout = SettingCheck.whole(1...3600)
-        let ready = checkTimeout(timeout) == nil && (kind != .path || !path.isEmpty && SettingCheck.httpPath(path) == nil) && (kind != .command || !command.isEmpty)
-        SettingForm("Health Check", text: "A new deployment gets the traffic once it passes.", ready: ready) {
+        let ready = kind == .automatic || !(kind == .path ? path : command).isEmpty
+        SettingForm("Health Check", text: "A new deployment gets the traffic once it passes.", ready: ready,
+                    wrong: checkTimeout(timeout) != nil || kind == .path && SettingCheck.httpPath(path) != nil) {
             let kind = kind, timeout = Double(timeout), liveness = kind != .automatic && liveness
             try await settings.save {
                 $0["deploy.healthcheckPath"] = kind == .path ? .string(path) : .null

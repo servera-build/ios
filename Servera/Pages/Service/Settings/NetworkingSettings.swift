@@ -296,7 +296,7 @@ private struct AddDomain: View {
         if let added {
             DomainDetails(id: added)
         } else {
-            SettingForm("Add Custom Domain", submit: "Add", ready: !hostname.isEmpty && check(hostname) == nil && checkPort(port) == nil) {
+            SettingForm("Add Custom Domain", submit: "Add", ready: !hostname.isEmpty, wrong: check(hostname) != nil || checkPort(port) != nil) {
                 let body = JSONValue.object(["hostname": .string(hostname), "targetPort": .number(Double(port))]), domain: ServiceDomain
                 do { domain = try await settings.client.call("POST", "\(settings.path)/domains", query: settings.query, body: body) } catch {
                     guard error.localizedDescription.lowercased() == "already exists" else { throw error }
@@ -321,7 +321,7 @@ private struct AddPort: View {
     var body: some View {
         let check = SettingCheck.whole(1...65535)
         SettingForm("Add TCP Proxy", text: "For what does not speak HTTP. It gets a port of its own on the internet, open to everyone.", submit: "Add",
-                    ready: !port.isEmpty && check(port) == nil) {
+                    ready: !port.isEmpty, wrong: check(port) != nil) {
             addresses.put(try await settings.client.call("POST", "\(settings.path)/tcp-proxies", query: settings.query,
                                                          body: JSONValue.object(["applicationPort": .number(Double(port))])) as ServicePort)
             dismiss()
@@ -367,7 +367,7 @@ private struct RateLimitDialog: View {
 
     var body: some View {
         let check = SettingCheck.whole(1...1_000_000)
-        SettingForm("Rate Limit", text: "What one visitor may ask of \(domain.shown). More is answered with 429.", ready: !requests.isEmpty && check(requests) == nil,
+        SettingForm("Rate Limit", text: "What one visitor may ask of \(domain.shown). More is answered with 429.", ready: !requests.isEmpty, wrong: check(requests) != nil,
                     removal: domain.rateLimit == nil ? nil : ("Remove Limit", { try await set(0, 0) })) {
             try await set(Int(requests) ?? 0, per)
         } fields: {

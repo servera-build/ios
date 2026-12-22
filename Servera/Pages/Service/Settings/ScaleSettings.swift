@@ -250,7 +250,7 @@ private struct InstancesDialog: View {
 
     var body: some View {
         SettingForm("Instances", text: "Another one starts when each that runs has as many requests as it takes.",
-                    ready: Self.entries.joined().allSatisfy { check($0)(text[$0.key] ?? "") == nil }) {
+                    wrong: Self.entries.joined().contains { check($0)(text[$0.key] ?? "") != nil }) {
             let text = text
             try await settings.save("deploy.scale", .object(text.compactMapValues { typed in
                 typed.isEmpty ? nil : .number(typed.lowercased() == "never" ? -1 : Double(typed))

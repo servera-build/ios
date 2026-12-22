@@ -712,23 +712,28 @@ struct SettingForm<Fields: View>: View {
     let title: String
     var text: String?
     var submit = "Save"
+    /// Everything it needs is filled in.
     var ready = true
+    /// Something in it cannot be used: its field says why when the button is pressed.
+    var wrong = false
     /// Takes away what the dialog sets, at the other end: "Remove Schedule".
     var removal: (label: String, run: () async throws -> Void)?
     let save: () async throws -> Void
     @ViewBuilder var fields: Fields
     @State private var problem: String?
     @State private var busy = false
+    @State private var refusal = FormRefusal()
     @Environment(ServiceSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isWide) private var wide
 
-    init(_ title: String, text: String? = nil, submit: String = "Save", ready: Bool = true, removal: (label: String, run: () async throws -> Void)? = nil,
+    init(_ title: String, text: String? = nil, submit: String = "Save", ready: Bool = true, wrong: Bool = false, removal: (label: String, run: () async throws -> Void)? = nil,
          save: @escaping () async throws -> Void, @ViewBuilder fields: () -> Fields) {
         self.title = title
         self.text = text
         self.submit = submit
         self.ready = ready
+        self.wrong = wrong
         self.removal = removal
         self.save = save
         self.fields = fields()
@@ -742,6 +747,7 @@ struct SettingForm<Fields: View>: View {
                     Text(problem).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .environment(refusal)
         } footer: {
             if settings.canEdit {
                 if let removal {
@@ -753,7 +759,7 @@ struct SettingForm<Fields: View>: View {
                         .disabled(busy)
                 }
                 Button("Cancel") { dismiss() }.dialogButton()
-                WorkButton(submit, .primary) { await attempt(save) }
+                WorkButton(submit, .primary) { if wrong { refusal.say() } else { await attempt(save) } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!ready || busy)
             } else {
@@ -774,6 +780,26 @@ struct SettingForm<Fields: View>: View {
     }
 }
 
+/// A dialog was sent with something in it that cannot be used: every field that is wrong says so, and the
+/// first of them has the keyboard.
+@MainActor
+@Observable
+final class FormRefusal {
+    private(set) var count = 0
+    @ObservationIgnored private var taken = false
+
+    func say() {
+        taken = false
+        count += 1
+    }
+
+    /// Whether the keyboard goes to whoever asks: only once each time.
+    func takes() -> Bool {
+        defer { taken = true }
+        return !taken
+    }
+}
+
 /// A field of a dialog: its name over it, what it is in inside it, and what is wrong under it.
 struct FormInput: View {
     let label: String
@@ -786,12 +812,12 @@ struct FormInput: View {
     var keys = SettingField.Keys.code
     var focusesFirst = false
     var check: SettingCheck.Check?
-    /// What is wrong is said once it was left, Return was pressed or nobody types any more: a dialog's
-    /// only field is hard to leave, and its button does not say why it cannot be pressed.
+    /// What is wrong is said once it was left, the dialog was sent or nobody types any more.
     var patient = false
     @State private var left = false
     @FocusState private var focused: Bool
     @Environment(\.returns) private var returns
+    @Environment(FormRefusal.self) private var refusal: FormRefusal?
     @Environment(ServiceSettings.self) private var settings
 
     var body: some View {
@@ -799,7 +825,12 @@ struct FormInput: View {
         FormField(label, hint: hint, error: wrong) {
             if settings.canEdit { field(wrong: wrong != nil) } else { read }
         }
-        .onChange(of: focused) { _, now in left = !now && !text.isEmpty }
+        .onChange(of: focused) { _, now in if !now { left = !text.isEmpty } }
+        .onChange(of: refusal?.count) {
+            guard check?(text) != nil else { return }
+            left = true
+            if refusal?.takes() == true { focused = true }
+        }
         .onChange(of: returns) { left = !text.isEmpty }
         .onChange(of: text) { if focused { left = false } }
         .task(id: text) {
