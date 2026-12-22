@@ -190,7 +190,11 @@ private struct RowField: View {
                 }
                 if edit.nullable(col) { Divider(); Button("NULL") { edit.set(col, nil) } }
             } label: {
-                HStack(spacing: 6) { shown; Icon(.chevronDown, size: 14).foregroundStyle(.fgSubtle) }.contentShape(.rect)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    shown
+                    Icon(.chevronDown, size: 14).foregroundStyle(.fgSubtle).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                }
+                .contentShape(.rect)
             }
             .menuIndicator(.hidden)
             .menuStyle(.button)

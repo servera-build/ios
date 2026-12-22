@@ -48,7 +48,9 @@ struct DocumentBrowse: View {
                     if wide { route.settle { $0.section = DataPlace.browse.rawValue; $0.open = next.id } } else { route.go { $0.section = DataPlace.browse.rawValue; $0.open = next.id } }
                 }
             } content: {
-                if let table { DocumentsView(scene: scene, docs: desk.collection(table)).id(table.id) } else { WaitingRows() }
+                if let table { DocumentsView(scene: scene, docs: desk.collection(table)).id(table.id) }
+                else if desk.tables != nil { EmptyState("This collection is gone").frame(maxHeight: .infinity) }
+                else { WaitingRows() }
             }
         }
     }
