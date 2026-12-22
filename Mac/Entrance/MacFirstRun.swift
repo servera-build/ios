@@ -1,0 +1,311 @@
+import AppKit
+import Observation
+import SwiftUI
+
+/// The steps of making this Mac a server (ADR 0099).
+enum MacSetupStep: Int, CaseIterable, Comparable {
+    case download, start, install, account
+
+    var title: String {
+        switch self {
+        case .download: "Download Linux"
+        case .start: "Start Linux"
+        case .install: "Install Servera"
+        case .account: "Create your account"
+        }
+    }
+
+    static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+
+    @MainActor static func current(_ home: MacHome) -> Self {
+        guard let status = home.status, home.exists else { return .download }
+        if status.installed { return .account }
+        return switch status.step {
+        case .start: .start
+        case .install: .install
+        case .ready: .account
+        case .download, nil: .download
+        }
+    }
+}
+
+/// A window's way in: from the first light, through setting this Mac up, to the first folder, over the
+/// window's own page until that takes over. What really happens comes from MacHome; this gives each step
+/// the moment it needs to be seen.
+@MainActor
+@Observable
+final class MacFirstRun {
+    enum Page: Equatable { case choose, signIn, code, recovery, account, accountOnThisMac, waiting, approve, settingUp, stopped, removing }
+
+    let stage = MacStage()
+    /// The entrance is over the window, and the window's own page is under it.
+    private(set) var shows = false
+    private(set) var through = false
+    /// The step in view: it follows the real one, each for as long as its picture takes.
+    private(set) var step: MacSetupStep = .download
+    private(set) var began = Date()
+    private(set) var part: Double?
+    /// The mark is whole: where it stands.
+    enum MarkPlace { case peak, bar }
+    private(set) var mark: MarkPlace?
+    private(set) var drop: MacFirstDrop?
+    /// The name this Mac's Servera has outside.
+    private(set) var address: String?
+    #if DEBUG
+    /// The page a picture is taken of, and what it says (-macSetup).
+    private(set) var staged: (page: Page, reason: String)?
+    @ObservationIgnored private var there: Installation?
+    #endif
+
+    /// The words came once with the first light: after that they do not wait for it.
+    @ObservationIgnored var greeted = false
+    /// The window's own way about, once its page is there.
+    private(set) var route: Route?
+    /// A folder that needs an answer first: the projects page takes it from here.
+    private(set) var handed: URL?
+    /// A folder that drops itself (-macSetupDrop).
+    private(set) var fixture: URL?
+    private var workspace: UUID?
+
+    @ObservationIgnored private var shownAt = 0.0
+    @ObservationIgnored private var following: Task<Void, Never>?
+    @ObservationIgnored private var landing: Task<Void, Never>?
+
+    /// The installation in view changed: in, or back out.
+    func follow(_ installation: Installation?) {
+        #if DEBUG
+        if stagedRun(installation) { return }
+        #endif
+        guard let installation else {
+            guard !shows else { return }
+            (shows, through, mark, drop, route, greeted) = (true, false, nil, nil, nil, false)
+            return
+        }
+        guard shows, !through else {
+            through = true
+            return
+        }
+        if following != nil, installation.local != nil { return }  // `settle` goes on from here
+        open()
+    }
+
+    /// Through to the page: the hollow opens over everything.
+    private func open() {
+        stage.enter(.gone)
+        landing = Task {
+            try? await Task.sleep(for: .seconds(stage.reduced ? 0.25 : 0.5))
+            through = true
+            withAnimation(.panel) { shows = false }
+        }
+    }
+
+    // MARK: Setting up
+
+    /// Follows the helper's steps for as long as they are in view.
+    func watch(_ home: MacHome, done: @escaping (Installation) -> Void) {
+        guard following == nil else { return }
+        let first = MacSetupStep.current(home)
+        step = first
+        began = home.status?.stepBegan ?? .now
+        stage.enter(.setup)
+        shownAt = CACurrentMediaTime()
+        if first > .download { stage.begin(first) }
+        following = Task {
+            while !Task.isCancelled {
+                advance(home)
+                if let installation = home.paired, step == .account, CACurrentMediaTime() - shownAt > 1.5 {
+                    following = nil
+                    done(installation)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(150))
+            }
+        }
+    }
+
+    func unwatch() {
+        following?.cancel()
+        following = nil
+    }
+
+    private func advance(_ home: MacHome) {
+        let real = home.paired != nil ? .account : MacSetupStep.current(home)
+        if step == .download {
+            part = real > .download ? 1 : home.status?.step == .download ? home.status?.progress : nil
+            stage.downloaded(part ?? 0)
+        }
+        guard real > step, CACurrentMediaTime() - shownAt > 1.9, let next = MacSetupStep(rawValue: step.rawValue + 1) else { return }
+        go(to: next, began: real == next ? home.status?.stepBegan : nil)
+    }
+
+    private func go(to next: MacSetupStep, began: Date? = nil) {
+        withAnimation(.surface) { step = next }
+        self.began = began ?? .now
+        shownAt = CACurrentMediaTime()
+        stage.begin(next)
+    }
+
+    func stopped(_ home: MacHome) {
+        unwatch()
+        step = .current(home)
+        part = home.status?.progress
+        stage.downloaded(part ?? 0)
+        stage.stop(at: step)
+    }
+
+    // MARK: Landing
+
+    /// This Mac is a server: the mark is whole, says so, and steps to its place in the bar while the
+    /// window's page comes up under it. The empty mould stays for the first folder.
+    func land(_ installation: Installation) {
+        address = installation.local?.publicURL.host().flatMap { $0 == "localhost" || $0.hasPrefix("127.") ? nil : $0 }
+        stage.enter(.ready)
+        let slow = stage.reduced ? 0.0 : 1.0
+        landing = Task {
+            try? await Task.sleep(for: .seconds(1.0 * slow))
+            withAnimation(.linear(duration: 0.08)) { mark = .peak }
+            try? await Task.sleep(for: .seconds(0.2))
+            stage.takenOver()
+            try? await Task.sleep(for: .seconds(3.2))
+            drop = MacFirstDrop(installation)
+            stage.enter(.drop)
+            withAnimation(slow > 0 ? .timingCurve(0.65, 0, 0.35, 1, duration: 0.9) : nil) { mark = .bar }
+            try? await Task.sleep(for: .seconds(0.95 * slow + 0.25 * (1 - slow)))
+            through = true
+            try? await Task.sleep(for: .seconds(0.4))
+            withAnimation(.surface) { mark = nil }
+        }
+    }
+
+    /// The window's page is there, under the entrance.
+    func under(_ route: Route, workspace: UUID?) { (self.route, self.workspace) = (route, workspace) }
+
+    func take(_ url: URL, at point: CGPoint) {
+        drop?.take(url, at: point, workspace: workspace, on: stage) { [weak self] url in
+            self?.handed = url
+            self?.leave()
+        }
+    }
+
+    func somethingElse() {
+        route?.show(.newProject)
+        leave()
+    }
+
+    /// The person went on: the entrance dissolves, and the page they chose is there.
+    func leave() {
+        guard shows else { return }
+        landing?.cancel()
+        withAnimation(.panel) { shows = false }
+        drop?.cancel()
+        mark = nil
+    }
+}
+
+#if DEBUG
+/// `-macSetup "step,percent"`: the entrance in any state, without the helper, for pictures and films
+/// (docs/design.md, "Launch arguments"). `play` walks from the welcome to the first folder by itself.
+extension MacFirstRun {
+    static let asked: [String] = (UserDefaults.standard.string(forKey: "macSetup") ?? "").split(separator: ",").map(String.init)
+
+    private func stagedRun(_ installation: Installation?) -> Bool {
+        guard let what = Self.asked.first else { return false }
+        there = installation
+        let over = ["drop", "dragging", "over", "building", "live", "failed"].contains(what)
+        guard !shows, !over || installation != nil else { return true }
+        shows = true
+        let number = Self.asked.dropFirst().first.flatMap(Double.init)
+        stage.frozen = what != "play" && !Self.asked.contains("moving")
+        func words(_ page: Page, _ scene: MacStage.Scene = .form, _ reason: String = "") {
+            staged = (page, reason)
+            stage.enter(scene)
+        }
+        func making(_ at: MacSetupStep, _ seconds: Double = 0) {
+            words(.settingUp, .setup)
+            step = at
+            began = Date.now.addingTimeInterval(-seconds)
+            if at > .download { for s in MacSetupStep.allCases where s > .download && s <= at { stage.begin(s) } }
+        }
+        address = "k7f3q.servera.run"
+        switch what {
+        case "account": words(.account)
+        case "signin": words(.signIn)
+        case "signin-here": words(.accountOnThisMac)
+        case "code": words(.code)
+        case "recovery": words(.recovery)
+        case "allow": words(.approve)
+        case "starting": words(.waiting)
+        case "off": words(.waiting, .form, "Linux did not start: the disk is full.")
+        case "removing": words(.removing)
+        case "download":
+            making(.download)
+            part = (number ?? 42) / 100
+            stage.downloaded(part ?? 0)
+        case "start": making(.start, number ?? 12)
+        case "install": making(.install, number ?? 37)
+        case "owner": making(.account)
+        case "stopped", "stopped-install":
+            making(what == "stopped" ? .download : .install)
+            part = 0.64
+            stage.downloaded(0.64)
+            staged = (.stopped, what == "stopped" ? "The connection was lost at 64%." : "Servera did not start in time.")
+            stage.stop(at: step)
+        case "ready":
+            words(.settingUp, .ready)
+            mark = .peak
+            stage.takenOver()
+        case "drop", "dragging", "over", "building", "live", "failed":
+            guard let installation else { return true }
+            staged = (.choose, "")
+            through = true
+            stage.enter(.drop)
+            drop = MacFirstDrop(installation)
+            drop?.stage(what, on: stage)
+            if what == "drop", let kind = UserDefaults.standard.string(forKey: "macSetupDrop") {
+                Task {
+                    try? await Task.sleep(for: .seconds(4))
+                    guard let made = try? MacDropFixtures.write(kind) else { return }
+                    // What a test makes on an installation has a name of its own.
+                    let folder = made.deletingLastPathComponent().appending(path: "try-entrance")
+                    try? FileManager.default.removeItem(at: folder)
+                    try? FileManager.default.moveItem(at: made, to: folder)
+                    fixture = folder
+                }
+            }
+        case "play":
+            landing = Task {
+                // Time to begin a film before the first light.
+                try? await Task.sleep(for: .seconds(number ?? 0))
+                words(.choose, .welcome)
+                await play()
+            }
+        default: words(.choose, .welcome)
+        }
+        return true
+    }
+
+    private func play() async {
+        func pause(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+        await pause(4)
+        staged = (.account, "")
+        stage.enter(.form)
+        await pause(3)
+        staged = (.approve, "")
+        await pause(2.5)
+        staged = (.settingUp, "")
+        step = .download
+        stage.enter(.setup)
+        await pause(1.8)
+        for i in 1...7 {
+            part = Double(i) / 7
+            stage.downloaded(part!)
+            await pause(0.9)
+        }
+        for next in [MacSetupStep.start, .install, .account] {
+            go(to: next)
+            await pause(next == .install ? 5 : 2.6)
+        }
+        if let there { land(there) }
+    }
+}
+#endif

@@ -12,7 +12,8 @@ struct ConnectAnother: View {
         #else
         WelcomeView(onLink: { offered = $0 }, onDemo: { close(); app.startDemo() })
             .overlay(alignment: .topTrailing) { IconButton(.x, "Close", size: 20, action: close).padding(12) }
-            .sheet(item: $offered, onDismiss: close) { ConnectSheet(link: $0) }
+            .dialog(item: $offered, size: .small) { ConnectSheet(link: $0) }
+            .onChange(of: app.current?.id) { close() }
         #endif
     }
 }

@@ -76,13 +76,14 @@ struct RootView: View {
     @State private var offered: PairingLink?
 
     var body: some View {
-        Group {
+        ZStack {
             if let installation = model.current {
                 InstallationFrame(installation).id(installation.id)
             } else {
-                WelcomeView(onLink: { offered = $0 }, onDemo: { model.startDemo() })
+                WelcomeView(onLink: { offered = $0 }, onDemo: { model.startDemo() }).transition(.opacity)
             }
         }
+        .animation(.panel, value: model.current == nil)
         .onOpenURL { url in
             if let link = PairingLink(url) {
                 offered = link
@@ -138,8 +139,6 @@ struct RootView: View {
             }
         }
         #endif
-        .sheet(item: $offered) { link in
-            ConnectSheet(link: link)
-        }
+        .dialog(item: $offered, size: .small) { ConnectSheet(link: $0) }
     }
 }
