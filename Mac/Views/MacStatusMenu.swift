@@ -70,7 +70,7 @@ private struct MacStatusSection: View {
             }
             ForEach(rows.prefix(Self.most)) { need in
                 MacMenuButton { open(URL(string: need.action.url).flatMap(Place.init(address:)) ?? Place(), false) } label: {
-                    MacStatusRow(dot: Dot(need.rank == "broken" ? .danger : .warning), title: need.title, note: note(need))
+                    MacStatusRow(dot: Dot(need.rank == "broken" ? .danger : .warning), title: need.title, notes: notes(need))
                 }
             }
             if rows.count > Self.most {
@@ -80,7 +80,7 @@ private struct MacStatusSection: View {
             }
             ForEach(moving) { project in
                 MacMenuButton { open(Place(project: project.id), false) } label: {
-                    MacStatusRow(dot: Dot(.warning, busy: true), title: ProjectNote(project).text ?? "Deploying", note: project.name)
+                    MacStatusRow(dot: Dot(.warning, busy: true), title: ProjectNote(project).text ?? "Deploying", notes: [project.name])
                 }
             }
         }
@@ -96,22 +96,30 @@ private struct MacStatusSection: View {
         (notifier.projects[installation.id] ?? []).filter { $0.deploying > 0 && $0.failing == 0 }.prefix(Self.most).map { $0 }
     }
 
-    private func note(_ need: NeedsList.Need) -> String {
-        [need.detail.map(Words.brief), need.where].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    /// Why, and where.
+    private func notes(_ need: NeedsList.Need) -> [String] {
+        [need.detail.map(Words.brief), need.where].compactMap { $0 }.filter { !$0.isEmpty }
     }
 }
 
 private struct MacStatusRow: View {
     let dot: Dot
     let title: String
-    let note: String
+    let notes: [String]
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             dot.alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).type(.body).foregroundStyle(.fg).lineLimit(1)
-                if !note.isEmpty { Text(note).type(.caption).foregroundStyle(.fgMuted).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
+                // On one line where they fit, else each on its own.
+                if !notes.isEmpty {
+                    ViewThatFits(in: .horizontal) {
+                        Text(notes.joined(separator: " · ")).lineLimit(1)
+                        VStack(alignment: .leading, spacing: 1) { ForEach(notes, id: \.self) { Text($0).lineLimit(1) } }
+                    }
+                    .type(.caption).foregroundStyle(.fgMuted)
+                }
             }
         }
         .accessibilityElement(children: .combine)
