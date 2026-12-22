@@ -31,7 +31,7 @@ struct BarPath: View {
     private func names(short tight: Bool) -> some View {
         PathRow {
             // In a small window the arrow stands for the names that have no room, as on a phone.
-            if place.question != nil || tight && place.page == nil && place.distance == 2 { backButton } else if wide { markButton } else if place.fartherOnPhone != nil { backButton } else { mark }
+            if tight, place.page == nil, place.distance == 2 { backButton } else if wide { markButton } else if place.fartherOnPhone != nil { backButton } else { mark }
             if place.page != nil {
                 if place.page == .newProject { WorkspaceMenu() }
             } else if !wide, let title {

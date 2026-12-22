@@ -32,11 +32,11 @@ struct WideFrame: View {
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         // The window measures an item when it comes: with other room, or more to say, other items.
-        .toolbar { if place.question != nil { alone(place) } else if tight, model.needsUnanswered { bars(place) } else { bars(place) } }
+        .toolbar { if place.question != nil { empty() } else if tight, model.needsUnanswered { bars(place) } else { bars(place) } }
         #else
         .safeAreaInset(edge: .top, spacing: 0) {
             BarLayout {
-                BarPath(place: place)
+                if place.question == nil { BarPath(place: place) } else { Color.clear.frame(width: 0, height: 0) }
                 BarPlaces(place: place)
                 if place.question == nil { BarActions(place: place) } else { Color.clear.frame(width: 0, height: 0) }
             }
@@ -56,10 +56,10 @@ struct WideFrame: View {
         else if barWidth == BarRoom.steps[3] { bar(place) } else { bar(place) }
     }
 
-    /// Over a question there is only the way back.
+    /// Over a question the bar is empty: the question itself has the way back. An item keeps the bar as high as it was.
     @ToolbarContentBuilder
-    private func alone(_ place: Place) -> some ToolbarContent {
-        ToolbarItem(placement: .navigation) { BarPath(place: place).fixedSize() }.sharedBackgroundVisibility(.hidden)
+    private func empty() -> some ToolbarContent {
+        ToolbarItem(placement: .navigation) { Color.clear.frame(width: 1, height: Size.button).accessibilityHidden(true) }.sharedBackgroundVisibility(.hidden)
     }
 
     @ToolbarContentBuilder
