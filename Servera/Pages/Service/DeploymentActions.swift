@@ -152,10 +152,10 @@ struct DeploymentItems: View {
             if d.inProgress {
                 if beside != .cancel { button("Cancel", .cancel) }
             } else {
-                if anyway, beside != .anyway { button("Deploy Anyway", .anyway) }
                 if past, beside != .putBack { button("Put This One Back", .putBack, hint: same ? nil : "With the settings it had") }
                 if !(past && same), beside != .redeploy { button(again, .redeploy, hint: same ? nil : "With the settings of today") }
                 if !past, !same { button("\(again) as It Was", .putBack, hint: "With the settings it had") }
+                if anyway, beside != .anyway { button("Deploy Anyway", .anyway) }
                 if newest, !type.isEmpty, type != "code" { button(type == "image" ? "Deploy Latest Image" : "Deploy Latest Commit", .latest) }
             }
         }

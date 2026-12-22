@@ -229,6 +229,9 @@ struct DeploymentPage: View {
 
     // MARK: How it is
 
+    /// How wide its sentences run.
+    private static let measure: CGFloat = 680
+
     /// Its ring and its word, or what went wrong with it.
     private func head(_ d: Deployment, steps: [DeployStep], problem: DeployProblem?) -> some View {
         let word = d.word
@@ -249,7 +252,7 @@ struct DeploymentPage: View {
                 }
                 if let waits = d.waitsFor { Text(waits).type(.lead).monospacedDigit().foregroundStyle(.fgMuted).padding(.top, 4) }
                 if let problem {
-                    if let detail = problem.detail { Text(detail + (served(d) ? " Visitors still have the version before." : "")).type(.lead).lineSpacing(3).foregroundStyle(.fg).textSelection(.enabled).padding(.top, 4) }
+                    if let detail = problem.detail { Text(detail + (served(d) ? " Visitors still have the version before." : "")).type(.lead).lineSpacing(3).foregroundStyle(.fg).textSelection(.enabled).frame(maxWidth: Self.measure, alignment: .leading).padding(.top, 4) }
                     if let line = problem.line { Text(line).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).textSelection(.enabled).padding(.top, 8) }
                     mend(d, problem).padding(.top, 14)
                 }
@@ -289,7 +292,8 @@ struct DeploymentPage: View {
         let names = Deployment.names(leaks)
         ForEach(leaks, id: \.self) { leak in
             Text(leak.name == ".git" ? "The source code can be read in /.git." : "\(leak.name) can be read in \(leak.path).")
-                .type(.lead).lineSpacing(3).foregroundStyle(.warning).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                .type(.lead).lineSpacing(3).foregroundStyle(.warning).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: Self.measure, alignment: .leading).padding(.top, 4)
         }
         if session.canDeploy, (1...2).contains(names.count), !names.contains(".git") { publish(names).padding(.top, 14) }
     }
