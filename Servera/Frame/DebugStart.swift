@@ -8,7 +8,7 @@ import SwiftUI
 ///   pairing; `-cookie` goes along with every request.
 /// - `-at "/projects/<id>?service=<id>&tab=logs"` opens a place, by its address in the dashboard; a
 ///   project or a service may be named instead of numbered: `/projects/shop?service=api`.
-/// - `-show search|add|state|shortcuts` opens one of them over it, `-show review` the changes that
+/// - `-show search|add|state|shortcuts|connect` opens one of them over it, `-show review` the changes that
 ///   wait, `-show zoom` the map's zoom buttons, and `-show stop|delete` the question about the service it stands at.
 /// - `-look light|dark` keeps the app in one appearance.
 @MainActor
@@ -26,6 +26,7 @@ enum DebugStart {
         case "deleted": route.dialog = .deleted
         case "new-workspace": route.dialog = .newWorkspace
         case "sign-out": route.dialog = .signOut
+        case "connect": route.dialog = .connect
         default: break
         }
     }

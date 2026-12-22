@@ -231,17 +231,17 @@ private struct RecordsStep: View {
                     if name.records.isEmpty { Text(name.name).type(.body, .medium).foregroundStyle(.fg) }
                     ForEach(Array(name.records.enumerated()), id: \.offset) { _, record in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(record.type).type(.body).foregroundStyle(.fgMuted).frame(minWidth: 40, alignment: .leading)
+                            Text(record.type).type(.body).foregroundStyle(.fgMuted).frame(minWidth: 44, alignment: .leading)
                             VStack(alignment: .leading, spacing: 0) {
                                 CopiedValue(name.name)
                                 CopiedValue(record.value)
                             }
                         }
                     }
-                    StandingWord(standing: name.standing).padding(.leading, name.records.isEmpty ? 0 : 52)
+                    StandingWord(standing: name.standing).padding(.leading, name.records.isEmpty ? 0 : 56)
                     if let fix = name.standing.fix {
                         Text(fix).type(.caption).foregroundStyle(.warning).fixedSize(horizontal: false, vertical: true)
-                            .padding(.leading, name.records.isEmpty ? 0 : 52)
+                            .padding(.leading, name.records.isEmpty ? 0 : 56)
                     }
                 }
                 .padding(.vertical, 14)

@@ -92,15 +92,31 @@ struct CardFace: Equatable {
     /// What a failed deployment ends with, as the server puts it, in the words of its page.
     private static let meanings: [(server: String, says: String)] = [
         ("^.*\\bout of memory$", "It ran out of memory"),
+        ("^build failed\\b.*", "The build failed"),
         ("^railpack could not determine .*", "Servera cannot tell how to build this app"),
-        ("^(build failed|railpack)\\b.*", "The build failed"),
+        ("^railpack\\b.*", "The build could not be planned"),
+        ("^root directory \"(.+)\" does not exist.*", "There is no folder $1 in the repository"),
+        ("^the directory to serve, \"(.+)\", does not exist.*", "There is no folder $1 to serve"),
+        ("^dockerfile \"(.+)\" not found.*", "There is no $1 in the repository"),
+        ("^cannot access .*", "The repository cannot be read"),
+        ("^cannot build .*", "The repository cannot be built"),
+        ("^branch, tag or commit \"(.+)\" not found.*", "There is no branch, tag or commit $1"),
+        ("^(.+) is now at \\S+, not the commit .*", "$1 has moved on"),
+        ("^pull image: the registry refused the saved credentials for ([^\\s,:]+).*", "$1 refused the saved password"),
+        ("^pull image: \\S+ has no build for .*", "The image does not run on this server's processor"),
         ("^pull image: .*", "The image cannot be pulled"),
         ("^pre-deploy command .*", "The pre-deploy command failed"),
         ("^resolve variables: .*", "A variable cannot be resolved"),
+        ("^the service has no source\\b.*", "There is nothing to deploy yet"),
+        ("^the function has no files yet\\b.*", "The function has no code yet"),
+        ("^preparing the function failed\\b.*", "The function could not be prepared"),
+        ("^this server's agent is older than .*", "Its server needs an update first"),
+        ("^the previous deployment did not stop\\b.*", "The previous deployment did not stop"),
         ("^server offline: .*", "No server could take it"),
         ("^container exited .*", "It stopped while starting"),
         ("^the container crashed .*", "It keeps stopping while it starts"),
         ("^(?:not healthy before timeout: )?port (\\d+) .*", "Nothing answers on port $1"),
+        ("^not healthy before timeout: health check (\\S+): .*", "Nothing answered at $1"),
         ("^not healthy before timeout: health .*", "It never passed its health check"),
         ("^(not healthy before timeout|deployment did not become healthy)\\b.*", "It was not ready in time"),
         ("^exited with code .*", "It stopped by itself"),
@@ -198,6 +214,9 @@ struct ServiceCard: View, Equatable {
                 .animation(.press, value: pressed)
                 .opacity(away ? 0 : 1)
                 .contentShape(.rect(cornerRadius: sizes.corner, style: .continuous))
+                #if os(macOS)
+                .help(unsaid(sizes.distance))
+                #endif
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(face.spoken)
                 .accessibilityAddTraits(.isButton)
@@ -207,6 +226,11 @@ struct ServiceCard: View, Equatable {
         .frame(width: sizes.width, height: (face.disk == nil ? MapLayout.cardHeight : MapLayout.withVolume) * scale, alignment: .top)
         .scaleEffect(held ? 1.02 : 1)
         .animation(.surface, value: held)
+    }
+
+    /// What it leaves out, or cuts, from afar.
+    private func unsaid(_ distance: MapDistance) -> String {
+        [distance == .away || distance < .middle && face.name.count > 13 ? face.name : nil, distance < .middle ? face.line?.text : nil].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func ground(_ sizes: CardSizes) -> some View {
@@ -241,9 +265,9 @@ struct MapGround: View {
         let s = sizes.scale, dark = scheme == .dark
         let (blur, y, spread): (CGFloat, CGFloat, CGFloat) = lift == 2 ? (48, 24, 16) : lift == 1 ? (36, 16, 14) : (24, 8, 12)
         ZStack {
-            // What casts the shadow lies under the card, so it never shows.
+            // What casts the shadow lies under the card, in its colour, so it never shows.
             RoundedRectangle(cornerRadius: max(0, sizes.corner - spread * s), style: .continuous)
-                .fill(.black)
+                .fill(.surface)
                 .padding(spread * s)
                 .shadow(color: .black.opacity(dark ? 0.8 : 0.2), radius: blur / 2 * s, y: y * s)
             RoundedRectangle(cornerRadius: sizes.corner + sizes.rim, style: .continuous).fill(rim).padding(-sizes.rim)
@@ -268,8 +292,10 @@ struct CardWords: View {
             if distance != .away {
                 VStack(alignment: distance == .names ? .center : .leading, spacing: 0) {
                     Text(face.name).font(.system(size: sizes.name, weight: .semibold)).tracking(-0.01 * sizes.name)
-                        .foregroundStyle(face.off ? .fgMuted : .fg)
-                        .lineLimit(distance == .near && !face.trouble ? 2 : 1)
+                        // From afar, where the line is gone, the name says that something waits.
+                        .foregroundStyle(distance < .middle && face.line?.tone == .change ? .change : face.off ? .fgMuted : .fg)
+                        .lineLimit(nameLines)
+                        .minimumScaleFactor(distance == .far ? 0.85 : 1)
                     if let line = face.line, distance >= .middle {
                         words(line)
                             .font(.system(size: sizes.line)).foregroundStyle(line.ink)
@@ -295,6 +321,17 @@ struct CardWords: View {
             if let pulse = face.pulse, distance >= .middle { PulseShape(values: pulse).fill(.fg.opacity(0.07)).frame(height: 16 * s) }
         }
         .clipShape(.rect(cornerRadius: sizes.corner, style: .continuous))
+    }
+
+    /// A long name takes a second line wherever nothing else needs its room.
+    private var nameLines: Int {
+        switch sizes.distance {
+        case .near: face.trouble ? 1 : 2
+        case .middle: face.line == nil ? 2 : 1
+        // One word is not cut in two for want of a few letters: it gets a little smaller.
+        case .far: sizes.scale >= 0.42 && face.name.contains(where: { " -_.".contains($0) }) ? 2 : 1
+        case .names, .away: 1
+        }
     }
 
     private func words(_ line: CardFace.Line) -> some View {

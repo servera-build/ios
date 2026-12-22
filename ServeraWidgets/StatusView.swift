@@ -66,10 +66,11 @@ struct StatusView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// A line for each; one alone may take two.
+    /// A line for each where they fit; else the first alone, on two: half a sentence says nothing.
     private func lines(_ lines: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            ForEach(lines, id: \.self) { Text($0).lineLimit(lines.count == 1 ? 2 : 1) }
+        ViewThatFits(in: .horizontal) {
+            if lines.count > 1 { VStack(alignment: .leading, spacing: 1) { ForEach(lines, id: \.self) { Text($0).lineLimit(1) } } }
+            Text(lines.first ?? "").lineLimit(2)
         }
     }
 
@@ -99,10 +100,11 @@ struct StatusView: View {
     private func list(most: Int, why: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             top(count: true)
-            Spacer(minLength: 6)
             VStack(alignment: .leading, spacing: why ? family == .systemLarge ? 14 : 8 : 9) {
                 ForEach(glance.needs.prefix(most)) { need in Link(destination: glance.link(to: need)) { row(need, why: why) } }
             }
+            .padding(.top, family == .systemLarge ? 18 : 12)
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -112,7 +114,14 @@ struct StatusView: View {
             Lamp(tone: need.broken ? .danger : .warning, size: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1.5 }
             VStack(alignment: .leading, spacing: 1) {
                 Text(need.title).font(.system(size: 15, weight: .medium)).foregroundStyle(ink(.fg))
-                if why, let line = need.line { Text(line).font(.system(size: 13)).foregroundStyle(ink(.fgMuted)) }
+                if why, let line = need.line {
+                    // Half a name says nothing: where both do not fit, the reason stands alone.
+                    ViewThatFits(in: .horizontal) {
+                        Text(line)
+                        Text(need.reason ?? line)
+                    }
+                    .font(.system(size: 13)).foregroundStyle(ink(.fgMuted))
+                }
             }
             .lineLimit(1)
             Spacer(minLength: 0)
@@ -170,11 +179,13 @@ struct StatusView: View {
     /// A colour of the design; where the system draws in one tint or on glass, only light and less light.
     private func ink(_ ink: Ink) -> AnyShapeStyle {
         guard mode != .fullColor else { return AnyShapeStyle(ink) }
-        return ink == .fg || ink == .success ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
+        // As colours: the hierarchical styles take a link's tint.
+        return AnyShapeStyle(ink == .fg || ink == .success ? Color.primary : Color.secondary)
     }
 }
 
-/// The dot of a state. Where nothing has a colour, a broken thing is a full dot and the rest a ring.
+/// The dot of a state. Where nothing has a colour, all well is a check, a broken thing a full dot and
+/// the rest a ring.
 struct Lamp: View {
     let tone: Tone
     var size: CGFloat = 8
@@ -184,10 +195,12 @@ struct Lamp: View {
         Group {
             if mode == .fullColor {
                 Circle().fill(ink)
-            } else if tone == .danger || tone == .success {
-                Circle().fill(.primary)
+            } else if tone == .success {
+                DSIcon(.check, size: size * 1.6, stroke: 3).foregroundStyle(Color.primary)
+            } else if tone == .danger {
+                Circle().fill(Color.primary)
             } else {
-                Circle().strokeBorder(.primary, lineWidth: 2)
+                Circle().strokeBorder(Color.primary, lineWidth: 2)
             }
         }
         .frame(width: size, height: size)

@@ -10,6 +10,8 @@ struct MapPage: View {
     @State private var refit = 0
     @State private var arranging = false
 
+    /// How far from the foot the changes pill floats.
+    private var foot: CGFloat { wide ? 24 : 12 }
     private var mayChange: Bool { session.workspace?.role != "viewer" }
 
     var body: some View {
@@ -36,7 +38,7 @@ struct MapPage: View {
             }
         }
         .overlay(alignment: .topLeading) { MovingPanel(project: project).padding(.leading, wide ? 16 : 12).padding(.top, 8) }
-        .overlay(alignment: .bottom) { ChangesPill(project: project).padding(.bottom, wide ? 24 : 12) }
+        .overlay(alignment: .bottom) { ChangesPill(project: project).padding(.bottom, foot) }
         .takesFolders(project)
         .id(project.environmentID)
     }
@@ -44,8 +46,9 @@ struct MapPage: View {
     /// What the bar and the pills cover, and a little air at the sides.
     private func room(_ geo: GeometryProxy) -> EdgeInsets {
         let side = wide ? (geo.size.width * 0.06).rounded() : 16
+        let pill = foot + (Size.target > 40 ? 56 : 44)
         return EdgeInsets(top: geo.safeAreaInsets.top + 32, leading: geo.safeAreaInsets.leading + side,
-                          bottom: max(geo.safeAreaInsets.bottom, 24) + (wide ? 72 : 64), trailing: geo.safeAreaInsets.trailing + side)
+                          bottom: geo.safeAreaInsets.bottom + pill + 24, trailing: geo.safeAreaInsets.trailing + side)
     }
 
     private struct Arranged: Decodable, Sendable {

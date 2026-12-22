@@ -33,7 +33,7 @@ extension BackupSubject {
 @MainActor
 func confirmsRestore(_ name: String) async -> Bool {
     #if os(iOS)
-    return await OwnerCheck.confirm("Restore \(name)")
+    return await OwnerCheck.confirm("Restore \(name)", asked: true)
     #else
     return true
     #endif
@@ -131,12 +131,14 @@ struct RestoreTestsDialog: View {
         let list = keeper.tests ?? []
         DialogFrame("Test Restores", text: "Restores the newest backup into a separate database, counts what is in it and throws it away.") {
             if !list.isEmpty {
-                Pane {
-                    ForEach(list.prefix(shown)) { t in
-                        BackupLine(at: t.startedAt, now: keeper.now, note: t.failed ? t.detail.flatMap { $0.isEmpty ? nil : $0 } ?? "The server gave no reason" : nil, noteTone: .danger,
-                                   value: t.running ? "Testing…" : t.failed ? "Failed" : found(t), tone: t.running ? .warning : t.failed ? .danger : nil) { EmptyView() }
+                DialogScroll {
+                    Pane {
+                        ForEach(list.prefix(shown)) { t in
+                            BackupLine(at: t.startedAt, now: keeper.now, note: t.failed ? t.detail.flatMap { $0.isEmpty ? nil : $0 } ?? "The server gave no reason" : nil, noteTone: .danger,
+                                       value: t.running ? "Testing…" : t.failed ? "Failed" : found(t), tone: t.running ? .warning : t.failed ? .danger : nil) { EmptyView() }
+                        }
+                        if list.count > shown { ActionRow("Show \(min(list.count - shown, 20)) More") { withAnimation(.surface) { shown += 20 } } }
                     }
-                    if list.count > shown { ActionRow("Show \(min(list.count - shown, 20)) More") { withAnimation(.surface) { shown += 20 } } }
                 }
             }
         } footer: {

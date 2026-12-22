@@ -17,25 +17,22 @@ final class LiveNotifier {
     /// The installations that gave no answer last time.
     private(set) var unanswered: Set<UUID> = []
 
-    /// Notifications on this Mac: deploys that finish, and services that fail.
-    var notifyDeploys: Bool {
-        didSet { UserDefaults.standard.set(notifyDeploys, forKey: "notify.deploys") }
-    }
-    var notifyFailures: Bool {
-        didSet { UserDefaults.standard.set(notifyFailures, forKey: "notify.failures") }
-    }
     private(set) var authorization: UNAuthorizationStatus = .notDetermined
 
     @ObservationIgnored private var statuses: [UUID: String] = [:]
+    /// Services with a deploy that was started here.
     @ObservationIgnored private var followed: Set<UUID> = []
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var installations: () -> [Installation] = { [] }
-    @ObservationIgnored private var wake = AsyncStream<Void>.makeStream()
+    /// The wait for the next look, and whether something asked for one meanwhile.
+    @ObservationIgnored private var nap: Task<Void, Never>?
+    @ObservationIgnored private var poked = false
 
-    private init() {
-        notifyDeploys = UserDefaults.standard.object(forKey: "notify.deploys") as? Bool ?? true
-        notifyFailures = UserDefaults.standard.object(forKey: "notify.failures") as? Bool ?? true
-    }
+    private init() {}
+
+    /// Whether it says nothing of an installation: its notifications were turned off in Settings.
+    static func isQuiet(_ installation: UUID) -> Bool { UserDefaults.standard.bool(forKey: "notify.off.\(installation.uuidString)") }
+    static func setQuiet(_ quiet: Bool, for installation: UUID) { UserDefaults.standard.set(quiet ? true : nil, forKey: "notify.off.\(installation.uuidString)") }
 
     /// Starts watching the installations the closure names, now and whenever they change.
     func start(installations: @escaping () -> [Installation]) {
@@ -59,11 +56,14 @@ final class LiveNotifier {
     }
 
     /// Looks again at once: a deploy was just started, or an installation was added.
-    func poke() { wake.continuation.yield() }
+    func poke() {
+        poked = true
+        nap?.cancel()
+    }
 
-    /// A deploy started on this Mac: say when it ends, even if notifications for deploys are off.
-    func follow(_ deploymentID: UUID, service: String, installation: Installation) {
-        followed.insert(deploymentID)
+    /// A deploy started on this Mac: say when it ends, even if notifications are off.
+    func follow(service: UUID) {
+        followed.insert(service)
         Task { await ask(); poke() }
     }
 
@@ -79,13 +79,13 @@ final class LiveNotifier {
 
     private func pause() async {
         // Every 20 seconds, or sooner when poked; at most twice a second.
-        let wake = self.wake.stream
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { try? await Task.sleep(for: .seconds(20)) }
-            group.addTask { for await _ in wake { break } }
-            _ = await group.next()
-            group.cancelAll()
+        if !poked {
+            let nap = Task { () -> Void in try? await Task.sleep(for: .seconds(20)) }
+            self.nap = nap
+            await nap.value
+            self.nap = nil
         }
+        poked = false
         try? await Task.sleep(for: .milliseconds(500))
     }
 
@@ -133,13 +133,17 @@ final class LiveNotifier {
         // With notifications through the relay on (ADR 0082), the installation says it itself,
         // with every kind of event chosen in Settings: this guess would say it twice.
         if PushBox.grant(for: installation.id) != nil { return }
+        let ended = Self.moving.contains(before) && !Self.moving.contains(now)
+        let asked = ended && followed.remove(service.id) != nil
+        guard asked || !Self.isQuiet(installation.id) else { return }
         let destination = Destination(installationID: installation.id, projectID: project.id, serviceID: service.id, tab: .deployments)
-        if Self.moving.contains(before), now == "active", notifyDeploys {
+        if ended, now == "active" {
             post(title: "\(service.name) is live", body: project.name, destination: destination)
-        } else if ["failed", "crashed"].contains(now), notifyFailures || Self.moving.contains(before) {
+        } else if ["failed", "crashed"].contains(now) {
             // The list of what needs someone says why, once it has it.
             let why = needs[installation.id]?.rows.first { $0.rank == "broken" && $0.action.url.localizedCaseInsensitiveContains(service.id.uuidString) }?.detail
-            post(title: "\(service.name) \(now == "crashed" ? "is down" : "failed")", body: why ?? project.name, destination: destination)
+            post(title: "\(service.name) \(now == "crashed" ? "is down" : "failed")", body: [why.map(Words.brief), project.name].compactMap { $0 }.joined(separator: " · "),
+                 destination: destination)
         }
     }
 

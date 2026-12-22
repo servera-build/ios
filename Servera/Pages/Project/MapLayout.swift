@@ -139,6 +139,8 @@ struct MapLine: Equatable {
     var to: CGPoint
     /// It leaves and enters at the sides, instead of above and below.
     var across: Bool
+    /// Where it bends: midway between the cards, so that lines from both sides run as one.
+    var bend: CGFloat
 
     /// Room between a card and the start of its line; the arrow touches the card it points at.
     init(from s: CGRect, to t: CGRect, gap: CGFloat) {
@@ -151,12 +153,14 @@ struct MapLine: Equatable {
             let shared: CGFloat? = bottom - top >= 24 ? (top + bottom) / 2 : nil
             from = CGPoint(x: right ? s.maxX + gap : s.minX - gap, y: shared ?? Self.slide(s.minY, s.height, t.midY))
             to = CGPoint(x: right ? t.minX : t.maxX, y: shared ?? Self.slide(t.minY, t.height, s.midY))
+            bend = ((right ? s.maxX : s.minX) + to.x) / 2
         } else {
             let below = t.midY >= s.midY
             let left = max(s.minX, t.minX), right = min(s.maxX, t.maxX)
             let shared: CGFloat? = right - left >= 24 ? (left + right) / 2 : nil
             from = CGPoint(x: shared ?? Self.slide(s.minX, s.width, t.midX), y: below ? s.maxY + gap : s.minY - gap)
             to = CGPoint(x: shared ?? Self.slide(t.minX, t.width, s.midX), y: below ? t.minY : t.maxY)
+            bend = ((below ? s.maxY : s.minY) + to.y) / 2
         }
     }
 
@@ -177,11 +181,9 @@ struct MapLine: Equatable {
         let end = CGPoint(x: to.x - direction.dx * short, y: to.y - direction.dy * short)
         var points = [from]
         if across, abs(from.y - end.y) >= 0.5 {
-            let mid = (from.x + end.x) / 2
-            points += [CGPoint(x: mid, y: from.y), CGPoint(x: mid, y: end.y)]
+            points += [CGPoint(x: bend, y: from.y), CGPoint(x: bend, y: end.y)]
         } else if !across, abs(from.x - end.x) >= 0.5 {
-            let mid = (from.y + end.y) / 2
-            points += [CGPoint(x: from.x, y: mid), CGPoint(x: end.x, y: mid)]
+            points += [CGPoint(x: from.x, y: bend), CGPoint(x: end.x, y: bend)]
         }
         points.append(end)
         if back { points.reverse() }

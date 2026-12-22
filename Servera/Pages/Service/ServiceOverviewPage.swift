@@ -102,7 +102,7 @@ struct ServiceHead: View {
 
     @ViewBuilder
     private var actions: some View {
-        let all = ServiceAction.of(item, admin: session.isWorkspaceAdmin)
+        let all = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: session.workspace?.role == "viewer")
         // What there is to do before anything else can happen is a button; the rest waits in the menu.
         let lead = all.first.flatMap { [.deploy, .wake, .run].contains($0) ? $0 : nil }
         HStack(spacing: 8) {
@@ -123,15 +123,17 @@ struct ServiceHead: View {
                 .buttonStyle(.pill())
                 .accessibilityIdentifier("open-service")
             }
-            Menu { ServiceActionItems(project: project, item: item, lead: lead) } label: {
-                Icon(.ellipsis).foregroundStyle(.fg).frame(width: Size.button, height: Size.button)
+            if all.contains(where: { $0 != lead }) {
+                Menu { ServiceActionItems(project: project, item: item, lead: lead) } label: {
+                    Icon(.ellipsis).foregroundStyle(.fg).frame(width: Size.button, height: Size.button)
+                }
+                .menuIndicator(.hidden)
+                .menuStyle(.button)
+                .buttonStyle(QuietRound(filled: true))
+                .fixedSize()
+                .accessibilityLabel("More")
+                .accessibilityIdentifier("service-menu")
             }
-            .menuIndicator(.hidden)
-            .menuStyle(.button)
-            .buttonStyle(QuietRound(filled: true))
-            .fixedSize()
-            .accessibilityLabel("More")
-            .accessibilityIdentifier("service-menu")
         }
     }
 }

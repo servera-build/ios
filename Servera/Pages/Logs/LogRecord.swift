@@ -275,7 +275,9 @@ extension LogRecord {
         // A JSON line without a message is its fields, which follow anyway.
         if !shown.isEmpty, text.hasPrefix("{"), text.hasSuffix("}") { text = "" }
         return LogView.Line(id: id, at: at, text: text.replacing("\t", with: "    "), level: level, fields: shown,
-                            cells: ["service": serviceName, "replica": Self.name(replica: replica)], place: replica.isEmpty ? service?.uuidString : replica)
+                            cells: ["service": serviceName, "replica": Self.name(replica: replica)],
+                            // What a program prints and what it warns of arrive mixed: neither goes on from the other.
+                            place: (replica.isEmpty ? service?.uuidString : replica).map { stream == "stderr" ? $0 + " stderr" : $0 })
     }
 
     /// A replica as people count them: the first is #1.

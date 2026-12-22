@@ -58,7 +58,9 @@ struct TableBrowse: View {
                     if wide { route.settle { $0.section = DataPlace.browse.rawValue; $0.open = next.id } } else { route.go { $0.section = DataPlace.browse.rawValue; $0.open = next.id } }
                 }
             } content: {
-                if let table { TableRowsView(scene: scene, rows: desk.rows(table)).id(table.id) } else { WaitingRows() }
+                if let table { TableRowsView(scene: scene, rows: desk.rows(table)).id(table.id) }
+                else if desk.tables != nil { EmptyState("This table is gone").frame(maxHeight: .infinity) }
+                else { WaitingRows() }
             }
         }
     }

@@ -14,6 +14,9 @@ struct ChangesPill: View {
     @State private var problems: [String] = []
     /// It was edited here, and has no deployment to tell what is different.
     @State private var edited = false
+    /// Where it was a moment ago: the end of a double click on it is not for what lies under it.
+    @State private var guards = false
+    @State private var size = CGSize.zero
     @State private var id = UUID()
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
@@ -43,14 +46,22 @@ struct ChangesPill: View {
     var body: some View {
         let waiting = waiting, says = says
         ZStack {
+            if guards { Color.clear.frame(width: size.width, height: size.height).contentShape(.capsule).onTapGesture {}.accessibilityHidden(true) }
             if let says {
                 pill(says, idle.map { [$0] } ?? waiting)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
                     .transition(.asymmetric(insertion: .offset(y: 12).combined(with: .opacity).animation(.panel), removal: .offset(y: 8).combined(with: .opacity).animation(.leave)))
             }
         }
         .animation(.panel, value: says == nil)
         .onChange(of: says == nil, initial: true) { toasts.pill(id, shows: says != nil) }
         .onDisappear { toasts.pill(id, shows: false) }
+        .task(id: says == nil) {
+            guard says == nil, size != .zero else { guards = false; return }
+            guards = true
+            try? await Task.sleep(for: .seconds(Motion.doubleClick))
+            guards = false
+        }
         .task(id: waiting.map { Told(id: $0.id, changes: $0.pending) }) { await read(waiting) }
         // The forms of a service say when they saved something.
         .onReceive(NotificationCenter.default.publisher(for: SvcEvents.changed)) { _ in

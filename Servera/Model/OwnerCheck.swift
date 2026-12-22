@@ -22,11 +22,16 @@ enum OwnerCheck {
         return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
     }
 
+    /// The button says what it does, as in every other question: "Redeploy".
+    private static func verb(_ reason: String) -> String {
+        reason.hasPrefix("Put back") ? "Put Back" : String(reason.prefix { $0 != " " })
+    }
+
     #if os(macOS)
     private static func ask(_ reason: String) async -> Bool {
         let alert = NSAlert()
         alert.messageText = "\(reason)?"
-        alert.addButton(withTitle: "Continue")
+        alert.addButton(withTitle: verb(reason))
         alert.addButton(withTitle: "Cancel")
         guard let window = NSApp.keyWindow else { return alert.runModal() == .alertFirstButtonReturn }
         return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
@@ -44,7 +49,7 @@ enum OwnerCheck {
         return await withCheckedContinuation { answer in
             let alert = UIAlertController(title: "\(reason)?", message: nil, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer.resume(returning: false) })
-            let go = UIAlertAction(title: "Continue", style: .default) { _ in answer.resume(returning: true) }
+            let go = UIAlertAction(title: verb(reason), style: .default) { _ in answer.resume(returning: true) }
             alert.addAction(go)
             alert.preferredAction = go
             window.rootViewController?.present(alert, animated: true)

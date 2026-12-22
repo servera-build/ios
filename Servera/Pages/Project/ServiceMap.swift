@@ -41,7 +41,7 @@ struct ServiceMap: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             MapDots(eye: eye)
-            MapWorld(faces: faces, connections: project.connections, eye: eye, cards: cards, watched: watched, project: project, services: services)
+            MapWorld(faces: faces, connections: project.connections, eye: eye, cards: cards, watched: watched, mayChange: mayChange, project: project, services: services)
                 .modifier(Looked(eye: eye))
                 .opacity(eye.ready ? 1 : 0)
         }
@@ -301,6 +301,7 @@ private struct MapWorld: View {
     let eye: MapEye
     let cards: MapCards
     let watched: Bool
+    let mayChange: Bool
     let project: ProjectModel
     let services: [CanvasService]
     @Environment(\.cardFrames) private var frames
@@ -323,7 +324,7 @@ private struct MapWorld: View {
                             if let item = services.first(where: { $0.id == face.id }) {
                                 #if os(macOS)
                                 OpenInWindow(place: place(face.id))
-                                Divider()
+                                if mayChange { Divider() }
                                 #endif
                                 ServiceActionItems(project: project, item: item)
                             }

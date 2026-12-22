@@ -102,7 +102,7 @@ struct HealthBlockView<Actions: View>: View {
             .contentShape(.rect)
             content
                 .frame(maxWidth: .infinity, minHeight: Self.tall, maxHeight: .infinity, alignment: .topLeading)
-                .disabled(editing)
+                .allowsHitTesting(!editing)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onPane()

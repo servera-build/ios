@@ -117,6 +117,10 @@ enum Motion {
 
         func over(_ seconds: Double) -> Animation { .timingCurve(x1, y1, x2, y2, duration: seconds) }
     }
+
+    /// How long the second half of a double click may take: what just came under the pointer does not
+    /// take it for a press.
+    static let doubleClick: TimeInterval = 0.5
 }
 
 extension Animation {

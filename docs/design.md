@@ -71,7 +71,7 @@ stand side by side, the whole window for lines and tables. It has no title: the 
 | `.dialog`, `.confirm` | A question or a form over the page: a sheet with the dashboard's inside |
 | `Field`, `SwitchRow`, `Segmented`, `Choice`, `PickerButton` | Controls |
 | `Trend` | One figure and its line |
-| `TimeChart` | One or several figures over time, with a reading under the pointer or a held finger |
+| `TimeChart` | One or several figures over time, with a reading under the pointer or a held finger. `bare`: one line from edge to edge of its pane, with only its height and its ends named, as a volume has it |
 | `LogView` | Lines of a log: it follows the newest, stays where someone reads, and scrolls thousands |
 
 Never a pane in a pane, a border around a pane, an icon on a tinted tile, or a sentence that explains
@@ -139,8 +139,11 @@ card comes closer to it.
 
 The eye (`MapEye`) and the cards (`MapCards`) are moved frame by frame, so a hand can take over at any
 moment. Cards are laid out at the size they are seen and stretched only while the zoom changes: their
-text is sharp at every zoom. From afar a card says less: first its last line goes, then its state is a
-dot on its icon, and at last only the icon is left.
+text is sharp at every zoom. From afar a card says less: first its last line goes, and
+its name is blue where changes wait; then only the names are left, and at last only the icons.
+
+A double click is one press: what comes under the pointer (the page a card grew into, the next change
+in Review, a card under the pill that just left) does not take its second half (`Motion.doubleClick`).
 
 A deploy is an amber light that travels round its card, drawn by Core Animation (`DeployRing`). When it
 is live the ring closes once in green and a check is drawn; when it fails the card says why, in red.
@@ -171,9 +174,9 @@ of the deploy, and the deploy given a note.
 ## Actions
 
 What can be done to a service is written once (`ServiceAction`) and shown wherever the service is: its
-page, its card's menu, the Mac's menu bar, Search. An action answers where it was pressed; what cannot
-be taken back asks first and says what is lost and what stays. On a phone an action that changes what
-is online asks for Face ID, if the person wants it to.
+page, its card's menu, the Mac's menu bar, Search. Only what the person may do is offered. An action
+answers where it was pressed; what cannot be taken back asks first and says what is lost and what stays.
+On a phone an action that changes what is online asks for Face ID, if the person wants it to.
 
 ## While the app is closed
 

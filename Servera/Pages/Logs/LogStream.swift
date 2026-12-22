@@ -280,7 +280,9 @@ struct LogStream<Lead: View>: View {
 
     @ViewBuilder
     private var lines: some View {
-        if let view {
+        if let failure = project.failure, project.services == nil {
+            PageError(failure) { await project.load() }.frame(maxHeight: .infinity)
+        } else if let view {
             switch view.status {
             case .loading: LogShapes(stacks: !columns.isEmpty)
             case .failed(let message, let unreadable):

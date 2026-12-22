@@ -123,7 +123,7 @@ final class FrameUITests: XCTestCase {
         open()
         app.typeKey(",", modifierFlags: .command)
         for name in ["Notifications", "Backups", "Domains", "Sources", "People", "Updates", "You"] { pane(name) }
-        for pane in ["tokens", "agents", "sign-in", "activity"] {
+        for pane in ["agents", "sign-in", "activity"] {
             open("/settings/\(pane)")
             assertOwn(pane, since: [])
         }

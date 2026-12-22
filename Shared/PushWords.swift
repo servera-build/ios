@@ -9,7 +9,13 @@ struct PushWords: Equatable {
     let body: String
 
     init(type: String, title: String, body: String) {
-        let sentence = String(body.drop { !$0.isLetter && !$0.isNumber && $0 != "\"" })
+        let sentence = Self.durations(String(body.drop { !$0.isLetter && !$0.isNumber && $0 != "\"" }))
+        // "High CPU on api (shop/production): cpu is 0.9 (above 0.8)", "Resolved: High CPU on api (shop/production)"
+        if type.hasPrefix("monitor."), let found = sentence.firstMatch(of: /^(?:Resolved: )?(.+?) \(([^()]+)\/([^()\/]+)\)(?:: (.+))?$/.dotMatchesNewlines()) {
+            self.title = type == "monitor.resolved" ? "\(found.1) is over" : String(found.1)
+            self.body = [Self.place(found.2, found.3), found.4.map(String.init)].compactMap { $0 }.joined(separator: " · ")
+            return
+        }
         guard let name = title.split(separator: " · ", maxSplits: 1).dropFirst().first.map(String.init),
               let say = Self.titles[type] else {
             (self.title, self.body) = (title, sentence)
@@ -18,8 +24,7 @@ struct PushWords: Equatable {
         self.title = say.replacing("{name}", with: name)
         // "api (shop/production) failed to deploy: the build failed"
         if let found = sentence.firstMatch(of: /\(([^()]+)\/([^()\/]+)\)[^:]*(?::\s*(.+))?/.dotMatchesNewlines()) {
-            let place = found.2 == "production" ? String(found.1) : "\(found.1), \(found.2)"
-            self.body = [found.3.map { Self.reason(String($0)) }, place].compactMap { $0 }.joined(separator: " · ")
+            self.body = [found.3.map { Self.reason(String($0)) }, Self.place(found.1, found.2)].compactMap { $0 }.joined(separator: " · ")
         } else if let rest = sentence.firstMatch(of: /^[^:.]*:\s+(.+)$/.dotMatchesNewlines()) {
             self.body = Self.capital(String(rest.1))
         } else {
@@ -53,6 +58,19 @@ struct PushWords: Equatable {
         "node.disk_failing": "A disk of {name} is failing",
         "node.disk_healthy": "The disks of {name} are healthy again",
     ]
+
+    /// The environment is named where it is not the usual one.
+    private static func place(_ project: Substring, _ environment: Substring) -> String {
+        environment == "production" ? String(project) : "\(project), \(environment)"
+    }
+
+    /// "2m0s", as the installation writes a duration, is 2 min.
+    private static func durations(_ text: String) -> String {
+        text.replacing(/\b(?:(\d+)h)?(\d+)m(\d+)s\b/) { m in
+            let parts = [(m.1 ?? "0", "hr"), (m.2, "min"), (m.3, "s")].filter { $0.0 != "0" }.map { "\($0.0) \($0.1)" }
+            return parts.isEmpty ? "0 s" : parts.joined(separator: " ")
+        }
+    }
 
     private static func reason(_ text: String) -> String { capital(text.hasSuffix(".") ? String(text.dropLast()) : text) }
     private static func capital(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }

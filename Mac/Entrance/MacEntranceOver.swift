@@ -1,6 +1,19 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// How long a step has taken. It keeps its own beginning, so that words on their way out do not start again.
+private struct StepClock<Words: View>: View {
+    @State var began: Date
+    let words: (String) -> Words
+
+    var body: some View {
+        TimelineView(.periodic(from: began, by: 1)) { at in
+            let s = max(0, Int(at.date.timeIntervalSince(began)))
+            words("\(s / 60):" + String(format: "%02d", s % 60))
+        }
+    }
+}
+
 /// The words beside the body while this Mac is set up: what it does and how far it is, always in the
 /// same place, and all the steps at the foot.
 struct MacSetupWords: View {
@@ -42,7 +55,7 @@ struct MacSetupWords: View {
                 if run.step == .download {
                     amount(run.part.map { "\(Int(($0 * 100).rounded(.down)))%" } ?? " ").contentTransition(.numericText())
                 } else if run.step < .account {
-                    TimelineView(.periodic(from: run.began, by: 1)) { at in amount(Self.clock(at.date.timeIntervalSince(run.began))) }
+                    StepClock(began: run.began) { amount($0) }
                 }
             }
             .rise(0, after: run.step == .download ? 0.75 : 0.1)
@@ -64,11 +77,6 @@ struct MacSetupWords: View {
 
     private func amount(_ text: String) -> some View {
         StageTitle(Text(text).foregroundStyle(.fgMuted), size: plan.words).monospacedDigit().fixedSize()
-    }
-
-    static func clock(_ seconds: TimeInterval) -> String {
-        let s = max(0, Int(seconds))
-        return "\(s / 60):" + String(format: "%02d", s % 60)
     }
 
     private var trouble: some View {
@@ -312,10 +320,8 @@ private struct MacDropLayer: View {
                 case .building(let since):
                     HStack(alignment: .firstTextBaseline, spacing: plan.liveTitle * 0.32) {
                         StageTitle(named("Building ", ""), size: plan.liveTitle)
-                        TimelineView(.periodic(from: since, by: 1)) { at in
-                            StageTitle(Text(MacSetupWords.clock(at.date.timeIntervalSince(since))).foregroundStyle(.fgMuted), size: plan.liveTitle).monospacedDigit()
-                        }
-                        .layoutPriority(1)
+                        StepClock(began: since) { StageTitle(Text($0).foregroundStyle(.fgMuted), size: plan.liveTitle).monospacedDigit() }
+                            .layoutPriority(1)
                         Spacer(minLength: 16)
                         if drop.made != nil { Button("Show Project", action: show).buttonStyle(QuietWord()).transition(.opacity) }
                     }
@@ -339,7 +345,9 @@ private struct MacDropLayer: View {
                             Text(why).type(.subtitle).foregroundStyle(.danger).lineLimit(2).textSelection(.enabled)
                         }
                         Spacer(minLength: 16)
-                        if drop.made != nil { Button("See Why", action: show).buttonStyle(.pill(.primary, .tall)).keyboardShortcut(.defaultAction) }
+                        // Nothing was made, so there is nothing to look at.
+                        Button(drop.made == nil ? "Try Again" : "See Why") { if drop.made == nil { drop.again(on: run.stage) } else { show() } }
+                            .buttonStyle(.pill(.primary, .tall)).keyboardShortcut(.defaultAction)
                     }
                     .rise(0, after: 0.2)
                 case .waiting, .reading: EmptyView()

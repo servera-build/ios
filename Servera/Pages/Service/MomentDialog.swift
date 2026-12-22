@@ -62,7 +62,7 @@ struct MomentDialog: View {
                         MomentRail(timeline: timeline, moment: moment, span: span) { choose($0, span) }
                     }
                 }
-                .frame(height: 320)
+                .frame(height: MomentRail.height)
                 // The rail measures in lines of one height: text grows as far as those have room.
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .padding(.horizontal, -24)
@@ -168,13 +168,16 @@ private struct MomentRail: View {
 
     #if os(macOS)
     private let line: CGFloat = 40
+    /// The dialog fits in the smallest window.
+    static let height: CGFloat = 272
     #else
     private let line: CGFloat = 46
+    static let height: CGFloat = 320
     #endif
+    private var height: CGFloat { Self.height }
     /// The place of the moment among the lines: they part for it.
     private let cut: CGFloat = 36
     private let pad: CGFloat = 16
-    private let height: CGFloat = 320
 
     var body: some View {
         let after = timeline.after(moment), y = pad + CGFloat(after) * line

@@ -33,7 +33,7 @@ final class DemoWalkUITests: XCTestCase {
             app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'server-'")).element(boundBy: i).tap()
             sleep(6)
         }
-        for pane in ["", "you", "notifications", "backups", "domains", "sources", "people", "updates", "tokens", "agents", "sign-in", "activity"] {
+        for pane in ["", "you", "notifications", "backups", "domains", "sources", "people", "updates", "agents", "sign-in", "activity"] {
             see("/settings/\(pane)", 4)
         }
         for p in list("PROJECTS") where p.count == 2 {

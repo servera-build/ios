@@ -73,7 +73,7 @@ struct SourcesPane: View {
         }
         // Back from GitHub in the browser.
         .onChange(of: phase) { if phase == .active, asked { Task { await load() } } }
-        .refreshable { await load() }
+        .readsAgain(load)
         .dialog(isPresented: $adding) {
             AddSourceDialog(github: session.isAdmin ? github : nil, workspace: session.isWorkspaceAdmin ? session.workspace : nil, registries: registries ?? [],
                             manyWorkspaces: session.workspaces.count > 1, install: install, open: open) { id in

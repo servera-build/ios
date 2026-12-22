@@ -47,9 +47,15 @@ struct StateLayer: View {
     @Environment(Route.self) private var route
     /// The person stands after it in the bar.
     private static let after: CGFloat = Size.target > 40 ? 56 : 38
+    /// A Mac's window keeps its bar clear by itself.
+    #if os(macOS)
+    private static let under: CGFloat = 4
+    #else
+    private static let under: CGFloat = Size.bar - 2
+    #endif
 
     var body: some View {
-        FloatLayer(alignment: .topTrailing, inset: EdgeInsets(top: 4, leading: 12, bottom: 12, trailing: Self.after)) { route.showingState = false } content: {
+        FloatLayer(alignment: .topTrailing, inset: EdgeInsets(top: Self.under, leading: 12, bottom: 12, trailing: Self.after)) { route.showingState = false } content: {
             UpTo(height: 560) { ScrollView { StateList { route.showingState = false } }.scrollBounceBehavior(.basedOnSize) }
                 .frame(width: 460)
         }
