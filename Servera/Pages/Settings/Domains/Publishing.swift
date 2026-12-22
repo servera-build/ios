@@ -1,12 +1,30 @@
 import Foundation
 
 /// Whether the installation is open to the internet, and what opens with it (GET /settings/publish,
-/// ADR 0112). One on this Mac alone is published through a Cloudflare Tunnel in its owner's account.
+/// ADR 0113). One on this Mac alone is published through a Cloudflare Tunnel in its owner's account.
 struct Publishing: Decodable, Sendable, Equatable {
     struct Zone: Decodable, Sendable, Equatable {
         let name: String
         /// Why nothing can be published under it with this token.
         var problem: String?
+    }
+    /// The free name it can be published at, without a domain of one's own.
+    struct Free: Decodable, Sendable, Equatable {
+        struct Account: Decodable, Sendable, Equatable {
+            let id: String
+            let name: String
+        }
+        let name: String
+        /// The Cloudflare accounts that could carry it.
+        var accounts: [Account] = []
+        /// Why the token cannot.
+        var problem: String?
+    }
+    /// Where it can be published: the free name in one account, or a domain.
+    struct Choice: Hashable {
+        let name: String
+        var account: String?
+        let title: String
     }
     struct Address: Decodable, Sendable, Equatable {
         let service: String
@@ -32,6 +50,7 @@ struct Publishing: Decodable, Sendable, Equatable {
     var base = ""
     var connected = false
     var zones: [Zone] = []
+    var free: Free?
     var addresses: [Address] = []
     var open = false
     var problem: String?
@@ -39,18 +58,28 @@ struct Publishing: Decodable, Sendable, Equatable {
     /// Where the dialog begins: with the token while none is of use, then with the domain.
     var step: Step {
         if !canPublish { return .progress }
-        return connected && !zones.allSatisfy { $0.problem?.contains("token") == true } ? .domain : .token
+        guard connected else { return .token }
+        if let free, free.problem == nil { return .domain }
+        return zones.allSatisfy { $0.problem?.contains("token") == true } ? .token : .domain
     }
     /// Why the token that is there is of no use.
     var tokenProblem: String? {
         guard connected, step == .token else { return nil }
-        return problem ?? zones.first?.problem ?? "The token reaches no domains."
+        return problem ?? free?.problem ?? zones.first?.problem ?? "The token reaches no domains."
     }
-    var usable: [String] { zones.filter { $0.problem == nil }.map(\.name) }
-    var unusable: [Zone] { zones.filter { $0.problem != nil } }
+    /// The free name first, once for each account that could carry it, then the domains.
+    var usable: [Choice] {
+        let accounts = free.map { $0.problem == nil ? $0.accounts : [] } ?? []
+        return accounts.map { Choice(name: free?.name ?? "", account: $0.id, title: "\(free?.name ?? "") (\(accounts.count > 1 ? $0.name : "free"))") }
+            + zones.filter { $0.problem == nil }.map { Choice(name: $0.name, title: $0.name) }
+    }
+    var unusable: [Zone] {
+        (free.flatMap { f in f.problem.map { [Zone(name: f.name, problem: $0)] } } ?? []) + zones.filter { $0.problem != nil }
+    }
 
     /// What opens: as it is called now, or as it will be under a domain.
-    func lines(under zone: String? = nil) -> [Line] {
+    func lines(under chosen: String? = nil) -> [Line] {
+        let zone = chosen == free?.name ? nil : chosen // at the free name everything is called what it is
         let moved = addresses.map { a -> Line in
             var name = a.hostname
             if let zone, a.moves, name.lowercased().hasSuffix(".\(base)".lowercased()) { name = "\(name.dropLast(base.count))\(zone)" }
@@ -68,7 +97,7 @@ struct Publishing: Decodable, Sendable, Equatable {
 
     /// Cloudflare's form for a token with what publishing needs chosen.
     static let newToken: String = {
-        let keys = #"[{"key":"zone","type":"read"},{"key":"dns","type":"edit"},{"key":"argotunnel","type":"edit"}]"#
+        let keys = #"[{"key":"argotunnel","type":"edit"},{"key":"workers_scripts","type":"edit"},{"key":"page","type":"edit"},{"key":"connectivity_directory","type":"admin"},{"key":"account_settings","type":"read"},{"key":"zone","type":"read"},{"key":"dns","type":"edit"}]"#
         let encoded = keys.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
         return "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=\(encoded)&accountId=*&zoneId=all&name=Servera"
     }()

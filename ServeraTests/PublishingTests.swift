@@ -2,14 +2,14 @@ import Foundation
 import Testing
 @testable import Servera
 
-/// Publishing a private installation: where its dialog begins, and what it says will open (ADR 0112).
+/// Publishing a private installation: where its dialog begins, and what it says will open (ADR 0113).
 @MainActor
 struct PublishingTests {
-    private func state(connected: Bool = true, private isPrivate: Bool = true, zones: String = "[]", problem: String? = nil) throws -> Publishing {
+    private func state(connected: Bool = true, private isPrivate: Bool = true, zones: String = "[]", problem: String? = nil, free: String? = nil) throws -> Publishing {
         let base = isPrivate ? "k7f3q.servera.run" : "acme.dev"
         let json = """
         {"door":"\(isPrivate ? "none" : "cloudflare")","canPublish":\(isPrivate),"canStop":\(!isPrivate),"panel":"\(isPrivate ? base : "servera.acme.dev")","base":"\(base)",
-         "connected":\(connected),"zones":\(zones),"open":false\(problem.map { ",\"problem\":\"\($0)\"" } ?? ""),
+         "connected":\(connected),"zones":\(zones),"open":false\(free.map { ",\"free\":\($0)" } ?? "")\(problem.map { ",\"problem\":\"\($0)\"" } ?? ""),
          "addresses":[{"service":"web","project":"Shop","environment":"production","hostname":"web.\(base)","moves":true,"protected":false},
                       {"service":"admin","project":"Shop","environment":"production","hostname":"admin.\(base)","moves":true,"protected":true},
                       {"service":"web","project":"Shop","environment":"production","hostname":"shop.example.com","moves":false,"protected":false}]}
@@ -35,13 +35,27 @@ struct PublishingTests {
         let some = try state(zones: #"[{"name":"new.dev","problem":"\#(inactive)"},{"name":"acme.dev"}]"#)
         #expect(some.step == .domain)
         #expect(some.tokenProblem == nil)
-        #expect(some.usable == ["acme.dev"])
+        #expect(some.usable.map(\.name) == ["acme.dev"])
         #expect(some.unusable.map(\.name) == ["new.dev"])
         // Another token would not help: the domain says what does.
         let waiting = try state(zones: #"[{"name":"new.dev","problem":"\#(inactive)"}]"#)
         #expect(waiting.step == .domain)
         #expect(waiting.usable.isEmpty)
         #expect(try state(private: false).step == .progress)
+    }
+
+    @Test func theFreeNameComesFirst() throws {
+        let one = try state(free: #"{"name":"k7f3q.servera.run","accounts":[{"id":"a1","name":"Home"}]}"#)
+        #expect(one.step == .domain)
+        #expect(one.usable == [.init(name: "k7f3q.servera.run", account: "a1", title: "k7f3q.servera.run (free)")])
+        #expect(one.lines(under: "k7f3q.servera.run").prefix(2).map(\.address) == ["k7f3q.servera.run", "web.k7f3q.servera.run"])
+        let two = try state(zones: #"[{"name":"acme.dev"}]"#, free: #"{"name":"k7f3q.servera.run","accounts":[{"id":"a1","name":"Home"},{"id":"a2","name":"Work"}]}"#)
+        #expect(two.usable.map(\.title) == ["k7f3q.servera.run (Home)", "k7f3q.servera.run (Work)", "acme.dev"])
+        // A token made for a domain only: that way is open, and the other says what it takes.
+        let lacks = #"{"name":"k7f3q.servera.run","accounts":[],"problem":"the Cloudflare token lacks a permission: Cloudflare Pages"}"#
+        #expect(try state(zones: #"[{"name":"acme.dev"}]"#, free: lacks).usable.map(\.name) == ["acme.dev"])
+        #expect(try state(free: lacks).step == .token)
+        #expect(try state(free: lacks).tokenProblem == "the Cloudflare token lacks a permission: Cloudflare Pages")
     }
 
     @Test func addressesUnderTheDomain() throws {
@@ -63,7 +77,7 @@ struct PublishingTests {
         let form = try #require(URLComponents(string: Publishing.newToken))
         #expect(form.host == "dash.cloudflare.com")
         #expect(form.queryItems?.first { $0.name == "permissionGroupKeys" }?.value ==
-                #"[{"key":"zone","type":"read"},{"key":"dns","type":"edit"},{"key":"argotunnel","type":"edit"}]"#)
+                #"[{"key":"argotunnel","type":"edit"},{"key":"workers_scripts","type":"edit"},{"key":"page","type":"edit"},{"key":"connectivity_directory","type":"admin"},{"key":"account_settings","type":"read"},{"key":"zone","type":"read"},{"key":"dns","type":"edit"}]"#)
     }
 
     /// The app goes on at this Mac's own address; only what it opens in a browser follows.

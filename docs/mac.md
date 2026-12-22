@@ -131,8 +131,8 @@ the main repository). A Mac is either this or a server of another installation, 
 - `Installation.local` marks this installation in the app: its addresses open under `.localhost`, and
   the app shows those, never the names it would have outside.
 - **Publish…** (Settings → Domains, and the Networking of a service) opens it to everyone through a
-  Cloudflare Tunnel in the person's own account (ADR 0112 in the main repository): the token, the
-  domain with what opens under it, then the wait until it answers
+  Cloudflare Tunnel in the person's own account (ADR 0113 in the main repository): the token, the
+  free `servera.run` name or a domain with what opens at it, then the wait until it answers
   (`Servera/Pages/Settings/Domains/PublishDialog.swift`). **Stop Publishing…** is the way back. The app
   goes on talking to this Mac's own address and needs no internet for it; only what it opens in a
   browser or copies leads to the public one (`Installation.publishedURL`, read with `GET /me`).

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Says that nothing here is open to anyone yet, and opens it (ADR 0112): only while the installation
+/// Says that nothing here is open to anyone yet, and opens it (ADR 0113): only while the installation
 /// is private, the button for its administrators.
 struct PublishRow: View {
     /// Says which name waits: where the addresses of the installation itself would be.
@@ -87,9 +87,9 @@ private struct TokenStep: View {
 
     var body: some View {
         let empty = token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, wrong = failure ?? (empty ? state.tokenProblem?.asSentence : nil)
-        DialogFrame("Publish", text: "Your apps open to everyone at your own domain. Visitors come through your own Cloudflare account; nothing has to be opened on your router.") {
+        DialogFrame("Publish", text: "Your apps open to everyone. Visitors come through your own Cloudflare account: a free one is enough, without a domain, and nothing has to be opened on your router.") {
             VStack(alignment: .leading, spacing: 12) {
-                FormField("API token", hint: "[Create one in Cloudflare](\(Publishing.newToken)) with Zone Read, DNS Edit and Cloudflare Tunnel Edit. The domain has to be at Cloudflare.",
+                FormField("API token", hint: "[Create one in Cloudflare](\(Publishing.newToken)): what it needs is chosen there.",
                           wants: empty ? "Paste the token" : nil) {
                     Field("API token", text: $token, secure: true, wrong: wrong != nil, focusesFirst: true)
                 }
@@ -120,33 +120,33 @@ private struct DomainStep: View {
     let published: (Publishing) async -> Void
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
-    @State private var zone: String
+    @State private var chosen: Publishing.Choice?
     @State private var failure: String?
 
     init(state: Publishing, replace: @escaping () -> Void, published: @escaping (Publishing) async -> Void) {
         self.state = state
         self.replace = replace
         self.published = published
-        _zone = State(initialValue: state.usable.first ?? "")
+        _chosen = State(initialValue: state.usable.first)
     }
 
     var body: some View {
         DialogFrame("Publish") {
             VStack(alignment: .leading, spacing: 20) {
-                if state.zones.count > 1 || !state.unusable.isEmpty {
+                if state.usable.count > 1 || !state.unusable.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        if !zone.isEmpty {
-                            FormField("Domain") { PickerButton("Domain", selection: $zone, options: state.usable.map { ($0, $0) }, asField: true) }
+                        if state.usable.count > 1 {
+                            FormField("Address") { PickerButton("Address", selection: $chosen, options: state.usable.map { (Optional($0), $0.title) }, asField: true) }
                         }
                         ForEach(state.unusable, id: \.name) { z in
-                            Text("\(z.name): \(z.problem ?? "")").type(zone.isEmpty ? .body : .caption).foregroundStyle(.fgMuted)
+                            Text("\(z.name): \(z.problem ?? "")").type(chosen == nil ? .body : .caption).foregroundStyle(.fgMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
-                if !zone.isEmpty {
+                if let chosen {
                     VStack(alignment: .leading, spacing: 14) {
-                        PublishedLines(lines: state.lines(under: zone))
+                        PublishedLines(lines: state.lines(under: chosen.name))
                         Text("Everyone can open these. The dashboard asks for a sign-in.").type(.caption).foregroundStyle(.fgMuted)
                     }
                 }
@@ -155,14 +155,17 @@ private struct DomainStep: View {
         } footer: {
             Button("Replace Token…", action: replace).buttonStyle(.pill(.ghost)).modifier(AsideButton())
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
-            WorkButton("Publish", .primary) { await publish() }.keyboardShortcut(.defaultAction).disabled(zone.isEmpty)
+            WorkButton("Publish", .primary) { await publish() }.keyboardShortcut(.defaultAction).disabled(chosen == nil)
         }
-        .onChange(of: zone) { failure = nil }
+        .onChange(of: chosen) { failure = nil }
     }
 
     private func publish() async {
         failure = nil
-        do { await published(try await session.client.post("/settings/publish", body: ["domain": zone])) } catch {
+        guard let chosen else { return }
+        var body = ["domain": chosen.name]
+        if let account = chosen.account { body["account"] = account }
+        do { await published(try await session.client.post("/settings/publish", body: body)) } catch {
             withAnimation(.panel) { failure = error.said }
         }
     }
