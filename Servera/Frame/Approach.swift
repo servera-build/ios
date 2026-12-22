@@ -1,36 +1,57 @@
 import SwiftUI
 
+/// A card as the page that grows out of it needs to know it: where it is, and what it looks like.
+struct CardPlace {
+    var rect: CGRect
+    /// The corners of its upper and of its lower edge.
+    var top: CGFloat = Corner.card
+    var bottom: CGFloat = Corner.card
+    var ink: Ink = .surface
+    /// What it says, to lie on the ground while that is still the card, or is it again.
+    var face: AnyView?
+}
+
 /// Where the cards of a page are right now, for the page that grows out of one of them.
 @MainActor
+@Observable
 final class CardFrames {
-    fileprivate(set) var frames: [AnyHashable: CGRect] = [:]
+    @ObservationIgnored fileprivate var places: [AnyHashable: CardPlace] = [:]
+    /// Cards whose page is on its way out of them or back: until it lands it is the card.
+    fileprivate(set) var away: Set<AnyHashable> = []
+    /// Asked for a card that is not marked on its own: the map knows where all of its are.
+    @ObservationIgnored var find: ((AnyHashable) -> CardPlace?)?
     nonisolated static let space = "stage"
+
+    fileprivate func place(_ id: AnyHashable) -> CardPlace? { find?(id) ?? places[id] }
 }
 
 extension EnvironmentValues {
     @Entry var cardFrames: CardFrames?
 }
 
-private struct CardMark: ViewModifier {
+private struct CardMark<Face: View>: ViewModifier {
     let id: AnyHashable
+    let face: Face
     @Environment(\.cardFrames) private var cards
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(CardFrames.space)) } action: { cards?.frames[id] = $0 }
-            .onDisappear { cards?.frames[id] = nil }
+            .opacity(cards?.away.contains(id) == true ? 0 : 1)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(CardFrames.space)) } action: { cards?.places[id] = CardPlace(rect: $0, ink: .pane, face: AnyView(face)) }
+            .onDisappear { cards?.places[id] = nil }
     }
 }
 
 extension View {
     /// This card is what its page grows out of and goes back into.
-    func card(_ id: some Hashable) -> some View { modifier(CardMark(id: AnyHashable(id))) }
+    func card(_ id: some Hashable) -> some View { modifier(CardMark(id: AnyHashable(id), face: self)) }
 }
 
 /// Coming closer (docs/design.md, "Coming closer"): the card that was pressed grows until it is the
-/// page, and what was around it moves past; going back shrinks it into the card again. From one
-/// neighbour to the next it only changes over. Without the card in sight, or with less motion asked
-/// for, the page fades in.
+/// page, and what was around it moves past; going back it shrinks to its place. It can be turned
+/// around at any moment and goes on from where it is, and another card can be pressed while one is
+/// still on its way back. From one neighbour to the next only the page changes. Without the card in
+/// sight, or with less motion asked for, the page fades in.
 struct Approach<ID: Hashable, Stage: View, Near: View>: View {
     /// What is open, or nil for the stage alone.
     let open: ID?
@@ -40,10 +61,9 @@ struct Approach<ID: Hashable, Stage: View, Near: View>: View {
     let near: (ID) -> Near
 
     @State private var cards = CardFrames()
-    /// What is drawn: what is open, or what is on its way out.
-    @State private var shown: ID?
-    @State private var origin: CGRect?
-    @State private var progress: CGFloat = 0
+    @State private var crossings: [Crossing<ID>] = []
+    /// How much nearer the stage has come, about the card: a scale and what keeps the card in place.
+    @State private var push = Push()
     /// The page covers the stage: the stage rests.
     @State private var covered = false
     @Environment(\.accessibilityReduceMotion) private var still
@@ -54,115 +74,224 @@ struct Approach<ID: Hashable, Stage: View, Near: View>: View {
         self.stage = stage()
         self.near = near
         // A window that opens on a page opens there, without the way to it.
-        _shown = State(initialValue: open)
-        _progress = State(initialValue: open == nil ? 0 : 1)
+        _crossings = State(initialValue: open.map { [Crossing(shows: $0, landed: true)] } ?? [])
         _covered = State(initialValue: open != nil)
     }
 
     var body: some View {
         GeometryReader { geo in
-            let bounds = CGRect(x: -geo.safeAreaInsets.leading, y: -geo.safeAreaInsets.top,
-                                width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing,
-                                height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
-            ZStack {
+            let whole = CGRect(x: -geo.safeAreaInsets.leading, y: -geo.safeAreaInsets.top,
+                               width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing,
+                               height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
+            ZStack(alignment: .topLeading) {
                 stage
                     .environment(\.cardFrames, cards)
                     .frame(width: geo.size.width, height: geo.size.height)
-                    .modifier(Passing(progress: still ? 0 : progress, about: anchor(in: geo.size)))
+                    // The cards are measured where they rest, not where the way there takes them.
+                    .coordinateSpace(.named(CardFrames.space))
+                    .scaleEffect(push.scale, anchor: .topLeading)
+                    .offset(push.offset)
                     .opacity(covered ? 0 : 1)
                     .allowsHitTesting(open == nil)
                     .accessibilityHidden(open != nil)
-                if let shown {
-                    near(shown)
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .modifier(Growing(progress: progress, from: origin, to: bounds))
-                        .allowsHitTesting(open != nil)
-                        .id(shown)
-                        .transition(.opacity)
+                ForEach(crossings) { crossing in
+                    CrossingView(crossing: crossing, open: crossing.shows == open && crossing.id == crossings.last?.id, whole: whole, size: geo.size, still: still,
+                                 landed: { land(crossing.id) }, left: { drop(crossing.id) }) { near(crossing.shows).id(crossing.shows).transition(.opacity) }
                 }
             }
-            .coordinateSpace(.named(CardFrames.space))
+            .onChange(of: open) { was, now in travel(from: was, to: now, in: whole) }
         }
-        .onChange(of: open) { was, now in travel(from: was, to: now) }
     }
 
-    private func anchor(in size: CGSize) -> UnitPoint {
-        guard let origin, size.width > 0, size.height > 0 else { return .center }
-        return UnitPoint(x: origin.midX / size.width, y: origin.midY / size.height)
+    private func travel(from was: ID?, to now: ID?, in whole: CGRect) {
+        covered = false
+        guard let now else {
+            // Its card may have moved behind it.
+            guard let last = crossings.indices.last else { return }
+            crossings[last].place = place(crossings[last].shows, in: whole)
+            crossings[last].landed = false
+            cards.away = Set(crossings.filter { $0.place != nil }.map { card($0.shows) })
+            withAnimation(still || crossings[last].place == nil ? nil : Motion.leaving) { push = Push() }
+            return
+        }
+        if let last = crossings.indices.last, was != nil || crossings[last].shows == now {
+            // A neighbour, or the same one again: it was on its way back and turns around.
+            withAnimation(.surface) { crossings[last].shows = now }
+            if was != nil { covered = crossings[last].landed; return }
+        } else {
+            crossings.append(Crossing(shows: now, place: place(now, in: whole)))
+        }
+        let place = crossings.last?.place
+        cards.away = Set(crossings.filter { $0.place != nil }.map { card($0.shows) })
+        if let place, !still { withAnimation(.travel) { push = Push(about: CGPoint(x: place.rect.midX, y: place.rect.midY)) } }
     }
 
-    private func travel(from was: ID?, to now: ID?) {
-        switch (was, now) {
-        case (nil, let now?):
-            origin = cards.frames[card(now)]
-            progress = 0
-            shown = now
+    /// Where a card is, when any of it is in the window.
+    private func place(_ id: ID, in whole: CGRect) -> CardPlace? {
+        guard !still, let place = cards.place(card(id)), place.rect.width > 0, place.rect.intersects(whole) else { return nil }
+        return place
+    }
+
+    private func land(_ id: UUID) {
+        guard let at = crossings.firstIndex(where: { $0.id == id }) else { return }
+        crossings[at].landed = true
+        // Whatever was still on its way back is behind it now.
+        if open != nil { crossings.removeFirst(at); covered = true }
+    }
+
+    private func drop(_ id: UUID) {
+        crossings.removeAll { $0.id == id }
+        cards.away = Set(crossings.filter { $0.place != nil }.map { card($0.shows) })
+    }
+}
+
+private extension Motion {
+    static let leaving = Curve(0.4, 0, 0.2, 1).over(0.32)
+}
+
+private struct Push {
+    var scale: CGFloat = 1
+    var offset: CGSize = .zero
+
+    init() {}
+    init(about p: CGPoint) {
+        scale = 1.18
+        offset = CGSize(width: p.x * (1 - scale), height: p.y * (1 - scale))
+    }
+}
+
+/// One page on its way out of its card, there, or on its way back.
+private struct Crossing<ID: Hashable>: Identifiable {
+    let id = UUID()
+    var shows: ID
+    /// Where its card is; nil when it is not in the window.
+    var place: CardPlace?
+    var landed = false
+}
+
+private struct CrossingView<ID: Hashable, Page: View>: View {
+    let crossing: Crossing<ID>
+    let open: Bool
+    /// The window, and the part of it the bars leave.
+    let whole: CGRect
+    let size: CGSize
+    let still: Bool
+    let landed: () -> Void
+    let left: () -> Void
+    let page: Page
+    /// The ground is the window, or on its way there.
+    @State private var grown: Bool
+    @State private var pageShows: Bool
+    @State private var faceShows: Bool
+
+    init(crossing: Crossing<ID>, open: Bool, whole: CGRect, size: CGSize, still: Bool, landed: @escaping () -> Void, left: @escaping () -> Void, @ViewBuilder page: () -> Page) {
+        self.crossing = crossing
+        self.open = open
+        self.whole = whole
+        self.size = size
+        self.still = still
+        self.landed = landed
+        self.left = left
+        self.page = page()
+        _grown = State(initialValue: crossing.landed)
+        _pageShows = State(initialValue: crossing.landed)
+        _faceShows = State(initialValue: !crossing.landed)
+    }
+
+    var body: some View {
+        let card = crossing.place
+        let rect = grown || card == nil ? whole : card!.rect
+        let shape = GroundShape(rect: rect, top: grown ? 0 : card?.top ?? 0, bottom: grown ? 0 : card?.bottom ?? 0)
+        ZStack(alignment: .topLeading) {
+            if let card, !(crossing.landed && open) {
+                GroundShadow(rect: rect, top: grown ? 0 : card.top, bottom: grown ? 0 : card.bottom, far: grown)
+            }
+            shape.fill(.bg)
+            if let card {
+                shape.fill(card.ink).opacity(grown ? 0 : 1)
+                if let face = card.face {
+                    // As large as the card is: laid out again on the way, its words would wander.
+                    face.frame(width: card.rect.width, height: card.rect.height).offset(x: rect.midX - card.rect.width / 2, y: rect.midY - card.rect.height / 2)
+                        .opacity(faceShows ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            ZStack { page }
+                .frame(width: size.width, height: size.height)
+                // One picture, so that nothing on it shows through itself while it comes in.
+                .compositingGroup()
+                .opacity(pageShows ? 1 : 0)
+                .clipShape(shape)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .opacity(card == nil && !pageShows ? 0 : 1)
+        .allowsHitTesting(open)
+        .accessibilityHidden(!open)
+        .onAppear {
+            guard !grown else { return }
             // The page is made first and moves then: made on the way, it would take the first and
             // fastest part of the way with it.
             Task {
                 try? await Task.sleep(for: .milliseconds(12))
-                guard open == now else { return }
-                withAnimation(origin == nil || still ? .surface : .travel) { progress = 1 } completion: { if open != nil { covered = true } }
+                if open { come() }
             }
-        case (_, nil):
-            covered = false
-            if let shown { origin = cards.frames[card(shown)] ?? origin }
-            withAnimation(origin == nil || still ? .surface : Motion.Curve(0.4, 0, 0.2, 1).over(0.32)) { progress = 0 } completion: {
-                if open == nil { shown = nil }
-            }
-        case (_, let now?):
-            withAnimation(.surface) { shown = now }
-            progress = 1
         }
+        .onChange(of: open) { if open { come() } else { leave() } }
+    }
+
+    private func come() {
+        guard crossing.place != nil else {
+            grown = true
+            faceShows = false
+            withAnimation(.easeOut(duration: 0.22)) { pageShows = true } completion: { if open { landed() } }
+            return
+        }
+        withAnimation(.easeOut(duration: 0.12)) { faceShows = false }
+        withAnimation(.easeOut(duration: 0.24).delay(0.06)) { pageShows = true }
+        withAnimation(.travel) { grown = true } completion: { if open { landed() } }
+    }
+
+    private func leave() {
+        guard crossing.place != nil else {
+            withAnimation(.easeOut(duration: 0.14)) { pageShows = false } completion: { if !open { left() } }
+            return
+        }
+        withAnimation(.easeOut(duration: 0.14)) { pageShows = false }
+        withAnimation(.easeInOut(duration: 0.14).delay(0.1)) { faceShows = true }
+        withAnimation(Motion.leaving) { grown = false } completion: { if !open { left() } }
     }
 }
 
-/// What is around the card moves past while one comes closer to it.
-private struct Passing: ViewModifier {
-    let progress: CGFloat
-    let about: UnitPoint
+/// The ground between a card and the window.
+private struct GroundShape: Shape {
+    var rect: CGRect
+    var top: CGFloat
+    var bottom: CGFloat
 
-    func body(content: Content) -> some View {
-        content.scaleEffect(1 + 0.18 * progress, anchor: about)
-    }
-}
-
-/// The page's ground, from the card's to the whole window's, with the page coming in on it.
-private struct Growing: ViewModifier, Animatable {
-    var progress: CGFloat
-    let from: CGRect?
-    let to: CGRect
-
-    nonisolated var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        content
-            // One picture, so that no card shows its own shadow through itself while the page comes in.
-            .compositingGroup()
-            .opacity(from == nil ? progress : max(0, min(1, (progress - 0.15) / 0.6)))
-            .background { Rectangle().fill(.bg).ignoresSafeArea().opacity(from == nil ? progress : min(1, progress / 0.12)) }
-            .clipShape(GrowingShape(progress: progress, from: from ?? to, to: to))
-    }
-}
-
-private struct GrowingShape: Shape {
-    var progress: CGFloat
-    let from: CGRect
-    let to: CGRect
-
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
+    var animatableData: AnimatablePair<CGRect.AnimatableData, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(rect.animatableData, AnimatablePair(top, bottom)) }
+        set { rect.animatableData = newValue.first; top = newValue.second.first; bottom = newValue.second.second }
     }
 
     func path(in _: CGRect) -> Path {
-        // Nothing to round or to cut once it is there.
-        if progress >= 1 { return Path(to.insetBy(dx: -40, dy: -40)) }
-        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * progress }
-        let rect = CGRect(x: mix(from.minX, to.minX), y: mix(from.minY, to.minY), width: mix(from.width, to.width), height: mix(from.height, to.height))
-        return Path(roundedRect: rect, cornerRadius: mix(Corner.card, 0), style: .continuous)
+        UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous).path(in: rect)
+    }
+}
+
+/// From a card's shadow to that of something held over the page.
+private struct GroundShadow: View {
+    let rect: CGRect
+    let top: CGFloat
+    let bottom: CGFloat
+    let far: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let spread: CGFloat = far ? 0 : min(12, rect.height / 4)
+        ZStack(alignment: .topLeading) {
+            GroundShape(rect: rect.insetBy(dx: spread, dy: spread), top: top, bottom: bottom).fill(.black)
+                .shadow(color: .black.opacity(scheme == .dark ? 0.8 : 0.2), radius: far ? 40 : 12, y: far ? 24 : 8)
+            GroundShape(rect: rect.insetBy(dx: -1, dy: -1), top: top + (far ? 0 : 1), bottom: bottom + (far ? 0 : 1)).fill(.border)
+        }
+        .allowsHitTesting(false)
     }
 }
