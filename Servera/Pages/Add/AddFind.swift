@@ -42,7 +42,7 @@ enum AddChoice: String, CaseIterable, Sendable {
 enum AddFound: Sendable {
     case repo(AddRepoRef, known: AddRepo?)
     case image(String)
-    case compose(content: String?, url: String?)
+    case compose(content: String?, url: String?, image: String?)
     case choice(AddChoice)
     case database(AddDatabase, version: String?)
     case template(AddTemplate)
@@ -310,7 +310,7 @@ enum AddFind {
             switch $0 {
             case .repo(let ref): .repo(ref, known: known(all.repos, ref.repo))
             case .image(let image): .image(image)
-            case .compose(let content, let url): .compose(content: content, url: url)
+            case .compose(let content, let url, let image): .compose(content: content, url: url, image: image)
             }
         }
         if case .repo(_, _?) = read[0] { return [read[0]] + onTheWay }

@@ -44,6 +44,73 @@ for text in ["nginx:1.27", "ghcr.io/acme/api:latest", "registry.lan:5000/acme/ap
 }
 for text in ["", "  ", "wordpress", "postgres 16", "a blog with comments", "https://github.com/acme", "line one\nline two", "https://hub.docker.com/"] { expect(AddUnderstand.read(text), [], text) }
 
+// MARK: Commands that run an image
+
+func file(_ command: String) -> String { AddRun.read(command)?.content ?? "" }
+let kuma = AddRun.read("docker run -d --restart=always -p 3001:3001 -v uptime-kuma:/app/data --name uptime-kuma louislam/uptime-kuma:1")
+expect(kuma?.image, "louislam/uptime-kuma:1", "the image that runs")
+expect(kuma?.content, """
+services:
+  uptime-kuma:
+    image: "louislam/uptime-kuma:1"
+    ports:
+      - "3001:3001"
+    volumes:
+      - "uptime-kuma:/app/data"
+    restart: "always"
+volumes:
+  uptime-kuma:
+
+""", "the file that starts the same")
+expect(file(#"""
+$ sudo docker run -it -dp 8080:80 \
+  -e GREETING="hello world" -e 'PRICE=$5' -e EMPTY= \
+  --memory 512m -m1g nginx:1.27 nginx -g 'daemon off;'
+"""#), """
+services:
+  nginx:
+    image: "nginx:1.27"
+    command:
+      - "nginx"
+      - "-g"
+      - "daemon off;"
+    ports:
+      - "8080:80"
+    environment:
+      GREETING: "hello world"
+      PRICE: "$$5"
+      EMPTY: ""
+    mem_limit: "1g"
+
+""", "several lines, quotes and short options in one")
+let block = "# Create the volume\ndocker volume create data\ndocker run -d \\\n  -v data:/data \\\n  acme/app:2\ndocker logs -f app"
+expect(AddRun.line(in: block), "docker run -d -v data:/data acme/app:2", "among other lines")
+expect(AddRun.read(block)?.image, "acme/app:2", "among other lines")
+for rest in ["&& docker ps", "; docker logs web", "| tee log", "> /dev/null", "# starts the web server", "&"] {
+    expect(file("docker run -d nginx \(rest)"), "services:\n  nginx:\n    image: \"nginx\"\n", rest)
+}
+expect(file(#"docker run -e "Q=a && b; c" -e COLOR=#fff nginx"#).contains("Q: \"a && b; c\"\n      COLOR: \"#fff\""), true, "signs in quotes")
+expect(file("docker run alpine echo $(date) done").contains("command:\n      - \"echo\"\n      - \"done\""), true, "a word the shell works out")
+expect(file(#"docker run -e SECRET_KEY=$(openssl rand -hex 32) -e API_KEY -e "URL=$URL" --user $(id -u):$(id -g) acme/app"#), """
+services:
+  app:
+    image: "acme/app"
+    environment:
+      SECRET_KEY: "${SECRET_KEY}"
+      API_KEY: "${API_KEY}"
+      URL: "$URL"
+
+""", "what only another shell knows is asked for")
+for (options, wanted) in [
+    ("-v $(pwd)/html:/usr/share/nginx/html:ro", ["./html:/usr/share/nginx/html:ro"]),
+    (#"-v "$HOME/data":/data -v ${PWD}:/app -v /cache -v $(git rev-parse --show-toplevel)/etc:/etc/app"#, [".:/data", ".:/app", "/cache", ".:/etc/app"]),
+    ("--mount type=volume,source=db,target=/var/lib/db --mount type=bind,src=/srv,dst=/srv", ["db:/var/lib/db", "/srv:/srv"]),
+] { expect(file("docker run \(options) nginx").contains("    volumes:\n" + wanted.map { "      - \"\($0)\"\n" }.joined()), true, options) }
+let bare = file("docker run --privileged --network host --cap-add=NET_ADMIN --device /dev/dri --gpus all --init --pull always acme/app")
+for line in ["network_mode: \"host\"", "privileged: true", "- \"NET_ADMIN\"", "- \"/dev/dri\"", "gpus: \"all\""] { expect(bare.contains(line), true, line) }
+for text in ["docker run", "docker run -d", "docker run -p 80:80", "docker ps", "run nginx"] { expect(AddUnderstand.read(text), [], text) }
+if case .compose(_, _, let image)? = AddUnderstand.read("docker run -d nginx").first { expect(image, "nginx", "docker run -d nginx") } else { expect(false, true, "docker run -d nginx") }
+
 // MARK: Schedules
 
 for (text, cron, name) in [

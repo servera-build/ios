@@ -20,8 +20,8 @@ struct NewProjectPage: View {
                 .frame(maxWidth: 640)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 24)
-                // Where the page above has room it stands a little over the middle, as Search does.
-                .padding(.top, max(16, (geo.size.height - AddSurface.height) * 0.38))
+                // As far down as on the dashboard, or as high as a small window needs it.
+                .padding(.top, max(16, min(40 + geo.size.height * 0.04, geo.size.height - AddSurface.height - 24)))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .takesFolders()

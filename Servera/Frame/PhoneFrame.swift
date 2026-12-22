@@ -8,8 +8,14 @@ struct PhoneFrame: View {
     @Environment(InstallationModel.self) private var model
     @Namespace private var cards
 
+    /// Where the bars stand: a page over all of this is a sheet, behind which they stay as they are.
+    private var place: Place {
+        var place = route.place
+        place.page = nil
+        return place
+    }
+
     var body: some View {
-        let place = route.place
         NavigationStack(path: steps) {
             HomeStage()
                 .modifier(PhonePage())

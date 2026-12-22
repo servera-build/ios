@@ -6,5 +6,5 @@ cd ${0:a:h}/../..
 servera=${1:-../servera}
 out=$(mktemp -d)
 trap "rm -rf $out" EXIT
-swiftc -swift-version 6 -Onone -o $out/check Servera/Pages/Add/Add{Pattern,Understand,Names,Schedule,Models,Find}.swift tools/add/main.swift
+swiftc -swift-version 6 -Onone -o $out/check Servera/Pages/Add/Add{Pattern,Run,Understand,Names,Schedule,Models,Find}.swift tools/add/main.swift
 $out/check $servera/templates
