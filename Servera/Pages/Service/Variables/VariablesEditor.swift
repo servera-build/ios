@@ -92,7 +92,7 @@ struct VariablesEditor: View {
             if let adding = store.adding {
                 AddingRow(store: store, adding: adding)
             } else {
-                ActionRow("Add Variable", icon: .plus) { add(nothing) } end: { listMenu }.accessibilityIdentifier("variable-new")
+                ActionRow("Add Variable", icon: .plus) { add(nothing) } end: { listMenu }
             }
             if !provided.isEmpty { ProvidedVariables(names: provided, values: list.resolved, open: !looked.isEmpty, shown: store.shown) }
         }
