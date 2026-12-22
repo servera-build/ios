@@ -211,11 +211,11 @@ final class MacFirstRun {
 extension MacFirstRun {
     static let asked: [String] = (UserDefaults.standard.string(forKey: "macSetup") ?? "").split(separator: ",").map(String.init)
 
-    /// `reduced` after a state: as with Reduce Motion.
+    /// `reduced` after a state, or alone with nothing held: as with Reduce Motion.
     static let reduced = asked.contains("reduced")
 
     private func stagedRun(_ installation: Installation?) -> Bool {
-        guard let what = Self.asked.first else { return false }
+        guard let what = Self.asked.first, what != "reduced" else { return false }
         there = installation
         let over = ["drop", "dragging", "over", "building", "live", "failed"].contains(what)
         guard !shows, !over || installation != nil else { return true }

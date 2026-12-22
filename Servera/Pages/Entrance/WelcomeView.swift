@@ -13,6 +13,7 @@ struct WelcomeView: View {
     @State private var words: CGFloat = 0
     @State private var scanning = false
     @State private var asking: Question?
+    @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.dynamicTypeSize) private var type
@@ -114,11 +115,13 @@ struct WelcomeView: View {
                 }
             }
             .padding(.top, 32)
-            Button("Try the Demo", action: onDemo)
-                .buttonStyle(QuietWord())
-                .accessibilityIdentifier("try-demo")
-                .padding(.top, 10)
-                .rise(4, after: 1.3)
+            if !model.installations.contains(where: \.isDemo) {
+                Button("Try the Demo", action: onDemo)
+                    .buttonStyle(QuietWord())
+                    .accessibilityIdentifier("try-demo")
+                    .padding(.top, 10)
+                    .rise(4, after: 1.3)
+            }
             LegalLinks().padding(.top, 10).rise(5, after: 1.3)
         }
         .multilineTextAlignment(.center)

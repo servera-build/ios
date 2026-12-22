@@ -13,7 +13,7 @@ struct CameraPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
-        let lens = LensStage.lens(size)
+        let lens = scene.lens(size)
         ZStack {
             CodeReader { text in read(text) }
             // The field is one sheet with the lens cut out of it.
@@ -26,7 +26,9 @@ struct CameraPage: View {
                 .contentTransition(.opacity)
                 .animation(.surface, value: stranger)
                 .frame(maxWidth: 320)
-                .position(x: size.width / 2, y: min(lens.maxY + 76, size.height - 60))
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { scene.words = $0 }
+                .position(x: size.width / 2, y: lens.maxY + LensStage.gap(size) + scene.words.height / 2)
         }
         .accessibilityElement(children: .contain)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
@@ -69,15 +71,23 @@ private struct LensCut: Shape {
 }
 
 /// The field around the lens: a ring goes out when the code is read.
-@MainActor
+@MainActor @Observable
 private final class LensStage: EntranceScene {
-    var changed: (() -> Void)?
+    @ObservationIgnored var changed: (() -> Void)?
     var page: CGImage? { nil }
-    var reduced = false
-    private var born = 0.0, answered = 0.0
+    @ObservationIgnored var reduced = false
+    @ObservationIgnored private var born = 0.0
+    @ObservationIgnored private var answered = 0.0
+    /// The size of the words under the lens: large type makes the lens smaller.
+    var words = CGSize(width: 240, height: 64) { didSet { changed?() } }
 
-    static func lens(_ size: CGSize) -> CGRect {
-        let r = min(size.width * 0.43, size.height * 0.34, 300), y = (size.height * 0.44).rounded()
+    static func gap(_ size: CGSize) -> CGFloat { size.height > size.width ? 44 : 20 }
+
+    func lens(_ size: CGSize) -> CGRect {
+        let upright = size.height > size.width
+        let foot = size.height - Self.gap(size) - words.height - (upright ? 40 : 24)
+        let r = max(min(size.width * 0.43, size.height * 0.34, 300, (foot - (upright ? 110 : 20)) / 2), 80)
+        let y = min(size.height * 0.44, foot - r).rounded()
         return CGRect(x: size.width / 2 - r, y: y - r, width: r * 2, height: r * 2)
     }
 
@@ -89,7 +99,7 @@ private final class LensStage: EntranceScene {
 
     func picture(size: CGSize, scale: CGFloat, dark: Bool, at now: Double) -> EntrancePicture? {
         guard born > 0 else { return nil }
-        let lens = Self.lens(size), centre = CGPoint(x: lens.midX, y: lens.midY), t = now - born
+        let lens = lens(size), centre = CGPoint(x: lens.midX, y: lens.midY), t = now - born
         var p = EntrancePicture()
         p.set(size: size, scale: scale, time: reduced ? 6 : t + 30, dark: dark, shown: 1)
         var f = EntrancePicture.Field()
@@ -101,7 +111,7 @@ private final class LensStage: EntranceScene {
         if !reduced, s < 1.2 {
             p.set(rings: [.init(centre: centre, radius: lens.width / 2 - 20 + 760 * s, strength: 1.1 * Ease.smooth(1 - s / 1.2) * min(1, s * 12))])
         }
-        p.set(calm: .init(rect: CGRect(x: size.width / 2 - 120, y: lens.maxY + 44, width: 240, height: 64), amount: 0.95, far: 90))
+        p.set(calm: .init(rect: CGRect(x: size.width / 2 - words.width / 2, y: lens.maxY + Self.gap(size), width: words.width, height: words.height), amount: 0.95, far: 90))
         return p
     }
 }
