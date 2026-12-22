@@ -263,9 +263,8 @@ final class DropRun {
             try DropArchive.pack(tree, files: s.files, stripPrefix: s.stripPrefix, to: file) { report($0 * 0.3) }
         }.value
         if packed.bytes > DropArchive.maxBytes { throw DropRunError("\(s.name) packs to \(Format.bytes(Double(packed.bytes))), over the 1 GB limit.") }
-        let answer = try await DropUpload.send(client: client, file: file, serviceID: serviceID, environmentID: environmentID, sha256: packed.sha256) {
-            report(0.3 + 0.7 * $0)
-        }
+        let answer: Data = try await client.upload("/services/\(serviceID.uuidString)/uploads", query: ["environment": environmentID.uuidString], file: file, type: "application/gzip",
+                                               headers: ["X-Content-SHA256": packed.sha256, "X-Servera-Message": "Dropped on the Mac app"]) { report(0.3 + 0.7 * $0) }
         begun[serviceID] = (try? JSONDecoder().decode(Begun.self, from: answer))?.id
     }
 }
@@ -274,37 +273,4 @@ struct DropRunError: LocalizedError {
     let message: String
     init(_ message: String) { self.message = message }
     var errorDescription: String? { message }
-}
-
-/// A packed folder up to `POST /services/{id}/uploads`, streamed from its file, with progress.
-enum DropUpload {
-    static func send(client: APIClient, file: URL, serviceID: UUID, environmentID: UUID, sha256: String,
-                     progress: @escaping @Sendable (Double) -> Void) async throws -> Data {
-        var components = URLComponents(url: client.server.appending(path: "/api/v1/services/\(serviceID.uuidString)/uploads"),
-                                       resolvingAgainstBaseURL: false)!
-        components.queryItems = [URLQueryItem(name: "environment", value: environmentID.uuidString)]
-        var request = URLRequest(url: components.url!)
-        request.httpMethod = "POST"
-        request.setValue("application/gzip", forHTTPHeaderField: "Content-Type")
-        request.setValue(sha256, forHTTPHeaderField: "X-Content-SHA256")
-        request.setValue("Dropped on the Mac app", forHTTPHeaderField: "X-Servera-Message")
-        if let token = client.token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        let (body, response) = try await URLSession.shared.upload(for: request, fromFile: file, delegate: Progress(report: progress))
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            struct Failure: Decodable { let error: String }
-            throw APIError(status: status, message: (try? JSONDecoder().decode(Failure.self, from: body))?.error)
-        }
-        return body
-    }
-
-    private final class Progress: NSObject, URLSessionTaskDelegate, Sendable {
-        let report: @Sendable (Double) -> Void
-        init(report: @escaping @Sendable (Double) -> Void) { self.report = report }
-        func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
-                        totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
-            guard totalBytesExpectedToSend > 0 else { return }
-            report(Double(totalBytesSent) / Double(totalBytesExpectedToSend))
-        }
-    }
 }

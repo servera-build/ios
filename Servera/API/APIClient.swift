@@ -65,6 +65,37 @@ struct APIClient: Sendable {
         }
     }
 
+    /// A file up, as large as it is, and the answer; `sent` hears how much of it is there, from 0 to 1.
+    func upload<T: Decodable & Sendable>(_ path: String, query: [String: String] = [:], file: URL, type: String, headers: [String: String] = [:],
+                                         sent: @escaping @Sendable (Double) -> Void) async throws -> T {
+        var components = URLComponents(url: server.appending(path: "/api/v1" + path), resolvingAgainstBaseURL: false)!
+        components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        // A name may have a plus in it, which a server reads as a space.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "POST"
+        // The answer waits until everything has been read.
+        request.timeoutInterval = 600
+        request.setValue(type, forHTTPHeaderField: "Content-Type")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, response) = try await URLSession.shared.upload(for: request, fromFile: file, delegate: Sending(sent: sent))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
+            throw APIError(status: status, message: body?.error, code: body?.code)
+        }
+        return try data as? T ?? Self.jsonDecoder.decode(T.self, from: data)
+    }
+
+    private final class Sending: NSObject, URLSessionTaskDelegate, Sendable {
+        let sent: @Sendable (Double) -> Void
+        init(sent: @escaping @Sendable (Double) -> Void) { self.sent = sent }
+        func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+            if totalBytesExpectedToSend > 0 { sent(Double(totalBytesSent) / Double(totalBytesExpectedToSend)) }
+        }
+    }
+
     /// A PATCH whose answer the caller does not need.
     func patch<B: Encodable & Sendable>(_ path: String, body: B) async throws {
         let _: Empty? = try await send("PATCH", path, body: body)
