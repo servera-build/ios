@@ -40,8 +40,8 @@ struct ConnectSheet: View {
         do {
             try await model.pair(link)
             dismiss()
-        } catch let error as APIError where error.status == 0 && error.message == nil {
-            failure = "\(address) does not answer. Check that this \(Self.device) can reach it."
+        } catch is URLError {
+            failure = "No answer. Check that this \(Self.device) can reach it."
         } catch let error as APIError where error.status == 404 && error.message?.contains("pairing code") == true {
             failure = "This code was used, or it is too old. Show a new one on your dashboard."
             over = true

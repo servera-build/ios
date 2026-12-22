@@ -256,7 +256,11 @@ private final class EntranceSet {
         }
         encoder.endEncoding()
         held.withLock { $0 += 1 }
+        #if targetEnvironment(simulator)
+        commands.addCompletedHandler { [held] _ in held.withLock { $0 = max(0, $0 - 1) } }
+        #else
         drawable.addPresentedHandler { [held] _ in held.withLock { $0 = max(0, $0 - 1) } }
+        #endif
         commands.present(drawable)
         commands.commit()
     }

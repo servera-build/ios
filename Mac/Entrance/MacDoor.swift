@@ -105,7 +105,7 @@ final class MacDoor {
         guard let error = error as? APIError else { return Trouble(text: error.localizedDescription) }
         let text = error.message ?? ""
         func says(_ part: String) -> Bool { text.localizedCaseInsensitiveContains(part) }
-        if [0, 404, 502, 503, 504].contains(error.status) {
+        if [404, 502, 503, 504].contains(error.status) || says("could not be reached") {
             if here { return Trouble(text: "Cannot reach Servera. Try again in a moment.") }
             return Trouble(field: .address, text: error.status == 0 ? "Nothing answers at this address." : error.status == 404 ? "This is not a Servera." : "Cannot reach Servera. Try again in a moment.")
         }
@@ -158,7 +158,7 @@ struct MacDoorForm<Foot: View>: View {
             .keyboardShortcut(.defaultAction)
             .padding(.top, 24)
             .rise(Double(fields.count + 1))
-            if let trouble = form.trouble, trouble.field == nil || !fields.contains(trouble.field!) {
+            if let trouble = form.trouble, trouble.field == .password || !fields.contains(where: { $0 == trouble.field }) {
                 Text(trouble.text).type(.caption).foregroundStyle(.danger).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 12)
@@ -173,7 +173,8 @@ struct MacDoorForm<Foot: View>: View {
 
     private func line(_ field: MacDoor.Field, last: Bool) -> some View {
         DoorField(label: Self.label(field), name: field, text: value(field), prompt: Self.prompt(field), hint: field == .newPassword ? "At least 12 characters" : nil,
-                  error: form.trouble?.field == field ? form.trouble?.text : nil, secret: [.password, .newPassword].contains(field), mono: field == .recovery,
+                  // The system's own offer of a password hangs where a word under that field would stand.
+                  error: form.trouble?.field == field && field != .password ? form.trouble?.text : nil, wrong: form.trouble?.field == field, secret: [.password, .newPassword].contains(field), mono: field == .recovery,
                   labelled: fields.count > 1, type: Self.type(field), focus: $focus) {
             if last { go() } else if let i = fields.firstIndex(of: field) { focus = fields[i + 1] }
         }

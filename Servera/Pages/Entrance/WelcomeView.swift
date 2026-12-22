@@ -45,8 +45,8 @@ struct WelcomeView: View {
         }
         .coordinateSpace(.named("entrance"))
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-        .background { InsetReader(insets: $insets) }
         .ignoresSafeArea()
+        .background { InsetReader(insets: $insets) }
         .onChange(of: reduced, initial: true) { stage.reduced = reduced }
         .onAppear { stage.begin() }
         .onDisappear { stage.end() }
@@ -123,7 +123,7 @@ struct WelcomeView: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: 360)
         .padding(.horizontal, 24)
-        .padding(.vertical, 16)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("entrance")) } action: { stage.words = $0 }
     }

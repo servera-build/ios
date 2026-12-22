@@ -9,6 +9,7 @@ struct DoorField<Name: Hashable>: View {
     var prompt = ""
     var hint: String?
     var error: String?
+    var wrong = false
     var secret = false
     var mono = false
     var labelled = true
@@ -51,7 +52,7 @@ struct DoorField<Name: Hashable>: View {
             .frame(height: Size.field)
             .contentShape(.rect)
             .onTapGesture { focus.wrappedValue = name }
-            .modifier(FieldGround(focused: focus.wrappedValue == name, wrong: error != nil))
+            .modifier(FieldGround(focused: focus.wrappedValue == name, wrong: wrong || error != nil))
             if let line = error ?? hint {
                 Text(line).type(.caption).foregroundStyle(error == nil ? .fgSubtle : .danger).fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
