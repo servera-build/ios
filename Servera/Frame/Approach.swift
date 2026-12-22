@@ -44,6 +44,8 @@ struct Approach<ID: Hashable, Stage: View, Near: View>: View {
     @State private var shown: ID?
     @State private var origin: CGRect?
     @State private var progress: CGFloat = 0
+    /// What is open now, for what ends later: `open` there is what it was when the way began.
+    @State private var latest: ID?
     /// The page covers the stage: the stage rests.
     @State private var covered = false
     @Environment(\.accessibilityReduceMotion) private var still
@@ -57,6 +59,7 @@ struct Approach<ID: Hashable, Stage: View, Near: View>: View {
         _shown = State(initialValue: open)
         _progress = State(initialValue: open == nil ? 0 : 1)
         _covered = State(initialValue: open != nil)
+        _latest = State(initialValue: open)
     }
 
     var body: some View {
@@ -92,6 +95,7 @@ struct Approach<ID: Hashable, Stage: View, Near: View>: View {
     }
 
     private func travel(from was: ID?, to now: ID?) {
+        latest = now
         switch (was, now) {
         case (nil, let now?):
             origin = cards.frames[card(now)]
@@ -101,14 +105,14 @@ struct Approach<ID: Hashable, Stage: View, Near: View>: View {
             // fastest part of the way with it.
             Task {
                 try? await Task.sleep(for: .milliseconds(12))
-                guard open == now else { return }
-                withAnimation(origin == nil || still ? .surface : .travel) { progress = 1 } completion: { if open != nil { covered = true } }
+                guard latest == now else { return }
+                withAnimation(origin == nil || still ? .surface : .travel) { progress = 1 } completion: { if latest != nil { covered = true } }
             }
         case (_, nil):
             covered = false
             if let shown { origin = cards.frames[card(shown)] ?? origin }
             withAnimation(origin == nil || still ? .surface : Motion.Curve(0.4, 0, 0.2, 1).over(0.32)) { progress = 0 } completion: {
-                if open == nil { shown = nil }
+                if latest == nil { shown = nil }
             }
         case (_, let now?):
             withAnimation(.surface) { shown = now }
