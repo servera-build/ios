@@ -57,6 +57,9 @@ struct InstallationFrame: View {
         dressed
             .environment(\.isWide, wide)
             .environment(\.isTight, wide && width > 0 && width < Size.roomy)
+            #if os(macOS)
+            .environment(\.barWidth, BarRoom.step(width))
+            #endif
             .environment(\.foot, wide ? 0 : 52)
             .environment(route)
             .environment(session)
@@ -133,7 +136,7 @@ private struct FrameDialogs: ViewModifier {
             }
             .animation(.panel, value: route.adding)
             #if os(iOS)
-            .sheet(item: Binding(get: { wide ? nil : route.adding }, set: { route.adding = $0 })) { request in
+            .sheet(item: Binding(get: { wide ? nil : route.adding }, set: { if !wide { route.adding = $0 } })) { request in
                 if let project = route.place.project { AddSheet(project: model.open(project), start: request.start) }
             }
             #endif

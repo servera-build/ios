@@ -22,8 +22,8 @@ struct MacCommands: Commands {
             Button("Settings…") { MacWindows.shared.open() }.keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
-            Button("Add…") { route?.add() }.keyboardShortcut("n")
-            Button("New Project") { route?.show(.newProject) }.keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Add…") { route?.add() }.keyboardShortcut("n").disabled(!mayAdd(to: route?.place.project))
+            Button("New Project") { route?.show(.newProject) }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!mayAdd(to: nil))
             Button("New Window") { openWindow(id: "main") }.keyboardShortcut("n", modifiers: [.command, .option])
             Divider()
             Button("Open Link…") { front?.openLink() }.keyboardShortcut("o", modifiers: [.command, .shift])
@@ -76,6 +76,11 @@ struct MacCommands: Commands {
             Link("Help and Support", destination: AppLinks.support)
             Link("Privacy Policy", destination: AppLinks.privacy)
         }
+    }
+
+    private func mayAdd(to project: UUID?) -> Bool {
+        guard let session = front?.session, let model = front?.model else { return true }
+        return AddSurface.mayAdd(project.map(model.open), session, model)
     }
 
     private func refresh() {
