@@ -18,7 +18,7 @@ struct InstallationFrame: View {
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
-    /// This window was opened for a question, and goes with it.
+    /// This window was opened for a question: the way back from it closes it, any other way goes on in it.
     private let asks: Bool
     #endif
 
@@ -58,7 +58,7 @@ struct InstallationFrame: View {
         .onChange(of: route.place.project) { if route.place.project == nil { terminals.closeAll() } }
         #if os(macOS)
         .onChange(of: live.revision) { LiveNotifier.shared.poke() }
-        .onChange(of: route.place.question == nil) { if asks, route.place.question == nil { dismiss() } }
+        .onChange(of: route.place.question == nil) { if asks, route.place == Place() { dismiss() } }
         #endif
     }
 
