@@ -202,18 +202,18 @@ struct SearchIndex {
 
     private func parts(_ project: Host, far: Bool) -> [SearchLine] {
         let environment = project.id == w.at.project ? w.at.environment : nil
-        func line(_ entry: SearchSettings.Entry, _ icon: Icons, _ place: ProjectPlace, _ pane: ProjectPane? = nil, _ near: Double) -> SearchLine {
+        func line(_ entry: SearchSettings.Entry, _ icon: Icons, _ place: ProjectPlace, _ pane: ProjectPane? = nil, _ group: ProjectGroup? = nil, _ near: Double) -> SearchLine {
             SearchLine(id: "project:\(project.id.uuidString):\(place.rawValue):\(pane?.rawValue ?? ""):\(entry.name)", name: entry.name, words: entry.words, place: project.name,
                        of: [project.name], kind: entry.kind, part: true, far: far, near: near, icon: .icon(icon),
-                       leads: Self.to(project.id, environment) { $0.projectPlace = place; $0.projectPane = pane })
+                       leads: Self.to(project.id, environment) { $0.projectPlace = place; $0.projectPane = pane; $0.section = group?.rawValue })
         }
         let role = w.projects.first { $0.id == project.id }.flatMap { Self.role(in: $0, w) }
         let icons: [ProjectPlace: Icons] = [.services: .network, .logs: .scrollText, .health: .chartNoAxesColumn, .settings: .settings]
         return ProjectPlace.allCases.compactMap { place in
-            SearchSettings.projectPlaces[place].map { line($0, icons[place] ?? .settings, place, nil, project.near + Self.place - (place == .settings ? 1 : 0)) }
+            SearchSettings.projectPlaces[place].map { line($0, icons[place] ?? .settings, place, nil, nil, project.near + Self.place - (place == .settings ? 1 : 0)) }
         // Its own name comes before that of a service nobody named.
-        } + ProjectPane.allCases.filter { $0 != .variables || role != "viewer" }.flatMap { pane in
-            (SearchSettings.project[pane] ?? []).filter { $0.fits(role: role) }.map { line($0, .settings, .settings, pane, project.near + (pane == .general ? Self.place - 1 : 0)) }
+        } + SearchSettings.project.filter { $0.pane != .variables || role != "viewer" }.flatMap { at in
+            at.entries.filter { $0.fits(role: role) }.map { line($0, .settings, .settings, at.pane, at.group, project.near + (at.pane == .general && at.group == nil ? Self.place - 1 : 0)) }
         }
     }
 

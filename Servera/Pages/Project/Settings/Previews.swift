@@ -144,9 +144,6 @@ extension Previews {
             .filter { !installed.contains($0.lowercased()) && seen.insert($0).inserted }
     }
 
-    /// How often Servera looks by itself.
-    var minutes: Int { repos.contains(where: Repository.onGitHub) && !github.token ? 5 : 1 }
-
     /// Those that wait for a person first, then what runs, then what does not; the newest first in each.
     var inOrder: [Request] {
         let place = ["fork": 0, "approval": 0, "active": 1, "waiting": 2, "dismissed": 3]
@@ -172,7 +169,7 @@ extension Previews.Request {
     /// Why it waits for somebody's word (ADR 0059).
     var asks: String? { state == "fork" ? "From \(fork)" : state == "approval" ? "New commit from \(fork)" : nil }
 
-    var question: String { state == "approval" ? "Run the New Commit of #\(number)?" : "Run #\(number) From \(author.isEmpty ? "a" : "\(author)'s") Fork?" }
+    var question: String { state == "approval" ? "Run the New Commit of #\(number)?" : "Run #\(number) from \(author.isEmpty ? "a" : "\(author)'s") Fork?" }
 
     /// The databases that did not start from the backup chosen for them, and why.
     var problem: String? {
@@ -203,8 +200,6 @@ final class PreviewsModel {
     private(set) var failure: String?
     /// What was just chosen, while the installation is making it so.
     private(set) var turning: Bool?
-    private(set) var checking = false
-    private(set) var checked = false
 
     func run(_ project: ProjectModel) async {
         while !Task.isCancelled {
@@ -226,7 +221,7 @@ final class PreviewsModel {
             failure = nil
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
-        } catch { if previews == nil { failure = error.localizedDescription } }
+        } catch { if previews == nil { failure = Unread.why(error) } }
     }
 
     func turn(_ on: Bool, _ project: ProjectModel) async throws {
@@ -240,18 +235,6 @@ final class PreviewsModel {
     func set(_ settings: Previews.Settings, _ project: ProjectModel) async throws {
         previews = try await project.client.call("PUT", path(project), body: settings)
         await project.load()
-    }
-
-    func check(_ project: ProjectModel) async throws {
-        checking = true
-        defer { checking = false }
-        previews = try await project.client.call("POST", path(project) + "/sync") as Previews
-        await project.load()
-        checked = true
-        Task {
-            try? await Task.sleep(for: .seconds(2.4))
-            checked = false
-        }
     }
 
     /// Lets a fork's pull request run at the commit that was shown, never "whatever is newest" (ADR 0059).

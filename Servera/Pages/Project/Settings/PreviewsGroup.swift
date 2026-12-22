@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// The switch for previews, what they are copies of, and the pull requests there are.
-struct PreviewsGroup: View {
+/// The switch for previews, what they are copies of, and the pull requests there are. `others` is the
+/// other switch, before the rows that a preview brings.
+struct PreviewsGroup<Others: View>: View {
     let project: ProjectModel
     let model: PreviewsModel
     let delete: (ProjEnvironment) -> Void
+    @ViewBuilder let others: Others
     @Environment(Session.self) private var session
     @Environment(Route.self) private var route
     @Environment(Toasts.self) private var toasts
@@ -15,20 +17,24 @@ struct PreviewsGroup: View {
     @State private var approving: Previews.Request?
     @State private var all = false
 
-    private static let title = "Pull request previews"
+    private let title = "Pull request previews"
 
     var body: some View {
         if let previews = model.previews, model.known {
             content(previews)
         } else if let failure = model.failure {
             Pane {
-                Row(Self.title, note: failure, tone: .danger) {
+                Row(title, note: failure, tone: .danger) {
                     WorkButton("Try Again", .secondary, .small) { await model.load(project) }
                 }
+                others
             }
         } else {
             // The row stands from the start; what it can do comes with the answers.
-            Pane { Row(Self.title) }
+            Pane {
+                Row(title)
+                others
+            }
         }
     }
 
@@ -39,22 +45,15 @@ struct PreviewsGroup: View {
         let on = model.turning ?? previews.settings.enabled
         let live = previews.previews.count { $0.environmentId != nil }
         Pane {
-            Row(Self.title, note: need.flatMap { admin || on ? note($0, installs: installs) : nil }, tone: on ? .warning : nil,
-                value: model.checking ? "Checking…" : model.checked && on ? "Checked" : admin ? nil : on ? "On" : "Off") {
+            Row(title, note: need.flatMap { admin || on ? note($0, installs: installs) : nil }, tone: on ? .warning : nil,
+                value: admin ? nil : on ? "On" : "Off") {
                 if admin, let need { connect(need, installs: installs) }
                 if admin, need == nil || on {
                     Toggle(isOn: Binding { on } set: { next in if !next, live > 0 { turningOff = true } else { turn(next) } }) { EmptyView() }
-                        .toggleStyle(.design).accessibilityLabel(Self.title).disabled(model.turning != nil)
-                }
-                if on, need == nil, session.deploys(in: project) {
-                    RowMenu("More for previews") {
-                        Button { act { try await model.check(project) } } label: {
-                            Text("Check Now")
-                            Text(previews.minutes == 1 ? "By itself, every minute" : "By itself, every five minutes")
-                        }
-                    }
+                        .toggleStyle(.design).accessibilityLabel(title).disabled(model.turning != nil)
                 }
             }
+            others
             if on, need == nil {
                 each(previews, admin: admin)
                 ForEach(previews.unread ?? [], id: \.self) { repo in

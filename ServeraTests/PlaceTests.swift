@@ -52,9 +52,12 @@ struct PlaceTests {
             #expect(try place("\(Self.at)/settings/\(pane.rawValue)") == expected)
             #expect(try place("\(Self.at)/settings?section=\(pane.rawValue)") == expected)
         }
-        for (name, pane) in [("previews", ProjectPane.environments), ("tokens", .access), ("danger", .general)] {
-            #expect(try place("\(Self.at)/settings?section=\(name)").projectPane == pane, "\(name)")
+        for (name, group) in [("environments", ProjectGroup.environments), ("previews", .environments), ("access", .tokens), ("tokens", .tokens), ("webhooks", .webhooks), ("danger", nil)] {
+            let expected = Place(project: Self.project, projectPlace: .settings, projectPane: .general, section: group?.rawValue)
+            #expect(try place("\(Self.at)/settings?section=\(name)") == expected, "\(name)")
+            #expect(try place("\(Self.at)/settings/\(name)") == expected, "\(name)")
         }
+        #expect(try place("\(Self.at)/settings/general#tokens").section == "tokens")
     }
 
     @Test func services() throws {

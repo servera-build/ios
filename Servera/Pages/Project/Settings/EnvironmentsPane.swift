@@ -17,8 +17,9 @@ struct EnvironmentsPane: View {
             let admin = session.administers(project)
             Groups {
                 environments(admin: admin)
-                PreviewsGroup(project: project, model: previews) { deleting = $0 }
-                if previews.known && previews.previews?.tellsGitHub(previews.reach) == true || details.githubBuildLogs { BuildLogs(project: project, on: details.githubBuildLogs, admin: admin) }
+                PreviewsGroup(project: project, model: previews, delete: { deleting = $0 }) {
+                    if previews.known && previews.previews?.tellsGitHub(previews.reach) == true || details.githubBuildLogs { BuildLogs(project: project, on: details.githubBuildLogs, admin: admin) }
+                }
             }
             .dialog(isPresented: $adding) {
                 NewEnvironmentDialog(project: project) { id in
@@ -38,7 +39,7 @@ struct EnvironmentsPane: View {
         let listed = previews.previews.map { Set($0.previews.compactMap(\.environmentId)) }
         let lost = listed != nil || previews.failure != nil ? project.environments.filter { $0.preview != nil && listed?.contains($0.id) != true } : []
         let rows = own + lost
-        return Pane {
+        return Pane("Environments") {
             ForEach(rows.firstOnes(all: all)) { environment in
                 Group {
                     if admin {
@@ -69,18 +70,23 @@ private struct BuildLogs: View {
     let project: ProjectModel
     let on: Bool
     let admin: Bool
-    @Environment(Toasts.self) private var toasts
     @State private var asking = false
     @State private var wanted: Bool?
+    /// Why it could not be turned off.
+    @State private var problem: String?
 
     private static let title = "Build logs on GitHub"
 
     var body: some View {
-        Pane {
+        Group {
             if admin {
-                SwitchRow(Self.title, isOn: Binding { wanted ?? on } set: { next in
-                    if next { asking = true } else { Task { do { try await set(false) } catch { toasts.fail(error) } } }
-                })
+                Row(Self.title, note: problem, tone: .danger) {
+                    Toggle(isOn: Binding { wanted ?? on } set: { next in
+                        problem = nil
+                        if next { asking = true } else { Task { do { try await set(false) } catch { withAnimation(.surface) { problem = error.localizedDescription } } } }
+                    }) { EmptyView() }
+                        .toggleStyle(.design).accessibilityLabel(Self.title)
+                }
             } else {
                 Row(Self.title, value: on ? "On" : "Off")
             }

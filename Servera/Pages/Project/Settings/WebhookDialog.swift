@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// Adding or changing a webhook: where it goes and what is sent there; for a receiver of one's own,
-/// then its secret.
+/// Adding or changing a webhook: where it goes and what it gets, tried out on the way in as a channel
+/// of the installation is; for a receiver of one's own, then its secret.
 struct WebhookDialog: View {
     let project: ProjectModel
     let catalog: [Webhooks.Event]
     /// The one to change; none adds one.
     let webhook: Webhook?
+    /// The project's others, which its name must tell it apart from.
+    let others: [Webhook]
     let saved: (UUID) async -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isWide) private var wide
@@ -17,12 +19,10 @@ struct WebhookDialog: View {
     /// Nothing: all of them, later ones too.
     @State private var only: Set<UUID>?
     @State private var headers: [Header]
-    @State private var problem: String?
-    /// What went wrong that is not about the address.
-    @State private var failure: String?
-    /// Said once Add was pressed with nothing chosen.
-    @State private var incomplete = false
-    @State private var secret: String?
+    @State private var tried = Tried()
+    @State private var made: Made?
+
+    private struct Made { let secret: String; let arrived: Bool }
 
     private struct Header: Identifiable {
         let id = UUID()
@@ -32,10 +32,11 @@ struct WebhookDialog: View {
         var stored = false
     }
 
-    init(project: ProjectModel, catalog: [Webhooks.Event], webhook: Webhook?, saved: @escaping (UUID) async -> Void) {
+    init(project: ProjectModel, catalog: [Webhooks.Event], webhook: Webhook?, others: [Webhook], saved: @escaping (UUID) async -> Void) {
         self.project = project
         self.catalog = catalog
         self.webhook = webhook
+        self.others = others
         self.saved = saved
         _name = State(initialValue: webhook?.name ?? "")
         _which = State(initialValue: webhook.map { WebhookEvents($0.events, of: catalog) } ?? .problems)
@@ -44,65 +45,83 @@ struct WebhookDialog: View {
         _headers = State(initialValue: (webhook?.headerNames ?? []).map { Header(name: $0, stored: true) })
     }
 
-    private var receiver: String { trimmed.isEmpty ? webhook?.format ?? "servera" : Webhook.receiver(of: trimmed) }
     private var trimmed: String { address.trimmingCharacters(in: .whitespaces) }
+    private var receiver: String { trimmed.isEmpty ? webhook?.format ?? "servera" : Webhook.receiver(of: trimmed) }
+    private var taken: [String] { others.map(\.title) }
+    /// What it is called without a name of its own.
+    private var title: String { Webhook.title("", receiver, trimmed.isEmpty ? webhook?.url ?? "" : trimmed) }
+    /// Its address names it: a second one of the same name has to be told apart.
+    private var twin: Bool { taken.contains(title) }
+    /// Only what reaches somewhere is worth a test: a new name saves at once.
+    private var reaches: Bool { webhook == nil || !trimmed.isEmpty || !changedHeaders.isEmpty }
+    private var ready: Bool { (webhook != nil || !trimmed.isEmpty) && (which != .some || !events.isEmpty) && only?.isEmpty != true }
+    /// What the server says is wrong with the address, to be read under its field.
+    private var wrong: String? {
+        guard let said = tried.problem?.summary, let named = said.firstMatch(of: /(?i)^url (destination )?/) else { return nil }
+        return "The URL " + said[named.range.upperBound...]
+    }
 
     var body: some View {
-        if let secret {
-            DialogFrame("Copy the Signing Secret", text: "Each request's X-Servera-Signature is made with it. It is not shown again.") {
-                CopyField(secret)
-            } footer: {
-                WorkButton("Done", .primary) { dismiss() }
-            }
-            .interactiveDismissDisabled()
-        } else {
-            DialogFrame(webhook.map { "Edit \($0.title)" } ?? "Add Webhook") {
-                VStack(alignment: .leading, spacing: 20) {
-                    destination
-                    eventChoice
-                    environmentChoice
-                    headerFields
-                    if let failure {
-                        Text(failure).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
-                    }
+        Group {
+            if let made {
+                DialogFrame("Copy the Signing Secret",
+                            text: "\(made.arrived ? "The test arrived. " : "")Each request’s X-Servera-Signature is made with this secret, which is not shown again.", closes: false) {
+                    CopyField(made.secret, secret: false)
+                } footer: {
+                    Button("Done") { dismiss() }.modifier(MainDialogButton())
                 }
-                .scrollsInDialog()
-            } footer: {
-                if wide, takesHeaders {
-                    Button("Add Header", action: addHeader).buttonStyle(.pill(.ghost)).padding(.leading, -24)
-                        .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
-                }
-                Button("Cancel") { dismiss() }.dialogButton()
-                WorkButton(webhook == nil ? "Add" : "Save", .primary) { await save() }.disabled(webhook == nil && trimmed.isEmpty)
+                .interactiveDismissDisabled()
+            } else {
+                form
             }
         }
+        .transition(.opacity)
+        .takesOnePress(made != nil)
+    }
+
+    private var form: some View {
+        DialogFrame(webhook.map { "Edit \($0.title)" } ?? "Add Webhook") {
+            VStack(alignment: .leading, spacing: 20) {
+                if webhook != nil { nameField }
+                destination
+                if webhook == nil, twin { nameField }
+                eventChoice
+                environmentChoice
+                headerFields
+                if wrong == nil { tried.note }
+            }
+            .scrollsInDialog()
+        } footer: {
+            if wide, receiver == "servera" { Button("Add Header", action: addHeader).buttonStyle(.pill(.ghost)).modifier(AsideButton()) }
+            Button("Cancel") { dismiss() }.dialogButton()
+            if tried.problem != nil, !tried.answer.isEmpty { WorkButton(webhook == nil ? "Add Anyway" : "Save Anyway") { try await run(test: false) } }
+            WorkButton(webhook == nil ? "Test and Add" : reaches ? "Test and Save" : "Save", .primary, done: reaches ? "Delivered" : nil) { try await run(test: reaches) }
+                .disabled(!ready)
+                .keyboardShortcut(.defaultAction)
+        }
+        .onChange(of: address) { tried.clear() }
     }
 
     // MARK: The form
 
-    @ViewBuilder
+    private var nameField: some View {
+        FormField("Name") { Field("Name", text: $name, prompt: title.counted(taken)) }
+    }
+
     private var destination: some View {
-        FormField("Address", hint: webhook == nil ? nil : "Leave empty to keep it", error: problem) {
-            Field("Address", text: $address, prompt: webhook?.url ?? "https://", wrong: problem != nil, focusesFirst: webhook == nil)
+        FormField("URL", hint: webhook == nil ? nil : "Leave it empty to keep this one.", error: wrong) {
+            Field("URL", text: $address, prompt: webhook?.url ?? "https://example.com/alerts", wrong: wrong != nil, focusesFirst: webhook == nil)
+                .addressWords()
                 .overlay(alignment: .trailing) {
                     if receiver != "servera" { BrandLogo(receiver, size: 16).padding(.trailing, 14).allowsHitTesting(false).transition(.opacity) }
                 }
                 .animation(.press, value: receiver)
-                #if os(iOS)
-                .keyboardType(.URL).textInputAutocapitalization(.never)
-                #endif
-                .autocorrectionDisabled()
-        }
-        .onChange(of: address) { problem = nil }
-        FormField("Name") {
-            Field("Name", text: $name, prompt: trimmed.isEmpty && webhook == nil ? "Optional" : Webhook.title("", receiver, trimmed.isEmpty ? webhook?.url ?? "" : trimmed))
         }
     }
 
     private var eventChoice: some View {
-        FormField("Events", hint: which == .problems ? "Crashes, failures and monitors" : which == .all ? "Also every deployment and recovery" : nil,
-                  error: incomplete && which == .some && events.isEmpty ? "Choose at least one event" : nil) {
-            Segmented("Events", selection: Binding { which } set: { next in
+        FormField("What it gets") {
+            Segmented("What it gets", selection: Binding { which } set: { next in
                 // The ticks start from what was sent until now.
                 if next == .some, which != .some { events = Set(which == .all ? catalog.map(\.type) : catalog.problems) }
                 which = next
@@ -133,12 +152,12 @@ struct WebhookDialog: View {
     private var environmentChoice: some View {
         let own = project.environments.filter { $0.preview == nil || only?.contains($0.id) == true }
         if own.count > 1 || only != nil {
-            FormField("Environments", error: incomplete && only?.isEmpty == true ? "Choose at least one environment" : nil) {
+            FormField("Environments") {
                 Segmented("Environments", selection: Binding { only != nil } set: { only = $0 ? only ?? [] : nil }, options: [(false, "All"), (true, "Only Some")])
                 if let only {
                     columns {
                         ForEach(own) { environment in
-                            Tick(environment.label, on: only.contains(environment.id)) { self.only?.formSymmetricDifference([environment.id]) }
+                            Tick(environment.name, on: only.contains(environment.id)) { self.only?.formSymmetricDifference([environment.id]) }
                         }
                     }
                     .transition(.opacity)
@@ -159,7 +178,7 @@ struct WebhookDialog: View {
                     ForEach($headers) { $header in
                         HStack(spacing: 8) {
                             Field("Header name", text: $header.name, prompt: "Name", mono: true, focusesFirst: !header.stored).asIdentifier().disabled(header.stored).frame(maxWidth: 200)
-                            Field("Value of \(header.name.isEmpty ? "the header" : header.name)", text: $header.value, prompt: header.stored ? wide ? "Leave empty to keep it" : "Unchanged" : "Value", mono: true, secure: true)
+                            Field("Value of \(header.name.isEmpty ? "the header" : header.name)", text: $header.value, prompt: header.stored ? "Leave empty to keep it" : "Value", mono: true, secure: true)
                             IconButton(.x, "Remove \(header.name.isEmpty ? "header" : header.name)") { withAnimation(.surface) { headers.removeAll { $0.id == header.id } } }
                                 .padding(.trailing, -8)
                         }
@@ -168,11 +187,8 @@ struct WebhookDialog: View {
             }
         }
         // On a phone the foot is for the two buttons under the thumb.
-        if !wide, takesHeaders { Button("Add Header", action: addHeader).buttonStyle(.pill(.secondary, .small)) }
+        if !wide, receiver == "servera" { Button("Add Header", action: addHeader).buttonStyle(.pill(.secondary, .small)) }
     }
-
-    /// Slack and Discord read none.
-    private var takesHeaders: Bool { receiver == "servera" }
 
     private func addHeader() { withAnimation(.surface) { headers.append(Header()) } }
 
@@ -185,43 +201,68 @@ struct WebhookDialog: View {
         let environmentIds: [UUID]
         /// A value sets a header, null removes it.
         let headers: [String: String?]
+        /// These settings just passed a test.
+        let checked: Bool?
+    }
+
+    private struct Check: Encodable, Sendable {
+        let url: String?
+        let headers: [String: String?]
+        let webhookId: UUID?
     }
 
     private struct Answer: Decodable, Sendable {
         let webhook: Webhook
-        let secret: String
+        let secret: String?
     }
 
-    private func save() async {
-        failure = nil
-        incomplete = (which == .some && events.isEmpty) || only?.isEmpty == true
-        guard !incomplete else { return }
+    /// Only what is new: one that is stored and left empty stays as it is.
+    private var changedHeaders: [String: String?] {
         var changed: [String: String?] = [:]
         let left = Set(headers.map { $0.name.trimmingCharacters(in: .whitespaces).lowercased() })
         for name in webhook?.headerNames ?? [] where !left.contains(name.lowercased()) { changed.updateValue(nil, forKey: name) }
-        // One that is stored and left empty stays as it is.
         for header in headers where !header.stored || !header.value.isEmpty {
             let name = header.name.trimmingCharacters(in: .whitespaces)
             if !name.isEmpty { changed.updateValue(header.value, forKey: name) }
         }
-        let wanted = Wanted(name: String(name.trimmingCharacters(in: .whitespaces).prefix(80)), url: trimmed.isEmpty ? nil : trimmed,
+        return changed
+    }
+
+    private func run(test: Bool) async throws {
+        let client = project.client, url = trimmed.isEmpty ? nil : trimmed, headers = changedHeaders
+        let typed = String(name.trimmingCharacters(in: .whitespaces).prefix(80))
+        let wanted = Wanted(name: typed.isEmpty && twin ? title.counted(taken) : typed, url: url,
                             events: which == .all ? ["*"] : which == .problems ? catalog.problems : catalog.map(\.type).filter(events.contains),
-                            environmentIds: Array(only ?? []), headers: changed)
-        do {
-            if let webhook {
-                try await project.client.patch("/webhooks/\(webhook.id.uuidString)", body: wanted)
-                await saved(webhook.id)
-                dismiss()
-            } else {
-                let answer: Answer = try await project.client.post("/projects/\(project.id.uuidString)/webhooks", body: wanted)
-                await saved(answer.webhook.id)
-                if answer.webhook.format == "servera" { withAnimation(.panel) { secret = answer.secret } } else { dismiss() }
+                            environmentIds: Array(only ?? []), headers: headers, checked: test ? true : nil)
+        var arrived = test
+        try await tried.run(test ? {
+            do {
+                return try await client.call("POST", "/projects/\(project.id.uuidString)/webhooks/check", body: Check(url: url, headers: headers, webhookId: webhook?.id))
+            } catch let error as APIError where error.status == 404 || error.status == 405 {
+                // An installation that cannot try it first keeps it as it is.
+                arrived = false
+                return SetCheckResult(error: "", problem: nil)
             }
-        } catch {
-            let said = error.localizedDescription
-            withAnimation(.surface) {
-                // The server calls it by its name in the request; it is read under the address here.
-                if let named = said.firstMatch(of: /(?i)^url (destination )?/) { problem = "The address " + said[named.range.upperBound...] } else { failure = said }
+        } : nil) {
+            let id: UUID
+            if let webhook {
+                try await client.patch("/webhooks/\(webhook.id.uuidString)", body: wanted)
+                id = webhook.id
+            } else {
+                let answer: Answer = try await client.post("/projects/\(project.id.uuidString)/webhooks", body: wanted)
+                id = answer.webhook.id
+                if answer.webhook.format == "servera", let secret = answer.secret, !secret.isEmpty {
+                    withAnimation(.panel) { made = Made(secret: secret, arrived: arrived) }
+                    await saved(id)
+                    return
+                }
+            }
+            await saved(id)
+            guard arrived else { return dismiss() }
+            // A moment to see that it arrived.
+            Task {
+                try? await Task.sleep(for: Tried.seen)
+                dismiss()
             }
         }
     }

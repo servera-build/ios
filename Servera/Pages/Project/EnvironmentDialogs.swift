@@ -84,7 +84,8 @@ struct RenameEnvironmentDialog: View {
 }
 
 /// Deletes an environment, which can be put back for a while (ADR 0100). A preview cannot: its data is
-/// a pull request's, and is not backed up (ADR 0041).
+/// a pull request's, and is not backed up (ADR 0041). When a database cannot be backed up first, nothing
+/// is deleted: the dialog says why, and offers to go on without that backup.
 struct DeleteEnvironmentDialog: View {
     let project: ProjectModel
     let environment: ProjEnvironment
@@ -94,10 +95,15 @@ struct DeleteEnvironmentDialog: View {
     @Environment(Route.self) private var route
     @Environment(\.dismiss) private var dismiss
     @State private var back = WayBack.unknown
+    /// What the last backup failed with: it is another question then.
+    @State private var failure: String?
 
     var body: some View {
         Group {
-            if let preview = environment.preview {
+            if let failure {
+                QuestionFrame("Delete \(environment.name) Without a Backup?", warning: true, text: WayBack.notBackedUp + (back == .none ? WayBack.lost : back.words),
+                              details: failure, action: "Delete Without Backup") { try await delete(skipping: true) }
+            } else if let preview = environment.preview {
                 QuestionFrame("Delete the Preview of #\(preview.number)?",
                               text: "It stops and its data goes, without a backup. The pull request gets a new one when it is reopened.", action: "Delete") { try await delete() }
             } else {
@@ -108,8 +114,15 @@ struct DeleteEnvironmentDialog: View {
         .task { back = await model.wayBack() }
     }
 
-    private func delete() async throws {
-        try await project.client.send("DELETE", "/projects/\(project.id.uuidString)/environments/\(environment.id.uuidString)", body: ["confirmName": environment.name])
+    private func delete(skipping: Bool = false) async throws {
+        struct Confirmed: Encodable, Sendable { let confirmName: String; let skipFinalBackup: Bool }
+        do {
+            try await project.client.send("DELETE", "/projects/\(project.id.uuidString)/environments/\(environment.id.uuidString)",
+                                          body: Confirmed(confirmName: environment.name, skipFinalBackup: skipping))
+        } catch let error as APIError where error.noFinalBackup != nil {
+            withAnimation(.panel) { failure = error.noFinalBackup }
+            return
+        }
         // The window may have it in view behind the settings.
         if route.place.environment == environment.id { route.settle { $0.environment = nil } }
         await project.load()

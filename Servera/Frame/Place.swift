@@ -100,14 +100,23 @@ enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
 
 /// The panes of a project's Settings.
 enum ProjectPane: String, CaseIterable, Codable, Sendable, Identifiable {
-    case general, variables, environments, access, webhooks
+    case general, variables
     var id: Self { self }
     var label: String { rawValue.capitalized }
 
     init?(address name: String) {
-        let old: [String: ProjectPane] = ["previews": .environments, "tokens": .access, "danger": .general]
-        guard let pane = ProjectPane(rawValue: name) ?? old[name] else { return nil }
+        guard let pane = ProjectPane(rawValue: name) ?? (name == "danger" || ProjectGroup(address: name) != nil ? .general : nil) else { return nil }
         self = pane
+    }
+}
+
+/// The groups of General that something leads to; each was a pane of its own once.
+enum ProjectGroup: String, Sendable {
+    case environments, tokens, webhooks
+
+    init?(address name: String) {
+        guard let group = ProjectGroup(rawValue: name) ?? ["previews": .environments, "access": .tokens][name] else { return nil }
+        self = group
     }
 }
 
@@ -137,7 +146,8 @@ struct Place: Hashable, Codable, Sendable {
     /// A volume's page, instead of a service's.
     var volume: UUID?
     var servicePlace: ServicePlace = .overview
-    /// A pane of the service's Settings, or a group on another of its pages, that was asked for.
+    /// A pane of the service's Settings, or a group on another of its pages or of the project's
+    /// Settings, that was asked for.
     var section: String?
     /// What is open in a database's Data: a table, a key, a collection, a list of its Health.
     var open: String?
@@ -251,7 +261,9 @@ extension Place {
             case "health", "observability": projectPlace = .health
             case "settings":
                 projectPlace = .settings
-                projectPane = (parts.count > 3 ? parts[3] : value("section")).flatMap(ProjectPane.init(address:))
+                let asked = parts.count > 3 ? parts[3] : value("section")
+                projectPane = asked.flatMap(ProjectPane.init(address:))
+                section = (url.fragment() ?? asked).flatMap(ProjectGroup.init(address:))?.rawValue
             default:
                 service = id("service")
                 volume = id("volume")

@@ -50,7 +50,7 @@ struct PreviewSettingsDialog: View {
                     }
                 }
                 if databases.contains(where: { seeds[$0.id] != nil }) {
-                    Text("The code of every pull request can read this data, except those from forks.").type(.caption).foregroundStyle(.fgSubtle)
+                    Text("The code of pull requests can read this data, except from forks.").type(.caption).foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, -12)
                 }

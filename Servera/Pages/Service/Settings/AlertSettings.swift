@@ -151,7 +151,7 @@ struct AlertSettings: View {
     private var nobodyHears: some View {
         let admin = settings.session.isAdmin
         return SettingRow("These reach no one yet", value: admin ? "Add Channel" : settings.isAdmin ? "Add Webhook" : nil, action: admin ? { route.open(settings: .notifications) }
-            : settings.isAdmin ? { route.go { $0.leaveService(); $0.projectPlace = .settings; $0.projectPane = .webhooks } } : nil)
+            : settings.isAdmin ? { route.go { $0.leaveService(); $0.projectPlace = .settings; $0.projectPane = .general; $0.section = ProjectGroup.webhooks.rawValue } } : nil)
     }
 
     private func row(_ alert: Alert) -> some View {
