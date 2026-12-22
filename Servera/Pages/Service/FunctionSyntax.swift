@@ -5,19 +5,11 @@ import AppKit
 #endif
 
 /// A function file's colours, as the dashboard's editor gives them (--syntax-*):
-/// keywords, strings, numbers and types in their own colour, comments quiet and in italics. One
+/// keywords, strings, numbers and types in their own colour, comments quiet. One
 /// pass of one pattern per language, so a // inside a string stays part of the string.
 @MainActor
 enum FnSyntax {
     static let font = UIFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-    static let italic: UIFont = {
-        #if os(iOS)
-        let descriptor = font.fontDescriptor.withSymbolicTraits(.traitItalic) ?? font.fontDescriptor
-        return UIFont(descriptor: descriptor, size: 13)
-        #else
-        return UIFont(descriptor: font.fontDescriptor.withSymbolicTraits(.italic), size: 13) ?? font
-        #endif
-    }()
     static let medium = UIFont.monospacedSystemFont(ofSize: 13, weight: .medium)
 
     static let text = dynamic(dark: 0xF5F5F7, light: 0x1D1D1F)
@@ -62,7 +54,7 @@ enum FnSyntax {
     private static func style(_ storage: NSTextStorage, _ range: NSRange, role: Role, word: String, grammar: Grammar) {
         switch role {
         case .comment:
-            storage.addAttributes([.foregroundColor: subtle, .font: italic], range: range)
+            storage.addAttributes([.foregroundColor: subtle], range: range)
         case .string:
             storage.addAttribute(.foregroundColor, value: string, range: range)
         case .number:
@@ -76,6 +68,9 @@ enum FnSyntax {
                 storage.addAttribute(.foregroundColor, value: type, range: range)
             } else if grammar.atoms.contains(word) {
                 storage.addAttribute(.foregroundColor, value: number, range: range)
+            } else if range.location > 0, (storage.string as NSString).character(at: range.location - 1) == 46 {
+                // What stands after a dot is a property, whatever its letters: process.env.DATABASE_URL.
+                return
             } else if let first = word.unicodeScalars.first, CharacterSet.uppercaseLetters.contains(first) {
                 storage.addAttribute(.foregroundColor, value: literal, range: range)
             }

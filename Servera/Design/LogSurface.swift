@@ -38,6 +38,8 @@ struct LogProps {
     var follows = true
     /// The line to begin at, instead of the newest.
     var start: Int?
+    /// A line to bring to the top.
+    var jump: LogView.Jump?
     var selected: Int?
     /// What covers the foot of the list, and what stands at its end.
     var foot: CGFloat = 0
@@ -101,6 +103,7 @@ final class LogDriver {
         if before.lines != next.lines || before.look != next.look || before.foot != next.foot || !began { lay() }
         if fresh || before.look != next.look { canvas.redraw() }
         if before.selected != next.selected { select(from: before.selected) }
+        if let jump = next.jump, before.jump != jump, let at = layout.place(jump.line) { reach(layout.items[at].y) }
         look()
     }
 
@@ -169,6 +172,13 @@ final class LogDriver {
         else if span.lowerBound < top { host.put(max(0, span.lowerBound - 40)) }
         else if span.upperBound > bottom { host.put(min(last, span.upperBound + 24 + props.foot - host.viewport.height)) }
         show()
+    }
+
+    /// Brings a place to the top, and stays there while lines come.
+    private func reach(_ y: CGFloat) {
+        guard let host else { return }
+        follows = false
+        host.glide(to: min(last, max(0, y - 12)))
     }
 
     /// The list was moved by a person.
@@ -649,7 +659,7 @@ private struct LogPen {
         let shape = item.shape
         guard shape.text.length > 0 else { return }
         let end = min(shape.text.length, (shape.rows.last?.upperBound ?? 0) + 1)
-        let text = NSMutableAttributedString(string: shape.text.substring(to: end), attributes: [.font: layout.font, LogPen.ink: item.line.aside ? inks.subtle : inks.fg])
+        let text = NSMutableAttributedString(string: shape.text.substring(to: end), attributes: [.font: layout.font, LogPen.ink: item.line.aside ? inks.subtle : item.line.under ? inks.muted : inks.fg])
         for span in shape.spans where span.range.lowerBound < end {
             text.addAttribute(LogPen.ink, value: span.value ? inks.muted : inks.subtle, range: NSRange(span.range.clamped(to: 0..<end)))
         }

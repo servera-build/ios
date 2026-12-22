@@ -123,12 +123,13 @@ struct FnEditor: NSViewRepresentable {
         scroll.documentView = view
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
         // The last line can stand clear of what floats at the foot.
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 80, right: 0)
-        view.autoresizingMask = [.width]
+        scroll.addFloatingSubview(view.gutter, for: .horizontal)
         view.delegate = context.coordinator
         view.drawsBackground = false
         view.font = FnSyntax.font
@@ -144,7 +145,6 @@ struct FnEditor: NSViewRepresentable {
         view.isRichText = false
         view.allowsUndo = true
         view.insertionPointColor = FnSyntax.text
-        view.textContainerInset = NSSize(width: 0, height: 8)
         view.setAccessibilityIdentifier("code-editor")
         bridge.textView = view
         context.coordinator.show(path: path, text: text, in: view)
@@ -176,7 +176,7 @@ struct FnEditor: NSViewRepresentable {
             view.string = text
             if let storage = view.textStorage { FnSyntax.highlight(storage, path: path) }
             view.typingAttributes = FnSyntax.base
-            view.needsDisplay = true
+            (view as? FnMacTextView)?.gutter.fit()
             if fileChanged {
                 view.undoManager?.removeAllActions()
                 view.scrollToBeginningOfDocument(nil)
@@ -199,7 +199,7 @@ struct FnEditor: NSViewRepresentable {
             if let storage = view.textStorage { FnSyntax.highlight(storage, path: path) }
             view.setSelectedRange(selection)
             view.typingAttributes = FnSyntax.base
-            view.needsDisplay = true
+            (view as? FnMacTextView)?.gutter.fit()
             parent.text = view.string
             parent.bridge.look()
             complete(view)
@@ -208,6 +208,7 @@ struct FnEditor: NSViewRepresentable {
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
             view.needsDisplay = true
+            (view as? FnMacTextView)?.gutter.needsDisplay = true
             complete(view)
         }
 
@@ -318,42 +319,37 @@ struct FnEditor: NSViewRepresentable {
     }
 }
 
-/// The editor's text view: TextKit 1, the text moved right of a gutter where each line's number
-/// is drawn beside its first row, the caret's line brighter, so the numbers scroll with the text.
+/// The editor's text view: TextKit 1. A long line runs on out of sight, as in the dashboard, and the
+/// numbers beside the lines stay where they are.
 final class FnMacTextView: NSTextView {
-    private var gutter: CGFloat = 40
+    private(set) lazy var gutter = FnMacGutter(of: self)
 
     static func make() -> FnMacTextView {
         let storage = NSTextStorage()
         let layout = NSLayoutManager()
         storage.addLayoutManager(layout)
-        let container = NSTextContainer(size: NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude))
+        let endless = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        let container = NSTextContainer(size: endless)
         container.widthTracksTextView = false
         container.lineFragmentPadding = 0
         layout.addTextContainer(container)
         let view = FnMacTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 400), textContainer: container)
-        view.minSize = NSSize(width: 0, height: 0)
-        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        view.minSize = .zero
+        view.maxSize = endless
         view.isVerticallyResizable = true
-        view.isHorizontallyResizable = false
+        view.isHorizontallyResizable = true
+        view.autoresizingMask = [.width, .height]
         return view
-    }
-
-    override var textContainerOrigin: NSPoint {
-        let origin = super.textContainerOrigin
-        return NSPoint(x: origin.x + gutter, y: origin.y)
     }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        fitContainer()
+        gutter.stand()
     }
 
-    private func fitContainer() {
-        let width = max(80, frame.width - gutter - 14)
-        if let container = textContainer, abs(container.size.width - width) > 0.5 {
-            container.size = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
-        }
+    /// What is shown stands clear of the numbers.
+    override func scrollToVisible(_ rect: NSRect) -> Bool {
+        super.scrollToVisible(NSRect(x: rect.minX - gutter.frame.width, y: rect.minY, width: rect.width + gutter.frame.width + 24, height: rect.height))
     }
 
     /// The bracket just before or at the caret, and the one that matches it, counting nesting.
@@ -387,31 +383,9 @@ final class FnMacTextView: NSTextView {
         super.drawBackground(in: rect)
         guard let layout = layoutManager, let container = textContainer else { return }
         let source = string as NSString
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        let lines = source.length == 0 ? 1 : source.components(separatedBy: "\n").count
-        let wanted = CGFloat(max(2, String(lines).count)) * 8 + 22
-        if abs(wanted - gutter) > 0.5 {
-            gutter = wanted
-            fitContainer()
-        }
         let caret = min(selectedRange().location, source.length)
-        let caretLine = source.substring(to: caret).reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
         let origin = textContainerOrigin
-        // The caret's line, faintly lit while typing.
         if window?.firstResponder === self, selectedRange().length == 0 {
-            var band: NSRect?
-            if caret == source.length, source.length == 0 || source.character(at: source.length - 1) == 10 {
-                let extra = layout.extraLineFragmentRect
-                if extra.height > 0 { band = extra }
-            } else {
-                let line = source.lineRange(for: NSRange(location: caret, length: 0))
-                let glyphRange = layout.glyphRange(forCharacterRange: line, actualCharacterRange: nil)
-                band = layout.boundingRect(forGlyphRange: glyphRange, in: container)
-            }
-            if let band {
-                FnSyntax.text.withAlphaComponent(0.06).setFill()
-                NSRect(x: gutter - 4, y: origin.y + band.minY, width: bounds.width - gutter + 4, height: band.height).fill()
-            }
             // The bracket at the caret and its partner.
             if let pair = Self.matchingBrackets(in: source, at: caret) {
                 FnSyntax.text.withAlphaComponent(0.16).setFill()
@@ -422,7 +396,7 @@ final class FnMacTextView: NSTextView {
                 }
             }
         }
-        let visible = NSRect(x: 0, y: rect.minY - origin.y, width: container.size.width, height: rect.height)
+        let visible = rect.offsetBy(dx: -origin.x, dy: -origin.y)
         let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
         // The other places a selected word appears.
         let picked = selectedRange()
@@ -444,29 +418,69 @@ final class FnMacTextView: NSTextView {
                 }
             }
         }
-        let firstChar = glyphs.length > 0 ? layout.characterIndexForGlyph(at: glyphs.location) : source.length
-        var number = source.substring(to: min(firstChar, source.length)).reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
-        func draw(_ n: Int, _ fragment: NSRect) {
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: n == caretLine ? FnSyntax.text : FnSyntax.subtle,
-            ]
-            let label = "\(n)" as NSString
-            let size = label.size(withAttributes: attributes)
-            let lineHeight = min(fragment.height, FnSyntax.font.ascender - FnSyntax.font.descender + FnSyntax.font.leading)
-            label.draw(at: NSPoint(x: gutter - 10 - size.width, y: origin.y + fragment.minY + (lineHeight - size.height) / 2 + 1),
-                       withAttributes: attributes)
+    }
+}
+
+/// The numbers of the lines, the caret's brighter. It moves up and down with the text, not to the side.
+final class FnMacGutter: NSView {
+    private unowned let text: FnMacTextView
+    private static let gap: CGFloat = 16
+
+    init(of text: FnMacTextView) {
+        self.text = text
+        super.init(frame: .zero)
+        fit()
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// As wide as the last number needs.
+    func fit() {
+        let digits = CGFloat(String(text.string.utf8.count { $0 == 10 } + 1).count)
+        let width = max(40, (digits * FnSyntax.font.maximumAdvancement.width).rounded(.up) + Self.gap)
+        if text.textContainerInset.width != width { text.textContainerInset = NSSize(width: width, height: 4) }
+        setFrameSize(NSSize(width: width, height: frame.height))
+        text.needsDisplay = true
+        needsDisplay = true
+    }
+
+    func stand() {
+        guard frame.height != text.frame.height else { return }
+        setFrameSize(NSSize(width: frame.width, height: text.frame.height))
+        needsDisplay = true
+    }
+
+    override func draw(_ rect: NSRect) {
+        guard let layout = text.layoutManager, let container = text.textContainer else { return }
+        // Only what has gone under it needs hiding.
+        if let clip = text.enclosingScrollView?.contentView, clip.bounds.minX > 0 {
+            NSColor(Ink.bg.color()).setFill()
+            rect.fill()
         }
+        let source = text.string as NSString, top = text.textContainerOrigin.y
+        let caret = min(text.selectedRange().location, source.length), typing = text.isEditable && text.window?.firstResponder === text
+        let caretLine = typing ? source.substring(to: caret).utf8.count { $0 == 10 } + 1 : 0
+        let height = FnSyntax.font.ascender - FnSyntax.font.descender + FnSyntax.font.leading
+        func draw(_ n: Int, _ fragment: NSRect) {
+            let attributes: [NSAttributedString.Key: Any] = [.font: FnSyntax.font, .foregroundColor: n == caretLine ? FnSyntax.text : FnSyntax.subtle]
+            let label = "\(n)" as NSString, size = label.size(withAttributes: attributes)
+            label.draw(at: NSPoint(x: bounds.width - Self.gap - size.width, y: top + fragment.minY + (min(fragment.height, height) - size.height) / 2), withAttributes: attributes)
+        }
+        let visible = NSRect(x: 0, y: rect.minY - top, width: 10, height: rect.height)
+        let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
+        let first = glyphs.length > 0 ? layout.characterIndexForGlyph(at: glyphs.location) : source.length
+        var number = source.substring(to: min(first, source.length)).utf8.count { $0 == 10 } + 1
         var index = glyphs.location
         while index < NSMaxRange(glyphs) {
-            var lineRange = NSRange()
-            let fragment = layout.lineFragmentRect(forGlyphAt: index, effectiveRange: &lineRange)
-            let start = layout.characterIndexForGlyph(at: lineRange.location)
-            if start == 0 || source.character(at: start - 1) == 10 {
-                draw(number, fragment)
-                number += 1
-            }
-            index = NSMaxRange(lineRange)
+            var line = NSRange()
+            let fragment = layout.lineFragmentRect(forGlyphAt: index, effectiveRange: &line)
+            draw(number, fragment)
+            number += 1
+            index = NSMaxRange(line)
         }
         let extra = layout.extraLineFragmentRect
         if extra.height > 0, extra.maxY >= visible.minY, extra.minY <= visible.maxY { draw(number, extra) }

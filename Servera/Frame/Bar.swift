@@ -45,9 +45,15 @@ struct BarPath: View {
     /// How wide a name may be, beside the places and what is always at hand.
     private var room: CGFloat {
         if !tight { return 220 }
-        if place.distance == 2 { return 104 }
+        // A function has a place more than anything else.
+        if place.distance == 2 { return isFunction ? 88 : 104 }
         guard let project = place.project else { return 200 }
         return model.open(project).environments.count > 1 ? 116 : 180
+    }
+
+    private var isFunction: Bool {
+        guard let project = place.project, let item = model.open(project).item(place.service) else { return false }
+        return ServicePlace.of(item).contains(.code)
     }
 
     /// A phone's page of its own inside a place says what it is; the arrow before it leads back.
@@ -173,7 +179,7 @@ struct PlaceWords: View {
                         .foregroundStyle(on ? .fg : .fgMuted)
                         .lineLimit(1)
                         .fixedSize()
-                        .padding(.horizontal, floats ? words.count > 5 ? 5 : 10 : tight ? 8 : 12)
+                        .padding(.horizontal, floats ? (words.count > 5 ? 5 : words.count > 4 ? 8 : 10) : !tight ? 12 : words.count > 5 ? 5 : 8)
                         .frame(height: floats ? 40 : 36)
                         .background {
                             if on {
@@ -263,7 +269,8 @@ struct BarPlaces: View {
     @Environment(InstallationModel.self) private var model
 
     var body: some View {
-        if let places = Places(place, route: route, session: session, model: model) {
+        // Floating, they would lie on the last lines of a terminal and on its keys.
+        if !(floats && place.terminal), let places = Places(place, route: route, session: session, model: model) {
             PlaceWords(words: places.words, current: places.current, level: places.level, floats: floats, choose: places.choose)
         } else if !floats {
             // The middle of a Mac's toolbar keeps its ends apart.

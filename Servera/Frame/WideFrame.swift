@@ -204,7 +204,11 @@ struct NearStage: View {
     @ViewBuilder
     private func missing(_ what: String) -> some View {
         if project.services == nil {
-            Page { SkeletonRows(3) }
+            if let failure = project.failure {
+                PageError(failure) { await project.load() }.frame(maxHeight: .infinity)
+            } else {
+                Page { SkeletonRows(3) }
+            }
         } else {
             EmptyState("This \(what) is not here", text: "It was deleted, or it runs in another environment.") {
                 Button("Back to the Project") { route.farther() }.buttonStyle(.pill())

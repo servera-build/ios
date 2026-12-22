@@ -64,7 +64,6 @@ private struct CodeDesk: View {
     @Environment(\.openURL) private var openURL
     @State private var bridge = FnEditorBridge()
     @State private var names: [String] = []
-    @State private var worker = false
     @State private var naming: Naming?
     @State private var saving = false
     @State private var width: CGFloat = 0
@@ -82,7 +81,7 @@ private struct CodeDesk: View {
     private var fromRepo: Bool { !(code.repo ?? "").isEmpty }
     private var mayWrite: Bool { account.canDeploy && !fromRepo }
     // Only a function that answers requests can be sent one; a cron or a worker runs on its own.
-    private var answers: Bool { account.canDeploy && (item.config?.deploy?.cronSchedule ?? "").isEmpty && !worker }
+    private var answers: Bool { account.canDeploy && (item.config?.deploy?.cronSchedule ?? "").isEmpty && item.config?.source?.mode != "worker" }
 
     var body: some View {
         let files = desk.files(code.files), changed = desk.changed(code.files), shown = files.first { $0.path == desk.open } ?? files.first
@@ -140,7 +139,6 @@ private struct CodeDesk: View {
         }
         .task(id: item.id) {
             let path = "/services/\(item.id.uuidString)"
-            if let config: JSONValue = try? await project.client.get(path + "/config", query: project.query) { worker = config["source.mode"].string == "worker" }
             if let variables: FnVariables = try? await project.client.get(path + "/variables", query: project.query) { names = variables.names }
         }
         .onChange(of: flying?.id, initial: true) { if let id = flying?.id { followed = id } }
@@ -171,7 +169,7 @@ private struct CodeDesk: View {
                 HStack(spacing: 8) {
                     if column { Spacer(minLength: 0) } else { CodeNames(files: files, open: shown?.path, changed: changed) { desk.open = $0 } }
                     if fromRepo, wide { folder }
-                    if !files.isEmpty { tools(shown, entry: FnRules.entry(files)) }
+                    if !files.isEmpty { tools(shown, entry: FnRules.entry(files), tests: item.deployment != nil || d != nil) }
                 }
                 .padding(.trailing, wide ? 20 : 16)
                 .frame(height: 60)
@@ -215,15 +213,15 @@ private struct CodeDesk: View {
     }
 
     @ViewBuilder
-    private func tools(_ shown: FnFile?, entry: String?) -> some View {
-        if answers, !desk.testing || !wide { Button("Test") { bridge.endEditing(); desk.testing = true }.buttonStyle(.pill()).accessibilityIdentifier("code-test") }
+    private func tools(_ shown: FnFile?, entry: String?, tests: Bool) -> some View {
+        if answers, tests, !desk.testing || !wide { Button("Test") { bridge.endEditing(); desk.testing = true }.buttonStyle(.pill()).accessibilityIdentifier("code-test") }
         Menu {
-            if mayWrite { Button("Add File…", icon: .filePlusCorner) { bridge.endEditing(); naming = .new } }
-            Button("Search", icon: .search) { bridge.find() }
-            if fromRepo, let url = CodeFolder(code).url { Button("Open Repository", icon: .arrowUpRight) { openURL(url) } }
+            if mayWrite { Button("Add File…") { bridge.endEditing(); naming = .new } }
+            Button("Search") { bridge.find() }
+            if fromRepo, let url = CodeFolder(code).url { Button("Open Repository") { openURL(url) } }
             if mayWrite, let shown, shown.path != entry {
-                Divider()
                 Button("Rename \(shown.name)…") { bridge.endEditing(); naming = .rename(shown) }
+                Divider()
                 Button("Remove \(shown.name)", role: .destructive) { remove(shown) }
             }
         } label: {
@@ -265,7 +263,7 @@ private struct CodeDesk: View {
     private func remove(_ file: FnFile) {
         let before = desk.edits[file.path]
         put(file.path, .removed)
-        toasts.show("\(file.name) removed", tone: .neutral, action: "Put Back") {
+        toasts.show("\(file.path) removed", tone: .neutral, action: "Put Back") {
             desk.edits[file.path] = before ?? .text(file.content)
             desk.settle(code.files)
         }
@@ -303,12 +301,6 @@ private struct CodeDesk: View {
 extension FnFile {
     var name: String { path.split(separator: "/").last.map(String.init) ?? path }
     var folder: String { path.split(separator: "/").dropLast().joined(separator: "/") }
-}
-
-private extension Button where Label == SwiftUI.Label<Text, Icon> {
-    init(_ title: String, icon: Icons, action: @escaping () -> Void) {
-        self.init(action: action) { SwiftUI.Label { Text(title) } icon: { Icon(icon) } }
-    }
 }
 
 /// Words that lead somewhere and are not a button.
@@ -359,7 +351,7 @@ private struct CodeNames: View {
             ScrollViewReader { reader in
                 ScrollView(.horizontal) {
                     HStack(spacing: 2) {
-                        ForEach(files, id: \.path) { file in
+                        ForEach(files.sorted { $0.folder < $1.folder }, id: \.path) { file in
                             CodeName.Pill(file: file, folder: true, on: file.path == open, changed: changed.contains(file.path)) { choose(file.path) }.id(file.path)
                         }
                     }

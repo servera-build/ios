@@ -319,6 +319,7 @@ struct SearchIndex {
 
     private static func words(_ action: ServiceAction) -> String {
         switch action {
+        case .cancel: "stop abort build"
         case .deploy: "release ship build"
         case .redeploy: "deploy restart again rebuild"
         case .run: "cron job trigger execute"
@@ -343,6 +344,7 @@ struct SearchIndex {
 
     private static func icon(_ action: ServiceAction) -> Icons {
         switch action {
+        case .cancel: .x
         case .wake, .run, .start: .play
         case .deploy: .upload
         case .redeploy: .rotateCw
@@ -353,8 +355,8 @@ struct SearchIndex {
     }
 
     /// One of these typed asks what can be done to the services it could mean.
-    private static let asks = (["deploy redeploy start run now wake up terminal stop delete"]
-        + [ServiceAction.deploy, .redeploy, .run, .wake, .start, .terminal, .stop, .delete].map { words($0) }).joined(separator: " ")
+    private static let asks = (["deploy redeploy start run now wake up terminal stop cancel delete"]
+        + [ServiceAction.cancel, .deploy, .redeploy, .run, .wake, .start, .terminal, .stop, .delete].map { words($0) }).joined(separator: " ")
 
     private func doings(of s: Host, guess: Bool) -> [SearchLine] {
         (w.doings(s.at) ?? []).map { doing in

@@ -23,7 +23,7 @@ private func sentence(_ text: String?) -> String? {
     return ".!?…".contains(last) ? text : text + "."
 }
 
-private func listed(_ names: [String]) -> String {
+func listed(_ names: [String]) -> String {
     names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
 }
 
@@ -40,6 +40,12 @@ extension Deployment {
         return "\(short)@\(halves[1].replacing("sha256:", with: "").prefix(12))"
     }
 
+    /// Where an image comes from: "ghcr.io", or Docker Hub when it names no registry.
+    static func registry(_ reference: String) -> String {
+        guard let host = parts(#"^([^/]*[.:][^/]*|localhost)/"#, of: reference)?[1], !["docker.io", "index.docker.io"].contains(host) else { return "Docker Hub" }
+        return host
+    }
+
     private var commit: String? { source?.commit.flatMap { $0.isEmpty ? nil : $0 } }
     private func set(_ path: String) -> String? { config?[path].string.flatMap { $0.isEmpty ? nil : $0 } }
     var sourceType: String { config?["source.type"].string ?? (commit != nil ? "repo" : "") }
@@ -50,15 +56,37 @@ extension Deployment {
         return [source?.image, set("source.image"), image].compactMap { $0 }.first { !$0.isEmpty }
     }
 
-    /// What was deployed: the note of the changes it brought, else the commit's subject, else the image.
-    var name: String {
-        if let changeMessage, !changeMessage.isEmpty { return changeMessage }
-        if let subject = source?.message?.split(separator: "\n").first.map({ $0.trimmingCharacters(in: .whitespaces) }), !subject.isEmpty { return subject }
-        if let commit { return "Commit \(commit.prefix(7))" }
-        return pulled.map(Self.imageName) ?? "Deployment"
+    /// What a deployment of the same code changed: "Port 9999", "GREETING added, Replicas 3", "Port 9999 and 3 more".
+    private static func words(_ changes: DeploymentChanges) -> String {
+        let all = changes.settings.map { setting in
+            let name = ChangeWords.label(setting.path)
+            guard let value = ChangeWords.value(setting.path, setting.to) else { return "\(name) removed" }
+            // A longer one is not read in a title.
+            if value.count > 32 { return "\(name) changed" }
+            if case .number = setting.to { return "\(name) \(value)" }
+            return "\(name): \(value)"
+        } + (changes.variables ?? []).map { "\($0.key) \($0.change == "removed" ? "deleted" : $0.change)" }
+        return all.count > 2 ? "\(all[0]) and \(all.count - 1) more" : all.joined(separator: ", ")
     }
 
-    /// "Pushed by Ada Lovelace", or what started it when nobody did. `person` is who asked for it.
+    /// What tells it from the one before it: the note of the changes it brought, else its commit or its
+    /// image where that is another one, else what else it changed. One that changed nothing, or of which
+    /// nobody knows, is told by how it came about.
+    func title(_ person: String?) -> String {
+        if let changeMessage, !changeMessage.isEmpty { return changeMessage }
+        if let changes, !changes.code, trigger != "push", !changes.settings.contains(where: { $0.path == "source.image" }) {
+            let words = Self.words(changes)
+            return words.isEmpty ? who(person) : words
+        }
+        // Every version of a function was called "Function code" once.
+        if let subject = source?.message?.split(separator: "\n").first.map({ $0.trimmingCharacters(in: .whitespaces) }), !subject.isEmpty, subject != "Function code" { return subject }
+        if let commit { return "Commit \(commit.prefix(7))" }
+        if let pulled { return Self.imageName(pulled) }
+        return sourceType == "code" && changes?.code == true ? "Code changed" : who(person)
+    }
+
+    /// "Pushed by Ada Lovelace", or what started it when nobody did. `person` is who asked for it, where
+    /// that is somebody else.
     func who(_ person: String?) -> String {
         let verbs = ["manual": "Deployed", "cli": "Deployed", "push": "Pushed", "create": "Created", "import": "Imported", "redeploy": "Redeployed",
                      "rollback": "Put back", "undelete": "Put back", "config": "Changed", "move": "Moved", "move-rollback": "Moved back", "image-update": "Updated"]
@@ -100,6 +128,13 @@ extension Deployment {
         }
     }
 
+    /// Whose commit it is and where, where the line says who deployed it.
+    var commitHint: String {
+        let place = (github ?? repo ?? "").replacing(#/^https?:\/\//#, with: "")
+        guard trigger != "push", let author = source?.authorName, !author.isEmpty else { return place }
+        return "\(place), by \(author)"
+    }
+
     /// Where a commit's checks are, on servers whose address says which kind they are.
     var checksURL: URL? {
         guard let commitURL else { return nil }
@@ -118,7 +153,10 @@ extension Deployment {
     var wasLive: Bool { liveAt != nil || (status == .removed && startedAt != nil) }
 
     /// "Live", "Building", "Failed"; "Stopped" when a person stopped the service.
-    var word: Word { wasStopped ? Words.service("stopped") : Words.deployment(status.rawValue) }
+    var word: Word {
+        // An image is not built.
+        wasStopped ? Words.service("stopped") : Words.deployment(status == .building && pulled != nil ? "deploying" : status.rawValue)
+    }
 
     /// What its clock counts from: the build's start, or the wait before it.
     var runningSince: Date { buildStartedAt ?? createdAt }
@@ -138,12 +176,24 @@ extension Deployment {
         }
     }
 
-    /// What it waits for, or how much of the data is there: "Unit tests and lint", "Copying the data: 72 MB of 118 MB".
+    /// The port nothing listens on, while it waits for one.
+    var silentPort: String? {
+        parts(#"^(?:port (\d+) is not accepting|health check .*:(\d+): connect: connection refused)"#, of: detail)?.dropFirst().compactMap(\.self).first
+    }
+
+    /// What it waits for or has found so far: the names of its checks alone, since its word says that it waits;
+    /// "Waiting for Postgres"; "Port 9999 does not answer"; "Copying the data to hel1-b: 72 MB of 118 MB".
     var waitsFor: String? {
-        guard status == .waiting || status == .moving, !detail.isEmpty else { return nil }
-        guard detail.hasPrefix("Waiting for ") else { return upper(detail) }
-        let names = String(detail.dropFirst(12))
-        return names == "CI" ? nil : upper(listed(names.components(separatedBy: ", ")))
+        guard inProgress, !detail.isEmpty else { return nil }
+        if status == .waiting, detail.hasPrefix("Waiting for ") {
+            let names = String(detail.dropFirst(12))
+            return ["CI", "Checks"].contains(names) ? nil : upper(listed(names.components(separatedBy: ", ")))
+        }
+        if let port = silentPort { return "Port \(port) does not answer" }
+        if let check = parts(#"^health check (\S+?):? (?:returned (\d+)|.*)"#, of: detail), let path = check[1] {
+            return check[2].map { "\(path) answers \($0)" } ?? "\(path) does not answer"
+        }
+        return upper(detail)
     }
 
     /// How much of the data has moved, 0 to 1.
@@ -203,9 +253,9 @@ extension Deployment {
 
     /// A function is mended in its code, and an image has no build.
     private func inItsPlace(_ problem: DeployProblem) -> DeployProblem {
-        guard case .place(_, _, "build") = problem.fix, sourceType != "repo", !sourceType.isEmpty else { return problem }
+        guard case .place(_, _, "build") = problem.fix, sourceType != "repo" else { return problem }
         var problem = problem
-        problem.fix = sourceType == "code" ? .place("Its Code", .code) : nil
+        problem.fix = sourceType == "code" ? .place("Edit Code", .code) : nil
         return problem
     }
 
@@ -215,16 +265,21 @@ extension Deployment {
         if has(#"environment variable|\benv(ironment)? var|\bKeyError\b"#, line, ignoresCase: true) { return variables }
         if has(#"\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b"#, line), has("missing|required|not set|undefined|must be|empty|invalid", line, ignoresCase: true) { return variables }
         if has("ECONNREFUSED|ENOTFOUND|connection refused|no such host|authentication failed|access denied for user", line, ignoresCase: true) { return variables }
-        if has("cannot find module|no such file|command not found|executable file not found|no module named|modulenotfound", line, ignoresCase: true) { return deploy }
+        if has("cannot find module|no such file|command not found|executable file not found|no module named|modulenotfound", line, ignoresCase: true) { return start }
         return nil
     }
 
     private static func settings(_ label: String, _ section: String) -> DeployProblem.Fix { .place(label, .settings, section: section) }
-    private static let build = settings("Build Settings", "build"), from = settings("Source Settings", "source"), deploy = settings("Deploy Settings", "deploy")
-    private static let memory = settings("Raise Its Memory", "scale"), check = settings("Change Health Check", "deploy"), port = settings("Change Its Port", "networking")
-    private static let variables = DeployProblem.Fix.place("Edit Variables", .variables), access = DeployProblem.Fix.pane("Give Access", .sources)
+    private static let build = settings("Build Settings", "build"), from = settings("Source Settings", "source"), start = settings("Change Start Command", "deploy"), prepare = settings("Change Pre-Deploy Command", "deploy")
+    private static let memory = settings("Raise Memory", "scale"), check = settings("Change Health Check", "deploy"), port = settings("Change Port", "networking")
+    private static let variables = DeployProblem.Fix.place("Edit Variables", .variables), access = DeployProblem.Fix.pane("Give Access", .sources), registries = DeployProblem.Fix.pane("Sources", .sources)
 
     private static func exit(_ code: String?) -> String { "Exit code \(code ?? "?")." }
+
+    /// A registry that lets nobody without an account pull this often.
+    private static func full(_ registry: String) -> DeployProblem {
+        DeployProblem(title: "\(registry) lets no more be pulled for now", detail: "Wait a while, or give it an account.", fix: registries)
+    }
 
     private typealias Rule = (String, @Sendable ([String?]) -> DeployProblem)
 
@@ -248,37 +303,45 @@ extension Deployment {
         (#"^(.+) is now at (\S+), not the commit (\S+?) this deployment builds"#, { DeployProblem(title: "\($0[1] ?? "") has moved on", detail: "Its newest commit is \($0[2] ?? "").", fix: .latest) }),
         (#"^cannot build \S+: ([\s\S]*)$"#, { DeployProblem(title: "The repository cannot be built", detail: sentence($0[1]), fix: access) }),
         (#"^pull image: (\S+) is private or does not exist"#, { DeployProblem(title: "The image cannot be pulled", detail: "\($0[1] ?? "") is private or does not exist.", fix: from) }),
-        (#"^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)"#, { DeployProblem(title: "\($0[1] ?? "The registry") refused the saved password", fix: .pane("Registries", .sources)) }),
+        (#"^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)"#, { DeployProblem(title: "\($0[1] ?? "The registry") refused the saved password", fix: registries) }),
         (#"^pull image: (\S+) has no build for this server's processor"#, { DeployProblem(title: "The image does not run on this server's processor", detail: "\($0[1] ?? "") has no build for it.", fix: from) }),
-        (#"^pull image: ([\s\S]*)$"#, { DeployProblem(title: "The image cannot be pulled", detail: sentence($0[1])) }),
-        (#"^pre-deploy command exited with code (\d+)"#, { DeployProblem(title: "The pre-deploy command failed", detail: exit($0[1]), fix: deploy) }),
+        (#"^pull image: (?:there is no image|pull) (\S+?):? [\s\S]*(?:: not found|manifest unknown)"#, { DeployProblem(title: "There is no \(Deployment.imageName($0[1] ?? ""))", fix: from) }),
+        (#"(?i)^pull image: pull (\S+): [\s\S]*(?:toomanyrequests|too many requests|rate limit)"#, { full(Deployment.registry($0[1] ?? "")) }),
+        (#"^pull image: (.+?) limits how often images can be pulled"#, { full($0[1] ?? "") }),
+        (#"^pull image: (?:pull \S+: )?(?:Error response from daemon: )?([\s\S]*)$"#, { DeployProblem(title: "The image cannot be pulled", detail: sentence($0[1])) }),
+        (#"^pre-deploy command exited with code (\d+)(?:; it last printed: ([\s\S]+))?"#, { m in
+            DeployProblem(title: "The pre-deploy command failed", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: fix(of: m[2]) ?? prepare)
+        }),
         (#"^resolve variables: ([\s\S]*)$"#, { DeployProblem(title: "A variable cannot be resolved", detail: sentence($0[1]), fix: variables) }),
         (#"^the service has no source"#, { _ in DeployProblem(title: "There is nothing to deploy yet", detail: "Connect a repository or an image.", fix: from) }),
         (#"^the function has no files yet"#, { _ in DeployProblem(title: "The function has no code yet", fix: .place("Write It", .code)) }),
-        (#"^preparing the function failed \(exit code (\d+)\)"#, { DeployProblem(title: "The function could not be prepared", detail: exit($0[1]), fix: .place("Its Code", .code)) }),
+        (#"^preparing the function failed \(exit code (\d+)\)(?:; it last printed: ([\s\S]+))?"#, { m in
+            DeployProblem(title: "The function could not be prepared", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: .place("Edit Code", .code))
+        }),
         (#"^this server's agent is older than ([^:]+)"#, { _ in DeployProblem(title: "Its server needs an update first", fix: .pane("Updates", .updates)) }),
         (#"^the previous deployment did not stop within 2 minutes"#, { _ in DeployProblem(title: "The previous deployment did not stop", detail: "Its volume can only be used by one at a time.") }),
+        (#"^server offline: the (?:server|node) holding this service's volume is offline"#, { _ in DeployProblem(title: "The server its volume is on does not answer", fix: .servers) }),
         (#"^server offline: ([\s\S]*)$"#, { DeployProblem(title: "No server could take it", detail: sentence($0[1]), fix: .servers) }),
         (#"^(?:deployment failed: )?(?:container was killed: )?out of memory"#, { _ in DeployProblem(title: "It ran out of memory", fix: memory) }),
         (#"^deployment failed: container exited with code (\d+)(?:; it last printed: ([\s\S]+))?"#, { m in
-            DeployProblem(title: "It stopped while starting", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: fix(of: m[2]) ?? (m[1] == "127" ? deploy : nil))
+            DeployProblem(title: "It stopped while starting", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: fix(of: m[2]) ?? (m[1] == "127" ? start : nil))
         }),
         (#"^deployment failed: the container crashed (\d+) times while starting(?:; (?:it last printed: ([\s\S]+)|check the deploy logs))?"#, { m in
             DeployProblem(title: "It keeps stopping while it starts", detail: m[2] == nil ? "\(m[1] ?? "Several") times in a row." : nil, line: m[2], fix: fix(of: m[2]))
         }),
-        (#"^deployment failed: not healthy before timeout: health check (\S+) returned (\d+)"#, {
-            DeployProblem(title: "It never passed its health check", detail: "\($0[1] ?? "") answered \($0[2] ?? "").", fix: check)
+        (#"^deployment failed: not healthy before timeout: health check (\S+) returned (\d+)(?:; it last printed: ([\s\S]+))?"#, {
+            DeployProblem(title: "It never passed its health check", detail: "\($0[1] ?? "") answered \($0[2] ?? "").", line: $0[3], fix: check)
         }),
-        (#"^deployment failed: not healthy before timeout: health check (\S+?):? ([\s\S]*)$"#, { m in
+        (#"^deployment failed: not healthy before timeout: health check (\S+?):? ([\s\S]*?)(?:; it last printed: ([\s\S]+))?$"#, { m in
             let why = m[2] ?? "", refused = has("refused", why)
             return DeployProblem(title: "Nothing answered at \(m[1] ?? "")",
-                                 detail: refused ? "Nothing listens on its port." : has("timeout|deadline", why, ignoresCase: true) ? "It took too long." : sentence(why), fix: refused ? port : check)
+                                 detail: refused ? "Nothing listens on its port." : has("timeout|deadline", why, ignoresCase: true) ? "It took too long." : sentence(why), line: m[3], fix: refused ? port : check)
         }),
-        (#"^deployment failed: not healthy before timeout: port (\d+) is not accepting"#, { DeployProblem(title: "Nothing answers on port \($0[1] ?? "")", fix: port) }),
+        (#"^deployment failed: not healthy before timeout: port (\d+) is not accepting[^;]*(?:; it last printed: ([\s\S]+))?"#, { DeployProblem(title: "Nothing answers on port \($0[1] ?? "")", line: $0[2], fix: port) }),
         (#"^deployment failed: not healthy before timeout: health command exited with code (\d+)(?:: ([\s\S]+))?"#, { m in
             DeployProblem(title: "It never passed its health check", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: check)
         }),
-        (#"^deployment failed: not healthy before timeout: ([\s\S]*)$"#, { DeployProblem(title: "It was not ready in time", detail: sentence($0[1]), fix: check) }),
+        (#"^deployment failed: not healthy before timeout: ([\s\S]*?)(?:; it last printed: ([\s\S]+))?$"#, { DeployProblem(title: "It was not ready in time", detail: sentence($0[1]), line: $0[2], fix: check) }),
         (#"^deployment did not become healthy in time"#, { _ in DeployProblem(title: "It was not ready in time", fix: check) }),
         (#"^exited with code (\d+)"#, { DeployProblem(title: "It stopped by itself", detail: exit($0[1])) }),
         (#"^not responding to its health check"#, { _ in DeployProblem(title: "It stopped answering its health check") }),
@@ -289,6 +352,14 @@ extension Deployment {
         (#"^CI did not finish within (.+)$"#, { DeployProblem(title: "Its checks did not finish", detail: "They had \($0[1] ?? "")." , fix: .checks) }),
         (#"^Servera cannot read this commit's checks:? ?([\s\S]*)$"#, { DeployProblem(title: "Its checks cannot be read", detail: sentence($0[1]), fix: access) }),
     ]
+}
+
+extension [Deployment] {
+    /// The failure that is still one: the newest, as long as nothing has been live since. An older one is
+    /// past, however it ended. They are newest first.
+    var brokenNow: Deployment? {
+        first { $0.status == .active || $0.status == .removed || $0.problem != nil }.flatMap { $0.problem == nil ? nil : $0 }
+    }
 }
 
 // MARK: - How far it is
@@ -385,41 +456,44 @@ extension Deployment {
     /// The settings it ran with that were not left to Servera, or are not today.
     func settings(_ now: JSONValue?) -> [DeploySetting] {
         /// What it means that a setting was left alone, where that has a word.
-        let alone = ["Replicas": "1", "Restart": "on failure", "Builder": "automatic"]
+        let alone = ["deploy.replicas": "1", "deploy.restartPolicy": "on failure", "build.builder": "automatic"]
         let then = Self.named(config ?? .null), today = Self.named(now ?? config ?? .null)
         return zip(then, today).compactMap { then, today in
-            if then.value == today.value { return then.value.isEmpty ? nil : DeploySetting(name: then.name, value: then.value) }
-            let unset = alone[then.name] ?? "not set"
-            return DeploySetting(name: then.name, value: then.value.isEmpty ? upper(unset) : then.value, now: today.value.isEmpty ? unset : today.value)
+            let name = ChangeWords.label(then.path)
+            if then.value == today.value { return then.value.isEmpty ? nil : DeploySetting(name: name, value: then.value) }
+            let unset = alone[then.path] ?? "not set"
+            return DeploySetting(name: name, value: then.value.isEmpty ? upper(unset) : then.value, now: today.value.isEmpty ? unset : today.value)
         }
     }
 
-    private static func named(_ c: JSONValue) -> [(name: String, value: String)] {
+    private static func named(_ c: JSONValue) -> [(path: String, value: String)] {
         func text(_ path: String) -> String { c[path].string ?? c[path].int.map(String.init) ?? "" }
+        func count(_ path: String, over least: Int = 0, _ unit: String = "") -> String { c[path].int.flatMap { $0 > least ? "\($0)\(unit)" : nil } ?? "" }
         let type = text("source.type")
         return [
-            ("Image", type == "image" ? text("source.image") : ""),
-            ("Branch", type == "repo" ? text("source.branch") : ""),
-            ("Root directory", text("source.rootDir")),
-            ("Watch paths", (c["source.watchPaths"].array ?? []).compactMap(\.string).joined(separator: ", ")),
-            ("Runtime", [text("source.runtime"), text("source.runtimeVersion")].filter { !$0.isEmpty }.joined(separator: " ")),
-            ("Builder", ["railpack": "Railpack", "dockerfile": "Dockerfile", "static": "Static files"][text("build.builder")] ?? ""),
-            ("Dockerfile", text("build.dockerfilePath")),
-            ("Folder served", text("build.staticDir")),
-            ("Build command", text("build.buildCommand")),
-            ("Pre-deploy command", text("deploy.preDeployCommand")),
-            ("Start command", text("deploy.startCommand")),
-            ("Port", c["networking.port"].int.flatMap { $0 > 0 ? String($0) : nil } ?? ""),
-            ("Health check", text("deploy.healthcheckPath").isEmpty ? text("deploy.healthcheckCommand") : text("deploy.healthcheckPath")),
-            ("Health check timeout", c["deploy.healthcheckTimeout"].int.flatMap { $0 > 0 ? "\($0) s" : nil } ?? ""),
-            ("Schedule", text("deploy.cronSchedule")),
-            ("Replicas", c["deploy.replicas"].int.flatMap { $0 > 1 ? String($0) : nil } ?? ""),
-            ("CPU", c["deploy.resources.cpus"].double.flatMap { $0 > 0 ? Format.cores($0) : nil } ?? ""),
-            ("Memory", c["deploy.resources.memoryMB"].double.flatMap { $0 > 0 ? Format.megabytes($0) : nil } ?? ""),
-            ("Restart", ["always": "Always", "never": "Never"][text("deploy.restartPolicy")] ?? ""),
-            ("Restarts at most", c["deploy.maxRestarts"].int.flatMap { $0 > 0 ? String($0) : nil } ?? ""),
-            ("User", text("deploy.user")),
-            ("Working directory", text("deploy.workingDir")),
+            ("source.image", type == "image" ? text("source.image") : ""),
+            ("source.branch", type == "repo" ? text("source.branch") : ""),
+            ("source.rootDir", text("source.rootDir")),
+            ("source.watchPaths", (c["source.watchPaths"].array ?? []).compactMap(\.string).joined(separator: ", ")),
+            ("source.runtime", [text("source.runtime"), text("source.runtimeVersion")].filter { !$0.isEmpty }.joined(separator: " ")),
+            ("build.builder", ["railpack": "Railpack", "dockerfile": "Dockerfile", "static": "Static files"][text("build.builder")] ?? ""),
+            ("build.dockerfilePath", text("build.dockerfilePath")),
+            ("build.staticDir", text("build.staticDir")),
+            ("build.buildCommand", text("build.buildCommand")),
+            ("deploy.preDeployCommand", text("deploy.preDeployCommand")),
+            ("deploy.startCommand", text("deploy.startCommand")),
+            ("networking.port", count("networking.port")),
+            ("deploy.healthcheckPath", text("deploy.healthcheckPath")),
+            ("deploy.healthcheckCommand", text("deploy.healthcheckCommand")),
+            ("deploy.healthcheckTimeout", count("deploy.healthcheckTimeout", " s")),
+            ("deploy.cronSchedule", text("deploy.cronSchedule")),
+            ("deploy.replicas", count("deploy.replicas", over: 1)),
+            ("deploy.resources.cpus", c["deploy.resources.cpus"].double.flatMap { $0 > 0 ? Format.cores($0) : nil } ?? ""),
+            ("deploy.resources.memoryMB", c["deploy.resources.memoryMB"].double.flatMap { $0 > 0 ? Format.megabytes($0) : nil } ?? ""),
+            ("deploy.restartPolicy", ["always": "Always", "never": "Never"][text("deploy.restartPolicy")] ?? ""),
+            ("deploy.maxRestarts", count("deploy.maxRestarts")),
+            ("deploy.user", text("deploy.user")),
+            ("deploy.workingDir", text("deploy.workingDir")),
         ]
     }
 }

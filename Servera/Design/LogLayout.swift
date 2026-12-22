@@ -21,6 +21,8 @@ final class LogLayout {
         var inset: CGFloat = 20
         var width: CGFloat = 0
         var size: CGFloat = 13
+        /// Lines that are all of one day that is not today say which.
+        var dated = true
     }
 
     struct Mark: OptionSet {
@@ -168,7 +170,7 @@ final class LogLayout {
 
         let calendar = Calendar.current
         let days = Days(calendar)
-        let several = (lines.first.map { days.of($0.at) } != lines.last.map { days.of($0.at) }) || lines.first.map { !calendar.isDateInToday($0.at) } ?? false
+        let several = (lines.first.map { days.of($0.at) } != lines.last.map { days.of($0.at) }) || look.dated && lines.first.map { !calendar.isDateInToday($0.at) } ?? false
         var y = Self.top
         var lastDay: Int?
         var chunk = 0, chunkY = y, print = Hasher()

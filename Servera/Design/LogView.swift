@@ -20,6 +20,8 @@ struct LogView: View {
         var place: String?
         /// Said by Servera, not by the program.
         var aside = false
+        /// Printed under a line that says more: in a build, what each command wrote.
+        var under = false
 
         var fails: Bool { level == "error" }
 
@@ -72,6 +74,16 @@ struct LogView: View {
     var covered = false
     /// How far its words stand from its edges; without one, as far as a page's.
     var inset: CGFloat?
+    /// Says the day of its lines, unless they are all of today.
+    var dated = true
+    /// A line to bring to the top, each time another one is asked for.
+    var jump: Jump?
+
+    struct Jump: Equatable {
+        let line: Int
+        /// Tells two for the same line apart.
+        var time = Date.now
+    }
 
     @State private var driver = LogDriver()
     @State private var away = false
@@ -93,7 +105,7 @@ struct LogView: View {
 
     private var look: LogLayout.Look {
         LogLayout.Look(columns: cols, wrap: wraps, most: brief ? 6 : .max, fields: showsFields,
-                       words: search.isEmpty ? words : [search.trimmingCharacters(in: .whitespaces)], stacks: !wide, inset: inset ?? 20, size: LogView.size(typeSize))
+                       words: search.isEmpty ? words : [search.trimmingCharacters(in: .whitespaces)], stacks: !wide, inset: inset ?? (wide ? 32 : 20), size: LogView.size(typeSize), dated: dated)
     }
 
     var body: some View {
@@ -113,7 +125,7 @@ struct LogView: View {
     private var surface: some View {
         GeometryReader { box in
             let foot = max(box.safeAreaInsets.bottom, covered ? (box.frame(in: .global).maxY + box.safeAreaInsets.bottom) / 2 : 0)
-            LogSurface(props: LogProps(lines: columns == nil ? shown.map(sourced) : shown, look: look, follows: grows, start: start, selected: selected, foot: foot + 12,
+            LogSurface(props: LogProps(lines: columns == nil ? shown.map(sourced) : shown, look: look, follows: grows, start: start, jump: jump, selected: selected, foot: foot + 12,
                                        further: onNewer != nil, onSelect: onSelect, onOlder: onOlder, onNewer: onNewer, onReading: onReading,
                                        onAway: { far in withAnimation(.surface) { away = far } }), driver: driver)
                 // Under the bar and the keyboard alike: the foot leaves room for either.

@@ -76,6 +76,12 @@ enum Format {
         return n > 0 && n < 0.1 ? "<0.1%" : "\(trim(n))%"
     }
 
+    /// How many a minute: "12/min", "0.4/min", "<0.1/min".
+    static func perMinute(_ n: Double) -> String {
+        guard n.isFinite else { return "—" }
+        return n > 0 && n < 0.1 ? "<0.1/min" : "\(n < 10 ? trim(n) : count(Int(n.rounded())))/min"
+    }
+
     /// A response time, from milliseconds: "240 ms", "1.3 s".
     static func latency(_ ms: Double) -> String {
         guard ms.isFinite else { return "—" }

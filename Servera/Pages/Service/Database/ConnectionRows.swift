@@ -32,6 +32,63 @@ struct ConnectionRow: View {
     }
 }
 
+/// Everything a client asks for, a press away beside the database's state. For those who may read its variables.
+struct ConnectButton: View {
+    let project: ProjectModel
+    let item: CanvasService
+    @State private var open = false
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        if session.canDeploy, DatabaseKind.of(item.service) != nil {
+            Button("Connect") { open = true }
+                .buttonStyle(.pill())
+                .accessibilityIdentifier("connect")
+                .dialog(isPresented: $open, size: .large) { ConnectionDialog(settings: DatabaseSettings(project, item)) }
+        }
+    }
+}
+
+/// How a database is reached, in one line: its connection string without the password, the public one
+/// where it has one. `otherwise` stands there for whoever may not read it, and for one Servera does not know.
+struct ConnectionString<Otherwise: View>: View {
+    let project: ProjectModel
+    let item: CanvasService
+    @ViewBuilder let otherwise: Otherwise
+    @State private var way: DatabaseWay?
+    @State private var failed = false
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        if !session.canDeploy || DatabaseKind.of(item.service) == nil || item.condition.is == "none" || (failed && way == nil) { otherwise } else {
+            Pane {
+                HStack(spacing: 16) {
+                    if let way {
+                        let text = way.url ?? "\(way.host):\(way.port)"
+                        Text(verbatim: DatabaseWay.masked(text, "•••")).type(.body, .medium).foregroundStyle(.fg).lineLimit(1).truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if way.id == .inside { Text("Private").type(.body).foregroundStyle(.fgMuted).fixedSize() }
+                        CopyButton(text, label: "Copy Connection String").padding(.trailing, -10)
+                    } else {
+                        Skeleton(width: 288)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .frame(minHeight: Size.row)
+                .accessibilityIdentifier("connection-string")
+            }
+            // Another deployment may have come with another password or another way in.
+            .task(id: "\(item.id) \(item.deployment?.id.uuidString ?? "")") {
+                do {
+                    way = DatabaseWay.all(item.service, try await DatabaseSettings(project, item).variables()).last { $0.id != .pooled }
+                    failed = way == nil
+                } catch where dbCancelled(error) {} catch { failed = true }
+            }
+        }
+    }
+}
+
 private struct ConnectionDialog: View {
     let settings: DatabaseSettings
     @State private var ways: [DatabaseWay]?
@@ -107,14 +164,17 @@ private struct ConnectionDialog: View {
 }
 
 /// One thing a client asks for, and its copy.
-private struct FactLine<End: View>: View {
+struct FactLine<End: View>: View {
     let name: String
+    /// As wide as the longest name beside it.
+    var column: CGFloat = 84
     let copies: String?
     let text: String
     let end: End
 
-    init(_ name: String, copies: String, shown: String? = nil, @ViewBuilder end: () -> End) {
+    init(_ name: String, copies: String, shown: String? = nil, column: CGFloat = 84, @ViewBuilder end: () -> End) {
         self.name = name
+        self.column = column
         self.copies = copies
         text = shown ?? copies
         self.end = end()
@@ -122,7 +182,7 @@ private struct FactLine<End: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(name).type(.body).foregroundStyle(.fgMuted).lineLimit(1).frame(width: 84, alignment: .leading)
+            Text(name).type(.body).foregroundStyle(.fgMuted).lineLimit(2).frame(width: column, alignment: .leading)
             words.type(copies == nil ? .body : .caption, mono: copies != nil).foregroundStyle(copies == nil ? .fgMuted : .fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
@@ -148,11 +208,12 @@ extension FactLine {
 }
 
 extension FactLine where End == EmptyView {
-    init(_ name: String, copies: String, shown: String? = nil) { self.init(name, copies: copies, shown: shown) { EmptyView() } }
+    init(_ name: String, copies: String, shown: String? = nil, column: CGFloat = 84) { self.init(name, copies: copies, shown: shown, column: column) { EmptyView() } }
 
     /// What cannot be copied, only said.
-    init(_ name: String, says: String) {
+    init(_ name: String, says: String, column: CGFloat = 84) {
         self.name = name
+        self.column = column
         copies = nil
         text = says
         end = EmptyView()
@@ -229,7 +290,7 @@ struct DatabaseWay: Identifiable {
     }
 
     /// The password may hold an @ of its own; the last one ends it.
-    static func masked(_ url: String) -> String {
+    static func masked(_ url: String, _ dots: String = dots) -> String {
         guard let part = url.groups(#"^(\w+://[^:@/]*:)(.+)(@[^@]*)$"#), let before = part[1], let after = part[3] else { return url }
         return before + dots + after
     }

@@ -119,6 +119,14 @@ struct Connection: Decodable, Sendable, Hashable {
     let to: UUID
 }
 
+/// The first account of an app made from a template, while its variables still hold it.
+struct FirstSignIn: Decodable, Sendable, Hashable {
+    let passwordVariable: String
+    var path: String?
+    var user: String?
+    var userVariable: String?
+}
+
 struct CanvasService: Decodable, Sendable, Identifiable {
     let service: Service
     let config: ServiceConfig?
@@ -138,6 +146,8 @@ struct CanvasService: Decodable, Sendable, Identifiable {
     private(set) var changes: Int?
     /// What works but needs a person (a domain not pointing here, a reference that resolves to nothing).
     let attention: [ProjAttention]?
+    /// Who to sign in as the first time, where the template made an account.
+    var signIn: FirstSignIn?
     /// The deployment that failed while an older one still serves.
     let failed: Deployment?
     private var state: ServiceState?
@@ -224,6 +234,8 @@ struct Service: Decodable, Sendable, Hashable {
     let icon: String?
     /// The database this one follows as a standby, when it is one.
     let standbyOf: UUID?
+    /// The database a backup of which this one was made from, beside it.
+    var restoredFrom: UUID?
     /// What it can do as a database; only databases have it.
     let database: DatabaseAbilities?
     let canvasX: Double?
@@ -379,6 +391,8 @@ struct Deployment: Decodable, Sendable, Hashable, Identifiable {
     /// The server of each replica, by index, when they are spread (ADR 0031); else `nodeId`.
     let replicaNodes: [UUID]?
     let changeMessage: String?
+    /// What it changed against the one before it; not for the first one, and not from older installations.
+    var changes: DeploymentChanges?
     /// The configuration it was deployed with: the deployment sheet's Configuration.
     let config: JSONValue?
     let createdAt: Date
@@ -399,6 +413,23 @@ struct Deployment: Decodable, Sendable, Hashable, Identifiable {
     }
 
     var shortSHA: String? { source?.commit.map { String($0.prefix(7)) } }
+}
+
+struct DeploymentChanges: Decodable, Sendable, Hashable {
+    struct Setting: Decodable, Sendable, Hashable {
+        let path: String
+        let to: JSONValue?
+    }
+    struct Variable: Decodable, Sendable, Hashable {
+        let key: String
+        /// added, changed or removed.
+        let change: String
+    }
+    /// Another commit, upload, function code or build of the image.
+    let code: Bool
+    let settings: [Setting]
+    /// Only for those who may read variables.
+    let variables: [Variable]?
 }
 
 enum DeploymentStatus: String, Decodable, Sendable {

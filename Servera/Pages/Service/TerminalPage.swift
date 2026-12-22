@@ -9,6 +9,7 @@ struct TerminalPage: View {
     @Environment(Session.self) private var account
     @Environment(TermSessions.self) private var sessions
     @Environment(\.isWide) private var wide
+    @Environment(\.isTight) private var tight
 
     /// A database's own client, by the name it is typed with.
     private var client: String? {
@@ -23,20 +24,24 @@ struct TerminalPage: View {
     /// A replica that went away when the service scaled down: back to the first one.
     private var replica: Int { sessions.replicas[item.id].flatMap { $0 < max(count, 1) ? $0 : nil } ?? 0 }
 
+    /// There is a session, or can be one.
+    private var opens: Bool { account.canDeploy && (running != nil || sessions.opened(item.id) != nil) }
+
     var body: some View {
         VStack(spacing: 0) {
             if wide {
                 HStack(spacing: 6) {
-                    IconButton(.chevronLeft, "Back") { route.farther() }
+                    // In a small window the bar has the way back.
+                    if !tight { IconButton(.chevronLeft, "Back") { route.farther() } }
                     Text("Terminal").type(.subtitle, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 12)
-                    if account.canDeploy { choices }
+                    if opens { choices }
                 }
                 .frame(height: Size.button)
-                .padding(.leading, 14)
+                .padding(.leading, tight ? 60 : 14)
                 .padding(.trailing, 24)
                 .padding(.vertical, 12)
-            } else if account.canDeploy, client != nil || count > 1 {
+            } else if opens, client != nil || count > 1 {
                 HStack(spacing: 12) {
                     choices
                     Spacer(minLength: 0)
@@ -61,7 +66,7 @@ struct TerminalPage: View {
     @ViewBuilder
     private var screen: some View {
         if !account.canDeploy {
-            EmptyState("Viewers cannot open a terminal")
+            EmptyState("Viewers cannot open this").frame(maxHeight: .infinity)
         } else if let environment = project.environmentID, let deployment = running?.id ?? sessions.opened(item.id)?.deployment {
             let session = sessions.session(client: project.client, key: .init(serviceID: item.id, environmentID: environment, mode: mode, replica: replica), deployment: deployment)
             TerminalStage(session: session, name: item.service.name, running: running?.id)
@@ -91,7 +96,10 @@ private struct TerminalStage: View {
             .padding(.bottom, session.end == nil ? 12 : 72)
             .overlay(alignment: .topLeading) {
                 if !session.printed, session.end == nil {
-                    Text("Connecting…").type(.caption, mono: true).foregroundStyle(.fgMuted).padding(.leading, wide ? 60 : 16).allowsHitTesting(false)
+                    Text("Connecting…").type(.caption, mono: true).foregroundStyle(.fgMuted)
+                        // Over the cursor, which waits in the same corner.
+                        .padding(.bottom, 6).background(.bg)
+                        .padding(.leading, wide ? 60 : 16).allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .bottom) { if let end = session.end { foot(end) } }
@@ -101,14 +109,14 @@ private struct TerminalStage: View {
             .sensoryFeedback(.error, trigger: session.end) { _, now in now != nil }
     }
 
-    private func again() { if let running, session.state.end != nil { session.restart(in: running) } }
+    private func again() { if let running, let end = session.state.end, !end.isFinal { session.restart(in: running) } }
 
     /// Why it is over, and the way to start again. With nothing on the screen it stands in the middle.
     @ViewBuilder
     private func foot(_ end: TermEnd) -> some View {
         let line = end.line(name, running: running != nil, replaced: running != nil && running != session.deployment)
-        let starts = running != nil && end != .noShell
-        if !session.printed || end == .noShell {
+        let starts = running != nil && !end.isFinal
+        if !session.printed || end.isFinal {
             EmptyState(line) { if starts { reconnect(.regular) } }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(.bg)

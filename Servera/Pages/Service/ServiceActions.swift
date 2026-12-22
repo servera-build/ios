@@ -3,7 +3,7 @@ import SwiftUI
 /// What can be done with a service now, in one order and with one set of words, for its page's ⋯, its
 /// card's menu and the Mac's menu bar (docs/design.md, "Actions").
 enum ServiceAction: Identifiable, Hashable {
-    case wake, run, deploy, redeploy, start, terminal, stop, delete
+    case cancel, wake, run, deploy, redeploy, start, terminal, stop, delete
     var id: Self { self }
     var danger: Bool { self == .delete }
 
@@ -14,17 +14,30 @@ enum ServiceAction: Identifiable, Hashable {
         guard item.service.kind != "bucket" else { return admin ? [.delete] : [] }
         let state = item.condition, deployment = item.deployment
         var actions: [ServiceAction] = []
-        if state.is == "asleep" { actions.append(.wake) }
-        if item.schedule != nil, state.serves { actions.append(.run) }
-        if deployment == nil, item.hasSource { actions.append(.deploy) }
-        if let deployment, item.next == nil, !deployment.inProgress { actions.append(deployment.status == .removed ? .start : .redeploy) }
-        if state.serves, item.service.kind != "database" || admin { actions.append(.terminal) }
+        if item.going != nil { actions.append(.cancel) } else {
+            if state.is == "asleep" { actions.append(.wake) }
+            if item.schedule != nil, state.serves { actions.append(.run) }
+            if let deployment { actions.append(deployment.status == .removed ? .start : .redeploy) } else if item.hasSource { actions.append(.deploy) }
+        }
+        // It opens in a running container, not in one that is idle or waits for its hour.
+        if state.is == "online", item.service.kind != "database" || admin { actions.append(.terminal) }
         if deployment?.status == .active { actions.append(.stop) }
         return admin ? actions + [.delete] : actions
     }
 
+    /// It stands beside the state as a button: the primary one where nothing can happen before it, a
+    /// quiet one where it only may be done.
+    var button: PillStyle.Kind? {
+        switch self {
+        case .deploy, .start: .primary
+        case .wake, .run: .secondary
+        default: nil
+        }
+    }
+
     func label(_ item: CanvasService) -> String {
         switch self {
+        case .cancel: "Cancel Deployment"
         case .wake: "Wake Up"
         case .run: "Run Now"
         case .deploy: "Deploy"
@@ -39,6 +52,8 @@ enum ServiceAction: Identifiable, Hashable {
 
 extension CanvasService {
     var schedule: String? { config?.deploy?.cronSchedule.flatMap { $0.isEmpty ? nil : $0 } }
+    /// The deployment on its way.
+    var going: Deployment? { next ?? deployment.flatMap { $0.inProgress ? $0 : nil } }
     var hasSource: Bool { !(config?.source?.type ?? "").isEmpty }
     /// A function whose instances come and go with its requests (ADR 0067).
     var serverless: Bool { config?.source?.type == "code" && config?.deploy?.scale != nil }
@@ -58,6 +73,9 @@ extension ProjectModel {
     func perform(_ action: ServiceAction, on item: CanvasService, route: Route, toasts: Toasts) async throws {
         let path = "/services/\(item.id.uuidString)", name = item.service.name
         switch action {
+        case .cancel:
+            guard let going = item.going, await owner("Stop the deployment of \(name)") else { return }
+            try await client.post("/deployments/\(going.id.uuidString)/cancel")
         case .wake:
             try await client.post("\(path)/wake", query: query)
             toasts.show("\(name) is waking up")
@@ -123,6 +141,28 @@ struct ServiceActionItems: View {
             Button(action.label(item), role: action.danger ? .destructive : nil) {
                 Task { do { try await project.perform(action, on: item, route: route, toasts: toasts) } catch { toasts.fail(error) } }
             }
+        }
+    }
+}
+
+/// The ⋯ beside a service's state, where there is anything to do.
+struct ServiceMore: View {
+    let project: ProjectModel
+    let item: CanvasService
+    var lead: ServiceAction?
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        if ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: !session.canDeploy).contains(where: { $0 != lead }) {
+            Menu { ServiceActionItems(project: project, item: item, lead: lead) } label: {
+                Icon(.ellipsis).foregroundStyle(.fg).frame(width: Size.button, height: Size.button)
+            }
+            .menuIndicator(.hidden)
+            .menuStyle(.button)
+            .buttonStyle(QuietRound(filled: true))
+            .fixedSize()
+            .accessibilityLabel("More")
+            .accessibilityIdentifier("service-menu")
         }
     }
 }
