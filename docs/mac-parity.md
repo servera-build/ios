@@ -47,8 +47,8 @@ Nothing on this page is half built in the app: a feature is either complete or l
 - **Widgets.** The iPhone's Status widget has no Mac build.
 - **Phone notifications pane.** Hidden on the Mac (it is the phone's); the Mac's own pane is
   Settings → This Mac.
-- **Drag and drop of files.** Compose files dropped on the New Project sheet, and logo
-  files dropped on the logo fields, are missing. (Canvas cards move with a plain drag.)
+- **Drag and drop of files.** Logo files dropped on the logo fields are missing. (Canvas cards move
+  with a plain drag.)
 - **The service Settings table of contents** beside the sections.
 - **Mac App Store build.** The app is distributed as a Developer ID disk image for now.
 
@@ -108,16 +108,11 @@ Web: `features/projects/ProjectsPage.tsx`, `app/HomeBar.tsx`. iPhone: `Installat
 
 ## 3. New project flows
 
-Web: `features/new/NewProjectPage.tsx`, `features/compose/*`, `features/projects/ImportRailwayDialog.tsx`. iPhone: `Home/HomeNewProject.swift`, `HomeComposeImport.swift`, `HomeRailwayImport.swift`.
+Web: `features/new/NewProjectPage.tsx`, `features/compose/*`, `features/projects/ImportRailwayDialog.tsx`. iPhone: `Home/HomeComposeImport.swift`, `HomeRailwayImport.swift`.
 
-The palette (repository, database with earlier majors, template catalog with categories, image with examples, bucket, Compose, Railway, empty project, "let your AI agent build it") is at parity. Gaps:
+Add is the dashboard's on both apps ([design.md](design.md), "Add"), but for connecting a first GitHub
+account, which opens the dashboard: GitHub wants a form sent from a browser. Gaps of the imports:
 
-- Compose import into an existing project: at parity on the Mac (the project's + menu and palette,
-  and a `.yml`/`.yaml` dropped on the canvas). The iPhone's + menu item still does nothing.
-- **Missing: drag and drop of the Compose file.**
-  - Web: a drop zone on the File tab (`ComposeImportPage.tsx` `onDrop`).
-  - iPhone: uses `fileImporter` only.
-  - *Mac note:* drag and drop is expected on a Mac.
 - **Partial: Compose editor.**
   - Web: the YAML is syntax-highlighted (`compose/yamlHighlight.tsx`) and Tab inserts two spaces.
   - iPhone: a plain text editor.
@@ -125,9 +120,6 @@ The palette (repository, database with earlier majors, template catalog with cat
 - **Partial: Compose preview.**
   - Web: the services are drawn as a canvas preview (`ComposePreviewCanvas.tsx`) and clicking one opens its inspector (`ComposeInspector.tsx`).
   - iPhone: shows a list and a sheet. *Mac note:* desktop layout only; the same data is shown.
-- **Keyboard (palette):**
-  - Web: arrow keys move through the rows, Enter picks, Esc or Backspace on an empty field goes back a level (`PaletteInput`), and Enter deploys a typed image.
-  - iPhone: none.
 
 ## 4. Project canvas
 

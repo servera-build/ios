@@ -123,9 +123,17 @@ private struct FrameDialogs: ViewModifier {
             .sheet(isPresented: Binding(get: { !wide && route.showingState }, set: { route.showingState = $0 })) { StateSheet() }
             .sheet(isPresented: Binding(get: { !wide && route.searching }, set: { route.searching = $0 })) { SearchDialog { route.searching = false } }
             .dialog(item: $route.asking, size: .small) { ServiceQuestionDialog(question: $0) }
-            .dialog(item: $route.adding, size: .large) { request in
-                if let project = route.place.project { AddDialog(project: model.open(project), start: request.start) }
+            .overlay {
+                if wide, let request = route.adding, let project = route.place.project {
+                    AddLayer(project: model.open(project), start: request.start) { route.adding = nil }.id(request.id)
+                }
             }
+            .animation(.panel, value: route.adding)
+            #if os(iOS)
+            .sheet(item: Binding(get: { wide ? nil : route.adding }, set: { route.adding = $0 })) { request in
+                if let project = route.place.project { AddSheet(project: model.open(project), start: request.start) }
+            }
+            #endif
     }
 }
 

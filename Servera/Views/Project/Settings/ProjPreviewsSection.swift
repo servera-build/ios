@@ -298,3 +298,35 @@ struct ProjPreviewsSection: View {
         }
     }
 }
+
+/// Repository addresses as the API takes them (lib/github.ts).
+enum ProjRepoRef {
+    /// owner/name, the way a GitHub repository is written.
+    private static let github = #"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$"#
+    private static let url = #"^https?://[^/\s?#]+/[^\s?#]+/[^\s?#]+$"#
+
+    /// owner/name for GitHub (from what may be its address), any other server's repository by its address.
+    static func name(_ repo: String) -> String {
+        var r = repo.trimmingCharacters(in: .whitespaces)
+        while r.hasSuffix("/") { r.removeLast() }
+        if let range = r.range(of: #"^https://(www\.)?github\.com/"#, options: [.regularExpression, .caseInsensitive]) {
+            r.removeSubrange(range)
+            if r.hasSuffix(".git") { r.removeLast(4) }
+        }
+        return r
+    }
+
+    static func isRef(_ repo: String) -> Bool {
+        let r = name(repo)
+        return r.range(of: github, options: .regularExpression) != nil || r.range(of: url, options: .regularExpression) != nil
+    }
+
+    /// How a repository reads: owner/name on GitHub, host/path elsewhere.
+    static func label(_ repo: String) -> String {
+        var r = name(repo).replacingOccurrences(of: #"^https?://"#, with: "", options: .regularExpression)
+        if r.hasSuffix(".git") { r.removeLast(4) }
+        return r
+    }
+
+    static func same(_ a: String, _ b: String) -> Bool { name(a).lowercased() == name(b).lowercased() }
+}

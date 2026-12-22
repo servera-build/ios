@@ -71,7 +71,9 @@ enum DSIcons: String, CaseIterable, Sendable {
     case eye
     case eyeOff
     case file
+    case fileCode2
     case fileCodeCorner
+    case filePen
     case filePlusCorner
     case fileText
     case fileUp
@@ -83,6 +85,7 @@ enum DSIcons: String, CaseIterable, Sendable {
     case folder
     case folderInput
     case folderPlus
+    case folders
     case form
     case forward
     case frame
@@ -113,9 +116,11 @@ enum DSIcons: String, CaseIterable, Sendable {
     case laptop
     case layers
     case layout
+    case layoutGrid
     case lineHeight
     case lineStyle
     case link
+    case link2
     case list
     case listChecks
     case listFilter
@@ -200,7 +205,9 @@ enum DSIcons: String, CaseIterable, Sendable {
     case text
     case textSelection
     case timer
+    case trainFront
     case trash
+    case trees
     case triangle
     case triangleAlert
     case triangleExclamationPoint
@@ -293,7 +300,9 @@ enum DSIcons: String, CaseIterable, Sendable {
         case .eye: [.path("M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"), .circle(12, 12, 3)]
         case .eyeOff: [.path("M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49"), .path("M14.084 14.158a3 3 0 0 1-4.242-4.242"), .path("M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"), .path("m2 2 20 20")]
         case .file: [.path("M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"), .path("M14 2v5a1 1 0 0 0 1 1h5")]
+        case .fileCode2: [.path("M4 12.15V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2h-3.35"), .path("M14 2v5a1 1 0 0 0 1 1h5"), .path("m5 16-3 3 3 3"), .path("m9 22 3-3-3-3")]
         case .fileCodeCorner: [.path("M4 12.15V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2h-3.35"), .path("M14 2v5a1 1 0 0 0 1 1h5"), .path("m5 16-3 3 3 3"), .path("m9 22 3-3-3-3")]
+        case .filePen: [.path("M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"), .path("M14 2v5a1 1 0 0 0 1 1h5"), .path("M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z")]
         case .filePlusCorner: [.path("M11.35 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v5.35"), .path("M14 2v5a1 1 0 0 0 1 1h5"), .path("M14 19h6"), .path("M17 16v6")]
         case .fileText: [.path("M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"), .path("M14 2v5a1 1 0 0 0 1 1h5"), .path("M10 9H8"), .path("M16 13H8"), .path("M16 17H8")]
         case .fileUp: [.path("M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"), .path("M14 2v5a1 1 0 0 0 1 1h5"), .path("M12 12v6"), .path("m15 15-3-3-3 3")]
@@ -305,6 +314,7 @@ enum DSIcons: String, CaseIterable, Sendable {
         case .folder: [.path("M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z")]
         case .folderInput: [.path("M2 13h8"), .path("M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"), .path("m7 16 3-3-3-3")]
         case .folderPlus: [.path("M12 10v6"), .path("M9 13h6"), .path("M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z")]
+        case .folders: [.path("M20 5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2.5a1.5 1.5 0 0 1 1.2.6l.6.8a1.5 1.5 0 0 0 1.2.6z"), .path("M3 8.268a2 2 0 0 0-1 1.738V19a2 2 0 0 0 2 2h11a2 2 0 0 0 1.732-1")]
         case .form: [.path("M4 14h6"), .path("M4 2h10"), .rect(4, 18, 16, 4, 1), .rect(4, 6, 16, 4, 1)]
         case .forward: [.path("m15 17 5-5-5-5"), .path("M4 18v-2a4 4 0 0 1 4-4h12")]
         case .frame: [.path("M22 6L2 6"), .path("M22 18L2 18"), .path("M6 2L6 22"), .path("M18 2L18 22")]
@@ -335,9 +345,11 @@ enum DSIcons: String, CaseIterable, Sendable {
         case .laptop: [.path("M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"), .path("M20.054 15.987H3.946")]
         case .layers: [.path("M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"), .path("M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"), .path("M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17")]
         case .layout: [.rect(3, 3, 18, 18, 2), .path("M3 9h18"), .path("M9 21V9")]
+        case .layoutGrid: [.rect(3, 3, 7, 7, 1), .rect(14, 3, 7, 7, 1), .rect(14, 14, 7, 7, 1), .rect(3, 14, 7, 7, 1)]
         case .lineHeight: [.path("M15 14H9"), .path("M21 21H3"), .path("M21 3H3"), .path("m8 16 3.453-7.648a.6.6 0 0 1 1.094.001L16 16")]
         case .lineStyle: [.path("M11 5h2"), .path("M15 12h6"), .path("M19 5h2"), .path("M3 12h6"), .path("M3 19h18"), .path("M3 5h2")]
         case .link: [.path("m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13"), .path("m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11"), .path("m9 15 6-6")]
+        case .link2: [.path("M9 17H7A5 5 0 0 1 7 7h2"), .path("M15 7h2a5 5 0 1 1 0 10h-2"), .path("M8 12L16 12")]
         case .list: [.path("M3 5h.01"), .path("M3 12h.01"), .path("M3 19h.01"), .path("M8 5h13"), .path("M8 12h13"), .path("M8 19h13")]
         case .listChecks: [.path("M13 5h8"), .path("M13 12h8"), .path("M13 19h8"), .path("m3 17 2 2 4-4"), .path("m3 7 2 2 4-4")]
         case .listFilter: [.path("M2 5h20"), .path("M6 12h12"), .path("M9 19h6")]
@@ -422,7 +434,9 @@ enum DSIcons: String, CaseIterable, Sendable {
         case .text: [.path("M21 5H3"), .path("M15 12H3"), .path("M17 19H3")]
         case .textSelection: [.path("M14 21h1"), .path("M14 3h1"), .path("M19 3a2 2 0 0 1 2 2"), .path("M21 14v1"), .path("M21 19a2 2 0 0 1-2 2"), .path("M21 9v1"), .path("M3 14v1"), .path("M3 9v1"), .path("M5 21a2 2 0 0 1-2-2"), .path("M5 3a2 2 0 0 0-2 2"), .path("M7 12h10"), .path("M7 16h6"), .path("M7 8h8"), .path("M9 21h1"), .path("M9 3h1")]
         case .timer: [.path("M10 2L14 2"), .path("M12 14L15 11"), .circle(12, 14, 8)]
+        case .trainFront: [.path("M8 3.1V7a4 4 0 0 0 8 0V3.1"), .path("m9 15-1-1"), .path("m15 15 1-1"), .path("M9 19c-2.8 0-5-2.2-5-5v-4a8 8 0 0 1 16 0v4c0 2.8-2.2 5-5 5Z"), .path("m8 19-2 3"), .path("m16 19 2 3")]
         case .trash: [.path("M10 11v6"), .path("M14 11v6"), .path("M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"), .path("M3 6h18"), .path("M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2")]
+        case .trees: [.path("M10 10v.2A3 3 0 0 1 8.9 16H5a3 3 0 0 1-1-5.8V10a3 3 0 0 1 6 0"), .path("M7 16v6"), .path("M13 19v3"), .path("M12 19h8.3a1 1 0 0 0 .7-1.7L18 14h.3a1 1 0 0 0 .7-1.7L16 9h.2a1 1 0 0 0 .8-1.7L13 3l-1.4 1.5")]
         case .triangle: [.path("M13.73 4a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z")]
         case .triangleAlert: [.path("m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"), .path("M12 9v4"), .path("M12 17h.01")]
         case .triangleExclamationPoint: [.path("m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"), .path("M12 9v4"), .path("M12 17h.01")]
