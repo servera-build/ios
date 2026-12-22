@@ -168,7 +168,8 @@ private struct ComposeImportView: View {
     @ViewBuilder
     private func values(_ height: CGFloat) -> some View {
         if !work.variables.isEmpty {
-            ComposeValuesPane(variables: work.variables, typed: $work.typed, asked: work.asked, focus: $value, tallest: max(height * 0.45, 120))
+            ComposeValuesPane(variables: work.variables, typed: $work.typed, asked: work.asked, focus: $value, tallest: max(height * (wide ? 0.6 : 0.45), 120))
+                .onSubmit(press)
                 .transition(.opacity)
         }
     }

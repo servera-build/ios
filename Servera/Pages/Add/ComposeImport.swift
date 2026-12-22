@@ -22,6 +22,9 @@ final class ComposeImport {
     private(set) var problem: ComposeRemark?
     private(set) var remarks: [ComposeRemark] = []
     private(set) var reading = false
+    /// While its services are made they have their names in the project already: a plan read now would
+    /// name them anew.
+    private var importing = false
     /// There is a file: until then it is all the page asks for.
     private(set) var begun: Bool
 
@@ -117,10 +120,12 @@ final class ComposeImport {
         do {
             let answer: ComposePreview = try await client.post("/compose/preview", body: link.map { ComposeRequest(url: $0, projectId: into) } ?? now)
             guard now.content == content, !Task.isCancelled else { return }
+            if importing { reading = false; return }
             if link != nil { replace(answer.content, from: link) }
             take(answer, for: request)
         } catch {
             guard now == request, !Task.isCancelled else { return }
+            if importing { reading = false; return }
             fail(error, for: now)
         }
         reading = false
@@ -148,12 +153,20 @@ final class ComposeImport {
     /// Makes the project if it is a new one, and the services in it. Nil when the file as it is now cannot
     /// be read or leaves something open: then that is said before anything exists.
     func run(workspace: UUID?) async throws -> HomeCreated? {
-        do { return try await create(workspace: workspace) } catch where ImportFailure.isGone(error) {
+        importing = true
+        do {
+            let made = try await create(workspace: workspace)
+            // With a project made the page is left, and what it shows stays as it was until then.
+            if made == nil { importing = false }
+            return made
+        } catch {
+            importing = false
             // One made here is made anew by the next try; of a given one, reading the file again says so.
-            made = nil
-            guard into != nil else { throw error }
-            await read(again: true)
-            return nil
+            let gone = ImportFailure.isGone(error)
+            if gone { made = nil }
+            await read(again: gone && into != nil)
+            if gone, into != nil { return nil }
+            throw error
         }
     }
 
