@@ -330,7 +330,7 @@ private struct SearchLayer: View {
                     .frame(width: min(640, max(320, window.size.width - 32)), height: min(full, max(200, window.size.height - top - 16)))
             }
         }
-        .transition(.asymmetric(insertion: .scale(scale: 0.97, anchor: .top).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 }
 

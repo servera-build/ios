@@ -53,7 +53,7 @@ struct RecentlyDeletedDialog: View {
 
     /// Another one of the same name was deleted here too.
     private func twin(_ item: DeletedList.Item) -> Bool {
-        items.contains { $0.id != item.id && $0.kind == item.kind && $0.name == item.name && $0.projectId == item.projectId }
+        items.contains { $0.id != item.id && $0.kind == item.kind && $0.name == item.name && ($0.projectId == item.projectId || item.kind == "project") }
     }
 
     private func putBack(_ item: DeletedList.Item) {
@@ -187,10 +187,9 @@ struct DeletedNews: ViewModifier {
             if route.dialog == .deleted { return }
             for item in now.items where item.deletedAt > last && concerns(item) && (item.byToken == true || item.deletedBy != session.user?.name) {
                 let what = item.kind == "project" ? item.name : "\(item.name) in \(item.project)"
-                toasts.show("\(what) was deleted\(item.by)", tone: .neutral, action: "Put Back") {
+                notes[item.id] = toasts.show("\(what) was deleted\(item.by)", tone: .neutral, news: true, action: "Put Back") {
                     Task { await model.putBack(item.id, name: item.name, toasts: toasts) }
                 }
-                notes[item.id] = toasts.notes.last?.id
             }
         }
     }
