@@ -98,6 +98,7 @@ struct InstallationFrame: View {
         #endif
         app.errand = nil
         route.go(to: errand.place)
+        if errand.showsState { route.showingState = true }
     }
 
     private func ask() {

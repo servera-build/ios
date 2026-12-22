@@ -29,7 +29,7 @@ for m in re.finditer(r"export \{([^}]*)\} from '\./icons/([\w-]+)\.mjs'", (lucid
 
 # Every member the sources name that is also an icon; a few that are something else come along.
 used = set()
-for folder in ("Servera", "Mac", "Shared"):
+for folder in ("Servera", "Mac", "Shared", "ServeraWidgets"):
     for f in (app / folder).rglob("*.swift"):
         if not f.name.endswith(".generated.swift"):
             used |= set(re.findall(r"\.`?([a-z][A-Za-z0-9]*)`?\b", f.read_text()))

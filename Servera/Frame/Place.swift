@@ -240,6 +240,10 @@ extension Place {
     }
 
     init(_ destination: Destination) {
+        if let address = destination.address.flatMap(URL.init(string:)), let place = Place(address: address) {
+            self = place
+            return
+        }
         self.init()
         project = destination.projectID
         environment = destination.environmentID

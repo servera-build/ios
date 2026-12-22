@@ -95,7 +95,7 @@ of the main repository).
 
 The dashboard's, drawn as shapes: `Icon(.search)`. Using a new name is enough:
 `scripts/sync-icons.py ../servera` finds it in the code and adds the drawing. System symbols are used
-only where the system draws them itself (share sheet, Live Activity).
+only where the system draws them itself (the share sheet).
 
 ## The map
 
@@ -114,6 +114,15 @@ What can be done to a service is written once (`ServiceAction`) and shown wherev
 page, its card's menu, the Mac's menu bar, Search. An action answers where it was pressed; what cannot
 be taken back asks first and says what is lost and what stays. On a phone an action that changes what
 is online asks for Face ID, if the person wants it to.
+
+## While the app is closed
+
+Widgets, Live Activities, notifications and the Mac's menu bar say the same words as the bar: "All
+fine", "2 need you", "api is down", "api is deploying", "api is live". Trouble comes first and names
+the thing, not its project; each line opens the place where it is mended. A deploy is a ring round the
+mark: amber while it works, closed and green with a check when it is live, red where it stopped. Where
+the system takes the colours away (the Lock Screen, tinted and clear Home Screens) the same picture
+holds by shape alone: a check, a number, a full dot or an open one.
 
 ## What only one of them has
 
