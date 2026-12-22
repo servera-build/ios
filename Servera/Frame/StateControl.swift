@@ -61,7 +61,7 @@ struct StateLayer: View {
 
     var body: some View {
         FloatLayer(alignment: .topTrailing, inset: EdgeInsets(top: Self.under, leading: 12, bottom: 12, trailing: Self.after)) { route.showingState = false } content: {
-            UpTo(height: 560) { ScrollView { StateList { route.showingState = false } }.scrollBounceBehavior(.basedOnSize) }
+            UpTo(height: 560) { ScrollView { StateList { route.showingState = false } }.scrollBounceBehavior(.basedOnSize).modifier(GoesOn()) }
                 .frame(width: 460)
         }
     }
@@ -81,6 +81,24 @@ struct UpTo: Layout {
     }
 }
 
+/// A list longer than its room fades at the foot, until its end is in sight.
+private struct GoesOn: ViewModifier {
+    @State private var more = false
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY < $0.contentSize.height - 8 } action: { more = $1 }
+            .mask {
+                VStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .black.opacity(more ? 0 : 1)], startPoint: .top, endPoint: .bottom).frame(height: 36)
+                }
+                .ignoresSafeArea()
+                .animation(.press, value: more)
+            }
+    }
+}
+
 /// The list as a phone's sheet, as tall as what is in it.
 struct StateSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -93,6 +111,7 @@ struct StateSheet: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
+        .modifier(GoesOn())
         #if os(iOS)
         .presentationDetents([.height(min(height, 640))])
         .presentationDragIndicator(.visible)
