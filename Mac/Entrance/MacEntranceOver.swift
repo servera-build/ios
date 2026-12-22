@@ -46,7 +46,7 @@ struct MacSetupWords: View {
                 }
             }
             .rise(0, after: run.step == .download ? 0.75 : 0.1)
-            if run.step < .account { Button("Back", action: leave).buttonStyle(QuietWord()).padding(.leading, -6).rise(1, after: 0.8) }
+            if run.step < .account { BackWord(action: leave).padding(.leading, -6).rise(1, after: 0.8) }
         }
         .id(run.step)
         .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.2))))
@@ -90,7 +90,7 @@ struct MacSetupWords: View {
             HStack(spacing: 8) {
                 Button("Try Again") { home.tryAgain() }.buttonStyle(.pill(.primary, .tall)).keyboardShortcut(.defaultAction).padding(.trailing, 6)
                 Button(copied ? "Copied" : "Copy Details", action: copy).buttonStyle(QuietWord())
-                Button("Back", action: leave).buttonStyle(QuietWord())
+                BackWord(action: leave)
                 if home.exists { RemoveThisMac(home: home) }
             }
             .fixedSize()
@@ -265,7 +265,7 @@ private struct MacDropLayer: View {
                     .padding(.top, 8)
                     .rise(1, after: 1.1)
                 HStack(spacing: 8) {
-                    Button("Choose Folder…") { choosing = true }.buttonStyle(.pill(.primary)).accessibilityIdentifier("choose-folder")
+                    Button("Choose Folder…") { choosing = true }.buttonStyle(.pill(.primary)).keyboardShortcut(.defaultAction).accessibilityIdentifier("choose-folder")
                     Button("Something Else") { run.somethingElse() }.buttonStyle(.pill())
                 }
                 .padding(.top, 26)

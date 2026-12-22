@@ -8,6 +8,8 @@ final class PhoneStage: EntranceScene {
     var changed: (() -> Void)?
     var page: CGImage? { nil }
     var reduced = false { didSet { changed?() } }
+    /// The camera's page lies over it.
+    var covered = false { didSet { changed?() } }
     /// Where the mark may stand, and where the words do.
     var room = CGRect.zero { didSet { if room != oldValue { changed?() } } }
     var words = CGRect.zero { didSet { if words != oldValue { changed?() } } }
@@ -22,7 +24,7 @@ final class PhoneStage: EntranceScene {
     /// The next time it shows is a first time again.
     func end() { born = 0 }
 
-    var still: Bool { reduced && CACurrentMediaTime() > born + 0.6 }
+    var still: Bool { covered || reduced && CACurrentMediaTime() > born + 0.6 }
     func moving(at now: Double) -> Bool { now < born + 6 }
 
     func picture(size: CGSize, scale: CGFloat, dark: Bool, at now: Double) -> EntrancePicture? {

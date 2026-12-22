@@ -91,6 +91,7 @@ enum MacSignIn {
     private static func call<T: Decodable, B: Encodable>(_ session: URLSession, _ server: URL, _ method: String, _ path: String, _ body: B?) async throws -> T {
         var request = URLRequest(url: server.appending(path: "/api/v1" + path))
         request.httpMethod = method
+        request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -101,7 +102,13 @@ enum MacSignIn {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            throw APIError(status: 0, message: "\(server.host() ?? "The installation") could not be reached.")
+            let own = ["127.0.0.1", "localhost"].contains(server.host() ?? "")
+            switch (error as? URLError)?.code {
+            case .notConnectedToInternet where !own: throw APIError(status: 0, message: "This Mac is offline.")
+            case .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot:
+                throw APIError(status: 0, message: "The certificate of this address is not valid.")
+            default: throw APIError(status: 0, message: "\(server.host() ?? "The installation") could not be reached.")
+            }
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
