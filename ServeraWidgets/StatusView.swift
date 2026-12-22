@@ -46,7 +46,7 @@ struct StatusView: View {
     }
 
     @ViewBuilder private var name: some View {
-        if let name = glance.name { Text(name).scaledFont(12, .medium).foregroundStyle(ink(.fgSubtle)).lineLimit(1).truncationMode(.middle) }
+        if let name = glance.name { Text(name).scaledFont(12, .medium).foregroundStyle(ink(.fgSubtle)).lineLimit(1).minimumScaleFactor(0.8).truncationMode(.middle) }
     }
 
     /// Too narrow for the name between the mark and the lamp: it has the line over the words.
