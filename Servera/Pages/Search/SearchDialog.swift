@@ -10,6 +10,7 @@ struct SearchDialog: View {
     @Environment(Session.self) private var session
     @Environment(Route.self) private var route
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var letters
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     #endif
@@ -68,7 +69,8 @@ struct SearchDialog: View {
             #endif
         }
         .padding(.horizontal, 20)
-        .frame(height: 64)
+        .padding(.top, letters.isAccessibilitySize ? 12 : 0)
+        .frame(minHeight: 64)
         .onChange(of: text) { choice.reset() }
     }
 

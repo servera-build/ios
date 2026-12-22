@@ -133,7 +133,8 @@ private struct MapNode: View {
         // The part above the volume, where the map has the name; type and mark shrink with the card.
         let face = s.volume == true ? (size.height * MapLayout.cardHeight / MapLayout.withVolume).rounded() : size.height
         let beside = min(16, max(12, size.width * 0.15), face * 0.68)
-        let type = zip(Self.types, Self.widths(of: s.name)).first { size.width >= beside + $0 / 2 + $1 + 10 }?.0
+        // Below that even the shortest name crowds its mark, and would be the only one on its map.
+        let type = size.width < 46 ? nil : zip(Self.types, Self.widths(of: s.name)).first { size.width >= beside + $0 / 2 + $1 + 10 }?.0
         let icon = type == nil ? min(20, size.width * 0.6, face * 0.68) : beside
         let shape = RoundedRectangle(cornerRadius: max(5, min(9, size.height * 0.24)), style: .continuous)
         return VStack(spacing: 0) {
