@@ -62,7 +62,7 @@ struct PlaceTests {
         let service = "\(Self.at)?service=\(Self.service)"
         #expect(try place(service) == Place(project: Self.project, service: Self.service))
         for tab in ServicePlace.allCases { #expect(try place("\(service)&tab=\(tab.rawValue)").servicePlace == tab) }
-        for (name, tab) in [("bucket", ServicePlace.files), ("database", .data), ("metrics", .overview)] {
+        for (name, tab) in [("bucket", ServicePlace.overview), ("files", .overview), ("database", .data), ("metrics", .overview)] {
             #expect(try place("\(service)&tab=\(name)").servicePlace == tab, "\(name)")
         }
         let deployment = try place("\(service)&deployment=\(Self.other)")

@@ -210,7 +210,7 @@ struct TimeChart: View {
     private func edges(_ plot: Plot) -> some View {
         SwiftUI.Canvas { context, _ in
             func say(_ words: String, _ at: CGPoint, _ anchor: UnitPoint) {
-                context.draw(self.words(context, words), at: at, anchor: anchor)
+                context.draw(Text(words).font(.step(.micro)).monospacedDigit().foregroundStyle(.fgSubtle), at: at, anchor: anchor)
             }
             for y in [plot.top, plot.top + plot.tall] {
                 context.fill(Path(CGRect(x: 0, y: y.rounded() - 0.5, width: plot.width, height: 1)), with: .style(Ink.border))
