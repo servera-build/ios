@@ -20,71 +20,65 @@ private struct PathMenu<Content: View>: View {
     }
 }
 
-/// What the installation is called here: alone in one workspace of one installation it is only
-/// "Servera"; with more of either, or an invitation, a menu.
+/// The workspace at the start of the path (ADR 0042). Someone alone in the only one sees the product's
+/// name; a second workspace, another person, an invitation or another installation makes it a menu.
 struct WorkspaceMenu: View {
     @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
     @Environment(InstallationModel.self) private var model
     @Environment(Route.self) private var route
-    @Environment(Toasts.self) private var toasts
-
-    private var several: Bool { session.workspaces.count > 1 || !session.invitations.isEmpty }
 
     var body: some View {
-        if several || app.installations.count > 1 {
-            PathMenu(label: PathLabel(several ? session.workspace?.name ?? "" : model.installation.title, menu: true,
-                                      image: session.invitations.isEmpty ? nil : AnyView(Dot(.change, label: "Invitation"))),
-                     hint: "Workspace") {
+        let shared = session.workspaces.count > 1 || !session.invitations.isEmpty || session.alone == false
+        let others = app.installations.count > 1
+        if shared || others {
+            let workspace = shared ? session.workspace : nil
+            PathMenu(label: PathLabel(workspace?.name ?? model.installation.title, menu: true, news: !session.invitations.isEmpty,
+                                      image: (workspace?.logo).flatMap { $0.isEmpty ? nil : $0 }.map { AnyView(ProjectLogo(address: $0, installation: model.installation, size: 20)) }),
+                     hint: workspace == nil ? "Installation" : "Workspace") {
                 if !session.invitations.isEmpty {
-                    Section("Invitations") {
-                        ForEach(session.invitations) { invitation in
-                            Menu(invitation.workspace ?? "Workspace") {
-                                Button("Join") { Task { await answer(invitation, join: true) } }
-                                Button("Decline", role: .destructive) { Task { await answer(invitation, join: false) } }
-                            }
-                        }
-                    }
+                    Section { ForEach(session.invitations) { invitation in Button("Join \(invitation.workspace ?? "Workspace")…") { route.dialog = .invitation(invitation) } } }
                 }
-                if session.workspaces.count > 1 {
-                    Section("Workspaces") {
-                        ForEach(session.workspaces) { workspace in
-                            Toggle(isOn: chosen(workspace.id == session.workspace?.id) { session.workspaceID = workspace.id }) {
-                                Text(workspace.name)
-                                if let projects = model.projects(in: workspace.id) { Text(Format.plural(projects.count, "project")) }
-                            }
-                        }
-                    }
-                }
-                if app.installations.count > 1 {
-                    Section("Installations") {
-                        ForEach(app.installations) { other in
-                            Toggle(other.title, isOn: chosen(other.id == model.installation.id) { app.select(other.id) })
-                        }
-                    }
-                }
+                // Alone in one workspace, there is none to choose.
+                if shared { Section { WorkspaceChoice() } }
+                if others { Section(shared ? "Installations" : "") { InstallationChoice() } }
                 Section {
-                    Button("People…") { route.open(settings: .people) }
+                    if shared, session.workspace != nil { Button("People") { route.open(settings: .people) } }
+                    // Workspaces run on the installation's servers: its administrator makes them.
+                    if session.isAdmin { Button("New Workspace…") { route.dialog = .newWorkspace } }
                 }
             }
         } else {
-            PathLabel("Servera")
+            // Until it is known who else is here, nothing: the name would be replaced by another.
+            PathLabel("Servera").opacity(session.alone == nil ? 0 : 1).animation(.surface, value: session.alone)
         }
     }
+}
 
-    private func answer(_ invitation: Session.Invitation, join: Bool) async {
-        struct Accepted: Decodable, Sendable { let workspaceId: UUID }
-        let path = "/me/invites/\(invitation.id.uuidString)"
-        do {
-            if join {
-                let accepted: Accepted = try await session.client.call("POST", "\(path)/accept", body: Empty())
-                await session.load()
-                session.workspaceID = accepted.workspaceId
-            } else {
-                try await session.client.send("POST", "\(path)/decline")
-                await session.load()
-            }
-        } catch { toasts.fail(error) }
+/// The workspaces of the installation, with a check at the one in view.
+struct WorkspaceChoice: View {
+    @Environment(Session.self) private var session
+    @Environment(Route.self) private var route
+
+    var body: some View {
+        ForEach(session.workspaces) { workspace in
+            Toggle(workspace.name, isOn: chosen(workspace.id == session.workspace?.id) {
+                session.workspaceID = workspace.id
+                route.home()
+            })
+        }
+    }
+}
+
+/// The installations this device knows.
+struct InstallationChoice: View {
+    @Environment(AppModel.self) private var app
+    @Environment(InstallationModel.self) private var model
+
+    var body: some View {
+        ForEach(app.installations) { other in
+            Toggle(other.title, isOn: chosen(other.id == model.installation.id) { app.select(other.id) })
+        }
     }
 }
 
@@ -94,11 +88,12 @@ func chosen(_ on: Bool, _ choose: @escaping () -> Void) -> Binding<Bool> {
     Binding(get: { on }, set: { _ in if !on { choose() } })
 }
 
-/// The project in view, with the others of its workspace.
+/// The project in view, with the others of its workspace in the order they stand on Projects.
 struct ProjectMenu: View {
     let project: ProjectModel
     let name: String
     @Environment(InstallationModel.self) private var model
+    @Environment(Session.self) private var session
     @Environment(Route.self) private var route
 
     var body: some View {
@@ -107,14 +102,16 @@ struct ProjectMenu: View {
             AnyView(ProjectLogo(address: $0, installation: model.installation, size: 20))
         }), hint: "Project") {
             Section {
-                ForEach((model.projects(in: this?.workspaceId) ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) { other in
+                ForEach((model.projects(in: this?.workspaceId) ?? []).byUse) { other in
                     Toggle(isOn: chosen(other.id == project.id) { route.open(project: other.id, at: route.place.projectPlace) }) {
                         Text(other.name)
                         if let text = ProjectNote(other).text { Text(text) }
                     }
                 }
             }
-            Section { Button("New Project…") { route.show(.newProject) } }
+            if session.workspaces.first(where: { $0.id == this?.workspaceId })?.role != "viewer" {
+                Section { Button("New Project") { route.show(.newProject) } }
+            }
         }
     }
 }
@@ -152,18 +149,26 @@ struct ServiceMenu: View {
     let place: Place
     @Environment(Route.self) private var route
     @Environment(InstallationModel.self) private var model
+    @Environment(\.isTight) private var tight
 
     var body: some View {
         let volume = project.item(volume: place.volume), item = project.item(place.service)
         let preview = model.preview(place.service, in: project.id)
         let name = volume.flatMap { v in v.volumes?.first { $0.id == place.volume }?.name } ?? item?.service.name ?? preview?.name ?? ""
-        PathMenu(label: PathLabel(name, menu: true, image: volume != nil ? AnyView(Icon(.hardDrive, size: 18))
-            : item.map { AnyView(ServiceIcon($0, size: 20)) } ?? preview.map { AnyView(ServiceIcon($0, size: 20)) }), hint: "Service") {
-            ForEach((project.services ?? []).sorted { $0.service.name.localizedStandardCompare($1.service.name) == .orderedAscending }) { other in
-                Toggle(isOn: chosen(other.id == place.service) { route.open(service: other.id, at: route.place.servicePlace) }) {
-                    Text(other.service.name)
-                    // Only what is not as it should be needs a word.
-                    if other.condition.word.tone != .success { Text(other.condition.word.label) }
+        // In a small window its room goes to the name.
+        let image = tight ? nil : volume != nil ? AnyView(Icon(.hardDrive, size: 18)) : item.map { AnyView(ServiceIcon($0, size: 20)) } ?? preview.map { AnyView(ServiceIcon($0, size: 20)) }
+        let others = project.services ?? []
+        // Alone in its project, it is only its name.
+        if others.count < 2 {
+            PathLabel(name, image: image)
+        } else {
+            PathMenu(label: PathLabel(name, menu: true, image: image), hint: volume == nil ? "Service" : "Volume") {
+                ForEach(others.sorted { $0.service.name.localizedStandardCompare($1.service.name) == .orderedAscending }) { other in
+                    Toggle(isOn: chosen(volume == nil && other.id == place.service) { route.open(service: other.id, at: route.place.servicePlace) }) {
+                        Text(other.service.name)
+                        // Only what is not as it should be needs a word.
+                        if other.condition.word.tone == .danger || other.condition.word.tone == .warning { Text(other.condition.word.label) }
+                    }
                 }
             }
         }

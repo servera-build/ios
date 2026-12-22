@@ -48,6 +48,8 @@ hand. It has no ground of its own; what scrolls under it fades out.
   buttons stand in line with it, and full screen works as in any app.
 - **On a phone** the places float at the foot in one pill of glass, where the thumb is. The logo
   stands at the root only; everywhere else an arrow stands in its place.
+- Where a window is narrower than `Size.roomy`, an arrow stands for the names above the open one and the
+  state is a dot with its count.
 - Menus are the system's own, with words and no icons.
 - The list behind the state, and Search, lie over the page on a wide window
   (`FloatLayer`) and are sheets on a phone.
@@ -171,6 +173,14 @@ mark: amber while it works, closed and green with a check when it is live, red w
 the system takes the colours away (the Lock Screen, tinted and clear Home Screens) the same picture
 holds by shape alone: a check, a number, a full dot or an open one.
 
+## Search
+
+⌘K on the Mac, the magnifier in the bar on both. It finds what has a name, every place and every
+setting by the words people use, and does what the open page offers. Its index, words and order are the
+dashboard's (`web/src/features/search`), kept free of views in `Servera/Pages/Search/`. After a change
+there, change them here and run `tools/search/check.sh`: it tries them with the cases of the dashboard's
+tests, without building the app.
+
 ## What only one of them has
 
 **Mac**: several windows; the menu bar and its keys; a folder dropped on a window; the item in the menu
@@ -188,7 +198,8 @@ A development build opens any page without a person:
 | `-demo YES` | Opens the demo ([demo.md](demo.md)) |
 | `-server http://127.0.0.1:8080 -token srv_…` | Opens that installation for this launch, without pairing |
 | `-at "/projects/storefront?service=api&tab=logs"` | Opens a place by the dashboard's address; names work too |
-| `-show search`, `add`, `state` or `shortcuts` | Opens that |
+| `-show search`, `add`, `state`, `shortcuts`, `deleted`, `new-workspace` or `sign-out` | Opens that |
+| `-cookie "needs=many"` | Sent with every request, for a server of made-up data |
 | `-look dark` | iPhone: the dark appearance |
 | `-macAppearance dark`, `-macSize 1440x900` | Mac: the appearance, the window's size |
 | `-macQuiet YES` | Mac: no Dock icon, and the window stays behind everything, for pictures |

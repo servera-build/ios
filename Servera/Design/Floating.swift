@@ -249,6 +249,8 @@ struct FloatLayer<Content: View>: View {
                 .clipShape(.rect(cornerRadius: Corner.panel, style: .continuous))
                 .background { RoundedRectangle(cornerRadius: Corner.panel, style: .continuous).fill(.surface).depth(.float, radius: Corner.panel) }
                 .onOver()
+                // Leaving, it fades as one: its shadow does not show through it.
+                .compositingGroup()
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
                 .padding(inset)

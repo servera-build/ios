@@ -15,7 +15,7 @@ import SwiftUI
 enum DebugStart {
     static func follow(_ route: Route, _ model: InstallationModel) async {
         let defaults = UserDefaults.standard
-        if let text = defaults.string(forKey: "at"), let place = await named(text, model) { route.go(to: place) }
+        if let text = defaults.string(forKey: "at"), let place = await named(text, model) { route.go(to: place); try? await Task.sleep(for: .milliseconds(300)) }
         switch defaults.string(forKey: "show") {
         case "search": route.searching = true
         case "add": route.add()
@@ -23,6 +23,9 @@ enum DebugStart {
         case "shortcuts": route.showingShortcuts = true
         case "stop": ask(.stop, route)
         case "delete": ask(.delete, route)
+        case "deleted": route.dialog = .deleted
+        case "new-workspace": route.dialog = .newWorkspace
+        case "sign-out": route.dialog = .signOut
         default: break
         }
     }

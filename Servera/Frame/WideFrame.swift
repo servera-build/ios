@@ -4,6 +4,7 @@ import SwiftUI
 struct WideFrame: View {
     @Environment(Route.self) private var route
     @Environment(InstallationModel.self) private var model
+    @Environment(\.isTight) private var tight
 
     var body: some View {
         let place = route.place
@@ -27,11 +28,8 @@ struct WideFrame: View {
         #if os(macOS)
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .toolbar {
-            ToolbarItem(placement: .navigation) { BarPath(place: place).fixedSize() }.sharedBackgroundVisibility(.hidden)
-            ToolbarItem(placement: .principal) { BarPlaces(place: place) }.sharedBackgroundVisibility(.hidden)
-            ToolbarItem(placement: .primaryAction) { BarActions(place: place).fixedSize() }.sharedBackgroundVisibility(.hidden)
-        }
+        // The window measures an item when it comes: with other room, other items.
+        .toolbar { if tight { bar(place) } else { bar(place) } }
         #else
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 8) {
@@ -45,6 +43,15 @@ struct WideFrame: View {
         }
         #endif
     }
+
+    #if os(macOS)
+    @ToolbarContentBuilder
+    private func bar(_ place: Place) -> some ToolbarContent {
+        ToolbarItem(placement: .navigation) { BarPath(place: place).fixedSize() }.sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .principal) { BarPlaces(place: place) }.sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .primaryAction) { BarActions(place: place).fixedSize() }.sharedBackgroundVisibility(.hidden)
+    }
+    #endif
 }
 
 #if os(iOS)

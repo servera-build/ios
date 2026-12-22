@@ -19,6 +19,8 @@ final class Route {
     var asking: ServiceQuestion?
     /// The list of what needs someone is open.
     var showingState = false
+    /// A dialog that belongs to no page (FrameDialog).
+    var dialog: FrameDialog?
     /// The list of shortcuts is open.
     var showingShortcuts = false
 

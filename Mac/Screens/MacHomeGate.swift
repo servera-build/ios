@@ -17,7 +17,7 @@ struct MacHomeGate<Content: View>: View {
         } else {
             MacHomeClosed(installation: installation, home: home, host: host)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(DS.bg)
+                .background(.bg)
                 .navigationTitle("This Mac")
         }
     }
@@ -29,32 +29,33 @@ private struct MacHomeClosed: View {
     let home: MacHome
     let host: HostClient
     @Environment(AppModel.self) private var model
-    @State private var busy = false
     @State private var failure: String?
     @State private var connecting = false
 
     private var others: [Installation] { model.installations.filter { $0.id != installation.id } }
 
     var body: some View {
-        VStack(spacing: 0) {
-            DSIcon(.laptop, size: 32, stroke: 1.5).foregroundStyle(DS.fgMuted)
-            Text(title).ds(DS.Text.title, .semibold, tracking: -0.01).foregroundStyle(DS.fg).padding(.top, 20)
-            if let detail {
-                Text(detail).ds(DS.Text.body).foregroundStyle(DS.fgMuted).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.top, 4)
+        VStack(spacing: 24) {
+            VStack(spacing: 8) {
+                Text(title).type(.heading, .semibold).foregroundStyle(.fg)
+                if let detail {
+                    Text(detail).type(.body).foregroundStyle(.fgMuted)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                }
             }
-            action.padding(.top, 20)
+            .multilineTextAlignment(.center)
+            action
             // The window has nothing else while it is off: the way to another one, and out.
-            VStack(spacing: 12) {
-                ForEach(others) { other in MacQuietLink(title: other.title) { model.select(other.id) } }
-                MacQuietLink(title: "Connect Another Installation…") { connecting = true }
+            VStack(spacing: 0) {
+                ForEach(others) { other in Button("Open \(other.title)") { model.select(other.id) } }
+                Button("Connect Another…") { connecting = true }
                 if allowed, !gone, phase == .stopped || phase == .failed { MacHomeRemove(home: home) }
             }
-            .padding(.top, 32)
+            .buttonStyle(.pill(.ghost))
         }
-        .frame(maxWidth: 400)
+        .frame(maxWidth: 440)
         .sheet(isPresented: $connecting) {
-            MacConnectAnother { connecting = false }
+            ConnectAnother { connecting = false }
         }
     }
 
@@ -85,22 +86,17 @@ private struct MacHomeClosed: View {
 
     @ViewBuilder private var action: some View {
         if !allowed {
-            DSButton("Open Login Items", variant: .primary) {
+            Button("Open Login Items") {
                 home.register()
                 host.openLoginItems()
             }
+            .buttonStyle(.pill(.primary))
         } else if gone {
-            DSButton("Remove from App", variant: .outline) { model.forget(installation.id) }
+            Button("Remove from App") { model.forget(installation.id) }.buttonStyle(.pill(.primary))
         } else if phase == .stopped || phase == .failed {
-            DSButton("Start", variant: .primary, loading: busy) {
-                busy = true
-                Task {
-                    failure = await home.setRunning(true)
-                    busy = false
-                }
-            }
+            WorkButton("Start", .primary) { failure = await home.setRunning(true) }
         } else {
-            DSSpinner()
+            Spinner().foregroundStyle(.fgSubtle).frame(height: 36)
         }
     }
 }

@@ -23,6 +23,8 @@ enum Size {
     static let icon: CGFloat = 18
     /// From this width on a page is a laptop's: the places in the bar, words beside panes.
     static let wide: CGFloat = 700
+    /// From here on the bar has room for every name of the path and the state's words.
+    static let roomy: CGFloat = 1100
 }
 
 /// How wide the content is: a column to read, more for what stands side by side, or all of it.

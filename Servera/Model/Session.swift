@@ -44,6 +44,8 @@ final class Session {
     private(set) var workspaces: [Workspace] = []
     private(set) var invitations: [Invitation] = []
     private(set) var baseDomain: String?
+    /// Nobody else is in the workspace in view; nil until it is known.
+    private(set) var alone: Bool?
     var workspaceID: UUID? {
         didSet { UserDefaults.standard.set(workspaceID?.uuidString, forKey: storeKey) }
     }
@@ -70,5 +72,12 @@ final class Session {
         invitations = me.invitations ?? []
         baseDomain = me.baseDomain
         if workspace?.id != workspaceID { workspaceID = workspace?.id }
+        struct People: Decodable, Sendable {
+            struct Person: Decodable, Sendable {}
+            let members: [Person]?
+        }
+        guard let id = workspace?.id else { alone = true; return }
+        let people: People? = try? await client.get("/workspaces/\(id.uuidString)/members")
+        alone = (people?.members?.count ?? 1) < 2
     }
 }

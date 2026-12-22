@@ -15,7 +15,7 @@ enum WayBack: Equatable {
 }
 
 /// GET /deleted: what was deleted and is still kept.
-struct DeletedList: Decodable, Sendable {
+struct DeletedList: Decodable, Sendable, Equatable {
     struct Item: Decodable, Sendable, Identifiable, Hashable {
         let id: UUID
         /// project, environment, service or volume.
@@ -31,6 +31,11 @@ struct DeletedList: Decodable, Sendable {
         let deletedBy: String?
         /// Done with one of that person's tokens, by a script or an agent.
         let byToken: Bool?
+        /// What its volumes hold.
+        let bytes: Int64?
+
+        /// " by Ada", or " with Ada's token" when a script or an agent did it in that person's name.
+        var by: String { deletedBy.map { byToken == true ? " with \($0)'s token" : " by \($0)" } ?? "" }
     }
     let keepHours: Int
     let items: [Item]
@@ -61,8 +66,11 @@ extension InstallationModel {
         struct Answer: Decodable, Sendable { let notes: [String]? }
         do {
             let answer: Answer = try await installation.client().call("POST", "/deleted/\(id.uuidString)/restore")
-            toasts.show((["\(name) is back."] + (answer.notes ?? [])).joined(separator: " "))
-            await load()
+            let notes = answer.notes ?? []
+            toasts.show(notes.isEmpty ? "\(name) is back" : (["\(name) is back."] + notes).joined(separator: " "))
+            async let projects: Void = load()
+            async let deleted: Void = loadDeleted()
+            _ = await (projects, deleted)
         } catch { toasts.fail(error) }
     }
 }
