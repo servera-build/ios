@@ -13,8 +13,9 @@ struct KeyRow<Keys: View>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ScrollView(.horizontal) { HStack(spacing: 6) { keys }.padding(.horizontal, 12) }.scrollIndicators(.hidden)
-            IconButton(.chevronDown, "Hide Keyboard", size: 20, action: hide).padding(.trailing, 6)
+            // Tight enough that the narrowest phone shows all four arrows of a terminal.
+            ScrollView(.horizontal) { HStack(spacing: 5) { keys }.padding(.horizontal, 10) }.scrollIndicators(.hidden)
+            IconButton(.chevronDown, "Hide Keyboard", size: 20, action: hide).padding(.trailing, 4)
         }
         .frame(maxHeight: .infinity)
         // Over the keyboard there is no room for large type.
@@ -29,8 +30,8 @@ struct KeyCap: ButtonStyle {
         configuration.label
             .type(.body, .medium)
             .foregroundStyle(on ? .accentFg : .fg)
-            .padding(.horizontal, 12)
-            .frame(minWidth: 42, minHeight: 38)
+            .padding(.horizontal, 10)
+            .frame(minWidth: 40, minHeight: 38)
             .background { Capsule().fill(on ? .accent : .surface2) }
             .opacity(configuration.isPressed ? 0.5 : 1)
             .frame(minHeight: Size.target)

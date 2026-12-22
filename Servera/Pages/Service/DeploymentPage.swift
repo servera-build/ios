@@ -471,7 +471,7 @@ private struct DeploymentSteps: View {
     var body: some View {
         // Very large, they would take the log's place line by line: they stay one line that scrolls.
         if size.isAccessibilitySize {
-            ScrollView(.horizontal) { row(HStackLayout(spacing: 0)) }.scrollIndicators(.hidden)
+            ScrollView(.horizontal) { row(HStackLayout(spacing: 0)) }.scrollIndicators(.hidden).defaultScrollAnchor(.trailing, for: .initialOffset)
         } else {
             row(FlowRow(spacing: 0, lines: 0))
         }

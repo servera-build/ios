@@ -182,7 +182,7 @@ struct FactLine<End: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(name).type(.body).foregroundStyle(.fgMuted).lineLimit(1).frame(width: column, alignment: .leading)
+            Text(name).type(.body).foregroundStyle(.fgMuted).lineLimit(2).frame(width: column, alignment: .leading)
             words.type(copies == nil ? .body : .caption, mono: copies != nil).foregroundStyle(copies == nil ? .fgMuted : .fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
