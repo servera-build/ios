@@ -324,6 +324,7 @@ struct PickerButton<Value: Hashable>: View {
     let options: [(value: Value, label: String)]
     /// As a field of a form: its ground, and the width it is given.
     var asField = false
+    @Environment(\.dynamicTypeSize) private var size
 
     init(_ label: String, selection: Binding<Value>, options: [(value: Value, label: String)], asField: Bool = false) {
         self.label = label
@@ -340,13 +341,16 @@ struct PickerButton<Value: Hashable>: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
+            // The largest text takes as many lines as what is chosen needs.
             HStack(spacing: 6) {
-                Text(options.first { $0.value == selection }?.label ?? "Choose").type(.body).foregroundStyle(asField ? .fg : .fgMuted).lineLimit(1)
+                Text(options.first { $0.value == selection }?.label ?? "Choose").type(.body).foregroundStyle(asField ? .fg : .fgMuted)
+                    .multilineTextAlignment(.leading).lineLimit(size.isAccessibilitySize ? nil : 1)
                 if asField { Spacer(minLength: 0) }
                 Icon(.chevronDown, size: 14).foregroundStyle(.fgSubtle)
             }
             .padding(.horizontal, asField ? 14 : 0)
-            .frame(height: asField ? Size.field : Size.smallButton)
+            .padding(.vertical, size.isAccessibilitySize ? 8 : 0)
+            .frame(minHeight: asField ? Size.field : Size.smallButton, maxHeight: size.isAccessibilitySize ? nil : asField ? Size.field : Size.smallButton)
             .contentShape(.rect)
             .background { if asField { RoundedRectangle(cornerRadius: Corner.control, style: .continuous).fill(.field) } }
         }
@@ -354,7 +358,7 @@ struct PickerButton<Value: Hashable>: View {
         .menuStyle(.button)
         .toggleStyle(.automatic)
         .buttonStyle(.plain)
-        .fixedSize(horizontal: !asField, vertical: true)
+        .fixedSize(horizontal: !asField && !size.isAccessibilitySize, vertical: true)
         .accessibilityLabel(label)
     }
 }

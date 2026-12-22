@@ -100,7 +100,7 @@ stand side by side (the dashboard's 720 and 1,120 less their margins), the whole
 button closes it), nor has one with Done; one without has the X. Escape closes both. What went wrong is a line over its buttons
 (`DialogNotes`), never a note over its fields, and it is gone with the next try.
 
-**The largest text.** On a phone buttons as wide as the dialog grow with it, up to three lines. The bar
+**The largest text.** On a phone buttons as wide as the dialog grow with it, up to three lines, and a picker takes the lines its value needs. The bar
 and round buttons keep their height.
 
 Never a pane in a pane, a border around a pane, an icon on a tinted tile, or a sentence that explains
