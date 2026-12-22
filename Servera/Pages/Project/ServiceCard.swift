@@ -72,6 +72,8 @@ struct CardFace: Equatable {
             let memory = (item.replicas ?? []).contains { $0.oomKilled == true }
             return Line(text: memory ? "It ran out of memory" : reason(item.deployment) ?? word.label, tone: .danger)
         }
+        // The tables are gone whatever became of the last deployment, and whether the server answers or not.
+        if let lost = item.attention?.first(where: { $0.broken == true }) { return Line(text: lost.title, tone: .danger) }
         if state.lastFailed == true { return Line(text: reason(item.failed) ?? upper(Words.lastFailed.label), tone: state.lastHeld == true ? .warning : .danger) }
         // Nobody can say whether the rest is still so.
         if state.is == "unknown" { return Line(text: word.label, tone: .quiet) }

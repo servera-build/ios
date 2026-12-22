@@ -14,8 +14,8 @@ struct ServiceOverviewPage: View {
 
     var body: some View {
         // What is only worth doing is in the one list; but without a source this row is the only way on.
-        // A domain that does not lead here says so in its own row.
-        let attention = item.attention?.filter { ($0.idea != true || $0.kind == "source") && $0.kind != "domain" } ?? []
+        // A domain that does not lead here says so in its own row, and tables that are gone in theirs.
+        let attention = item.attention?.filter { ($0.idea != true || $0.kind == "source") && !["domain", "tables"].contains($0.kind) } ?? []
         let serves = item.condition.serves
         Page {
             Groups {
@@ -44,7 +44,11 @@ struct ServiceOverviewPage: View {
 
     @ViewBuilder
     private func needs(_ a: ProjAttention) -> some View {
-        let open = { route.open(service: item.id, at: ServicePlace(address: a.tab) ?? .overview, section: a.section, target: a.target) }
+        let open = {
+            // A secret is shown by a deployment, whose page says where it was read.
+            if a.kind == "secret", let deployment = a.target.flatMap(UUID.init) { return route.open(deployment: deployment) }
+            route.open(service: item.id, at: ServicePlace(address: a.tab) ?? .overview, section: a.section, target: a.target)
+        }
         if let gone = a.deleted, session.isWorkspaceAdmin {
             // What it misses comes back from here; everything else is mended where it is set.
             Row(a.title, lead: Dot(.warning), note: a.detail) {

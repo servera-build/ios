@@ -112,6 +112,24 @@ struct ServiceTests {
         #expect(CardFace.line(of: waits, installation: nil)?.text == "Waiting for Postgres")
     }
 
+    /// What is broken for good comes after what is under way and before a deployment that failed.
+    @Test(arguments: [
+        (#"{"is": "online"}"#, "14 tables disappeared"), (#"{"is": "online", "lastFailed": true}"#, "14 tables disappeared"),
+        (#"{"is": "unknown"}"#, "14 tables disappeared"), (#"{"is": "down"}"#, "Down"), (#"{"is": "online", "doing": "queued"}"#, "Queued"),
+    ])
+    func lostOnACard(_ state: String, _ says: String) throws {
+        let item = try service(#""state": \#(state), "attention": [{"kind": "port", "title": "Nothing answers on port 80", "tab": "settings"}, {"kind": "tables", "title": "14 tables disappeared", "tab": "overview", "broken": true}]"#)
+        let line = try #require(CardFace.line(of: item, installation: nil))
+        #expect(line.text == says && (line.tone == .danger) == (says != "Queued"))
+    }
+
+    /// Without the server's word that it is broken, as from an older one, it is something to see to.
+    @Test func needsOnACard() throws {
+        let item = try service(#""state": {"is": "online"}, "attention": [{"kind": "secret", "title": "Shows everybody a secret", "tab": "deployments", "target": "\#(UUID().uuidString)"}]"#)
+        #expect(CardFace.line(of: item, installation: nil) == .init(text: "Shows everybody a secret", tone: .warning))
+        #expect(item.attention?.first?.place == "Deployment")
+    }
+
     /// The button of a job whose run goes on stops it, rather than offer a second one that is refused.
     @Test func runs() throws {
         let job = try service(#""config": {"source": {"type": "image", "image": "busybox"}, "deploy": {"cronSchedule": "0 3 * * *"}}, "state": {"is": "scheduled"}, "deployment": {"id": "\#(UUID().uuidString)", "status": "active", "createdAt": "2026-12-20T10:00:00Z"}"#)
