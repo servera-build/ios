@@ -20,7 +20,7 @@ struct RecoveryKitDialog: View {
     private struct Saved: Decodable, Sendable { let kitSavedAt: Date }
 
     #if os(macOS)
-    private let word = "Save to a File…", again = "Save Again…"
+    private let word = "Download", again = "Download Again"
     #else
     private let word = "Share…", again = "Share Again…"
     #endif
