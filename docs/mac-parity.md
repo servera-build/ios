@@ -301,6 +301,7 @@ The tab set and order are identical:
 
 - At parity on the Mac and the iPad: one list for a service and for what a project shares, edited in the rows; `$` lists what a value can lead to, by keys; a `.env` file pasted on the page adds what it holds.
 - On the iPhone a press opens one sheet for a variable. A new one takes a whole `.env` file as well.
+- A reference to a deleted service says so, with Put Back for a workspace admin.
 
 ### 10.6 Terminal (`TerminalTab.tsx`, `TerminalView.tsx` vs `TerminalTab.swift`, `Service/Code/Term*.swift`)
 
