@@ -86,6 +86,7 @@ struct HeldPill: View {
 private struct Meanwhile: View {
     let met: [TableEdits.Met]
     let desk: DataDesk
+    @Environment(\.dynamicTypeSize) private var size
 
     /// As many values as are read at a glance; the rest is counted.
     private static let shown = 4
@@ -99,11 +100,15 @@ private struct Meanwhile: View {
             if !values.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(values.prefix(Self.shown).enumerated()), id: \.offset) { _, v in
-                        HStack(spacing: 8) {
-                            Text(v.0).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-                            value(v.1.theirs, mine: false)
-                            Icon(.arrowRight, size: 14).foregroundStyle(.fgSubtle).accessibilityLabel("to")
-                            value(v.1.mine, mine: true)
+                        // A long name leaves the values their part of the line; in very large type it has its own.
+                        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
+                        layout {
+                            Text(v.0).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle)
+                            HStack(spacing: 8) {
+                                value(v.1.theirs, mine: false)
+                                Icon(.arrowRight, size: 14).foregroundStyle(.fgSubtle).accessibilityLabel("to")
+                                value(v.1.mine, mine: true)
+                            }
                         }
                         .accessibilityElement(children: .combine)
                     }
