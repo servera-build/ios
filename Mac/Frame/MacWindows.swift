@@ -67,6 +67,15 @@ extension FocusedValues {
     @Entry var macPlaces: [String]?
     /// It shows a project.
     @Entry var macInProject: Bool?
+    /// What can be done with the service it shows.
+    @Entry var macActions: [MacAction]?
+}
+
+/// An item of the Service menu.
+struct MacAction: Identifiable, Hashable {
+    let action: ServiceAction
+    let label: String
+    var id: ServiceAction { action }
 }
 
 /// Finds the window a view is in.

@@ -326,7 +326,7 @@ struct SetChannelMark: View {
 
 /// Adding or changing a channel. Saving first sends a test message with the settings as typed, so a
 /// channel that cannot be reached is not saved by mistake (Save Anyway keeps it regardless).
-private struct SetChannelSheet: View {
+struct SetChannelSheet: View {
     let channel: SetChannel?
     let events: [String]
     let platformEvents: [String]

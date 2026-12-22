@@ -96,6 +96,13 @@ struct APIClient: Sendable {
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        #if DEBUG
+        // -cookie "needs=many": the state a demo server of the main repository answers with.
+        if let cookie = UserDefaults.standard.string(forKey: "cookie") {
+            request.httpShouldHandleCookies = false
+            request.setValue(cookie, forHTTPHeaderField: "Cookie")
+        }
+        #endif
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(body)

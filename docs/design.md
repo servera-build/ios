@@ -1,0 +1,139 @@
+# How the apps look and behave
+
+The Mac app and the iPhone app are the dashboard, native. What Servera is, what each screen says and
+which words it uses is written once, in
+[experience.md](https://github.com/servera-build/servera/blob/main/docs/design/experience.md) of the
+main repository. This page holds only what is the apps' own: which part draws what, and where a Mac
+or a phone does better than a browser. Where the two disagree, experience.md wins.
+
+**Less.** The craft is to say the most with the fewest things on screen. The first question asked of
+any screen is *what is lost if this goes?* If the answer is nothing, it goes.
+
+## One set of pages
+
+Every page exists once, in SwiftUI, and serves both apps. It adapts to the room it has, not to the
+machine it runs on: from 700 points of width it is the laptop's page (Mac, iPad, an unfolded phone),
+below that the phone's.
+
+| Folder | Holds |
+|---|---|
+| `Shared/` | What the widgets need too: colours, words, numbers |
+| `Servera/Design/` | The parts every page is made of |
+| `Servera/Frame/` | The bar, the way from one distance to the next, the state, what is open |
+| `Servera/Pages/` | The pages, one folder per place |
+| `Mac/Frame/` | Windows, the menu bar, keys |
+| `Mac/` | What only a Mac can do: be a server, take a dropped folder, live in the menu bar |
+
+## Three distances
+
+Projects, a project, a service: one of them fills the window. You come closer to what you touch and
+step back when you are done.
+
+- **On a wide window** a card grows into its page: its ground opens from the card to the whole window
+  while the page comes in on it, and what was around it moves past. Going back shrinks it into the
+  card again. From one neighbour to the next it only changes over (`Frame/Approach.swift`).
+- **On a phone** it is the system's zoom from the card, with the system's way back: a swipe from the
+  edge, or the arrow.
+- What is open is a `Place`, and a `Place` has an address, the dashboard's own. A link to the
+  dashboard opens the same page here, and a window comes back where it was.
+
+With less motion asked for, pages change over without growing.
+
+## The bar
+
+The dashboard's: where you are on the left, the places in the middle, on the right what is always at
+hand. It has no ground of its own; what scrolls under it fades out.
+
+- **On the Mac** its parts are the window's toolbar items, so the window is dragged by it, its
+  buttons stand in line with it, and full screen works as in any app.
+- **On a phone** the places float at the foot in one pill of glass, where the thumb is. The logo
+  stands at the root only; everywhere else an arrow stands in its place.
+- Menus are the system's own, with words and no icons.
+- The list behind the state, and Search, lie over the page on a wide window
+  (`FloatLayer`) and are sheets on a phone.
+
+## Pages
+
+A page is a column in the middle: 720 points where it is read or set, 1,120 where cards or charts
+stand side by side, the whole window for lines and tables. It has no title: the bar names it.
+
+| Part | For |
+|---|---|
+| `Page(.column)` | A page's room, its margins and its scrolling |
+| `Groups` and `Pane` | One grey ground with rows, and a heading only where two need telling apart |
+| `Row` | One line: a title, and at its end a value, a control or a menu |
+| `ActionRow`, `EmptyRow` | The line that adds something; the line that says there is nothing |
+| `SettingsFrame` | A list of words and the chosen pane beside it; on a phone a list that leads to it |
+| `Closer` | A page one step closer than the one it covers: a deployment, a terminal |
+| `EmptyState`, `PageError`, `SkeletonRows`, `Loaded` | Nothing yet, not reachable, on its way |
+| `.dialog`, `.confirm` | A question or a form over the page: a sheet with the dashboard's inside |
+| `Field`, `SwitchRow`, `Segmented`, `Choice`, `PickerButton` | Controls |
+| `Trend` | One figure and its line |
+
+Never a pane in a pane, a border around a pane, an icon on a tinted tile, or a sentence that explains
+what the title says.
+
+## Surfaces
+
+A colour depends on what it lies on. `.foregroundStyle(.surface2)` asks for the second surface *here*:
+on the window's ground it is one grey, on a pane the next, in a dialog another. `Pane`, `.dialog` and
+`FloatLayer` say what they are (`.onPane()`, `.onOver()`), and what stands on them follows. The values
+are the dashboard's: `scripts/sync-design-tokens.py ../servera` reads its stylesheet and writes
+`Shared/DesignTokens.generated.swift`. Never write a colour, a corner or a shadow by hand.
+
+Glass is for what floats over moving things: menus, the pill of places. Everything else is opaque.
+
+## Text
+
+`.type(.body)`, `.type(.title, .semibold)`: the dashboard's eight steps. On the Mac they are its sizes;
+on a phone they are the system's text styles, so they grow with the size a person has chosen. Numbers
+that change have digits of one width. Words for states come from `Words`, numbers from `Format`, both
+from the list the server and the dashboard use (`Shared/words.json`, copied by `scripts/sync-words.sh`
+of the main repository).
+
+## Icons
+
+The dashboard's, drawn as shapes: `Icon(.search)`. Using a new name is enough:
+`scripts/sync-icons.py ../servera` finds it in the code and adds the drawing. System symbols are used
+only where the system draws them itself (share sheet, Live Activity).
+
+## The map
+
+The project's services as cards on a grid of dots, the same positions as on the dashboard. A trackpad
+or two fingers move and zoom it, a drag moves a card, and a right-click or a long press opens the
+card's menu. The zoom pill appears while the pointer is over the map; fingers need none.
+
+## Changes
+
+What was saved and not deployed is one blue pill at the foot: "2 changes", **Review**, **Deploy**. On a
+phone it stands over the places.
+
+## Actions
+
+What can be done to a service is written once (`ServiceAction`) and shown wherever the service is: its
+page, its card's menu, the Mac's menu bar, Search. An action answers where it was pressed; what cannot
+be taken back asks first and says what is lost and what stays. On a phone an action that changes what
+is online asks for Face ID, if the person wants it to.
+
+## What only one of them has
+
+**Mac**: several windows; the menu bar and its keys; a folder dropped on a window; the item in the menu
+bar; being a server itself ([mac.md](mac.md)).
+
+**iPhone and iPad**: widgets, Live Activities, notifications with a deploy's progress, pairing by
+camera, haptics.
+
+## Looking at it
+
+A development build opens any page without a person:
+
+| Argument | Does |
+|---|---|
+| `-demo YES` | Opens the demo ([demo.md](demo.md)) |
+| `-server http://127.0.0.1:8080 -token srv_…` | Opens that installation for this launch, without pairing |
+| `-at "/projects/storefront?service=api&tab=logs"` | Opens a place by the dashboard's address; names work too |
+| `-show search`, `add`, `state` or `shortcuts` | Opens that |
+| `-look dark` | iPhone: the dark appearance |
+| `-macAppearance dark`, `-macSize 1440x900` | Mac: the appearance, the window's size |
+| `-macQuiet YES` | Mac: no Dock icon, and the window stays behind everything, for pictures |
+| `-macDrive "wait:1;click:350,190;key:esc"` | Mac: presses and types by itself |

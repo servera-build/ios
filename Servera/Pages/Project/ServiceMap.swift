@@ -250,6 +250,7 @@ private struct MapWorld: View {
                         .animation(.settle, value: held)
                         .offset(x: box.minX, y: box.minY)
                         .zIndex(held ? 2 : 1)
+                        .contextMenu { ServiceActionItems(project: project, item: item) }
                         .onHover { inside in if inside { cards.hovered = item.id } else if cards.hovered == item.id { cards.hovered = nil } }
                         .gesture(carrying(item.id, from: CGPoint(x: box.minX + origin.x, y: box.minY + origin.y)))
                         .transition(.scale(scale: 0.92).combined(with: .opacity))

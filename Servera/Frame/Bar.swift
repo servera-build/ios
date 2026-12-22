@@ -14,9 +14,11 @@ struct BarPath: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            if wide { markButton } else if place.distance > 0 || back != nil { backButton } else { mark }
+            if wide { markButton } else if place.fartherOnPhone != nil { backButton } else { mark }
             if place.page != nil {
                 EmptyView()
+            } else if !wide, let title {
+                PathLabel(title)
             } else if let id = place.project {
                 let project = model.open(id)
                 if place.distance == 2 {
@@ -30,21 +32,21 @@ struct BarPath: View {
                     ProjectMenu(project: project, name: name(of: project))
                     if project.environments.count > 1 { PathStep(); EnvironmentMenu(project: project) }
                 }
-            } else if wide || back == nil {
-                WorkspaceMenu()
             } else {
-                PathLabel(title)
+                WorkspaceMenu()
             }
         }
         .lineLimit(1)
     }
 
-    /// One step back on a phone, from anything opened there.
-    private var back: Place? { place.farther }
-
-    private var title: String {
-        if let pane = place.pane { return pane.label }
-        return place.home.label
+    /// A phone's page of its own inside a place says what it is; the arrow before it leads back.
+    private var title: String? {
+        if place.terminal { return "Terminal" }
+        if place.deployment != nil { return "Deployment" }
+        if place.distance == 2 { return place.servicePlace == .settings ? place.section?.capitalized : nil }
+        if place.distance == 1 { return place.projectPlace == .settings ? place.projectPane?.label : nil }
+        if let server = place.server { return route.names[server] ?? "Server" }
+        return place.home == .settings ? place.pane?.label : nil
     }
 
     private func name(of project: ProjectModel) -> String { project.project?.name ?? model.project(project.id)?.name ?? "" }
@@ -61,7 +63,7 @@ struct BarPath: View {
     }
 
     private var backButton: some View {
-        Button { route.farther() } label: {
+        Button { if let place = place.fartherOnPhone { route.go(to: place) } } label: {
             Icon(.chevronLeft, size: 22).foregroundStyle(.fg).frame(width: 36, height: Size.target)
         }
         .buttonStyle(QuietRound())

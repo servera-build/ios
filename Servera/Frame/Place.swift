@@ -157,6 +157,18 @@ extension Place {
         return nil
     }
 
+    /// The same on a phone, where a pane of any Settings is a page of its own.
+    var fartherOnPhone: Place? {
+        #if os(iOS)
+        guard page == nil, let last = Step.steps(to: self).last else { return farther }
+        var place = self
+        last.leave(&place)
+        return place
+        #else
+        farther
+        #endif
+    }
+
     /// The service's place stays as it was, so that a page on its way out does not change under the eye.
     mutating func leaveService() {
         service = nil

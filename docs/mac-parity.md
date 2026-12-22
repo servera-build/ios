@@ -17,7 +17,7 @@ Nothing on this page is half built in the app: a feature is either complete or l
 - Sign-in with the installation's address, email, password and two-step code, which pairs the Mac
   with a device token in the Keychain (`Mac/Views/MacWelcomeView.swift`). A pasted `servera://pair`
   link and `servera://` links opened from anywhere work as on the iPhone.
-- A Mac structure in the dashboard's visual language ([mac-design.md](mac-design.md)): a sidebar
+- A Mac structure in the dashboard's visual language ([design.md](design.md)): a sidebar
   with the workspace, Projects, Servers, Agents, Settings (a page of the main window, ⌘, or the
   account menu), the favourite projects and the rest; the unified toolbar; the canvas with the
   dashboard's service panel; a project per window (context menu, or ⌘-click a card).

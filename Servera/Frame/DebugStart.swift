@@ -4,6 +4,8 @@ import SwiftUI
 /// Launch arguments of a development build, for pictures and checks without a hand on it:
 ///
 /// - `-demo YES` opens the demo.
+/// - `-server http://127.0.0.1:8080 -token srv_…` opens that installation for this launch, without
+///   pairing; `-cookie` goes along with every request.
 /// - `-at "/projects/<id>?service=<id>&tab=logs"` opens a place, by its address in the dashboard; a
 ///   project or a service may be named instead of numbered: `/projects/shop?service=api`.
 /// - `-show search|add|state|shortcuts` opens one of them over it.

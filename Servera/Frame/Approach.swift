@@ -97,7 +97,13 @@ struct Approach<ID: Hashable, Stage: View, Near: View>: View {
             origin = cards.frames[card(now)]
             progress = 0
             shown = now
-            withAnimation(origin == nil || still ? .surface : .travel) { progress = 1 } completion: { if open != nil { covered = true } }
+            // The page is made first and moves then: made on the way, it would take the first and
+            // fastest part of the way with it.
+            Task {
+                try? await Task.sleep(for: .milliseconds(12))
+                guard open == now else { return }
+                withAnimation(origin == nil || still ? .surface : .travel) { progress = 1 } completion: { if open != nil { covered = true } }
+            }
         case (_, nil):
             covered = false
             if let shown { origin = cards.frames[card(shown)] ?? origin }
@@ -134,6 +140,8 @@ private struct Growing: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         content
+            // One picture, so that no card shows its own shadow through itself while the page comes in.
+            .compositingGroup()
             .opacity(from == nil ? progress : max(0, min(1, (progress - 0.15) / 0.6)))
             .background { Rectangle().fill(.bg).ignoresSafeArea().opacity(from == nil ? progress : min(1, progress / 0.12)) }
             .clipShape(GrowingShape(progress: progress, from: from ?? to, to: to))

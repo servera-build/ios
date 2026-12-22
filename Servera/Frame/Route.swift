@@ -58,6 +58,9 @@ final class Route {
     /// that has been shown.
     func settle(_ change: (inout Place) -> Void) { change(&place) }
 
+    /// What the things in view are called, for the bar: a page that reads one says its name here.
+    var names: [UUID: String] = [:]
+
     // MARK: Asked for
 
     /// Adds to the project in view; outside one, starts a project.

@@ -21,7 +21,7 @@ as a Developer ID–signed, notarized disk image.
 - **`Mac/App/`** is the app: its scenes (the main window, project windows, the menu bar item), the
   menu commands and keyboard shortcuts, links and notifications.
 - **`Mac/Design/`** is the dashboard's design system for the Mac: tokens and icons generated from
-  the dashboard, and its components ([mac-design.md](mac-design.md)).
+  the dashboard, and its components ([design.md](mac-design.md)).
 - **`Mac/Shell/`** is the window: its sidebar (the workspace, Projects, Servers, Agents, Settings, the
   projects, the account), its toolbar items and the project's pickers and popovers, all in the
   dashboard's visual language.

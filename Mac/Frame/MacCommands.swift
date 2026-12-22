@@ -7,6 +7,7 @@ struct MacCommands: Commands {
     // Only for the menus' own words: they are drawn again when these change.
     @FocusedValue(\.macPlaces) private var places
     @FocusedValue(\.macInProject) private var inProject
+    @FocusedValue(\.macActions) private var actions
 
     private var front: MacWindows.Entry? { MacWindows.shared.front }
     private var route: Route? { front?.route }
@@ -53,7 +54,6 @@ struct MacCommands: Commands {
             Divider()
             Button("Projects") { route?.home() }.keyboardShortcut("p", modifiers: [.command, .shift])
             Button("Servers") { route?.home(.servers) }.disabled(front?.session?.isAdmin == false)
-            Button("Settings") { route?.open(settings: nil) }
             let favorites = (front?.model?.projects ?? []).filter { $0.favorite == true }.sorted { $0.name < $1.name }
             if !favorites.isEmpty {
                 Divider()
@@ -62,6 +62,13 @@ struct MacCommands: Commands {
                 }
             }
         }
+        CommandMenu("Service") {
+            ForEach(actions ?? []) { item in
+                if item.action.danger, item.action != actions?.first?.action { Divider() }
+                Button(item.label) { perform(item.action) }.keyboardShortcut(item.action == .redeploy ? KeyboardShortcut("r") : nil)
+            }
+            if (actions ?? []).isEmpty { Button("No Service Open") {}.disabled(true) }
+        }
         CommandGroup(replacing: .help) {
             Button("Keyboard Shortcuts") { route?.showingShortcuts = true }.keyboardShortcut("/")
             Divider()
@@ -69,6 +76,12 @@ struct MacCommands: Commands {
             Link("Help & Support", destination: AppLinks.support)
             Link("Privacy Policy", destination: AppLinks.privacy)
         }
+    }
+
+    private func perform(_ action: ServiceAction) {
+        guard let front, let route = front.route, let toasts = front.toasts, let id = route.place.project,
+              let project = front.model?.open(id), let item = project.item(route.place.service) else { return }
+        Task { do { try await project.perform(action, on: item, route: route, toasts: toasts) } catch { toasts.fail(error) } }
     }
 
     private func choose(_ index: Int) {
@@ -84,7 +97,7 @@ struct ShortcutsDialog: View {
 
     private let keys: [(String, String)] = [
         ("Search", "⌘K"), ("Add", "⌘N"), ("New project", "⇧⌘N"), ("The words in the bar", "⌘1 – ⌘9"), ("One step back", "Esc"), ("Back and forward", "⌘[  ⌘]"),
-        ("Zoom the map", "⌘+  ⌘−"), ("Show the whole map", "⇧⌘0"), ("Deploy the changes", "⇧↵"), ("New window", "⌥⌘N"), ("Open a link", "⇧⌘O"),
+        ("Zoom the map", "⌘+  ⌘−"), ("Show the whole map", "⇧⌘0"), ("Deploy the changes", "⇧↵"), ("Redeploy the open service", "⌘R"), ("New window", "⌥⌘N"), ("Open a link", "⇧⌘O"),
     ]
 
     var body: some View {

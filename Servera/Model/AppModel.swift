@@ -48,7 +48,33 @@ struct Installation: Codable, Equatable, Identifiable, Sendable {
         return URL(string: "\(hostname.hasSuffix(".localhost") ? "http" : "https")://\(hostname)")
     }
 
-    func client() -> APIClient { APIClient(server: server, token: Keychain.token(for: id)) }
+    func client() -> APIClient {
+        #if DEBUG
+        if id == Self.debugID { return APIClient(server: server, token: UserDefaults.standard.string(forKey: "token") ?? "demo") }
+        #endif
+        return APIClient(server: server, token: Keychain.token(for: id))
+    }
+
+    #if DEBUG
+    /// `-server http://127.0.0.1:8080 -token srv_…`: an installation for this launch only, with an API
+    /// token and without pairing.
+    static let debugID = UUID(uuidString: "00000000-0000-4000-8000-0000000000db")!
+    static var debug: Installation? {
+        UserDefaults.standard.string(forKey: "server").flatMap(URL.init(string:)).map {
+            Installation(id: debugID, server: $0, deviceID: debugID, userName: "", userEmail: "", version: "")
+        }
+    }
+    #endif
+}
+
+extension Installation {
+    var isDebug: Bool {
+        #if DEBUG
+        id == Self.debugID
+        #else
+        false
+        #endif
+    }
 }
 
 /// The installations this iPhone is paired with, and which one shows.
@@ -78,6 +104,9 @@ final class AppModel {
         }
         currentID = UserDefaults.standard.string(forKey: Self.currentKey).flatMap(UUID.init(uuidString:)) ?? installations.first?.id
         if current == nil { currentID = installations.first?.id }
+        #if DEBUG
+        if let debug = Installation.debug { installations.append(debug); currentID = debug.id }
+        #endif
         installations.forEach { Keychain.share($0.id) }
         shareDirectory()
     }
@@ -168,7 +197,7 @@ final class AppModel {
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(installations.filter { !$0.isDemo }) {
+        if let data = try? JSONEncoder().encode(installations.filter { !$0.isDemo && !$0.isDebug }) {
             UserDefaults.standard.set(data, forKey: Self.storeKey)
         }
         shareDirectory()

@@ -63,7 +63,7 @@ extension FullPage: Identifiable {
 /// One page of the stack above the first. What it shows is in the route: going from one service to
 /// the next changes the page in place.
 enum Step: Hashable {
-    case server, pane, parentPane, project, projectPane, near, section, deployment
+    case server, pane, parentPane, project, projectPane, near, section, deployment, terminal
 
     static func steps(to place: Place) -> [Step] {
         var steps: [Step] = []
@@ -74,6 +74,7 @@ enum Step: Hashable {
                 steps.append(.near)
                 if place.servicePlace == .settings, place.section != nil { steps.append(.section) }
                 if place.deployment != nil { steps.append(.deployment) }
+                if place.terminal { steps.append(.terminal) }
             }
         } else if place.home == .servers, place.server != nil {
             steps.append(.server)
@@ -94,6 +95,7 @@ enum Step: Hashable {
         case .near: place.leaveService()
         case .section: place.section = nil
         case .deployment: place.deployment = nil
+        case .terminal: place.terminal = false
         }
     }
 }
@@ -143,6 +145,8 @@ private struct StepPage: View {
             if let id = place.project, let item = model.open(id).item(place.service), let deployment = place.deployment {
                 DeploymentPage(project: model.open(id), item: item, deployment: deployment)
             }
+        case .terminal:
+            if let id = place.project, let item = model.open(id).item(place.service) { TerminalPage(project: model.open(id), item: item) }
         }
     }
 }

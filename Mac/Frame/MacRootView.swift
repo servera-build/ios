@@ -80,6 +80,7 @@ struct MacWindowParts: ViewModifier {
             // The menu bar says the places of the window in front.
             .focusedSceneValue(\.macPlaces, places?.words.map(\.label) ?? [])
             .focusedSceneValue(\.macInProject, route.place.project != nil)
+            .focusedSceneValue(\.macActions, actions)
             .background {
                 // Esc goes one distance back, and a digit to a place, while nothing is being typed.
                 Color.clear.macKey(53, modifiers: []) { if route.showingState { route.showingState = false } else { route.farther() } }
@@ -87,7 +88,7 @@ struct MacWindowParts: ViewModifier {
                     Color.clear.macKey(Self.digits[index], modifiers: []) { places?.choose(word.id) }
                 }
             }
-            .sheet(isPresented: $openingLink) { MacOpenLinkSheet() }
+            .dialog(isPresented: $openingLink) { OpenLinkDialog() }
             .dialog(isPresented: Bindable(route).showingShortcuts) { ShortcutsDialog() }
             // An address of the dashboard dropped on the window opens its place.
             .dropDestination(for: URL.self) { urls, _ in
@@ -110,6 +111,12 @@ struct MacWindowParts: ViewModifier {
 
     /// The keys 1 to 9 of the row above the letters, whatever the keyboard's layout prints on them.
     private static let digits: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
+
+    /// What can be done with the service in view.
+    private var actions: [MacAction] {
+        guard let id = route.place.project, let item = model.open(id).item(route.place.service) else { return [] }
+        return ServiceAction.of(item, admin: session.isWorkspaceAdmin).map { MacAction(action: $0, label: $0.label(item)) }
+    }
 
     private var title: String {
         let place = route.place

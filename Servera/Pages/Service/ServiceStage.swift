@@ -15,8 +15,10 @@ struct ServiceStage: View {
 
     var body: some View {
         ZStack {
-            // On a phone a deployment is a step of its own.
-            if let deployment = place.deployment, wide {
+            // On a phone these are steps of their own.
+            if place.terminal, wide {
+                TerminalPage(project: project, item: item)
+            } else if let deployment = place.deployment, wide {
                 DeploymentPage(project: project, item: item, deployment: deployment)
             } else {
                 page
