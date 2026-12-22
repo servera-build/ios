@@ -227,7 +227,9 @@ struct RegistryForm: View {
     /// As it is typed or pasted: "https://Ghcr.io/Acme/" is ghcr.io/acme.
     private var name: String {
         if let registry { return registry.registry }
-        return typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacing(/^https?:\/\//, with: "").replacing(/\/+$/, with: "")
+        let plain = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacing(/^https?:\/\//, with: "").replacing(/\/+$/, with: "")
+        // Just the owner, typed over the registry that stood there.
+        return other == nil || plain.isEmpty || plain == host || plain.hasPrefix("\(host)/") ? plain : "\(host)/\(plain)"
     }
 
     /// Where a registry's sign-in comes from, for the ones whose way is known.
