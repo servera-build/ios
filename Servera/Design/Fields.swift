@@ -59,13 +59,21 @@ struct Field: View {
         .type(.body, mono: mono)
         .foregroundStyle(.fg)
         .focused($focused)
-        .onSubmit { submit?() }
+        .modifier(Submits(submit: submit))
         .padding(.horizontal, 14)
         .frame(height: Size.field)
         .contentShape(.rect)
         .onTapGesture { focused = true }
         .modifier(FieldGround(focused: focused, wrong: wrong))
         .onAppear { if focusesFirst { focused = true } }
+    }
+}
+
+/// Return in a field. One that does nothing with it leaves it alone: it is then the dialog's main button's.
+private struct Submits: ViewModifier {
+    let submit: (() -> Void)?
+    func body(content: Content) -> some View {
+        if let submit { content.onSubmit(submit) } else { content }
     }
 }
 

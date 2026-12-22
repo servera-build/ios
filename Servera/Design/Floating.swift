@@ -215,6 +215,8 @@ struct QuestionFrame: View {
             WorkButton(action, danger ? .danger : .primary, action: perform)
                 .dialogButton()
                 .disabled(typing != nil && typed != typing)
+                // Return answers yes, except where that destroys something.
+                .keyboardShortcut(danger ? nil : .defaultAction)
         }
     }
 }
