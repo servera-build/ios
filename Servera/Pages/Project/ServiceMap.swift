@@ -347,7 +347,7 @@ private struct MapWorld: View {
 
 /// A service using another: a dashed line with right angles, ending in an arrow at the one it uses.
 /// It is quiet, and lit while the pointer is on a card it touches.
-private struct MapLineView: View {
+struct MapLineView: View {
     let from: CGRect
     let to: CGRect
     let lit: Bool
@@ -399,7 +399,7 @@ private struct MapArrow: Shape {
 }
 
 /// The dots cards stand on, drawn for the screen from the camera, so they move with the cards.
-private struct MapDots: Shape {
+struct MapDots: Shape {
     var offset: CGPoint
     var scale: CGFloat
 
