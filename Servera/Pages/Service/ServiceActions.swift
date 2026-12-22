@@ -160,7 +160,7 @@ struct ServiceQuestionDialog: View {
                       action: "Stop") {
             guard let deployment = item.deployment else { return }
             #if os(iOS)
-            guard await OwnerCheck.confirm("Stop \(item.service.name)") else { return }
+            guard await OwnerCheck.confirm("Stop \(item.service.name)", asked: true) else { return }
             #endif
             try await project.client.post("/deployments/\(deployment.id.uuidString)/cancel")
             await project.loadServices()
