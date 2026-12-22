@@ -28,10 +28,10 @@ private struct NoSource: View {
     var body: some View {
         let uploaded = !((settings.item.next ?? settings.item.deployment)?.source?.upload ?? "").isEmpty
         Pane {
-            if uploaded || !settings.canEdit { SettingRow("Source", value: uploaded ? "Deployed from a computer" : "None") }
+            if uploaded { SettingRow("Deployed from a computer").anchored("source") } else if !settings.canEdit { SettingRow("Source", value: "None").anchored("source") }
             if settings.canEdit {
-                Row("Use a Repository…", lead: GitMark(repo: "").frame(width: 20)) { asking = .repository }.anchored("source")
-                Row("Use an Image…", lead: Image("logo-docker").resizable().scaledToFit().frame(width: 20, height: 20)) { asking = .image }
+                Row("Use a Repository…", lead: GitReposMark()) { asking = .repository }.anchored(uploaded ? "connect" : "source")
+                Row("Use an Image…", lead: Image("brand-docker").resizable().scaledToFit().frame(width: 20, height: 20)) { asking = .image }
             }
             if uploaded {
                 Advanced(BuildSetting.rows(settings)) { BuildSetting(id: $0) }

@@ -1,5 +1,30 @@
 import SwiftUI
 
+/// "A Git repository", wherever it lives: GitHub's mark, and GitLab's over its corner with a cut between the two.
+struct GitReposMark: View {
+    var size: CGFloat = 20
+
+    var body: some View {
+        let part = size * 0.625
+        ZStack(alignment: .topLeading) {
+            ProviderShape(d: Self.github, box: 24).fill(.fg).frame(width: part, height: part)
+            ZStack {
+                ProviderShape(d: Self.gitlab, box: 24).fill(.black)
+                ProviderShape(d: Self.gitlab, box: 24).stroke(.black, style: StrokeStyle(lineWidth: part / 6, lineJoin: .round))
+            }
+            .frame(width: part, height: part).offset(x: size - part, y: size - part).blendMode(.destinationOut)
+            ProviderShape(d: Self.gitlab, box: 24).fill(Shade(0xFC6D26).color).frame(width: part, height: part).offset(x: size - part, y: size - part)
+        }
+        .frame(width: size, height: size, alignment: .topLeading)
+        .compositingGroup()
+        .accessibilityHidden(true)
+    }
+
+    private static let github = "M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.07 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3"
+    /// Simple Icons (CC0-1.0).
+    private static let gitlab = "m23.6004 9.5927-.0337-.0862L20.3.9814a.851.851 0 0 0-.3362-.405.8748.8748 0 0 0-.9997.0539.8748.8748 0 0 0-.29.4399l-2.2055 6.748H7.5375l-2.2057-6.748a.8573.8573 0 0 0-.29-.4412.8748.8748 0 0 0-.9997-.0537.8585.8585 0 0 0-.3362.4049L.4332 9.5015l-.0325.0862a6.0657 6.0657 0 0 0 2.0119 7.0105l.0113.0087.03.0213 4.976 3.7264 2.462 1.8633 1.4995 1.1321a1.0085 1.0085 0 0 0 1.2197 0l1.4995-1.1321 2.4619-1.8633 5.006-3.7489.0125-.01a6.0682 6.0682 0 0 0 2.0094-7.003z"
+}
+
 /// Whose a repository is: GitHub's mark, the mark of a Git server that has one, or a branch.
 struct GitMark: View {
     let repo: String
@@ -330,7 +355,7 @@ struct ImageForm: View {
 
     var body: some View {
         let image = image.trimmingCharacters(in: .whitespacesAndNewlines)
-        SettingForm(title, text: text, submit: "Use Image", ready: !image.isEmpty, wrong: SettingCheck.image(image) != nil) {
+        SettingForm(title, text: text, submit: "Use Image") {
             try await save(AddUnderstand.readImage(image) ?? image)
             dismiss()
         } fields: {
