@@ -34,7 +34,7 @@ struct Word: Decodable, Sendable, Hashable {
 enum Words {
     private struct File: Decodable, Sendable {
         let service: [String: Word]
-        let lastFailed: Word
+        let lastFailed, lastHeld: Word
         let deployment: [String: Word]
         let needs: [String: Word]
         let rank: [String: Word]
@@ -53,6 +53,14 @@ enum Words {
     static func deployment(_ status: String) -> Word { file.deployment[status] ?? Word(status, .neutral) }
     /// Beside the word when the newest deployment failed and an older one still serves.
     static var lastFailed: Word { file.lastFailed }
+    /// The same, when it did not fail but was held back.
+    static var lastHeld: Word { file.lastHeld }
+
+    /// What a deployment was held back for (ADR 0105), from the sentence it ended with: "/checkout answers
+    /// 500 on the new version". None for one that ended in any other way.
+    static func held(_ detail: String?) -> String? {
+        (detail ?? "").wholeMatch(of: #/Not switched: ([\s\S]+?)\.?(?: Visitors still have the version before\.)?/#).map { String($0.1) }
+    }
     /// The heading of a group in the list of what needs a person.
     static func rank(_ rank: String) -> Word { file.rank[rank] ?? Word(rank, .neutral) }
 

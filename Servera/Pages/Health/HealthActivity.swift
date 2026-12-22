@@ -23,8 +23,10 @@ struct Happening: Identifiable, Sendable {
     var doing: String?
     /// Why nothing came of it: "Cancelled", "Skipped".
     var dropped: String?
-    /// What went wrong, in the server's words.
+    /// What went wrong.
     var problem: String?
+    /// Nothing broke: the new version was held back.
+    var held = false
     /// What it changed, service by service, and the deployment of each.
     var changes: [Change] = []
     /// The deployment it is, when it is only one.
@@ -155,10 +157,15 @@ final class HealthActivity {
 
     /// How it went: what went wrong comes first, then what is still under way, then that nothing came of it.
     private static func outcome(_ h: inout Happening, _ all: [(status: String, detail: String?, service: String?)]) {
-        if let failed = all.first(where: { $0.status == "failed" || $0.status == "crashed" }) {
-            let detail = (failed.detail ?? "").replacing(#/^deployment failed: /#, with: "").split(separator: "\n").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            let why = detail.isEmpty ? projDeploymentStatus(failed.status).label : detail
-            h.problem = failed.service.map { "\($0): \(why)" } ?? (why.prefix(1).uppercased() + why.dropFirst())
+        let failures = all.filter { $0.status == "failed" || $0.status == "crashed" }
+        if let failed = failures.first(where: { Words.held($0.detail) == nil }) ?? failures.first {
+            if let held = Words.held(failed.detail) {
+                h.problem = "\(failed.service.map { "\($0) was held back" } ?? "Held back"): \(held)"
+                h.held = true
+            } else {
+                let why = CardFace.reason(of: failed.detail) ?? projDeploymentStatus(failed.status).label
+                h.problem = failed.service.map { "\($0): \(why)" } ?? why
+            }
         } else if let busy = all.first(where: { projDeploymentStatus($0.status).busy }) {
             h.doing = projDeploymentStatus(busy.status).label
         } else if let first = all.first, all.allSatisfy({ $0.status == "cancelled" || $0.status == "skipped" }) {
@@ -316,7 +323,7 @@ private struct HappeningRow: View {
                     }
                     .type(.caption)
                 }
-                if let problem = h.problem { Text(problem).type(.caption).foregroundStyle(.danger).lineLimit(2) }
+                if let problem = h.problem { Text(problem).type(.caption).foregroundStyle(h.held ? .warning : .danger).lineLimit(2) }
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)

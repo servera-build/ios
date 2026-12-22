@@ -49,7 +49,7 @@ struct DeploymentsPage: View {
                                               at: days[ago, default: 0] > 1 ? Format.dayTime(d.createdAt) : ago, now: time.date) {
                                     route.open(deployment: d.id)
                                 } menu: {
-                                    DeploymentItems(project: project, item: item, deployment: d, newest: d.id == lead?.id, today: today) { started in
+                                    DeploymentItems(project: project, item: item, deployment: d, newest: d.id == lead?.id, today: today, anyway: d.canGoAnyway(list)) { started in
                                         begin(started)
                                         withAnimation(.panel) { scroll.scrollTo("top", anchor: .top) }
                                     }
@@ -150,7 +150,7 @@ private struct DeploymentRow<Items: View>: View {
     let deployment: Deployment
     let title: String
     let who: String?
-    /// It failed, and nothing has mended that yet.
+    /// It failed or was held back, and nothing has mended that yet.
     let broken: Bool
     let at: String
     let now: Date
@@ -169,7 +169,7 @@ private struct DeploymentRow<Items: View>: View {
                         Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(size.isAccessibilitySize ? 5 : wide ? 1 : 2)
                         if !wide { when(failed: problem != nil).type(.caption) }
                         if let problem {
-                            Text(problem.reason).type(.caption).foregroundStyle(broken ? .danger : .fgMuted).lineLimit(size.isAccessibilitySize ? 6 : 2)
+                            Text(problem.reason).type(.caption).foregroundStyle(broken ? problem.tone.ink : .fgMuted).lineLimit(size.isAccessibilitySize ? 6 : 2)
                         } else if let who, wide || who != "Deployed" {
                             Text(who).type(.caption).foregroundStyle(.fgMuted).lineLimit(1)
                         }
@@ -198,7 +198,7 @@ private struct DeploymentRow<Items: View>: View {
     private var mark: some View {
         if deployment.status == .active { Dot(.success) }
         else if deployment.inProgress { Dot(.warning, busy: true) }
-        else if broken { Dot(.danger, label: "Failed") }
+        else if broken, let problem = deployment.problem { Dot(problem.tone, label: problem.held ? problem.title : "Failed") }
         else { Color.clear.frame(width: 8, height: 8) }
     }
 

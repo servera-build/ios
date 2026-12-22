@@ -61,6 +61,8 @@ struct CardFace: Equatable {
     static func line(of item: CanvasService, installation: Installation?) -> Line? {
         let state = item.condition, word = state.word
         if word.busy {
+            // "Waiting for prices": what holds it up says more than that something does.
+            if state.doing != "waiting", let says = (item.next ?? item.deployment)?.statusDetail, says.hasPrefix("Waiting for ") { return Line(text: says, tone: .work) }
             // A deploy that waits for its turn or for the checks has nothing to time yet.
             let runs = ["building", "deploying", "moving"].contains(state.doing ?? "")
             return Line(text: word.label, tone: .work, since: runs ? (item.next ?? item.deployment).map(began) : nil)
@@ -69,7 +71,7 @@ struct CardFace: Equatable {
             let memory = (item.replicas ?? []).contains { $0.oomKilled == true }
             return Line(text: memory ? "It ran out of memory" : reason(item.deployment) ?? word.label, tone: .danger)
         }
-        if state.lastFailed == true { return Line(text: reason(item.failed) ?? Words.lastFailed.label, tone: .danger) }
+        if state.lastFailed == true { return Line(text: reason(item.failed) ?? upper(Words.lastFailed.label), tone: state.lastHeld == true ? .warning : .danger) }
         if let need = item.attention?.first(where: { $0.idea != true }) { return Line(text: need.title, tone: .warning) }
         if item.pending > 0 { return Line(text: Format.plural(item.pending, "change"), tone: .change) }
         // One that rests answers, but says why it takes a moment.
@@ -125,8 +127,11 @@ struct CardFace: Equatable {
 
     /// Why a deployment failed, short enough for a card: the app's own last words, else what happened
     /// (web/src/features/project/cardLine.ts).
-    static func reason(_ deployment: Deployment?) -> String? {
-        var detail = (deployment?.statusDetail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    static func reason(_ deployment: Deployment?) -> String? { reason(of: deployment?.statusDetail) }
+
+    static func reason(of statusDetail: String?) -> String? {
+        if let held = Words.held(statusDetail) { return "Held back: \(held.replacing(" on the new version", with: "", maxReplacements: 1))" }
+        var detail = (statusDetail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if detail.hasPrefix("deployment failed: ") { detail.removeFirst("deployment failed: ".count) }
         if let printed = detail.range(of: "; it last printed: ") {
             let words = firstSentence(detail[printed.upperBound...])
@@ -137,8 +142,10 @@ struct CardFace: Equatable {
         for (server, says) in meanings where said.range(of: server, options: [.regularExpression, .caseInsensitive]) != nil {
             return said.replacingOccurrences(of: server, with: says, options: [.regularExpression, .caseInsensitive])
         }
-        return said.isEmpty ? nil : said.prefix(1).uppercased() + said.dropFirst()
+        return said.isEmpty ? nil : upper(said)
     }
+
+    private static func upper(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
     /// Up to the first full stop, as the server cuts it.
     private static func firstSentence(_ text: some StringProtocol) -> String {

@@ -205,8 +205,8 @@ private struct ServiceFailure: View {
             let deployment = (down ? own : nil) ?? item.failed ?? newest ?? item.deployment
             let problem = why(deployment)
             VStack(alignment: .leading, spacing: 0) {
-                if failed { Text("The last deployment failed").type(.body, .semibold).foregroundStyle(.fg).padding(.bottom, 4).accessibilityAddTraits(.isHeader) }
-                Text(problem.detail.map { "\(problem.title). \($0)" } ?? problem.title).type(.lead).lineSpacing(3).foregroundStyle(.fg)
+                if failed { Text("The last deployment \(problem.held ? "was held back" : "failed")").type(.body, .semibold).foregroundStyle(.fg).padding(.bottom, 4).accessibilityAddTraits(.isHeader) }
+                Text(problem.detail.map { problem.held ? $0 : "\(problem.title). \($0)" } ?? problem.title).type(.lead).lineSpacing(3).foregroundStyle(.fg)
                 if let line = problem.line { Text(line).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).padding(.top, 6) }
                 FlowRow(spacing: 8, lines: 8) {
                     if let fix = problem.fix {

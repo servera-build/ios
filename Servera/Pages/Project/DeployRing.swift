@@ -2,15 +2,15 @@ import SwiftUI
 
 /// A deploy as its card shows it: while it is at work, and for a moment after, so its end is seen.
 enum RingPhase: Equatable {
-    case work, live, failed, gone
+    case work, live, held, failed, gone
 
-    /// How long an end stays: the words and the check of a good one, the light of a failed one, and
-    /// either's way out.
+    /// How long an end stays: the words and the check of a good one, the light of one that failed or was
+    /// held back, and its way out.
     var lasts: Double {
         switch self {
         case .work: .infinity
         case .live: 6
-        case .failed: 4.8
+        case .held, .failed: 4.8
         case .gone: 0.32
         }
     }
@@ -65,7 +65,7 @@ final class DeployMoments {
 
     /// What a deploy came to; gone when it was cancelled, or another took its place.
     private static func outcome(_ item: CanvasService, of deployment: UUID) -> RingPhase {
-        if item.failed?.id == deployment { return .failed }
+        if let failed = item.failed, failed.id == deployment { return Words.held(failed.statusDetail) == nil ? .failed : .held }
         guard let now = item.deployment, now.id == deployment else { return .gone }
         switch now.status {
         case .active: return .live
@@ -85,7 +85,7 @@ extension ShapeStyle where Self == Ink {
 
 /// A deploy on its card: an amber light travels round the edge at one speed. When it is live, green
 /// runs on from the light's head once around until the ring is closed; when it fails the light comes
-/// to rest where it is, in red. Core Animation draws it, so it costs the app nothing and runs on
+/// to rest where it is, in red, and in its own amber when it is held back. Core Animation draws it, so it costs the app nothing and runs on
 /// evenly whatever else the app does.
 struct DeployRing {
     let phase: RingPhase
@@ -221,7 +221,7 @@ final class RingLayer: CALayer {
             // It leaves as fast as the light travelled, and arrives gently.
             closing.add(Self.basic("strokeEnd", from: 0, to: 1, over: 0.72, CAMediaTimingFunction(controlPoints: 0.45, 0.14, 0.2, 1)), forKey: "close")
             leave(over: 0.7, after: 1.8)
-        case .failed:
+        case .held, .failed:
             _ = rest(gliding: 0.36)
             leave(over: 0.6, after: 4.2)
         case .gone:

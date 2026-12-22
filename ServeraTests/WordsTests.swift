@@ -19,7 +19,7 @@ struct WordsTests {
             let count: [Count]
         }
         let service, deployment, needs, rank: [String: Word]
-        let lastFailed: Word
+        let lastFailed, lastHeld: Word
         let never: [String: String]
         let format: Format
     }
@@ -37,6 +37,7 @@ struct WordsTests {
         for (name, word) in file.deployment { #expect(Words.deployment(name) == word, "deployment \(name)") }
         for (name, word) in file.rank { #expect(Words.rank(name) == word, "rank \(name)") }
         #expect(Words.lastFailed == file.lastFailed)
+        #expect(Words.lastHeld == file.lastHeld)
     }
 
     @Test func needs() {

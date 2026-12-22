@@ -21,6 +21,8 @@ struct DeploymentPage: View {
     @State private var searching = false
     @State private var query = ""
     @State private var showsSettings = false
+    /// The variables that are meant to be public, once read: until then nothing is said of a secret.
+    @State private var meant: [String]?
     /// When it began or ended while it was looked at.
     @State private var turned = Date.distantPast
     @State private var headHeight: CGFloat = 0
@@ -52,12 +54,19 @@ struct DeploymentPage: View {
             await stream.open(deployment, on: project.client)
         }
         .task(id: stream.deployment?.triggeredBy) { if let d = stream.deployment { await people.load(for: [d], project: project, session: session) } }
+        .task(id: stream.deployment.map { $0.shownSecrets([]).isEmpty ? nil : $0.id }) { await readMeant() }
+        .onReceive(NotificationCenter.default.publisher(for: SvcEvents.changed)) { _ in Task { await readMeant() } }
         .task(id: item.pending) { today = try? await project.client.get("/services/\(item.id.uuidString)/config", query: project.query) }
         // Its stream ends with it; what happens to it after (replaced, stopped) shows in the service.
         .onChange(of: item.deployment?.id) { Task { await stream.refresh(on: project.client) } }
         .onChange(of: stream.deployment?.inProgress) { turned = .now }
         .onChange(of: item.deployment?.status) { Task { await stream.refresh(on: project.client) } }
         .dialog(isPresented: $showsSettings) { if let d = stream.deployment { DeploymentSettings(rows: d.settings(today), config: d.config ?? .null) } }
+    }
+
+    private func readMeant() async {
+        guard let d = stream.deployment, !d.shownSecrets([]).isEmpty else { return }
+        if let names = try? await project.publicVariables(of: item.id) { meant = names }
     }
 
     private func page(_ d: Deployment) -> some View {
@@ -161,7 +170,7 @@ struct DeploymentPage: View {
     private func next(_ d: Deployment) -> Next? {
         if d.inProgress { return .cancel }
         if d.status == .active { return item.domains?.primary?.url(project.installation).map { .open($0) } }
-        // What failed has its buttons beside the reason.
+        // What failed or was held back has its buttons beside the reason.
         if d.problem != nil { return nil }
         return d.isPast(newest: isNewest(d)) ? .putBack : .again
     }
@@ -197,14 +206,15 @@ struct DeploymentPage: View {
 
     @ViewBuilder
     private func items(_ d: Deployment) -> some View {
+        let anyway = canGoAnyway(d)
         let beside: DeployAct? = switch next(d) {
         case .cancel: .cancel
         case .putBack: .putBack
         case .again: .redeploy
-        default: nil
+        default: anyway && d.meantPublic.isEmpty ? .anyway : nil
         }
         DeploymentItems(project: project, item: item, deployment: d, newest: isNewest(d),
-                        today: today, beside: beside, began: began)
+                        today: today, anyway: anyway, beside: beside, began: began)
         Divider()
         Button("Search Log") { searching = true }.disabled(stream.lines.isEmpty)
         #if os(macOS)
@@ -223,7 +233,7 @@ struct DeploymentPage: View {
     private func head(_ d: Deployment, steps: [DeployStep], problem: DeployProblem?) -> some View {
         let word = d.word
         return HStack(alignment: .top, spacing: 12) {
-            StateRing(tone: problem == nil ? word.tone : .danger, busy: word.busy, reach: d.reach(steps)).frame(height: 36)
+            StateRing(tone: problem?.tone ?? word.tone, busy: word.busy, reach: d.reach(steps)).frame(height: 36)
             VStack(alignment: .leading, spacing: 0) {
                 if wide || problem != nil {
                     state(d, problem, HStackLayout(alignment: .firstTextBaseline, spacing: 12)).frame(minHeight: 36)
@@ -239,10 +249,11 @@ struct DeploymentPage: View {
                 }
                 if let waits = d.waitsFor { Text(waits).type(.lead).monospacedDigit().foregroundStyle(.fgMuted).padding(.top, 4) }
                 if let problem {
-                    if let detail = problem.detail { Text(detail).type(.lead).lineSpacing(3).foregroundStyle(.fg).textSelection(.enabled).padding(.top, 4) }
+                    if let detail = problem.detail { Text(detail + (served(d) ? " Visitors still have the version before." : "")).type(.lead).lineSpacing(3).foregroundStyle(.fg).textSelection(.enabled).padding(.top, 4) }
                     if let line = problem.line { Text(line).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).textSelection(.enabled).padding(.top, 8) }
                     mend(d, problem).padding(.top, 14)
                 }
+                if let meant { exposed(d.shownSecrets(meant)) }
                 if !wide { facts(d, under: d.title(people.name(d, session: session))).padding(.top, 8) }
             }
             .frame(maxWidth: 880, alignment: .leading)
@@ -268,13 +279,41 @@ struct DeploymentPage: View {
         }
     }
 
-    /// The way to what mends it, then another try.
+    /// It was held back and can still go live as it is.
+    private func canGoAnyway(_ d: Deployment) -> Bool { d.canGoAnyway([item.deployment, item.next].compactMap { $0 }) }
+    private func served(_ d: Deployment) -> Bool { canGoAnyway(d) && item.deployment?.status == .active }
+
+    /// What everybody can read of the version that serves.
+    @ViewBuilder
+    private func exposed(_ leaks: [DeploymentCheck.Leak]) -> some View {
+        let names = Deployment.names(leaks)
+        ForEach(leaks, id: \.self) { leak in
+            Text(leak.name == ".git" ? "The source code can be read in /.git." : "\(leak.name) can be read in \(leak.path).")
+                .type(.lead).lineSpacing(3).foregroundStyle(.warning).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+        }
+        if session.canDeploy, (1...2).contains(names.count), !names.contains(".git") { publish(names).padding(.top, 14) }
+    }
+
+    private func publish(_ names: [String], held: Deployment? = nil) -> some View {
+        WorkButton("\(names.count > 1 ? "They’re" : "It’s") Meant to Be Public") {
+            if let started = try await project.publish(names, of: item, held: held, route: route, toasts: toasts) { began(started) }
+        }
+    }
+
+    /// The way to what mends it, then another try. A key that may be public has one button; the rest is in
+    /// the menu.
     private func mend(_ d: Deployment, _ problem: DeployProblem) -> some View {
         FlowRow(spacing: 8, lines: 8) {
             if let fix = problem.fix { FixButton(fix: fix, item: item, checks: d.checksURL) { try await act(.latest, d) } }
             // What a running one printed is in the service's log, not in its deployment's.
             if d.status == .crashed { Button("View Logs") { route.open(service: item.id, at: .logs) }.buttonStyle(.pill()) }
-            if session.canDeploy { WorkButton(d.status == .skipped ? "Deploy Anyway" : "Redeploy") { try await act(.redeploy, d) } }
+            if session.canDeploy {
+                if canGoAnyway(d) {
+                    if d.meantPublic.isEmpty { WorkButton("Deploy Anyway") { try await act(.anyway, d) } } else { publish(d.meantPublic, held: d) }
+                } else {
+                    WorkButton(d.status == .skipped ? "Deploy Anyway" : "Redeploy") { try await act(.redeploy, d) }
+                }
+            }
         }
     }
 
@@ -402,7 +441,8 @@ final class DeploymentStream {
 }
 
 /// How a deployment is, in one sign: the amber light that goes around its card on the map goes around
-/// here; live closes the ring in green and draws the check; a failure stops where it was and turns red.
+/// here; live closes the ring in green and draws the check; a failure stops where it was and turns red,
+/// and what was held back stops there in amber.
 private struct StateRing: View {
     let tone: Tone
     let busy: Bool
@@ -502,7 +542,7 @@ private struct DeploymentSteps: View {
     private func ink(_ state: DeployStep.State) -> Ink {
         switch state {
         case .done: .fg
-        case .now: .warning
+        case .now, .held: .warning
         case .later: .fgSubtle
         case .failed: .danger
         case .stopped: .fgMuted
