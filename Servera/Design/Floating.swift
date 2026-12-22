@@ -5,6 +5,8 @@ import SwiftUI
 /// A dialog's content: its title, what it asks for, and its actions at the end, the main one on the
 /// right. On a phone it is a sheet as tall as what is in it, its main action under the thumb.
 struct DialogFrame<Content: View, Footer: View>: View {
+    /// It went well: a check is drawn beside its title.
+    private var isDone = false
     let title: String
     var text: String?
     /// Something went wrong, and the question is about going on anyway.
@@ -31,6 +33,7 @@ struct DialogFrame<Content: View, Footer: View>: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         if warning { Icon(.triangleAlert).foregroundStyle(.danger) }
+                        if isDone { DrawnCheck(size: 20).foregroundStyle(.success) }
                         Text(title).type(.title, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                     }
                     if let text { Text(text).type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) }
@@ -44,14 +47,24 @@ struct DialogFrame<Content: View, Footer: View>: View {
                         .padding(.trailing, -8)
                 }
             }
-            .padding(.bottom, Content.self == EmptyView.self ? 0 : 20)
-            content
+            // Some have nothing to show between the question and its buttons, or not yet.
+            Group(subviews: content) { parts in
+                if !parts.isEmpty { VStack(alignment: .leading, spacing: 0) { parts }.padding(.top, 20) }
+            }
             if Footer.self != EmptyView.self {
                 DialogActions { footer }.padding(.top, 24)
             }
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension DialogFrame {
+    func done() -> Self {
+        var frame = self
+        frame.isDone = true
+        return frame
     }
 }
 
@@ -190,6 +203,10 @@ struct QuestionFrame: View {
     var typing: String?
     let perform: () async throws -> Void
     @State private var typed = ""
+    /// Return in the field.
+    @State private var presses = 0
+    /// Why it could not be done, said where it was asked.
+    @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
 
     init(_ title: String, warning: Bool = false, text: String? = nil, details: String? = nil, action: String, danger: Bool = true, typing: String? = nil,
@@ -208,13 +225,30 @@ struct QuestionFrame: View {
         DialogFrame(title, text: text, warning: warning) {
             if let details { CodeBlock(details, copies: details) }
             if let typing {
-                FormField("Type \(typing) to confirm") { Field("Name", text: $typed, mono: true, focusesFirst: true) }
+                FormField("Type \(typing) to confirm") { Field("Name", text: $typed, mono: true, focusesFirst: true) { presses += 1 } }.padding(.top, details == nil ? 0 : 16)
+            }
+            if let failure {
+                Text(failure).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    .padding(.top, details == nil && typing == nil ? 0 : 16)
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton(action, danger ? .danger : .primary, action: perform)
+            WorkButton(action, danger ? .danger : .primary, presses: presses, action: work)
                 .dialogButton()
                 .disabled(typing != nil && typed != typing)
+                // Return answers, except where something would be gone.
+                .keyboardShortcut(danger ? nil : .defaultAction)
+        }
+    }
+}
+
+private extension QuestionFrame {
+    func work() async throws {
+        withAnimation(.panel) { failure = nil }
+        do { try await perform() } catch {
+            guard !(error is CancellationError) else { throw error }
+            withAnimation(.panel) { failure = error.localizedDescription }
+            throw CancellationError()
         }
     }
 }
@@ -296,6 +330,8 @@ final class Toasts {
     func show(_ text: String, tone: Tone = .success, action: String? = nil, perform: (() -> Void)? = nil) {
         let note = Note(text: text, tone: tone, actionTitle: action, action: perform)
         withAnimation(.panel) { notes = Array((notes + [note]).suffix(3)) }
+        // An error stays until it is read.
+        guard tone != .danger else { return }
         Task {
             try? await Task.sleep(for: .seconds(action == nil && tone != .danger ? 3.5 : 10))
             remove(note.id)
@@ -331,8 +367,10 @@ struct ToastLayer: ViewModifier {
                                 Button(title) { note.action?(); toasts.remove(note.id) }
                                     .buttonStyle(.plain).type(.body, .semibold).foregroundStyle(.fg).padding(.leading, 6)
                             }
+                            if note.tone == .danger { IconButton(.x, "Dismiss", size: 16) { toasts.remove(note.id) }.padding(.vertical, -10) }
                         }
-                        .padding(.horizontal, 18)
+                        .padding(.leading, 18)
+                        .padding(.trailing, note.tone == .danger ? 8 : 18)
                         .padding(.vertical, 12)
                         .background { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.surface).depth(.float, radius: 22) }
                         .onOver()

@@ -9,8 +9,10 @@ enum ServerQuestion: String, Identifiable {
 /// What can be done with a server, behind ⋯.
 struct ServerMenuItems: View {
     let node: ServerNode
-    /// The servers there are besides this one.
-    let others: [ServerNode]
+    /// There are servers besides this one.
+    let several: Bool
+    /// One of them can take its services now.
+    let canMove: Bool
     /// There is a newer Servera for it.
     let behind: Bool
     let ask: (ServerQuestion) -> Void
@@ -22,7 +24,6 @@ struct ServerMenuItems: View {
     @Environment(Route.self) private var route
 
     var body: some View {
-        let joined = others.contains { !$0.joining }
         if !node.joining {
             Section {
                 Button("Details") { ask(.details) }
@@ -30,10 +31,10 @@ struct ServerMenuItems: View {
                 if behind { Button("Update…") { route.open(settings: .updates) } }
             }
             Section {
-                if joined || !node.schedulable {
+                if several || !node.schedulable {
                     Button(node.schedulable ? "Stop Taking New Services" : "Take New Services") { Task { await take(!node.schedulable) } }
                 }
-                if joined { Button("Move Services Away…") { ask(.move) } }
+                if canMove { Button("Move Services Away…") { ask(.move) } }
                 if !node.leads { Button("New Join Command…", action: command) }
             }
         } else if !node.leads {
@@ -67,22 +68,13 @@ struct ServerDetails: View {
             if let value, !value.isEmpty { list.append(Fact(id: name, value: value, copies: copies, wrong: wrong)) }
         }
         func together(_ parts: [String?]) -> String { parts.compactMap { $0.flatMap { $0.isEmpty ? nil : $0 } }.joined(separator: " · ") }
-        add("Address", node.publicAddress ?? node.whereabouts, copies: node.publicAddress != nil)
         add("Private address", node.meshAddress, copies: true)
         add("System", together([c?.os, c?.arch]))
         if let cpus = c?.cpus, cpus > 0 { add("Size", together([Format.cores(cpus), c?.memoryBytes.map { Format.bytes($0) }, c?.diskBytes.map { Format.bytes($0) }])) }
-        if node.online { add("Load", c?.load1.map(Format.short)) }
         add("Servera", together([node.version, node.leads ? "runs this Servera" : nil]))
         add("Docker", c?.docker)
         add("Joined", node.createdAt.map { Format.dateTime($0, seconds: false) })
-        for array in c?.storage?.arrays ?? [] {
-            add(array.name, together([array.degraded ? "\(array.active) of \(array.devices) disks" : "Healthy",
-                                      array.level.uppercased().replacing("RAID", with: "RAID "), array.sync]), wrong: array.degraded)
-        }
-        for disk in c?.storage?.disks ?? [] {
-            add(disk.device, together([disk.failing ? disk.said ?? "Failing" : "Healthy", disk.wearPercent.map { "\($0)% worn" }]), wrong: disk.failing)
-        }
-        if c?.storage?.disks?.isEmpty == false { add("Disks checked", c?.storage?.smartCheckedAt.map { Format.ago($0) }) }
+        for fact in c?.storage?.facts() ?? [] { add(fact.name, fact.says, wrong: fact.wrong) }
         return list
     }
 
@@ -124,16 +116,18 @@ struct ServerMove: View {
     var body: some View {
         if let moved {
             let count = moved.moved.count
-            DialogFrame(count > 0 ? "\(Format.plural(count, "service")) \(count == 1 ? "is" : "are") moving" : "Nothing could move by itself",
-                        text: moved.needsVolumeMove.isEmpty ? "Nothing new starts here until you let it."
-                            : "These keep data here. Move them one by one: the data is copied first.") {
-                if !moved.needsVolumeMove.isEmpty { Pane { staying(moved.needsVolumeMove) } }
+            let stays = !moved.needsVolumeMove.isEmpty
+            DialogFrame(count > 0 ? "\(Format.plural(count, "service")) \(count == 1 ? "is" : "are") moving" : stays ? "Nothing could move by itself" : "Nothing runs on it",
+                        text: !stays ? "Nothing new starts here until you let it."
+                            : node.online ? "These keep data here. Move them one by one: the data is copied first."
+                            : "These keep data here. Bring it back, or restore their latest backup on another server.") {
+                if stays { Pane { staying(moved.needsVolumeMove) } }
             } footer: {
                 Button("Done") { dismiss() }.dialogDone()
             }
         } else {
             QuestionFrame("Move Services Away From \(node.name)?",
-                          text: "They are deployed on your other servers, and it takes no new ones. Services with a volume stay: you move those one by one, with their data.",
+                          text: "They are deployed on your other servers, and it takes no new ones. Services with a volume stay: \(node.online ? "you move those one by one, with their data." : "their data is on it.")",
                           action: "Move", danger: false) {
                 let done = try await servers.moveAway(from: node)
                 withAnimation(.panel) { moved = done }
@@ -144,22 +138,21 @@ struct ServerMove: View {
     /// Each leads to where it is moved.
     @ViewBuilder
     private func staying(_ names: [String]) -> some View {
-        let volumes = servers.contents[node.id]?.volumes ?? []
-        ForEach(names, id: \.self) { name in
-            if let volume = volumes.first(where: { $0.serviceName == name && $0.serviceId != nil }) {
-                TextRow(title: Text(name, of: volume.projectName), action: {
-                    dismiss()
-                    route.go {
-                        $0.enter(project: volume.projectId, environment: volume.environmentId)
-                        $0.service = volume.serviceId
-                        $0.servicePlace = .settings
-                        $0.section = "scale"
-                    }
-                }) { EmptyView() }
-            } else {
-                Row(name)
-            }
+        // One name can be a service of several projects, and one service can keep several volumes.
+        let kept = (servers.contents[node.id]?.volumes ?? []).filter { $0.serviceId != nil && names.contains($0.serviceName ?? "") }
+        let once = kept.indices.filter { i in !kept[..<i].contains { $0.serviceId == kept[i].serviceId && $0.environmentId == kept[i].environmentId } }.map { kept[$0] }
+        ForEach(once, id: \.id) { volume in
+            TextRow(title: Text(volume.serviceName ?? volume.name, of: volume.projectName), action: {
+                dismiss()
+                route.go {
+                    $0.enter(project: volume.projectId, environment: volume.environmentId)
+                    $0.service = volume.serviceId
+                    $0.servicePlace = .settings
+                    $0.section = "scale"
+                }
+            }) { EmptyView() }
         }
+        ForEach(Set(names).subtracting(once.compactMap(\.serviceName)).sorted(), id: \.self) { Row($0) }
     }
 }
 
@@ -173,17 +166,34 @@ struct ServerRemove: View {
 
     var body: some View {
         let contents = servers.contents[node.id]
+        let services = contents?.services.count ?? node.services ?? 0, volumes = contents?.volumes.count ?? node.volumes ?? 0
         if moving {
             ServerMove(node: node, servers: servers)
-        } else if canMove, let holds = contents?.holds {
-            QuestionFrame("\(node.name) is still in use", text: "\(holds) \(holds.hasPrefix("1 ") && !holds.contains(" and ") ? "is" : "are") on it. Move them to your other servers first.",
-                          action: "Move Services…", danger: false) { moving = true }
+        } else if services + volumes > 0 {
+            inUse(services, volumes)
         } else {
-            QuestionFrame("Remove \(node.name)?", text: "It leaves this Servera. It can come back later with a new join command.", action: "Remove") {
-                try await servers.remove(node)
-                dismiss()
-                removed()
+            QuestionFrame("Remove \(node.name)?", text: node.joining ? "Its join command stops working." : "It leaves this Servera. To have it back, add it again.",
+                          action: "Remove") {
+                try await servers.remove(node) {
+                    dismiss()
+                    removed()
+                }
             }
+        }
+    }
+
+    private func inUse(_ services: Int, _ volumes: Int) -> some View {
+        let holds = [services > 0 ? Format.plural(services, "service") : nil, volumes > 0 ? Format.plural(volumes, "volume") : nil].compactMap(\.self).joined(separator: " and ")
+        let one = services + volumes == 1
+        // Data is copied off a server that answers, never off one that is away.
+        let stuck = !node.online && volumes > 0
+        let movable = canMove && !stuck
+        let first = stuck ? "Data is moved only while the server is online: bring it back, or delete what keeps data on it."
+            : movable ? "Move \(one ? "it" : "them") to another server first."
+            : "No other server can take \(one ? "it" : "them") now."
+        return DialogFrame("\(node.name) is still in use", text: "\(holds) \(one ? "is" : "are") on it. \(first)") {} footer: {
+            Button(movable ? "Cancel" : "Close") { dismiss() }.dialogButton()
+            if movable { Button("Move Services…") { withAnimation(.panel) { moving = true } }.dialogDone() }
         }
     }
 }
@@ -196,7 +206,7 @@ private extension View {
 private struct DialogDone: ViewModifier {
     @Environment(\.fillsActions) private var fills
     func body(content: Content) -> some View {
-        if fills { content.buttonStyle(.pill(.primary, .tall, fill: true)) } else { content.buttonStyle(.pill(.primary)) }
+        content.buttonStyle(.pill(.primary, fills ? .tall : .regular, fill: fills)).keyboardShortcut(.defaultAction)
     }
 }
 
@@ -210,10 +220,10 @@ struct ServerNewCommand: View {
 
     var body: some View {
         if let join {
-            ServerJoinFrame(join: join, servers: servers)
+            ServerJoinFrame(join: join, servers: servers, here: true)
         } else {
             QuestionFrame("New Join Command for \(node.name)?",
-                          text: node.joining ? "The one before it stops working." : "For when the machine was installed anew. What runs on it now loses its connection at once.",
+                          text: node.joining ? "The one before it stops working." : "For when it was installed anew. What runs on it now loses its connection at once.",
                           action: "Show", danger: false) { join = try await servers.newCommand(node) }
         }
     }
@@ -223,25 +233,26 @@ struct ServerNewCommand: View {
 struct ServerJoinFrame: View {
     let join: ServerJoin
     let servers: ServersModel
+    /// It is shown over its own page: there is nothing to open.
+    var here = false
     @Environment(Route.self) private var route
     @Environment(\.dismiss) private var dismiss
-    /// It answered before the command was shown: then it has to go away first.
-    @State private var wasOnline = false
 
     var body: some View {
-        let joined = !wasOnline && servers.list?.contains { $0.id == join.id && $0.online } == true
+        let joined = servers.list?.contains { $0.id == join.id && $0.online } == true
         Group {
             if joined {
-                DialogFrame("\(join.node.name) has joined") {
-                    DrawnCheck(size: 28).foregroundStyle(.success)
-                } footer: {
+                DialogFrame("\(join.node.name) has joined") {} footer: {
                     Button("Close") { dismiss() }.dialogButton()
-                    Button("Open") {
-                        dismiss()
-                        route.open(server: join.id)
+                    if !here {
+                        Button("Open") {
+                            dismiss()
+                            route.open(server: join.id)
+                        }
+                        .dialogDone()
                     }
-                    .dialogDone()
                 }
+                .done()
             } else {
                 DialogFrame("Run This on \(join.node.name)") {
                     VStack(alignment: .leading, spacing: 16) {
@@ -262,11 +273,9 @@ struct ServerJoinFrame: View {
         }
         .sensoryFeedback(.success, trigger: joined) { $1 }
         .task {
-            wasOnline = servers.list?.contains { $0.id == join.id && $0.online } == true
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
                 await servers.load()
-                if servers.list?.contains(where: { $0.id == join.id && $0.online }) != true { wasOnline = false }
             }
         }
     }
@@ -364,7 +373,7 @@ struct AddServerDialog: View {
                 }
                 if kind != .mac {
                     FormField("Name", error: wrong) {
-                        Field("Name", text: $name, wrong: wrong != nil) { presses += 1 }
+                        Field("Name", text: $name, wrong: wrong != nil) { presses += 1 }.asIdentifier()
                     }
                 } else {
                     #if os(macOS)

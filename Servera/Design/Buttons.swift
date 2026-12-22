@@ -67,6 +67,8 @@ private struct Pill<Label: View>: View {
             .labelStyle(PillLabelStyle(gap: scale == .small ? 6 : 8))
             .type(scale == .small ? .caption : scale == .tall ? .lead : .body, .medium)
             .lineLimit(1)
+            // It has one height, so its words stop growing where they would leave it.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .foregroundStyle(ink)
             .padding(.horizontal, scale == .small ? 14 : scale == .tall ? 20 : 16)
             .frame(maxWidth: fill ? .infinity : nil)

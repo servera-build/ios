@@ -110,6 +110,7 @@ private struct Fleet: View {
     let told: ServersTold
     let add: () -> Void
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var size
     /// Those that were waited for while the list was open, and the one that has just joined.
     @State private var waiting: Set<UUID> = []
     @State private var fresh = FreshRow()
@@ -118,7 +119,7 @@ private struct Fleet: View {
         Page {
             Groups {
                 Pane {
-                    heads
+                    if !size.isAccessibilitySize { heads }
                     ForEach(list) { node in
                         FleetRow(node: node, now: node.standing(told))
                             .fresh(fresh.id == node.id)
@@ -198,24 +199,33 @@ private struct Figures: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        Self.columns(wide: wide) { measure in
-            let value = node.usage(measure)
-            HStack(spacing: 8) {
-                // Very large type needs the room: the figure says the same.
-                if !size.isAccessibilitySize { Meter(value: value, height: 4) }
-                Text(ServerMeasure.share(value))
-                    .foregroundStyle(value ?? 0 > ServerMeasure.high ? .danger : .fgMuted)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .frame(minWidth: 36, alignment: size.isAccessibilitySize ? .leading : .trailing)
+        Group {
+            if size.isAccessibilitySize {
+                // Very large type has no room for columns: each figure says what it is of.
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(ServerMeasure.allCases) { Text("\($0.label) \(ServerMeasure.share(node.usage($0)))").foregroundStyle(ink($0)) }
+                }
+            } else {
+                Self.columns(wide: wide) { measure in
+                    HStack(spacing: 8) {
+                        Meter(value: node.usage(measure), height: 4)
+                        Text(ServerMeasure.share(node.usage(measure)))
+                            .foregroundStyle(ink(measure))
+                            .lineLimit(1)
+                            .fixedSize()
+                            .frame(minWidth: 36, alignment: .trailing)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(measure.label) \(ServerMeasure.share(node.usage(measure)))")
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(measure.label) \(ServerMeasure.share(value))")
         }
         .type(.caption)
         .monospacedDigit()
     }
+
+    private func ink(_ measure: ServerMeasure) -> Ink { node.usage(measure) ?? 0 > ServerMeasure.high ? .danger : .fgMuted }
 
     static func columns(wide: Bool, @ViewBuilder _ column: @escaping (ServerMeasure) -> some View) -> some View {
         HStack(spacing: wide ? 24 : 14) {

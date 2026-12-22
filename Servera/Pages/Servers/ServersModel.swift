@@ -22,6 +22,9 @@ final class ServersModel {
     /// Why what runs on a server could not be read, while there is nothing to show.
     private(set) var contentsFailure: [UUID: String] = [:]
 
+    /// Counts what was changed here: an answer that was asked for before it is an old one.
+    @ObservationIgnored private var changes = 0
+
     private init(_ installation: Installation) { self.installation = installation }
 
     var client: APIClient { installation.client() }
@@ -48,7 +51,9 @@ final class ServersModel {
     func load() async {
         do {
             // Whoever does not administer the installation learns only the names, which are not these.
+            let asked = changes
             let fresh: [ServerNode] = try await client.get("/nodes")
+            guard asked == changes else { return }
             if fresh != list { withAnimation(list == nil ? nil : .panel) { list = fresh } }
             failure = nil
             UserDefaults.standard.set(fresh.count, forKey: countKey)
@@ -110,11 +115,18 @@ final class ServersModel {
 
     /// A new command to join with; the one before it stops working.
     func newCommand(_ node: ServerNode) async throws -> ServerJoin {
-        try await client.call("POST", "/nodes/\(node.id.uuidString)/token")
+        let join: ServerJoin = try await client.call("POST", "/nodes/\(node.id.uuidString)/token")
+        // It has lost its connection, whatever was read before: the command waits for it to come back.
+        changes += 1
+        if let i = list?.firstIndex(where: { $0.id == node.id }) { list?[i].online = false }
+        return join
     }
 
-    func remove(_ node: ServerNode) async throws {
+    /// `leave` goes away from its page before its row leaves the list.
+    func remove(_ node: ServerNode, leave: () -> Void) async throws {
         try await client.delete("/nodes/\(node.id.uuidString)")
+        leave()
+        changes += 1
         withAnimation(.panel) { list?.removeAll { $0.id == node.id } }
         contents[node.id] = nil
     }

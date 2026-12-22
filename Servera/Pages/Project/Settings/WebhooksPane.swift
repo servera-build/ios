@@ -163,19 +163,23 @@ private struct WebhookRow: View {
     @Environment(Toasts.self) private var toasts
     @State private var testing = false
     @State private var outcome: String?
+    /// What was just asked for, until the list has it.
+    @State private var wanted: Bool?
+
+    private var enabled: Bool { wanted ?? webhook.enabled }
 
     var body: some View {
-        let failing = (webhook.enabled || outcome == "Not delivered") && !webhook.lastError.isEmpty
-        Row(webhook.title, lead: BrandLogo(webhook.format).opacity(webhook.enabled ? 1 : 0.5),
+        let failing = (enabled || outcome == "Not delivered") && !webhook.lastError.isEmpty
+        Row(webhook.title, lead: BrandLogo(webhook.format).opacity(enabled ? 1 : 0.5),
             note: failing ? setPlainError(webhook.lastError) : alike ? facts.joined(separator: " · ") : nil, tone: failing ? .danger : nil,
-            value: testing ? "Sending…" : outcome ?? (webhook.enabled ? nil : "Paused")) {
+            value: testing ? "Sending…" : outcome ?? (enabled ? nil : "Paused")) {
             RowMenu("More for \(webhook.title)") {
                 MenuFacts([webhook.url] + facts + [webhook.lastDeliveryAt.map { "Last sent \(Format.ago($0))" } ?? "Nothing sent yet"])
                 if session.deploys(in: project) { Button("Send a Test") { Task { await test() } }.disabled(testing) }
                 Button("Deliveries…", action: look)
                 if admin {
                     Button("Edit…", action: edit)
-                    Button(webhook.enabled ? "Pause" : "Resume") { Task { await pause() } }
+                    Button(enabled ? "Pause" : "Resume") { Task { await pause() } }
                     Divider()
                     Button("Delete…", role: .destructive, action: delete)
                 }
@@ -200,8 +204,12 @@ private struct WebhookRow: View {
     }
 
     private func pause() async {
+        guard wanted == nil else { return }
+        let next = !webhook.enabled
+        withAnimation(.press) { wanted = next }
+        defer { wanted = nil }
         do {
-            try await project.client.patch("/webhooks/\(webhook.id.uuidString)", body: ["enabled": !webhook.enabled])
+            try await project.client.patch("/webhooks/\(webhook.id.uuidString)", body: ["enabled": next])
             await reload()
         } catch { toasts.fail(error) }
     }
@@ -219,12 +227,17 @@ private struct DeliveriesDialog: View {
     var body: some View {
         DialogFrame("Sent to \(webhook.title)") {
             if let deliveries, !deliveries.isEmpty {
-                Pane {
-                    ForEach(deliveries.firstOnes(all: all)) { delivery in
-                        Row(catalog.label(delivery.event), note: note(delivery), tone: delivery.error.isEmpty ? nil : .danger, value: Format.ago(delivery.createdAt))
+                let shown = deliveries.firstOnes(all: all)
+                VStack(spacing: 0) {
+                    ForEach(shown) { delivery in
+                        if delivery.id != shown.first?.id { Hairline() }
+                        line(delivery)
                     }
-                    MoreRow(deliveries, all: $all)
+                    if shown.count < deliveries.count {
+                        Button("Show \(deliveries.count - shown.count) More") { withAnimation(.panel) { all = true } }.buttonStyle(.pill(.secondary, .small)).padding(.top, 16)
+                    }
                 }
+                .padding(.vertical, -8)
                 .scrollsInDialog()
             } else if deliveries != nil || failure != nil {
                 Text(failure ?? "Nothing was sent yet").type(.body).foregroundStyle(.fgMuted)
@@ -243,9 +256,23 @@ private struct DeliveriesDialog: View {
         }
     }
 
-    private func note(_ delivery: Webhook.Delivery) -> String {
-        guard !delivery.error.isEmpty else { return "\(delivery.statusCode) · \(Format.latency(Double(delivery.durationMs)))" }
+    private func line(_ delivery: Webhook.Delivery) -> some View {
         let tries = delivery.attempts ?? 1
-        return setPlainError(delivery.error) + (tries > 1 ? " (tried \(tries) times)" : "")
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text(catalog.label(delivery.event)).fontWeight(.medium).foregroundStyle(.fg).lineLimit(1).help(delivery.event)
+                Spacer(minLength: 0)
+                if delivery.error.isEmpty { Text("\(delivery.statusCode) · \(Format.latency(Double(delivery.durationMs)))").lineLimit(1).layoutPriority(1) }
+                Text(Format.ago(delivery.createdAt)).lineLimit(1).frame(minWidth: 84, alignment: .trailing).layoutPriority(1).help(Format.dateTime(delivery.createdAt))
+            }
+            .type(.body)
+            .monospacedDigit()
+            .foregroundStyle(.fgMuted)
+            if !delivery.error.isEmpty {
+                Text(setPlainError(delivery.error) + (tries > 1 ? " (tried \(tries) times)" : "")).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
     }
 }
