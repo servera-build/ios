@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// What stands on Health, two by two where there is room. While it is arranged each block has a menu
-/// and is moved by its head.
+/// and is moved by hand: with a pointer held anywhere, with a finger by its head, since the rest of it
+/// scrolls the page.
 struct HealthBoardView: View {
     let blocks: [HealthBlock]
     let view: HealthView
@@ -12,6 +13,7 @@ struct HealthBoardView: View {
     @State private var held: Held?
     @State private var order: [String]?
     @State private var edited: HealthBlock?
+    @State private var width: CGFloat = 0
     @Environment(Toasts.self) private var toasts: Toasts?
 
     /// A block on its way to another place: it follows the pointer over the others.
@@ -22,6 +24,16 @@ struct HealthBoardView: View {
         var by: CGSize
         /// The block it last made way for: it moves on only once another one is reached.
         var over: String?
+
+        /// A whole block but for the corner its menu stands in.
+        struct Around: Shape {
+            func path(in rect: CGRect) -> Path {
+                Path { path in
+                    path.addRect(CGRect(x: rect.minX, y: rect.minY, width: max(0, rect.width - 60), height: rect.height))
+                    path.addRect(CGRect(x: rect.maxX - 60, y: rect.minY + 48, width: 60, height: max(0, rect.height - 48)))
+                }
+            }
+        }
     }
 
     private var shown: [HealthBlock] { order.map { ids in ids.compactMap { id in blocks.first { $0.id == id } } } ?? blocks }
@@ -33,7 +45,7 @@ struct HealthBoardView: View {
                     .opacity(held?.id == block.id ? 0.25 : 1)
                     .overlay(alignment: .top) { if editing { hold(block) } }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("board")) } action: { frames[block.id] = $0 }
-                    .layoutValue(key: IsWide.self, value: block.wide)
+                    .layoutValue(key: BlockGrid.Room.self, value: room(block))
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
                     .id(block.id)
             }
@@ -49,6 +61,7 @@ struct HealthBoardView: View {
             }
         }
         .coordinateSpace(.named("board"))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .animation(.panel, value: shown.map(\.id))
         .sensoryFeedback(.selection, trigger: order)
         .dialog(item: $edited) { block in
@@ -59,11 +72,16 @@ struct HealthBoardView: View {
         .onChange(of: editing) { if !editing { held = nil; order = nil } }
     }
 
+    /// Lines need the whole width of a tablet.
+    private func room(_ block: HealthBlock) -> CGFloat { block.wide ? .infinity : own(block) }
+    private func own(_ block: HealthBlock) -> CGFloat { block.kind == HealthBlock.lines || block.kind == HealthBlock.asked ? 940 : BlockGrid.two }
+
     private func menu(_ block: HealthBlock) -> some View {
         let at = blocks.firstIndex { $0.id == block.id } ?? 0
         return RowMenu("\(block.shownTitle): More") {
             Button("Edit…") { edited = block }
-            Button(block.wide ? "Half Width" : "Full Width") { board.change(toasts) { $0.map { var b = $0; if b.id == block.id { b.wide.toggle() }; return b } } }
+            // Nothing to choose where it has a row to itself anyway.
+            if width >= own(block) { Button(block.wide ? "Half Width" : "Full Width") { board.change(toasts) { $0.map { var b = $0; if b.id == block.id { b.wide.toggle() }; return b } } } }
             Button("Move Up") { board.change(toasts) { $0.moved(block.id, to: at - 1) } }.disabled(at == 0)
             Button("Move Down") { board.change(toasts) { $0.moved(block.id, to: at + 1) } }.disabled(at == blocks.count - 1)
             Divider()
@@ -71,12 +89,16 @@ struct HealthBoardView: View {
         }
     }
 
-    /// The head of a block, but for its menu.
+    /// What a block is held by, which is never its menu.
     private func hold(_ block: HealthBlock) -> some View {
         Color.clear
+            #if os(macOS)
+            .contentShape(Held.Around())
+            #else
             .frame(height: 48)
             .contentShape(.rect)
             .padding(.trailing, 60)
+            #endif
             .gesture(
                 DragGesture(minimumDistance: 4, coordinateSpace: .named("board"))
                     .onChanged { drag in
@@ -118,23 +140,23 @@ struct HealthBoardView: View {
     }
 }
 
-private struct IsWide: LayoutValueKey { static let defaultValue = false }
-
-/// Panes side by side, two in a row where each has room, equally high; a wide one has a row alone.
+/// Panes side by side, two in a row where each has room, equally high.
 struct BlockGrid: Layout {
+    /// From how wide a page on a pane shares its row with another.
+    struct Room: LayoutValueKey { static let defaultValue: CGFloat = BlockGrid.two }
+    static let two: CGFloat = 700
     var spacing: CGFloat = 12
 
     private func rows(_ width: CGFloat, _ subviews: Subviews) -> [[Int]] {
-        let two = width >= 760
         var rows: [[Int]] = []
         for i in subviews.indices {
-            let alone = !two || subviews[i][IsWide.self]
-            if !alone, let last = rows.last, last.count == 1, !subviews[last[0]][IsWide.self] { rows[rows.count - 1].append(i) } else { rows.append([i]) }
+            if shares(i, width, subviews), let last = rows.last, last.count == 1, shares(last[0], width, subviews) { rows[rows.count - 1].append(i) } else { rows.append([i]) }
         }
         return rows
     }
 
-    private func wide(_ i: Int, _ width: CGFloat, _ subviews: Subviews) -> CGFloat { width >= 760 && !subviews[i][IsWide.self] ? (width - spacing) / 2 : width }
+    private func shares(_ i: Int, _ width: CGFloat, _ subviews: Subviews) -> Bool { width >= subviews[i][Room.self] }
+    private func wide(_ i: Int, _ width: CGFloat, _ subviews: Subviews) -> CGFloat { shares(i, width, subviews) ? (width - spacing) / 2 : width }
 
     private func tall(_ row: [Int], _ width: CGFloat, _ subviews: Subviews) -> CGFloat {
         row.map { subviews[$0].sizeThatFits(ProposedViewSize(width: wide($0, width, subviews), height: nil)).height }.max() ?? 0

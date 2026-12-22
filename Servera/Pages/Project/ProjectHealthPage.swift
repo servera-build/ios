@@ -3,12 +3,17 @@ import SwiftUI
 /// How an environment does over time: it draws itself, and is always live.
 struct ProjectHealthPage: View {
     let project: ProjectModel
+    @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
 
     var body: some View {
         if let failure = project.failure, project.services == nil {
-            PageError(failure) { await project.load() }
+            PageError(failure) { await project.load() }.frame(maxHeight: .infinity)
         } else if project.services?.isEmpty == true {
-            EmptyState("Nothing runs here yet")
+            EmptyState("Nothing runs here yet") {
+                if session.role != "viewer" { Button("Add a Service") { route.add() }.buttonStyle(.pill()) }
+            }
+            .frame(maxHeight: .infinity)
         } else if let environment = project.environmentID {
             Health(project: project).id(environment)
         }
@@ -20,7 +25,7 @@ private struct Health: View {
     @State private var model: HealthModel
     @State private var board: HealthBoard
     @State private var clock = ChartClock()
-    @State private var chosen: Set<String> = []
+    @State private var chosen: [String] = []
     @State private var editing = false
     @Environment(\.isWide) private var wide
     @Environment(\.scenePhase) private var phase
@@ -45,24 +50,10 @@ private struct Health: View {
     var body: some View {
         let view = HealthView(project, hours: hours, chosen: chosen)
         let blocks = project.services == nil ? nil : board.blocks
-        ScrollViewReader { reader in
-            Page(.wide) {
-                if board.failed {
-                    EmptyState("Servera did not answer") { WorkButton("Try Again") { await board.load() } }
-                } else {
-                    VStack(alignment: .leading, spacing: 20) {
-                        if editing, let blocks { editBar(blocks, reader) } else { head(view, blocks) }
-                        if model.ready, let blocks {
-                            VStack(alignment: .leading, spacing: 0) {
-                                HealthTrouble(model: model, view: view).modifier(Aside(on: editing))
-                                HealthBoardView(blocks: blocks, view: view, model: model, board: board, editing: editing)
-                                HealthActivityList(project: project).padding(.top, 40).modifier(Aside(on: editing))
-                            }
-                            .transition(.opacity)
-                        } else { waiting }
-                    }
-                }
-            }
+        Group {
+            if board.failed {
+                EmptyState("Servera did not answer") { WorkButton("Try Again") { await board.load() } }.frame(maxHeight: .infinity)
+            } else { page(view, blocks) }
         }
         .environment(\.chartClock, clock)
         .onChange(of: domains, initial: true) { board.domains = domains }
@@ -76,22 +67,45 @@ private struct Health: View {
         #endif
     }
 
+    private func page(_ view: HealthView, _ blocks: [HealthBlock]?) -> some View {
+        ScrollViewReader { reader in
+            Page(.wide) {
+                VStack(alignment: .leading, spacing: 20) {
+                    if editing, let blocks { editBar(blocks, reader) } else { head(view, blocks) }
+                    if model.ready, let blocks {
+                        VStack(alignment: .leading, spacing: 0) {
+                            HealthTrouble(model: model, view: view) { if model.isWrong { legend(view, blocks).padding(.bottom, 12) } }.modifier(Aside(on: editing))
+                            let asks = blocks.map(view.ask)
+                            if model.isUnread(asks), !editing {
+                                EmptyState("Servera did not answer") { WorkButton("Try Again") { await model.again(asks, hours: hours) } }
+                            } else {
+                                HealthBoardView(blocks: blocks, view: view, model: model, board: board, editing: editing)
+                            }
+                            HealthActivityList(project: project).padding(.top, 40).modifier(Aside(on: editing))
+                        }
+                        .transition(.opacity)
+                    } else { waiting }
+                }
+            }
+        }
+    }
+
     // MARK: Above the blocks
 
     @ViewBuilder
     private func head(_ view: HealthView, _ blocks: [HealthBlock]?) -> some View {
         let range = Segmented("Range", selection: Binding { hours } set: { next in route.settle { $0.asked.from = next == 1 ? nil : "\(next)h" } }, options: HealthModel.ranges)
-        let names = view.several && model.ready ? legend(view, blocks ?? []) : []
-        let lines = HealthLegend(services: names, chosen: $chosen, clock: clock, view: view)
+        // The names stand right above the charts, so under what went wrong.
+        let named = !model.isWrong && model.ready
         if wide {
             HStack(alignment: .top, spacing: 24) {
-                lines.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                ZStack(alignment: .leading) { if named { legend(view, blocks ?? []) } }.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                 HStack(spacing: 8) { range; more(blocks) }
             }
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 HStack { range; Spacer(minLength: 0); more(blocks) }
-                if !names.isEmpty { lines }
+                if named { legend(view, blocks ?? []) }
             }
         }
     }
@@ -133,8 +147,14 @@ private struct Health: View {
         .frame(minHeight: 36)
     }
 
+    @ViewBuilder
+    private func legend(_ view: HealthView, _ blocks: [HealthBlock]) -> some View {
+        let names = view.several ? drawn(view, blocks) : []
+        if !names.isEmpty { HealthLegend(services: names, chosen: $chosen, clock: clock, view: view).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading) }
+    }
+
     /// The services that have a line in one of the charts.
-    private func legend(_ view: HealthView, _ blocks: [HealthBlock]) -> [CanvasService] {
+    private func drawn(_ view: HealthView, _ blocks: [HealthBlock]) -> [CanvasService] {
         var seen: Set<String> = []
         for block in blocks {
             if let metric = block.metric, case .series(let series)? = model.shown[view.ask(block)]?.answer { seen.formUnion(view.drawn(series, metric).compactMap(\.of)) }
@@ -145,7 +165,7 @@ private struct Health: View {
     /// The charts on their way, in the places they will stand.
     private var waiting: some View {
         BlockGrid {
-            ForEach(0..<(domains ? 4 : 2), id: \.self) { _ in
+            ForEach(0..<4, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 0) {
                     Skeleton(width: 96, height: 12).padding(.top, 20).padding(.horizontal, 20)
                     Spacer(minLength: 0)
@@ -170,23 +190,21 @@ private struct Aside: ViewModifier {
 /// pressing it shows it alone, and the next ones with it.
 private struct HealthLegend: View {
     let services: [CanvasService]
-    @Binding var chosen: Set<String>
+    @Binding var chosen: [String]
     let clock: ChartClock
     let view: HealthView
-
-    /// As many services as have a colour of their own.
-    private static let most = 8
 
     /// Closer together where five of them hardly share a line.
     private var side: CGFloat { wide ? 12 : 8 }
     @Environment(\.isWide) private var wide
 
     private func id(_ item: CanvasService) -> String { item.id.uuidString.lowercased() }
-    private func toggle(_ id: String) { withAnimation(.press) { if chosen.remove(id) == nil { chosen.insert(id) } } }
+    private func toggle(_ id: String) { withAnimation(.press) { if chosen.contains(id) { chosen.removeAll { $0 == id } } else { chosen.append(id) } } }
 
     var body: some View {
-        let full = services.count > Self.most + 1
-        let shown = full ? services.enumerated().filter { $0.offset < Self.most || chosen.contains(id($0.element)) }.map(\.element) : services
+        // When there are many, those that have a colour are named and a menu has them all.
+        let full = services.count > TimeChart.Series.colored + 1
+        let shown = full ? services.filter { view.isColored(id($0)) || chosen.contains(id($0)) } : services
         Flow(spacing: 0, line: 2) {
             ForEach(shown) { item in
                 let on = chosen.contains(id(item))
@@ -206,7 +224,7 @@ private struct HealthLegend: View {
             }
             if full {
                 Menu {
-                    ForEach(services.dropFirst(Self.most)) { item in Toggle(item.service.name, isOn: Binding { chosen.contains(id(item)) } set: { _ in toggle(id(item)) }) }
+                    ForEach(services) { item in Toggle(item.service.name, isOn: Binding { chosen.contains(id(item)) } set: { _ in toggle(id(item)) }) }
                 } label: {
                     HStack(spacing: 4) { Text("\(services.count - shown.count) More").type(.caption, .medium); Icon(.chevronDown, size: 16) }
                         .foregroundStyle(.fgMuted).padding(.horizontal, side).frame(height: 32).contentShape(.capsule)
@@ -222,23 +240,25 @@ private struct HealthLegend: View {
 
 /// What went wrong, above the charts and only when something did: a service, what it said, and the
 /// way to it.
-private struct HealthTrouble: View {
+private struct HealthTrouble<Under: View>: View {
     let model: HealthModel
     let view: HealthView
+    /// Stands under it.
+    @ViewBuilder var under: Under
     @State private var all = false
     @Environment(Route.self) private var route
     @Environment(\.isWide) private var wide
 
     /// As many as say what is wrong without pushing the charts away.
-    private static let first = 3
+    private static var first: Int { 3 }
 
     var body: some View {
         let rest = model.failures.count - Self.first
         // Showing one more takes the room of saying so.
         let shown = all || rest == 1 ? model.failures : Array(model.failures.prefix(Self.first))
-        if !model.failures.isEmpty || !model.silent.isEmpty {
+        if model.isWrong {
             Pane {
-                ForEach(model.silent, id: \.self) { Row($0, note: "Did not answer, so some requests are missing here", tone: .warning) }
+                ForEach(model.silent, id: \.self) { Row($0, note: "This server did not answer, its requests are missing here", tone: .warning) }
                 ForEach(shown) { row($0) }
                 if shown.count < model.failures.count { ActionRow("Show \(rest) More", icon: .chevronDown) { withAnimation(.panel) { all = true } } }
             }
@@ -247,11 +267,12 @@ private struct HealthTrouble: View {
             .padding(.bottom, 12)
             .transition(.opacity)
         }
+        under
     }
 
     private func row(_ f: HealthFailure) -> some View {
         Button {
-            route.open(logsOf: f.service, f.kind == .requests ? .init(requests: "5xx") : .init(q: "@level:error", from: "\(view.hours)h"))
+            route.open(logsOf: f.service, f.words == nil ? .init(requests: "5xx") : .init(q: "@level:error", from: "\(view.hours)h"))
         } label: {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -259,11 +280,11 @@ private struct HealthTrouble: View {
                         Text(f.name).type(.body, .medium).foregroundStyle(.fg).lineLimit(1)
                         if !wide { Text(Format.ago(f.at)).type(.caption).monospacedDigit().foregroundStyle(.fgMuted).fixedSize() }
                     }
-                    Text(f.words).type(.caption).foregroundStyle(.danger).lineLimit(2)
+                    Text([f.requests, f.words].compactMap { $0 }.joined(separator: " · ")).type(.caption).foregroundStyle(.danger).lineLimit(2)
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if wide { Text([f.times, Format.ago(f.at)].compactMap { $0 }.joined(separator: " · ")).type(.body).monospacedDigit().foregroundStyle(.fgMuted).fixedSize() }
+                if wide { Text([f.errors, Format.ago(f.at)].compactMap { $0 }.joined(separator: " · ")).type(.body).monospacedDigit().foregroundStyle(.fgMuted).fixedSize() }
                 Chevron()
             }
             .padding(.horizontal, 20)

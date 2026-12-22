@@ -85,6 +85,18 @@ final class HealthModel {
         if !Task.isCancelled, !ready { withAnimation(.surface) { ready = true } }
     }
 
+    var isWrong: Bool { !failures.isEmpty || !silent.isEmpty }
+
+    /// None of the charts could be read: that is said once.
+    func isUnread(_ blocks: [HealthAsk]) -> Bool {
+        let charts = blocks.filter { if case .series = $0 { true } else { false } }
+        return !charts.isEmpty && charts.allSatisfy { unread.contains($0) && shown[$0] == nil }
+    }
+
+    func again(_ asks: [HealthAsk], hours: Int) async {
+        await withTaskGroup(of: Void.self) { group in for ask in asks { group.addTask { await self.read(ask, hours: hours) } } }
+    }
+
     /// Reads one of them again.
     func read(_ ask: HealthAsk, hours: Int) async {
         do {
@@ -142,7 +154,7 @@ final class HealthModel {
         }
         let written = await lines
         guard !Task.isCancelled, written != nil || errors != nil else { return }
-        let all = ((requests.flatMap { r in errors.map { HealthFailure.requests(r, $0) } } ?? []) + (written ?? [])).sorted { $0.at > $1.at }
+        let all = HealthFailure.together((requests.flatMap { r in errors.map { HealthFailure.requests(r, $0) } } ?? []) + (written ?? []))
         let quiet = Set(((requests?.warnings ?? []) + (errors?.warnings ?? [])).compactMap { $0.split(separator: ":").first.map { $0.trimmingCharacters(in: .whitespaces) } }).sorted()
         withAnimation(.panel) {
             if failures != all { failures = all }
@@ -175,18 +187,34 @@ final class HealthModel {
     }
 }
 
-/// Something that went wrong in a service in the span Health shows.
+/// What went wrong in a service in the span Health shows.
 struct HealthFailure: Identifiable, Equatable, Sendable {
-    enum Kind: Sendable { case requests, lines }
-    let id: String
     let service: UUID
     let name: String
-    let kind: Kind
-    /// Why, in the program's words where it has any.
-    let words: String
-    /// How often, when the words leave that open.
-    var times: String?
-    let at: Date
+    /// How many of its requests failed: "38 of 1,240 requests failed".
+    var requests: String?
+    /// What the newest error it wrote says.
+    var words: String?
+    /// How many errors it wrote, when it was more than one.
+    var errors: String?
+    /// The last time something went wrong.
+    var at: Date
+
+    var id: UUID { service }
+
+    /// Each service once, with all that went wrong in it, the newest first.
+    static func together(_ all: [HealthFailure]) -> [HealthFailure] {
+        var by: [UUID: HealthFailure] = [:]
+        for f in all {
+            guard var one = by[f.service] else { by[f.service] = f; continue }
+            one.requests = one.requests ?? f.requests
+            one.words = one.words ?? f.words
+            one.errors = one.errors ?? f.errors
+            one.at = max(one.at, f.at)
+            by[f.service] = one
+        }
+        return by.values.sorted { $0.at > $1.at }
+    }
 
     /// What each service failed to answer, out of its requests and the share of them that failed.
     static func requests(_ requests: HealthModel.Series, _ errors: HealthModel.Series) -> [HealthFailure] {
@@ -205,7 +233,7 @@ struct HealthFailure: Identifiable, Equatable, Sendable {
             guard let last else { return nil }
             let all = max(failed, by.values.reduce(0, +))
             let words = failed == all ? (all == 1 ? "The only request failed" : "All \(Format.count(Int(all))) requests failed") : "\(Format.count(Int(failed))) of \(Format.count(Int(all))) requests failed"
-            return HealthFailure(id: "requests \(s.id)", service: id, name: s.name, kind: .requests, words: words, at: last)
+            return HealthFailure(service: id, name: s.name, requests: words, at: last)
         }
     }
 
@@ -219,8 +247,8 @@ struct HealthFailure: Identifiable, Equatable, Sendable {
             let first = newest.line.text.split(separator: "\n").lazy
                 .map { $0.drop { !($0.isLetter || $0.isNumber || $0.isPunctuation) }.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
             let words = first ?? newest.line.fields.map { "\($0.name)=\($0.value)" }.joined(separator: "  ")
-            return HealthFailure(id: "lines \(id)", service: id, name: newest.serviceName, kind: .lines, words: words.isEmpty ? "An error without words" : words,
-                                 times: n > 1 ? Format.plural(n, "error") : nil, at: newest.at)
+            return HealthFailure(service: id, name: newest.serviceName, words: words.isEmpty ? "An error without words" : words,
+                                 errors: n > 1 ? Format.plural(n, "error") : nil, at: newest.at)
         }
     }
 }
@@ -263,9 +291,10 @@ final class HealthBoard {
         } catch { if !Task.isCancelled, saved == nil { failed = true } }
     }
 
-    func change(_ toasts: Toasts?, _ next: ([HealthBlock]) -> [HealthBlock]) { put(next(blocks ?? []), toasts) }
+    func change(_ toasts: Toasts?, offer: String? = nil, _ next: ([HealthBlock]) -> [HealthBlock]) { put(next(blocks ?? []), toasts, offer: offer) }
 
-    private func put(_ blocks: [HealthBlock], _ toasts: Toasts?) {
+    /// `offer`: the message that offers to take it back.
+    private func put(_ blocks: [HealthBlock], _ toasts: Toasts?, offer: String? = nil) {
         let before = saved
         withAnimation(.panel) { saved = blocks }
         changes += 1
@@ -276,8 +305,10 @@ final class HealthBoard {
             do {
                 try await client.send("PUT", path, query: environment, body: Document(blocks: blocks.map(\.raw)))
             } catch {
+                // It is undone already.
+                if let offered = toasts?.notes.last(where: { $0.actionTitle != nil && $0.text == offer }) { toasts?.remove(offered.id) }
                 toasts?.fail(error)
-                if turn == changes { withAnimation(.panel) { saved = before } }
+                if turn == changes { withAnimation(.panel) { saved = before }; await load() }
             }
         }
     }
@@ -291,9 +322,10 @@ final class HealthBoard {
     func remove(_ block: HealthBlock, _ toasts: Toasts?) {
         let before = saved ?? []
         let at = (blocks ?? []).firstIndex { $0.id == block.id } ?? 0
-        change(toasts) { $0.filter { $0.id != block.id } }
+        let words = "\(block.shownTitle) removed"
+        change(toasts, offer: words) { $0.filter { $0.id != block.id } }
         let turn = changes
-        toasts?.show("\(HealthBlock.inMenu(block.shownTitle)) removed", action: "Undo") { [weak self] in
+        toasts?.show(words, action: "Undo") { [weak self] in
             guard let self else { return }
             // Everything as it was, or only this one when more was changed since.
             if changes == turn { put(before, toasts) } else { change(toasts) { var all = $0; all.insert(block, at: min(at, all.count)); return all } }
@@ -302,7 +334,8 @@ final class HealthBoard {
 
     func reset(_ toasts: Toasts?) {
         let before = saved ?? []
-        put([], toasts)
-        toasts?.show("Default charts are back", action: "Undo") { [weak self] in self?.put(before, toasts) }
+        let words = "Default charts are back"
+        put([], toasts, offer: words)
+        toasts?.show(words, action: "Undo") { [weak self] in self?.put(before, toasts) }
     }
 }
