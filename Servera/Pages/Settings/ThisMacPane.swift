@@ -64,7 +64,7 @@ private struct ThisMacRows: View {
 
     private var state: String? {
         switch status?.phase {
-        case .running: "Running"
+        case .running: "Online"
         case .stopped: "Stopped"
         case .failed: nil
         case .stopping: "Stopping"

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The demo: an installation that is not there (docs/demo.md). Its address answers from answers
 /// recorded on a real installation, bundled with the app (`Demo/demo.json`), so every screen shows
@@ -24,7 +25,8 @@ extension Installation {
     var isDemo: Bool { id == Demo.installationID }
 }
 
-/// The recorded answers, keyed as the recorder keyed them: method, path, and the query sorted.
+/// The recorded answers, keyed as the recorder keyed them: method, path, and the query sorted. Ids
+/// match in capitals or not, as they do on a real installation.
 final class DemoAnswers: @unchecked Sendable {
     struct Answer: Decodable {
         let status: Int
@@ -37,8 +39,8 @@ final class DemoAnswers: @unchecked Sendable {
     static let shared = DemoAnswers()
 
     private let answers: [String: Answer]
-    /// Each path's answers, for a query the recording did not see (another time range).
-    private let byPath: [String: [Answer]]
+    /// Each path's answers with their query, for one the recording did not see (another time range).
+    private let byPath: [String: [(query: Set<String>, answer: Answer)]]
     /// How far the recording is in the past: every time in an answer moves forward by it.
     private let shift: TimeInterval
 
@@ -52,29 +54,64 @@ final class DemoAnswers: @unchecked Sendable {
         let file = Bundle.main.url(forResource: "demo", withExtension: "json")
             .flatMap { try? Data(contentsOf: $0) }
             .flatMap { try? decoder.decode(File.self, from: $0) }
-        answers = file?.answers ?? [:]
-        var byPath: [String: [Answer]] = [:]
-        for (key, answer) in answers where answer.status == 200 {
-            let path = String(key.split(separator: "?", maxSplits: 1)[0])
-            byPath[path, default: []].append(answer)
+        answers = Dictionary((file?.answers ?? [:]).map { ($0.key.lowercased(), $0.value) }) { first, _ in first }
+        var byPath: [String: [(query: Set<String>, answer: Answer)]] = [:]
+        for (key, answer) in answers.sorted(by: { $0.key < $1.key }) where answer.status == 200 {
+            let parts = key.split(separator: "?", maxSplits: 1)
+            byPath[String(parts[0]), default: []].append((Set(parts.dropFirst().joined().components(separatedBy: "&")), answer))
         }
         self.byPath = byPath
         shift = file.map { Date().timeIntervalSince($0.recordedAt) } ?? 0
     }
 
     var version: String {
-        guard let body = answers["GET /api/v1/system/version?"]?.body, let data = body.data(using: .utf8),
+        guard let body = answers["get /api/v1/system/version?"]?.body, let data = body.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return "" }
         return object["version"] as? String ?? ""
     }
 
+    #if DEBUG
+    /// What pages asked for and the recording does not hold: for the test that walks through all of them.
+    private let missed = Mutex<Set<String>>([])
+    var missing: [String] { missed.withLock { $0.sorted() } }
+    #endif
+
     func answer(_ request: URLRequest) -> Answer? {
         guard let url = request.url, let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        let query = (components.queryItems ?? []).sorted { $0.name < $1.name }
-            .map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
-        let path = "\(request.httpMethod ?? "GET") \(components.path)"
-        return answers["\(path)?\(query)"] ?? byPath[path]?.first
+        let query = (components.queryItems ?? []).sorted { $0.name < $1.name }.map { "\($0.name)=\($0.value ?? "")".lowercased() }
+        let path = "\(request.httpMethod ?? "GET") \(components.path)".lowercased()
+        var answer = answers["\(path)?\(query.joined(separator: "&"))"] ?? closest(path, Set(query))
+        if path.contains("/projects/"), path.hasSuffix("/logs") { answer = answer.map { Self.lines($0, of: query) } }
+        #if DEBUG
+        if answer == nil { missed.withLock { _ = $0.insert("\(path)?\(query.joined(separator: "&"))") } }
+        #endif
+        return answer
+    }
+
+    /// A project's logs as they are asked for: the lines of some services or with some words, and none
+    /// before or after what was recorded.
+    private static func lines(_ answer: Answer, of query: [String]) -> Answer {
+        guard let body = answer.body, var page = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
+              var entries = page["entries"] as? [[String: Any]] else { return answer }
+        if let services = query.first(where: { $0.hasPrefix("services=") })?.dropFirst(9).split(separator: ",").map(String.init) {
+            entries.removeAll { !services.contains(($0["serviceId"] as? String ?? "").lowercased()) }
+        }
+        for word in query.first(where: { $0.hasPrefix("q=") })?.dropFirst(2).split(separator: " ") ?? [] {
+            entries.removeAll { line in
+                if word.hasPrefix("@level:") { return (line["level"] as? String ?? "") != word.dropFirst(7) }
+                return !(line["message"] as? String ?? "").lowercased().contains(word)
+            }
+        }
+        if query.contains(where: { $0.hasPrefix("after=") || $0.hasPrefix("before=") }) { entries = []; page["hasMore"] = false }
+        page["entries"] = entries
+        guard let data = try? JSONSerialization.data(withJSONObject: page) else { return answer }
+        return Answer(status: answer.status, contentType: answer.contentType, body: String(decoding: data, as: UTF8.self), base64: nil, stream: nil)
+    }
+
+    /// The path's answer that differs least from what is asked, such as another time range.
+    private func closest(_ path: String, _ query: Set<String>) -> Answer? {
+        byPath[path]?.min { $0.query.symmetricDifference(query).count < $1.query.symmetricDifference(query).count }?.answer
     }
 
     /// The answer's text with every time in it moved to now: a deploy recorded "2 minutes ago"

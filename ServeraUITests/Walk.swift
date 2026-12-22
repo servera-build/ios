@@ -65,7 +65,7 @@ class Walk: XCTestCase {
             Thread.sleep(forTimeInterval: 0.5)
         }
         XCTAssertFalse(own.isEmpty, "\(page) shows nothing of its own", file: file, line: line)
-        for bad in ["could not be reached", "too far apart in version", "The server answered"] {
+        for bad in ["could not be reached", "too far apart in version", "The server answered", "Servera did not answer", "ot in the demo"] {
             XCTAssertFalse(own.contains { $0.contains(bad) }, "\(page) failed: \(own.first { $0.contains(bad) } ?? "")", file: file, line: line)
         }
         keep(page)

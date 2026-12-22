@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// How far a move's copy got, from its step ("Copying the data to mac: 72.1 MB of 118.0 MB",
 /// ADR 0090; lib/status.ts moveProgress): 0 to 1, or nil when the step says no amounts.
