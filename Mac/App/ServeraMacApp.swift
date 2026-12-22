@@ -71,7 +71,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
         #endif
         LiveNotifier.shared.start { model.installations.filter { !$0.isDemo } }
         // Apple wants the token asked for at every launch, and says when it changed.
-        model.push.refresh(installations: model.installations.filter { !$0.isDemo }.map(\.id))
+        model.push.refresh(installations: model.installations.filter { !$0.isDemo })
         _ = MacUpdater.shared
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "demo") { model.startDemo() }

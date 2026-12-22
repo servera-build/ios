@@ -5,7 +5,7 @@ import UserNotifications
 /// What the Mac knows of each installation between screens, asked every 20 seconds: what needs
 /// someone (GET /needs) and the projects, for the menu bar and for notifications. Where the
 /// installation does not send its notifications here (ADR 0082), the Mac watches for itself and says
-/// it: a deploy that went live, failed or was held back, a service that is down.
+/// it: a deploy that went live, failed or was held back, a service that is down, an agent that waits for a yes.
 @MainActor
 @Observable
 final class LiveNotifier {
@@ -31,6 +31,8 @@ final class LiveNotifier {
     @ObservationIgnored private var seen: [UUID: ServicePreview] = [:]
     /// Services with a deploy that was started here.
     @ObservationIgnored private var followed: Set<UUID> = []
+    /// Of each installation, the questions of agents that were told of and wait still.
+    @ObservationIgnored private var told: [UUID: Set<UUID>] = [:]
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var installations: () -> [Installation] = { [] }
     /// The wait for the next look, and whether something asked for one meanwhile.
@@ -123,6 +125,7 @@ final class LiveNotifier {
             } catch {
                 silent[installation.id] = Silence(error)
             }
+            await tellOfQuestion(installation)
             let first = projects[installation.id] == nil
             projects[installation.id] = list
             for project in list {
@@ -138,6 +141,24 @@ final class LiveNotifier {
         projects[installation] = nil
         needs[installation] = nil
         silent[installation] = nil
+    }
+
+    /// An agent of this person waits for a yes: one notification at a time, as the installation sends them.
+    private func tellOfQuestion(_ installation: Installation) async {
+        guard !installation.isDemo, silent[installation.id] == nil, case let ids = ApprovalNotices.waiting(in: needs[installation.id]), !ids.isSubset(of: told[installation.id] ?? []),
+              PushBox.grant(for: installation.id) == nil, !Self.isQuiet(installation.id) else { return }
+        let client = installation.client()
+        // The list has the questions of others too, for whoever may answer them.
+        guard let questions = try? await client.approvals(), let own: [SetToken] = try? await client.get("/tokens") else { return }
+        let names = Set(own.map(\.name)), mine = questions.filter { $0.state == .waiting && names.contains($0.token) }
+        let before = (told[installation.id] ?? []).intersection(ids)
+        let question = ApprovalNotices.due(mine, told: before)
+        told[installation.id] = before.union(question.map { [$0.id] } ?? [])
+        guard let question else { return }
+        var destination = Destination(installationID: installation.id)
+        destination.address = ApprovalNotices.address(question.id)
+        let words = ApprovalNotices.words(question)
+        post(title: words.title, body: words.body, destination: destination)
     }
 
     private func changed(_ service: ServicePreview, in project: ProjectSummary, installation: Installation, since before: ServicePreview) {
