@@ -20,26 +20,29 @@ enum RingPhase: Equatable {
 @MainActor
 @Observable
 final class DeployMoments {
-    private struct Moment { let deployment: UUID; let phase: RingPhase }
+    private struct Moment: Equatable { let deployment: UUID; let phase: RingPhase }
     private var moments: [UUID: Moment] = [:]
     @ObservationIgnored private var ends: [UUID: Task<Void, Never>] = [:]
 
-    func phase(_ service: UUID) -> RingPhase? { moments[service]?.phase }
+    /// What a card shows with this reading, before `read` has kept it: it never shows a moment between.
+    func phase(_ item: CanvasService, seen: Bool) -> RingPhase? { Self.next(moments[item.id], item, seen: seen)?.phase }
 
     /// `seen`: an end that comes while nobody looks waits until somebody does.
     func read(_ services: [CanvasService], seen: Bool) {
         for item in services {
-            let was = moments[item.id]
-            if let id = Self.atWork(item) {
-                if was?.phase != .work || was?.deployment != id { set(item.id, Moment(deployment: id, phase: .work)) }
-            } else if let was, was.phase == .work, seen {
-                set(item.id, Moment(deployment: was.deployment, phase: Self.outcome(item, of: was.deployment)))
-            } else if let was, was.phase == .live, CardFace.line(of: item, installation: nil)?.tone == .danger {
-                // It went live and broke at once: that is what there is to say.
-                set(item.id, Moment(deployment: was.deployment, phase: .gone))
-            }
+            let was = moments[item.id], now = Self.next(was, item, seen: seen)
+            if now != was { set(item.id, now) }
         }
         for id in moments.keys where !services.contains(where: { $0.id == id }) { set(id, nil) }
+    }
+
+    private static func next(_ was: Moment?, _ item: CanvasService, seen: Bool) -> Moment? {
+        if let id = atWork(item) { return Moment(deployment: id, phase: .work) }
+        guard let was else { return nil }
+        if was.phase == .work, seen { return Moment(deployment: was.deployment, phase: outcome(item, of: was.deployment)) }
+        // It went live and broke at once: that is what there is to say.
+        if was.phase == .live, CardFace.line(of: item, installation: nil)?.tone == .danger { return Moment(deployment: was.deployment, phase: .gone) }
+        return was
     }
 
     private func set(_ service: UUID, _ moment: Moment?) {

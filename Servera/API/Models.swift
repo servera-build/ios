@@ -111,9 +111,9 @@ struct Connection: Decodable, Sendable, Hashable {
 struct CanvasService: Decodable, Sendable, Identifiable {
     let service: Service
     let config: ServiceConfig?
-    let deployment: Deployment?
+    private(set) var deployment: Deployment?
     /// A newer deployment on its way, while one runs.
-    let next: Deployment?
+    private(set) var next: Deployment?
     let domains: [DomainSummary]?
     let volumes: [VolumeSummary]?
     let replicas: [Replica]?
@@ -122,14 +122,14 @@ struct CanvasService: Decodable, Sendable, Identifiable {
     let idle: Bool?
     let asleep: Bool?
     /// What waits for a deploy: settings or variables edited since the live deployment.
-    let settingsChanged: Bool?
-    let variablesChanged: Bool?
-    let changes: Int?
+    private(set) var settingsChanged: Bool?
+    private(set) var variablesChanged: Bool?
+    private(set) var changes: Int?
     /// What works but needs a person (a domain not pointing here, a reference that resolves to nothing).
     let attention: [ProjAttention]?
     /// The deployment that failed while an older one still serves.
     let failed: Deployment?
-    private let state: ServiceState?
+    private var state: ServiceState?
     var id: UUID { service.id }
 
     /// How it is. An installation from before the server said so (1.12) leaves it to its deployments.
@@ -154,6 +154,17 @@ struct CanvasService: Decodable, Sendable, Identifiable {
         guard let deployment, deployment.status != .removed, service.kind != "bucket" else { return 0 }
         let settings = settingsChanged == true, variables = variablesChanged == true
         return settings || variables ? max(changes ?? 0, (settings ? 1 : 0) + (variables ? 1 : 0)) : 0
+    }
+
+    /// With a deployment that just started, as the server will tell of it: at work, and what was changed
+    /// goes along. The one that runs stays its deployment until the new one is live.
+    func with(started d: Deployment) -> CanvasService {
+        var item = self
+        if let deployment, deployment.status != .removed { item.next = d } else { item.deployment = d }
+        item.state?.doing = d.status.rawValue
+        // An older one deployed again takes only some of the changes; which, the server says.
+        if d.trigger != "redeploy", d.trigger != "rollback" { (item.settingsChanged, item.variablesChanged, item.changes) = (false, false, 0) }
+        return item
     }
 }
 

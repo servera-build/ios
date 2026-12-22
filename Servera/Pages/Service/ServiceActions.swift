@@ -68,7 +68,7 @@ extension ProjectModel {
         case .redeploy, .start:
             guard let deployment = item.deployment, await owner("\(action == .start ? "Start" : "Redeploy") \(name)") else { return }
             follow(try await client.post("/deployments/\(deployment.id.uuidString)/redeploy", body: Empty()), of: item)
-            toasts.show("\(action == .start ? "Starting" : "Redeploying") \(name)")
+            if !showsCard(route) { toasts.show("\(action == .start ? "Starting" : "Redeploying") \(name)") }
         case .terminal:
             route.open(terminal: item.id)
             return
@@ -76,6 +76,12 @@ extension ProjectModel {
         case .delete: route.asking = ServiceQuestion(kind: .delete, project: id, service: item.id); return
         }
         await loadServices()
+    }
+
+    /// The map is in view, and a card tells itself what became of an action.
+    fileprivate func showsCard(_ route: Route) -> Bool {
+        let place = route.place
+        return place.project == id && place.projectPlace == .services && place.near == nil && place.page == nil
     }
 
     /// A phone asks for its owner before it changes what runs (ADR 0075).
@@ -87,8 +93,9 @@ extension ProjectModel {
         #endif
     }
 
-    /// A deployment started here is followed on the phone's Lock Screen (ADR 0077).
+    /// A deployment started here shows at once, and is followed on the phone's Lock Screen (ADR 0077).
     private func follow(_ deployment: Deployment, of item: CanvasService) {
+        show(started: deployment, of: item.id)
         #if os(iOS)
         guard let environmentID else { return }
         DeployActivities.start(deployment, context: ServiceContext(installation: installation, projectID: id, environmentID: environmentID, item: item,
@@ -156,8 +163,8 @@ struct ServiceQuestionDialog: View {
             guard await OwnerCheck.confirm("Stop \(item.service.name)") else { return }
             #endif
             try await project.client.post("/deployments/\(deployment.id.uuidString)/cancel")
-            toasts.show("\(item.service.name) stopped")
             await project.loadServices()
+            if !project.showsCard(route) { toasts.show("\(item.service.name) stopped") }
             dismiss()
         }
     }
