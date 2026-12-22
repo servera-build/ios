@@ -18,11 +18,12 @@ enum ServiceAction: Identifiable, Hashable {
         if item.going != nil { actions.append(.cancel) } else {
             if state.is == "asleep" { actions.append(.wake) }
             if item.schedule != nil, state.serves { actions.append(running ? .stopRun : .run) }
-            if let deployment { actions.append(deployment.status == .removed ? .start : .redeploy) } else if item.hasSource { actions.append(.deploy) }
+            // What its first deployment failed of is mended before it, so another try is not the first thing to do.
+            if let deployment { actions.append(deployment.status == .removed ? .start : .redeploy) } else if item.failed != nil { actions.append(.redeploy) } else if item.hasSource { actions.append(.deploy) }
         }
         // It opens in a running container, not in one that is idle or waits for its hour.
         if state.is == "online", item.service.kind != "database" || admin { actions.append(.terminal) }
-        if deployment?.status == .active { actions.append(.stop) }
+        if deployment?.status == .active || deployment?.status == .crashed { actions.append(.stop) }
         return admin ? actions + [.delete] : actions
     }
 
@@ -53,7 +54,11 @@ enum ServiceAction: Identifiable, Hashable {
 }
 
 extension CanvasService {
-    var schedule: String? { config?.deploy?.cronSchedule.flatMap { $0.isEmpty ? nil : $0 } }
+    /// The schedule it runs on; before its first deployment, the one it will. One that is only saved starts nothing yet.
+    var schedule: String? {
+        let runs = deployment.flatMap { $0.status == .removed ? nil : $0.config }
+        return (runs.map { $0["deploy.cronSchedule"].string } ?? config?.deploy?.cronSchedule).flatMap { $0.isEmpty ? nil : $0 }
+    }
     /// The deployment on its way.
     var going: Deployment? { next ?? deployment.flatMap { $0.inProgress ? $0 : nil } }
     var hasSource: Bool { !(config?.source?.type ?? "").isEmpty }
@@ -80,7 +85,7 @@ extension ProjectModel {
             try await client.post("/deployments/\(going.id.uuidString)/cancel")
         case .wake:
             try await client.post("\(path)/wake", query: query)
-            toasts.show("\(name) is waking up")
+            if !showsCard(route) { toasts.show("\(name) is waking up") }
         case .run:
             try await client.post("\(path)/cron/run", query: query)
             asksForRuns()
@@ -93,7 +98,7 @@ extension ProjectModel {
             guard await owner("Deploy \(name)") else { return }
             follow(try await client.call("POST", "\(path)/deployments", query: query), of: item)
         case .redeploy, .start:
-            guard let deployment = item.deployment, await owner("\(action == .start ? "Start" : "Redeploy") \(name)") else { return }
+            guard let deployment = item.deployment ?? item.failed, await owner("\(action == .start ? "Start" : "Redeploy") \(name)") else { return }
             follow(try await client.post("/deployments/\(deployment.id.uuidString)/redeploy", body: Empty()), of: item)
             if !showsCard(route) { toasts.show("\(action == .start ? "Starting" : "Redeploying") \(name)") }
         case .terminal:
@@ -135,14 +140,14 @@ extension ProjectModel {
 struct ServiceActionItems: View {
     let project: ProjectModel
     let item: CanvasService
-    /// The action that has a button of its own beside the menu.
-    var lead: ServiceAction?
+    /// Left out: what has a button of its own beside the menu, or is done elsewhere.
+    var without: [ServiceAction] = []
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
 
     var body: some View {
-        let actions = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: session.workspace?.role == "viewer", running: project.runs(item)).filter { $0 != lead }
+        let actions = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: session.workspace?.role == "viewer", running: project.runs(item)).filter { !without.contains($0) }
         ForEach(actions) { action in
             if action.danger, actions.first != action { Divider() }
             Button(action.label(item), role: action.danger ? .destructive : nil) {
@@ -152,7 +157,8 @@ struct ServiceActionItems: View {
     }
 }
 
-/// The ⋯ beside a service's state, where there is anything to do.
+/// The ⋯ beside a service's state, where there is anything to do. Deleting it is in its settings: nothing
+/// here can be mistaken for it.
 struct ServiceMore: View {
     let project: ProjectModel
     let item: CanvasService
@@ -160,8 +166,9 @@ struct ServiceMore: View {
     @Environment(Session.self) private var session
 
     var body: some View {
-        if ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: !session.canDeploy, running: project.runs(item)).contains(where: { $0 != lead }) {
-            Menu { ServiceActionItems(project: project, item: item, lead: lead) } label: {
+        let without = [.delete, lead].compactMap(\.self)
+        if ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: !session.canDeploy, running: project.runs(item)).contains(where: { !without.contains($0) }) {
+            Menu { ServiceActionItems(project: project, item: item, without: without) } label: {
                 Icon(.ellipsis).foregroundStyle(.fg).frame(width: Size.button, height: Size.button)
             }
             .menuIndicator(.hidden)
@@ -205,7 +212,7 @@ struct ServiceQuestionDialog: View {
     private func stop(_ item: CanvasService) -> some View {
         QuestionFrame("Stop \(item.service.name)?",
                       text: item.service.kind == "database" ? "Apps that use it lose their connection until it is started again. Its data stays."
-                                                            : "It goes offline until it is started again.",
+                          : item.schedule != nil ? "It does not run again until you start it." : "It goes offline until it is started again.",
                       action: "Stop") {
             guard let deployment = item.deployment else { return }
             #if os(iOS)

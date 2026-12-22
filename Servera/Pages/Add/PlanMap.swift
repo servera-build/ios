@@ -154,7 +154,7 @@ private struct PlannedCard: View {
         let s = sizes.scale, volumes = service.volumes ?? []
         ZStack(alignment: .top) {
             if let first = volumes.first {
-                DiskWords(disk: .init(id: UUID(), name: "", text: volumes.count > 1 ? "\(first.path)  +\(volumes.count - 1)" : first.path, path: nil), sizes: sizes)
+                DiskWords(disk: .init(id: UUID(), name: volumes.count > 1 ? "\(first.path)  +\(volumes.count - 1)" : first.path, path: nil), sizes: sizes)
                     .padding(.top, 20 * s)
                     .frame(width: sizes.width, height: 53 * s)
                     .background(.surface2, in: .rect(bottomLeadingRadius: sizes.corner, bottomTrailingRadius: sizes.corner, style: .continuous))

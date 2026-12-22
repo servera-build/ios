@@ -10,7 +10,7 @@ struct DeploymentsPage: View {
     @Environment(LiveChanges.self) private var live: LiveChanges?
     @State private var list: [Deployment]?
     @State private var failure: String?
-    @State private var today: JSONValue?
+    @State private var asking: Deployment?
     @State private var people = DeployPeople()
     /// The ones before the newest thirty, a page at a time, once someone asks for them.
     @State private var older: [Deployment] = []
@@ -34,7 +34,7 @@ struct DeploymentsPage: View {
                     let lead = list.first { [.active, .crashed].contains($0.status) } ?? list.first
                     // The same image or commit again, by another person or in another way: that tells the rows apart.
                     // By who it was, not by their name, which may still be on its way.
-                    let ways = Dictionary(grouping: list) { $0.title($0.triggeredBy?.uuidString) }.mapValues { Set($0.map { $0.who($0.triggeredBy?.uuidString) }).count }
+                    let ways = Dictionary(grouping: list) { $0.title($0.triggeredBy?.uuidString, among: list) }.mapValues { Set($0.map { $0.who($0.triggeredBy?.uuidString) }).count }
                     let last = list.brokenNow
                     // Once its change was put back, a failure is past without another deployment.
                     let broken = last?.status == .skipped || item.condition.is == "down" || item.condition.lastFailed == true ? last?.id : nil
@@ -44,12 +44,12 @@ struct DeploymentsPage: View {
                         Pane {
                             if list.isEmpty { empty }
                             ForEach(list) { d in
-                                let person = people.name(d, session: session), title = d.title(person), ago = Format.ago(d.createdAt, now: time.date)
-                                DeploymentRow(deployment: d, title: title, who: ways[d.title(d.triggeredBy?.uuidString), default: 1] > 1 ? d.who(person) : nil, broken: d.id == broken,
+                                let person = people.name(d, session: session), title = d.title(person, among: list), ago = Format.ago(d.createdAt, now: time.date)
+                                DeploymentRow(deployment: d, title: title, who: ways[d.title(d.triggeredBy?.uuidString, among: list), default: 1] > 1 ? d.who(person) : nil, broken: d.id == broken,
                                               at: days[ago, default: 0] > 1 ? Format.dayTime(d.createdAt) : ago, now: time.date) {
                                     route.open(deployment: d.id)
                                 } menu: {
-                                    DeploymentItems(project: project, item: item, deployment: d, newest: d.id == lead?.id, today: today) { started in
+                                    DeploymentItems(project: project, item: item, deployment: d, newest: d.id == lead?.id, asking: $asking) { started in
                                         begin(started)
                                         withAnimation(.panel) { scroll.scrollTo("top", anchor: .top) }
                                     }
@@ -77,7 +77,7 @@ struct DeploymentsPage: View {
                 await LiveChanges.wait(live, seconds: list?.contains(where: \.inProgress) == true ? 2 : 10, project: project.id)
             }
         }
-        .task(id: item.pending) { today = try? await project.client.get("/services/\(item.id.uuidString)/config", query: project.query) }
+        .putsBack($asking, of: item, in: project, began: begin)
     }
 
     @ViewBuilder
@@ -101,7 +101,7 @@ struct DeploymentsPage: View {
     private func begin(_ started: Deployment) {
         guard let list, !list.contains(where: { $0.id == started.id }) else { return }
         var started = started
-        // The same code again: its title does not turn from a commit into "Redeployed" a moment later.
+        // The same code again: its title does not turn from a commit into "Redeploy" a moment later.
         if started.changes == nil, ["redeploy", "rollback"].contains(started.trigger) { started.changes = DeploymentChanges(code: false, settings: [], variables: nil) }
         self.list = [started] + list
     }

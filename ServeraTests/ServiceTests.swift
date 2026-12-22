@@ -25,6 +25,10 @@ struct ServiceTests {
         ("deployment failed: not healthy before timeout: health check /up returned 500; it last printed: Ready", "It never passed its health check", "It never passed its health check. /up answered 500.", "Change Health Check"),
         ("deployment failed: container exited with code 1; it last printed: Error: DATABASE_URL is not set", "It stopped while starting", "Error: DATABASE_URL is not set", "Edit Variables"),
         ("deployment failed: out of memory", "It ran out of memory", "It ran out of memory", "Raise Memory"),
+        ("deployment failed: not healthy before timeout: port 8080 is not accepting connections; it listens on 9000; it last printed: Ready", "Nothing answers on port 8080", "Nothing answers on port 8080. It listens on 9000.", "Use Port 9000"),
+        ("deployment failed: container exited with code 127; it last printed: exec: \"/bin/sh\": stat /bin/sh: no such file or directory", "This image has no shell, so it cannot run a start command", nil, "Change Start Command"),
+        ("pre-deploy command exited with code 127; it last printed: exec: \"sh\": executable file not found in $PATH", "This image has no shell, so it cannot run a pre-deploy command", nil, "Change Pre-Deploy Command"),
+        ("deployment failed: container exited with code 0; it last printed: done", "It finished at once", "It finished at once. Nothing in it keeps running.", "Set Start Command"),
     ] as [(String, String, String?, String?)])
     func reasons(_ detail: String, _ title: String, _ row: String?, _ fix: String?) throws {
         let d = try deployment("failed", detail), problem = try #require(d.problem)
@@ -43,6 +47,49 @@ struct ServiceTests {
         #expect(try !deployment("failed").isPast && !deployment("active", "", live).isPast)
     }
 
+    /// What ends at once is mended where it says what to run: in its code, its command, or its image.
+    @Test func finishedAtOnce() throws {
+        func problem(_ config: String) throws -> DeployProblem? { try deployment("failed", "deployment failed: container exited with code 0", #""config": \#(config)"#).problem }
+        #expect(try problem(#"{"source": {"type": "code"}}"#)?.fix?.label == "Edit Code")
+        #expect(try problem(#"{"source": {"type": "image", "image": "alpine"}}"#)?.detail == "Nothing in this image keeps running.")
+        #expect(try problem(#"{"source": {"type": "image", "image": "alpine"}, "deploy": {"startCommand": "true"}}"#)?.fix?.label == "Change Start Command")
+    }
+
+    /// A deployment is called after what it brought, one that brought nothing after how it came about, and
+    /// one that puts an older one back after that one, however often it was put back already.
+    @Test func titles() throws {
+        func changed(_ setting: String) throws -> String {
+            try deployment("active", "", #""trigger": "manual", "changes": {"settings": [\#(setting)], "variables": [], "code": false}"#).title(nil)
+        }
+        #expect(try changed(#"{"path": "deploy.replicas", "from": 3, "to": null}"#) == "Replicas 1")
+        #expect(try changed(#"{"path": "deploy.startCommand", "from": "node a.js", "to": null}"#) == "Start command removed")
+        #expect(try changed(#"{"path": "deploy.restartPolicy", "from": "always", "to": "never"}"#) == "Restart policy: Never")
+        let nothing = #""trigger": "redeploy", "changes": {"settings": [], "variables": [], "code": false}"#
+        #expect(try deployment("active", "", nothing).title("Ada") == "Redeploy by Ada")
+        #expect(try deployment("active", "", nothing).title(nil) == "Redeploy")
+        let first = try deployment("removed", "", #""trigger": "push", "source": {"message": "Take cards"}"#)
+        let second = try deployment("removed", "", #""trigger": "rollback", "source": {"putBack": "\#(first.id.uuidString)", "message": "Take cards"}"#)
+        let third = try deployment("active", "", #""trigger": "rollback", "source": {"putBack": "\#(second.id.uuidString)", "message": "Take cards"}"#)
+        #expect(third.title(nil, among: [third, second, first]) == "Put back: Take cards")
+        #expect(try deployment("active", "", #""trigger": "manual""#).byWhom(nil) == nil && deployment("active", "", #""trigger": "manual""#).byWhom("Ada") == "Deployed by Ada")
+    }
+
+    /// Only a deployment of what the service is now takes what waits along; an older one deployed again
+    /// takes some of it, and one that is put back leaves nothing waiting.
+    @Test(arguments: [("manual", 0), ("rollback", 0), ("redeploy", 2)])
+    func whatWaits(_ trigger: String, _ left: Int) throws {
+        let item = try service(#""state": {"is": "online"}, "changes": 2, "deployment": {"id": "\#(UUID().uuidString)", "status": "active", "createdAt": "2026-12-20T10:00:00Z"}"#)
+        #expect(try item.with(started: deployment("queued", "", #""trigger": "\#(trigger)""#)).changes == left)
+    }
+
+    /// Of a first deployment that failed there is something to try again; one that crashed can be stopped.
+    @Test func downAndActs() throws {
+        let failed = try service(#""config": {"source": {"type": "image", "image": "nginx"}}, "state": {"is": "down", "lastFailed": true}, "failed": {"id": "\#(UUID().uuidString)", "status": "failed", "createdAt": "2026-12-20T10:00:00Z"}"#)
+        #expect(ServiceAction.of(failed, admin: true) == [.redeploy, .delete])
+        let crashed = try service(#""config": {"source": {"type": "image", "image": "nginx"}}, "state": {"is": "down"}, "deployment": {"id": "\#(UUID().uuidString)", "status": "crashed", "createdAt": "2026-12-20T10:00:00Z"}"#)
+        #expect(ServiceAction.of(crashed, admin: false).contains(.stop))
+    }
+
     /// An image is pulled, not built.
     @Test func pulled() throws {
         #expect(try deployment("building", "", #""source": {"image": "nginx:1.27"}, "config": {"source": {"type": "image", "image": "nginx:1.27"}}"#).word.label == "Deploying")
@@ -55,6 +102,7 @@ struct ServiceTests {
         #expect(try line("deployment failed: not healthy before timeout: port 9999 is not accepting connections; it last printed: Listening on :80") == "Nothing answers on port 9999")
         #expect(try line("pull image: there is no image ghcr.io/acme/web:9: manifest unknown") == "There is no web:9")
         #expect(try line("deployment failed: container exited with code 1; it last printed: Missing PORT") == "Missing PORT")
+        #expect(try line("deployment failed: container exited with code 127; it last printed: exec: \"sh\": executable file not found in $PATH") == "This image has no shell, so it cannot run a start command")
         let waits = try service(#""state": {"is": "none", "doing": "queued"}, "deployment": {"id": "\#(UUID().uuidString)", "status": "queued", "statusDetail": "Waiting for Postgres", "createdAt": "2026-12-20T10:00:00Z"}"#)
         #expect(CardFace.line(of: waits, installation: nil)?.text == "Waiting for Postgres")
     }
@@ -80,6 +128,36 @@ struct ServiceTests {
         #expect(ChangeWords.value("deploy.resources.memoryMB", .number(1536)) == "1.5 GB")
         #expect(ChangeWords.value("deploy.scale.minInstances", .number(0)) == "on")
         #expect(ChangeWords.value("deploy.scale.minInstances", nil) == "off")
+        #expect(ChangeWords.unset("deploy.replicas") == "1" && ChangeWords.unset("deploy.resources.memoryMB") == "No limit" && ChangeWords.unset("deploy.nothing") == "Not set")
+    }
+
+    /// A variable that leads to another place says where; the same place written in another way was only edited.
+    @Test func whereVariablesLead() throws {
+        func says(_ from: String, _ to: String) throws -> Review.Change.Say? {
+            let text = #"{"services": [{"service": {"id": "\#(UUID().uuidString)", "name": "api"}, "changes": {"variables": [{"key": "DATABASE_URL", "change": "edited", "from": "\#(from)", "to": "\#(to)"}]}}]}"#
+            return Review(try APIClient.jsonDecoder.decode(WaitingList.self, from: Data(text.utf8)).services ?? []).services.first?.changes.first?.say
+        }
+        #expect(try says("${{Postgres.DATABASE_URL}}", "${{Replica.DATABASE_URL}}") == .values(now: "Postgres", next: "Replica", code: false))
+        #expect(try says("${{Postgres.DATABASE_URL}}", "${{shared.DB}}") == .values(now: "Postgres DATABASE_URL", next: "Shared DB", code: false))
+        #expect(try says("${{Postgres.DATABASE_URL}}", "${{ Postgres.DATABASE_URL }}") == .word("Edited"))
+    }
+
+    /// Two people write one function: what they changed in different files goes together, a file both changed is looked at.
+    @Test func functionOfTwo() {
+        func code(_ bundle: String, _ a: String, _ b: String) -> FnCode {
+            FnCode(runtime: "bun", runtimeVersion: "1.3", bundle: bundle, files: [FnFile(path: "index.ts", content: a), FnFile(path: "lib.ts", content: b)])
+        }
+        let desk = FnDesk.of(UUID(), nil)
+        desk.follow(code("1", "a", "b"))
+        desk.edits["index.ts"] = .text("mine")
+        let other = code("2", "a", "theirs"), same = code("3", "theirs", "theirs")
+        #expect(desk.clashes(other).isEmpty && desk.clashes(same) == ["index.ts"])
+        desk.follow(other)
+        #expect(desk.base?.bundle == "2" && desk.edits.count == 1)
+        desk.follow(same)
+        #expect(desk.base?.bundle == "2", "it is not settled before somebody chose")
+        #expect(DiffLine.between("a\nb\nc\nd\ne\nf\ng", "a\nb\nc\nd\ne\nf\nG").map(\.text) == ["e", "f", "g", "G"])
+        #expect(DiffLine.between("x\n1\n2\n3\n4\n5\n6\ny", "X\n1\n2\n3\n4\n5\n6\nY").map(\.kind) == [.theirs, .mine, .same, .same, .gap, .same, .same, .theirs, .mine])
     }
 }
 

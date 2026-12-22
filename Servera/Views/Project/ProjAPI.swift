@@ -105,6 +105,8 @@ struct ProjAttention: Decodable, Sendable, Hashable {
     var idea: Bool?
     /// A deleted service whose return mends it.
     var deleted: Gone?
+    /// The ports it listens on, where nothing answers on the one it is asked at.
+    var ports: [Int]?
 
     struct Gone: Decodable, Sendable, Hashable {
         let id: UUID
@@ -114,6 +116,7 @@ struct ProjAttention: Decodable, Sendable, Hashable {
     /// Where it is fixed, in words: the button that takes you there.
     var place: String {
         if tab == "variables" { return "Variables" }
+        if kind == "port" { return "Port" }
         if section == "networking" { return "Domains" }
         if section == "source" { return "Source" }
         return "Settings"

@@ -21,7 +21,7 @@ struct CardFace: Equatable {
     }
 
     struct Mark: Equatable { let kind: String; let template, icon, source, repo, image: String? }
-    struct Disk: Equatable { let id: UUID; let name: String; let text: String; let path: String? }
+    struct Disk: Equatable { let id: UUID; let name: String; let path: String? }
 
     let id: UUID
     let name: String
@@ -44,7 +44,7 @@ struct CardFace: Equatable {
         line = phase == .live ? Self.live(item.deployment) : Self.line(of: item, installation: installation)
         off = !state.word.busy && ["none", "stopped"].contains(state.is)
         disk = item.volumes?.first.flatMap { v in
-            v.id.map { Disk(id: $0, name: v.name ?? "", text: (v.usedBytes ?? 0) > 0 ? Format.bytes(Double(v.usedBytes ?? 0)) : v.name ?? "Volume", path: v.mountPath) }
+            v.id.map { Disk(id: $0, name: v.name ?? "Volume", path: v.mountPath) }
         }
         self.phase = phase
         self.pulse = state.serves ? pulse : nil
@@ -122,6 +122,7 @@ struct CardFace: Equatable {
         ("^the previous deployment did not stop\\b.*", "The previous deployment did not stop"),
         ("^server offline: the (?:server|node) holding this service's volume .*", "The server its volume is on does not answer"),
         ("^server offline: .*", "No server could take it"),
+        ("^container exited with code 0$", "It finished at once"),
         ("^container exited .*", "It stopped while starting"),
         ("^the container could not start\\b.*", "The container could not start"),
         ("^the container crashed .*", "It keeps stopping while it starts"),
@@ -137,14 +138,21 @@ struct CardFace: Equatable {
     /// Why a deployment failed, short enough for a card: the app's own last words, else what happened
     /// (web/src/features/project/cardLine.ts).
     static func reason(_ deployment: Deployment?) -> String? {
+        /// Every command is given to a shell, and an image may have none.
+        func noShell(_ text: String) -> Bool {
+            text.range(of: #"exec:? "?(?:/bin/)?sh"?(?: failed)?: .*(?:no such file|not found)"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }
         var detail = (deployment?.statusDetail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if detail.hasPrefix("deployment failed: ") { detail.removeFirst("deployment failed: ".count) }
         if let printed = detail.range(of: "; it last printed: ") {
+            let what = String(detail[..<printed.lowerBound])
+            if noShell(String(detail[printed.upperBound...])) { return "This image has no shell, so it cannot run a \(what.hasPrefix("pre-deploy") ? "pre-deploy" : "start") command" }
             // One that kept running and was never ready did not say why: its last line may be "Listening on :80".
-            let words = detail.hasPrefix("not healthy") ? "" : firstSentence(detail[printed.upperBound...])
+            let words = what.hasPrefix("not healthy") || what.hasSuffix(" code 0") ? "" : firstSentence(detail[printed.upperBound...])
             if !words.isEmpty { return words }
-            detail = String(detail[..<printed.lowerBound])
+            detail = what
         }
+        if noShell(detail) { return "This image has no shell, so it cannot run a start command" }
         let said = firstSentence(detail)
         for (server, says) in meanings where said.range(of: server, options: .regularExpression) != nil {
             return said.replacingOccurrences(of: server, with: says, options: .regularExpression)
@@ -451,7 +459,7 @@ struct DiskWords: View {
             if sizes.distance >= .middle {
                 DSIconShape(icon: .hardDrive).stroke(style: StrokeStyle(lineWidth: 1.75 * 14 * sizes.scale / 24, lineCap: .round, lineJoin: .round))
                     .frame(width: 14 * sizes.scale, height: 14 * sizes.scale)
-                Text(disk.text).font(.system(size: sizes.line)).monospacedDigit().lineLimit(1)
+                Text(disk.name).font(.system(size: sizes.line)).lineLimit(1)
             }
             Spacer(minLength: 0)
         }

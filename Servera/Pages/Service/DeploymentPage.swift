@@ -21,6 +21,9 @@ struct DeploymentPage: View {
     @State private var searching = false
     @State private var query = ""
     @State private var showsSettings = false
+    /// The list it is in, once read: the one it puts back is told by its title.
+    @State private var known: [Deployment] = []
+    @State private var asking: Deployment?
     /// When it began or ended while it was looked at.
     @State private var turned = Date.distantPast
     @State private var headHeight: CGFloat = 0
@@ -57,6 +60,11 @@ struct DeploymentPage: View {
         .onChange(of: item.deployment?.id) { Task { await stream.refresh(on: project.client) } }
         .onChange(of: stream.deployment?.inProgress) { turned = .now }
         .onChange(of: item.deployment?.status) { Task { await stream.refresh(on: project.client) } }
+        .task(id: stream.deployment?.source?.putBack) {
+            guard stream.deployment?.source?.putBack != nil, known.isEmpty else { return }
+            known = (try? await project.client.get("/services/\(item.id.uuidString)/deployments", query: project.query.merging(["limit": "100"]) { $1 })) ?? []
+        }
+        .putsBack($asking, of: item, in: project, began: began)
         .dialog(isPresented: $showsSettings) { if let d = stream.deployment { DeploymentSettings(rows: d.settings(today), config: d.config ?? .null) } }
     }
 
@@ -90,14 +98,14 @@ struct DeploymentPage: View {
     // MARK: What was deployed
 
     private func bar(_ d: Deployment) -> some View {
-        let title = d.title(people.name(d, session: session))
+        let title = d.title(people.name(d, session: session), among: known)
         return HStack(alignment: wide ? .center : .top, spacing: 6) {
             // In a small window the bar has the way back, and the title stands over what is under it.
             if wide, !tight { IconButton(.chevronLeft, "Back") { route.farther() } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).type(.subtitle, .semibold).foregroundStyle(.fg).lineLimit(wide ? 1 : 2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                     .help(d.pulled ?? title)
-                if wide { facts(d, under: title) }
+                if wide, !d.inProgress { facts(d) }
             }
             Spacer(minLength: 12)
             HStack(spacing: 8) {
@@ -118,18 +126,16 @@ struct DeploymentPage: View {
         .padding(.bottom, wide ? 8 : 12)
     }
 
-    /// Who deployed it, from where, and when.
-    private func facts(_ d: Deployment, under title: String) -> some View {
+    /// Who deployed it, from where, and when: once it is over. While it runs its clock says when, and its title what.
+    private func facts(_ d: Deployment) -> some View {
         TimelineView(.periodic(from: .now, by: 30)) { time in
-            let who = d.who(people.name(d, session: session)), parts = [who == title ? nil : who, wide ? d.branch : nil].compactMap { $0 }
+            let parts = [d.byWhom(people.name(d, session: session)), wide ? d.branch : nil].compactMap { $0 }
             let sha = d.shortSHA.flatMap { $0.isEmpty ? nil : $0 }
-            // While it runs its clock says it, unless the line would be empty until then.
-            let when = !d.inProgress || who == title
-            let ago = when ? Format.ago(d.createdAt, now: time.date) : nil
+            let ago = Format.ago(d.createdAt, now: time.date)
             Group {
                 if large.isAccessibilitySize {
                     // Too long for one line: words that go on under each other. Its commit can be copied from the menu.
-                    Text((parts + [sha, ago].compactMap { $0 }).joined(separator: " · ")).fixedSize(horizontal: false, vertical: true)
+                    Text((parts + [sha].compactMap(\.self) + [ago]).joined(separator: " · ")).fixedSize(horizontal: false, vertical: true)
                 } else {
                     HStack(spacing: 0) {
                         Text(parts.joined(separator: " · ")).lineLimit(1)
@@ -141,7 +147,7 @@ struct DeploymentPage: View {
                                 Text(sha).type(wide ? .caption : .body, mono: true)
                             }
                         }
-                        if let ago { Text((parts.isEmpty && sha == nil ? "" : " · ") + ago).lineLimit(1).help(Format.dateTime(d.createdAt)) }
+                        Text((parts.isEmpty && sha == nil ? "" : " · ") + ago).lineLimit(1).help(Format.dateTime(d.createdAt))
                     }
                 }
             }
@@ -188,6 +194,7 @@ struct DeploymentPage: View {
         // A press can put the opposite in its own place, Cancel where Redeploy was: the second half of a
         // double click is not meant for that one.
         guard Date.now.timeIntervalSince(turned) > 0.6 else { return }
+        if act == .putBack, item.pending > 0 { asking = d; return }
         if let started = try await project.act(act, on: d, of: item, route: route) { began(started) }
         await stream.refresh(on: project.client)
     }
@@ -201,10 +208,11 @@ struct DeploymentPage: View {
         case .cancel: .cancel
         case .putBack: .putBack
         case .again: .redeploy
-        default: nil
+        case .open: nil
+        // What failed has it beside its reason.
+        case nil: d.problem == nil ? nil : .redeploy
         }
-        DeploymentItems(project: project, item: item, deployment: d, newest: isNewest(d),
-                        today: today, beside: beside, began: began)
+        DeploymentItems(project: project, item: item, deployment: d, newest: isNewest(d), beside: beside, asking: $asking, began: began)
         Divider()
         Button("Search Log") { searching = true }.disabled(stream.lines.isEmpty)
         #if os(macOS)
@@ -243,7 +251,7 @@ struct DeploymentPage: View {
                     if let line = problem.line { Text(line).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).textSelection(.enabled).padding(.top, 8) }
                     mend(d, problem).padding(.top, 14)
                 }
-                if !wide { facts(d, under: d.title(people.name(d, session: session))).padding(.top, 8) }
+                if !wide, !d.inProgress { facts(d).padding(.top, 8) }
             }
             .frame(maxWidth: 880, alignment: .leading)
         }
@@ -271,7 +279,7 @@ struct DeploymentPage: View {
     /// The way to what mends it, then another try.
     private func mend(_ d: Deployment, _ problem: DeployProblem) -> some View {
         FlowRow(spacing: 8, lines: 8) {
-            if let fix = problem.fix { FixButton(fix: fix, item: item, checks: d.checksURL) { try await act(.latest, d) } }
+            if let fix = problem.fix { FixButton(fix: fix, item: item, project: project, checks: d.checksURL, began: began) }
             // What a running one printed is in the service's log, not in its deployment's.
             if d.status == .crashed { Button("View Logs") { route.open(service: item.id, at: .logs) }.buttonStyle(.pill()) }
             if session.canDeploy { WorkButton(d.status == .skipped ? "Deploy Anyway" : "Redeploy") { try await act(.redeploy, d) } }

@@ -268,7 +268,8 @@ private struct SyncPartView: View {
     private func value(_ row: SyncRow) -> some View {
         if let word = row.word { Text(word).type(row.sealed ? .caption : .body).foregroundStyle(.fgMuted) } else {
             let mono = row.code
-            Text("\(Text("\(row.now ?? "Not set") → ").foregroundStyle(.fgMuted))\(Text(row.next ?? "Not set").foregroundStyle(row.next == nil ? .fgMuted : .fg))")
+            let unset = ChangeWords.unset(row.path ?? "")
+            Text("\(Text("\(row.now ?? unset) → ").foregroundStyle(.fgMuted))\(Text(row.next ?? unset).foregroundStyle(row.next == nil ? .fgMuted : .fg))")
                 .type(mono ? .caption : .body, mono: mono)
         }
     }

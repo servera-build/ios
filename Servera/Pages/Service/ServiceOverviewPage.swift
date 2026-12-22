@@ -12,7 +12,8 @@ struct ServiceOverviewPage: View {
 
     var body: some View {
         // What is only worth doing is in the one list; but without a source this row is the only way on.
-        let attention = item.attention?.filter { $0.idea != true || $0.kind == "source" } ?? []
+        // A domain that does not lead here says so in its own row.
+        let attention = item.attention?.filter { ($0.idea != true || $0.kind == "source") && $0.kind != "domain" } ?? []
         let serves = item.condition.serves
         Page {
             Groups {
@@ -42,6 +43,12 @@ struct ServiceOverviewPage: View {
                     await model.putBack(gone.id, name: gone.name, toasts: toasts)
                     await project.loadServices()
                 }
+            }
+        } else if a.kind == "port", session.canDeploy, let port = a.ports?.first, item.domains?.contains(where: { $0.targetPort == nil }) == true {
+            // Nothing takes the requests it gets, and it listens somewhere else: one press sends them there.
+            // Its button says where; of several, all are told.
+            Row(a.title, lead: Dot(.warning), note: a.ports?.count == 1 ? nil : a.detail) {
+                WorkButton("Use Port \(port)", .secondary, .small) { try await project.use(port: port, for: item, deploys: item.pending == 0, route: route) }
             }
         } else if a.tab == "variables", !session.canDeploy {
             // A viewer has no variables to be taken to.
@@ -213,9 +220,7 @@ private struct ServiceFailure: View {
                 if let line = problem.line { Text(line).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).padding(.top, 6) }
                 FlowRow(spacing: 8, lines: 8) {
                     if let fix = problem.fix {
-                        FixButton(fix: fix, item: item, checks: deployment?.checksURL) {
-                            if let started = try await project.act(.latest, on: deployment, of: item, route: route) { route.open(deployment: started.id) }
-                        }
+                        FixButton(fix: fix, item: item, project: project, checks: deployment?.checksURL) { route.open(deployment: $0.id) }
                     }
                     // What a running one printed is in the service's log, not in its deployment's.
                     if let deployment, deployment.status == .failed {
@@ -258,6 +263,7 @@ struct ServiceReach: View {
     let project: ProjectModel
     let item: CanvasService
     @Environment(Toasts.self) private var toasts
+    @Environment(Route.self) private var route
     @Environment(\.openURL) private var openURL
     @State private var proxies: [SvcTCPProxy] = []
     @State private var all = false
@@ -298,7 +304,12 @@ struct ServiceReach: View {
                         .lineLimit(large ? 4 : 1)
                         .truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        if let word { Text(word.label).type(.body).foregroundStyle(word.tone.ink).lineLimit(1).fixedSize() }
+                        if let word {
+                            Button { route.open(service: item.id, at: .settings, section: "networking", target: domain.hostname) } label: {
+                                Text(word.label).type(.body).foregroundStyle(word.tone.ink).lineLimit(1).fixedSize().frame(minHeight: Size.target).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        }
                         CopyButton(domain.localHostname == nil ? domain.hostname : domain.url(project.installation)?.absoluteString ?? domain.shown,
                                    label: "Copy \(domain.shown)")
                             .padding(.trailing, -10)
@@ -387,8 +398,7 @@ struct ServiceReach: View {
     }
 
     private func generate() async throws {
-        let domain: DomainSummary = try await project.client.call("POST", "/services/\(item.id.uuidString)/domains", query: project.query, body: Empty())
-        toasts.show("\(domain.hostname) added")
+        let _: DomainSummary = try await project.client.call("POST", "/services/\(item.id.uuidString)/domains", query: project.query, body: Empty())
         await project.loadServices()
     }
 }

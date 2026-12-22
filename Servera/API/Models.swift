@@ -183,8 +183,8 @@ struct CanvasService: Decodable, Sendable, Identifiable {
         var item = self
         if let deployment, deployment.status != .removed { item.next = d } else { item.deployment = d }
         item.state?.doing = d.status.rawValue
-        // An older one deployed again takes only some of the changes; which, the server says.
-        if d.trigger != "redeploy", d.trigger != "rollback" { (item.settingsChanged, item.variablesChanged, item.changes) = (false, false, 0) }
+        // An older one deployed again takes only some of the changes; which, the server says. One that is put back takes all of them away.
+        if d.trigger != "redeploy" { (item.settingsChanged, item.variablesChanged, item.changes) = (false, false, 0) }
         return item
     }
 }
@@ -260,6 +260,8 @@ struct ServiceConfig: Decodable, Sendable {
         let runtime: String?
         /// "worker" for a function that keeps running, asked or not.
         var mode: String?
+        /// A push deploys it.
+        var autoDeploy: Bool?
     }
     struct Deploy: Decodable, Sendable {
         struct Resources: Decodable, Sendable {
@@ -313,6 +315,8 @@ struct DomainSummary: Decodable, Sendable, Identifiable {
     let dns: DNS?
     /// Its name on the computer a private installation runs on (ADR 0099), until it is published.
     let localHostname: String?
+    /// The port its requests go to, where it has one of its own.
+    var targetPort: Int?
     var identity: String { hostname }
     var openable: Bool { !hostname.hasPrefix("*.") }
     /// The name it opens under now.
@@ -378,6 +382,8 @@ struct Deployment: Decodable, Sendable, Hashable, Identifiable {
         /// The exact image it runs, and the files it was made of when they came from a computer.
         let digest: String?
         let upload: String?
+        /// The older deployment this one puts back.
+        var putBack: UUID?
     }
     let id: UUID
     let status: DeploymentStatus

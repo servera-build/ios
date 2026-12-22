@@ -5,7 +5,13 @@ struct WaitingList: Decodable, Sendable {
     struct Entry: Decodable, Sendable {
         struct Named: Decodable, Sendable { let id: UUID; let name: String }
         struct Setting: Decodable, Sendable { let path: String; let from, to: JSONValue?; let by: String?; let at: Date? }
-        struct Variable: Decodable, Sendable { let key, change: String; let by: String?; let at: Date? }
+        struct Variable: Decodable, Sendable {
+            let key, change: String
+            /// The two values, where both are references: those are no secrets.
+            var from, to: String?
+            let by: String?
+            let at: Date?
+        }
         struct Changes: Decodable, Sendable {
             let fields: [Setting]?
             let settings: [String]?
@@ -38,8 +44,8 @@ struct Review: Equatable {
     struct Change: Identifiable, Equatable {
         enum Say: Equatable {
             case word(String)
-            /// What runs now, and what will. Nil is not set.
-            case values(now: String?, next: String?, code: Bool)
+            /// What runs now, and what will. Nil is left alone, which comes to `unset`.
+            case values(now: String?, next: String?, unset: String = "Not set", code: Bool)
         }
         let id: String
         let name: String
@@ -71,26 +77,39 @@ struct Review: Equatable {
     /// Services that are only deployed for the shared variables' sake.
     private(set) var others: [Part] = []
 
-    init(_ entries: [WaitingList.Entry]) {
+    /// `named` are the services of the environment, whose names a reference is said with.
+    init(_ entries: [WaitingList.Entry], named: [Service] = []) {
         for entry in entries {
             let c = entry.changes
             var changes = (c.fields ?? []).map { f in
                 // A function's code is known here by its fingerprint only.
                 Change(id: "setting:\(f.path)", name: ChangeWords.label(f.path),
-                       say: f.path == "source.bundle" ? .word("Edited") : .values(now: ChangeWords.value(f.path, f.from), next: ChangeWords.value(f.path, f.to), code: ChangeWords.code.contains(f.path)),
+                       say: f.path == "source.bundle" ? .word("Edited") : .values(now: ChangeWords.value(f.path, f.from), next: ChangeWords.value(f.path, f.to), unset: ChangeWords.unset(f.path), code: ChangeWords.code.contains(f.path)),
                        by: f.by, at: f.at, undo: Undo(paths: [f.path]))
             }
             changes += c.parts.map { Change(id: "part:\($0)", name: ChangeWords.parts[$0] ?? $0, say: .word("Changed")) }
-            changes += (c.variables ?? []).map { Self.variable($0, "variable", undo: c.variablesRestorable == true ? Undo(keys: [$0.key]) : nil) }
-            for v in c.shared ?? [] where !shared.contains(where: { $0.name == v.key }) { shared.append(Self.variable(v, "shared", undo: nil)) }
+            changes += (c.variables ?? []).map { Self.variable($0, "variable", named, undo: c.variablesRestorable == true ? Undo(keys: [$0.key]) : nil) }
+            for v in c.shared ?? [] where !shared.contains(where: { $0.name == v.key }) { shared.append(Self.variable(v, "shared", named, undo: nil)) }
             let part = Part(id: entry.service.id, name: entry.service.name, changes: changes)
             if !changes.isEmpty { services.append(part) } else if c.count > 0 { others.append(part) }
         }
         shared.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    private static func variable(_ v: WaitingList.Entry.Variable, _ kind: String, undo: Undo?) -> Change {
-        Change(id: "\(kind):\(v.key)", name: v.key, variable: true, say: .word(v.change.prefix(1).uppercased() + v.change.dropFirst()), by: v.by, at: v.at, undo: undo)
+    private static func variable(_ v: WaitingList.Entry.Variable, _ kind: String, _ named: [Service], undo: Undo?) -> Change {
+        Change(id: "\(kind):\(v.key)", name: v.key, variable: true, say: led(v, named) ?? .word(v.change.prefix(1).uppercased() + v.change.dropFirst()), by: v.by, at: v.at, undo: undo)
+    }
+
+    /// A variable that leads somewhere else now: to which service, and to which of its variables where
+    /// that is another one too. The same place written in another way is an edit like any.
+    private static func led(_ v: WaitingList.Entry.Variable, _ named: [Service]) -> Change.Say? {
+        guard let was = v.from.flatMap(Reference.whole), let `is` = v.to.flatMap(Reference.whole) else { return nil }
+        func name(_ scope: String) -> String {
+            Reference.same(scope, "shared") ? "Shared" : (named.first { Reference.same($0.name, scope) } ?? named.first { Reference.same($0.slug ?? "", scope) })?.name ?? scope
+        }
+        func say(_ r: Reference) -> String { r.scope.isEmpty ? r.key : was.key == `is`.key ? name(r.scope) : "\(name(r.scope)) \(r.key)" }
+        let now = say(was), next = say(`is`)
+        return now == next ? nil : .values(now: now, next: next, code: false)
     }
 
     /// A shared variable is one change, whoever uses it.
@@ -223,7 +242,7 @@ struct ReviewChanges: View {
     private func load() async {
         do {
             let list = try await WaitingList.of(project)
-            review = Review((list.services ?? []).filter { only == nil || $0.service.id == only })
+            review = Review((list.services ?? []).filter { only == nil || $0.service.id == only }, named: (project.services ?? []).map(\.service))
             failure = nil
             // Gone from the list, so done: the same setting changed again is a new change.
             let listed = Set((review?.services ?? []).flatMap { part in part.changes.map { "\(part.id)|\($0.id)" } })
@@ -406,33 +425,33 @@ private struct ReviewRow: View {
     /// What runs now and what will, each on lines of its own.
     @ViewBuilder
     private var long: some View {
-        if case .values(let now, let next, let code) = change.say {
+        if case .values(let now, let next, let unset, let code) = change.say {
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(value(now, code: code, .fgMuted))\(arrow)")
-                value(next, code: code, .fg)
+                Text("\(value(now, or: unset, code: code, .fgMuted))\(arrow)")
+                value(next, or: unset, code: code, .fg)
             }
             .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken(now, next))
+            .accessibilityLabel(spoken(now ?? unset, next ?? unset))
         } else { says }
     }
 
     private var arrow: Text { Text(verbatim: "\u{a0}→ ").foregroundStyle(.fgSubtle) }
-    private func spoken(_ now: String?, _ next: String?) -> String { "\(now ?? "Not set") to \(next ?? "Not set")" }
+    private func spoken(_ now: String, _ next: String) -> String { "\(now) to \(next)" }
 
     @ViewBuilder
     private var says: some View {
         switch change.say {
         case .word(let word): Text(word).type(.body).foregroundStyle(.fgMuted)
-        case .values(let now, let next, let code):
-            Text("\(value(now, code: code, .fgMuted))\(arrow)\(value(next, code: code, .fg))")
+        case .values(let now, let next, let unset, let code):
+            Text("\(value(now, or: unset, code: code, .fgMuted))\(arrow)\(value(next, or: unset, code: code, .fg))")
                 .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(spoken(now, next))
+                .accessibilityLabel(spoken(now ?? unset, next ?? unset))
         }
     }
 
-    private func value(_ value: String?, code: Bool, _ ink: Ink) -> Text {
-        guard let value else { return Text("Not set").foregroundStyle(.fgMuted) }
+    private func value(_ value: String?, or unset: String, code: Bool, _ ink: Ink) -> Text {
+        guard let value else { return Text(unset).foregroundStyle(.fgMuted) }
         return Text(value).font(.step(code ? .caption : .body, mono: code)).foregroundStyle(ink)
     }
 }
@@ -560,6 +579,19 @@ enum ChangeWords {
         "build.builder": ["": "Automatic", "railpack": "Railpack", "dockerfile": "Dockerfile", "static": "Static files"],
         "deploy.restartPolicy": ["on-failure": "On failure", "always": "Always", "never": "Never"],
     ]
+
+    /// What Servera does with a setting that is left alone, in the words its empty field has.
+    private static let leftAlone = [
+        "source.branch": "Default branch", "source.rootDir": "/", "build.builder": "Automatic", "build.dockerfilePath": "Dockerfile",
+        "build.buildCommand": "Automatic", "build.staticDir": "Automatic", "deploy.startCommand": "Automatic", "deploy.user": "Automatic",
+        "deploy.workingDir": "Automatic", "deploy.shmSizeMB": "64 MB", "deploy.preDeployCommand": "None", "deploy.healthcheckPath": "None",
+        "deploy.healthcheckCommand": "None", "deploy.restartPolicy": "On failure", "deploy.maxRestarts": "10", "deploy.replicas": "1",
+        "deploy.cronSchedule": "None", "deploy.resources.cpus": "No limit", "deploy.resources.memoryMB": "No limit", "deploy.drainSeconds": "10 s",
+        "networking.port": "Automatic",
+    ]
+
+    /// What a setting without a value comes to: "No limit", "1", or "Not set" where that is all there is to say.
+    static func unset(_ path: String) -> String { leftAlone[path] ?? "Not set" }
 
     /// A setting's name; one Servera does not know yet reads as its path.
     static func label(_ path: String) -> String { labels[path] ?? path }

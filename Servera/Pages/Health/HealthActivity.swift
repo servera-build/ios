@@ -136,7 +136,8 @@ final class HealthActivity {
             let s = set.summary.first { $0.serviceId == id }
             let rows = (s?.settings ?? []).map { c in
                 let (a, b) = (ChangeWords.value(c.path, c.from), ChangeWords.value(c.path, c.to))
-                return Happening.Row(name: ChangeWords.label(c.path), value: a.map { "\($0) → \(b ?? "Not set")" } ?? b ?? "Not set")
+                let next = b ?? ChangeWords.unset(c.path)
+                return Happening.Row(name: ChangeWords.label(c.path), value: a.map { "\($0) → \(next)" } ?? next)
             } + (s?.variables ?? []).map { Happening.Row(name: $0.key, value: did[$0.change] ?? $0.change) }
                 + (s?.shared ?? []).map { Happening.Row(name: $0.key, value: "\(did[$0.change] ?? $0.change), shared") }
             return Happening.Change(id: id, name: name(id), rows: rows, deployment: of[id])
