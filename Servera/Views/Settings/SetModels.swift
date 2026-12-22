@@ -98,40 +98,6 @@ struct SetAuditEntry: Decodable, Sendable, Identifiable {
 
 // MARK: - Installation
 
-struct SetBackupOverview: Decodable, Sendable {
-    let configured: Bool
-    let lastOffsite: Date?
-    let waiting: Int
-    let failed: Int
-    let databases: Int
-    let volumes: Int
-    let buckets: Int
-    let kitSavedAt: Date?
-}
-
-struct SetBackupTargetState: Decodable, Sendable {
-    let configured: Bool
-    let target: SetBackupTarget?
-}
-
-struct SetBackupTarget: Decodable, Sendable {
-    struct SFTP: Decodable, Sendable { let host: String; let port: Int?; let user: String }
-    struct S3: Decodable, Sendable { let endpoint: String; let bucket: String }
-    let type: String
-    let prefix: String?
-    let sftp: SFTP?
-    let s3: S3?
-}
-
-struct SetControlPlaneBackup: Decodable, Sendable, Identifiable {
-    let location: String
-    let createdAt: Date
-    let sizeBytes: Int64
-    let offsite: String
-    let error: String?
-    var id: String { location }
-}
-
 struct SetSignInSettings: Decodable, Sendable {
     struct Policy: Decodable, Sendable { let providersOnly: Bool }
     let providers: [SetSignInProvider]

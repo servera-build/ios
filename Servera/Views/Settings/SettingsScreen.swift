@@ -112,7 +112,7 @@ struct SetPaneView: View {
             case .members: workspaceBound { SetMembersPane(workspace: $0) }
             case .registries: workspaceBound { SetRegistriesPane(workspace: $0) }
             case .audit: workspaceBound { SetAuditPane(workspace: $0) }
-            case .backups: SetBackupsPane()
+            case .backups: InstallationBackupsPane()
             case .signin: SetSignInPane()
             case .github: SetGitPane()
             case .cloudflare: SetCloudflarePane()

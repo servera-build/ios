@@ -258,7 +258,7 @@ The tab set and order are identical:
 - "Public: None" with Generate Domain, and the TCP proxy rows (`domain:port → :appPort`, copy): at parity on the Mac.
 - **Cron schedule:** at parity on the Mac, in the web's words ("runs hourly (UTC)").
   - Web: in words (`describeSchedule`: a preset's name, else the expression).
-  - iPhone: shows the raw cron string. A `describeSchedule` exists, but it is private to `BackupsTab.swift`.
+  - iPhone: shows the raw cron string.
 - Cron Runs: at parity on the Mac (10.9).
 - **Replicas section:** at parity on the Mac (`Mac/Views/MacReplicas.swift`), and "Runs on" names every server of spread replicas.
   - Web: each replica with its state, "Out of memory", its server, CPU, memory, and restarts or uptime.
@@ -332,11 +332,7 @@ The tab set and order are identical:
   - active-line, matching-bracket and selection-match highlights (all three on the Mac; none on the iPhone);
   - HTML and XML/SVG syntax colouring (`FnSyntax` has neither).
 
-### 10.8 Backups (`BackupsTab.tsx`, `PitrCard.tsx`, `PointInTimePicker.tsx`, `DrillsCard.tsx` vs `Service/BackupsTab.swift`, `Service/Database/DBPitrCard.swift`)
-
-- Near parity.
-- **Point-in-time restore precision:** at parity on the Mac, which picks down to the second and keeps to the recovery window (`Mac/Compat/MacDateTimeField.swift`).
-  - iPhone: still a compact `DatePicker` with minutes only.
+### 10.8 Backups: at parity, on the iPhone too (`Pages/Service/BackupsPage.swift` and the files beside it)
 
 ### 10.9 Cron runs (`CronRuns.tsx`): at parity on the Mac
 
@@ -407,10 +403,7 @@ Gaps:
 
 ## 13. Volumes, buckets, functions
 
-- **Volume panel** (`features/volume/VolumePanel.tsx`, `VolumeBackups.tsx` vs `ServiceConfig/SvcStorage.swift` `SvcVolumeSheet`):
-  - Metrics, backups and settings are at parity.
-  - **Open the owning service:** at parity on the Mac, where "Volume of <service>" under the title opens it. On the iPhone the subtitle is plain text.
-  - **Keyboard:** Esc closes the panel: at parity on the Mac, missing on the iPhone.
+- **Volume** (`features/volume/VolumePage.tsx` vs `Pages/Service/VolumePage.swift`): at parity, on the iPhone too.
 - **Buckets:** at parity on the Mac (10.10).
 - **Functions:**
   - Creating one (`functions/NewFunctionForm.tsx` vs `ProjFunctionForm`) is at parity.
@@ -424,7 +417,7 @@ The pane list and order match. The iPhone adds two panes of its own: Phone notif
 
 Many iPhone controls are "dashboard-only": they open an alert with Open Dashboard (`Settings/SetKit.swift` `.dashboardOnly`). On the Mac each of these is a gap until it is built.
 
-The server takes a paired app's token for them once it confirms the password (ADR 0079 in the main repository): a request answered `confirm_identity` makes the Mac ask for the password, and the code when two-step sign-in is on, send them to `POST /me/confirm`, and run the request again (`MacIdentityGate`, `Mac/Screens/MacAccountSecurity.swift`). Profile & security is built on it; Backups (destination and recovery kit), Sign-in providers and Upgrade are next.
+The server takes a paired app's token for them once it confirms the password (ADR 0079 in the main repository): a request answered `confirm_identity` makes the Mac ask for the password, and the code when two-step sign-in is on, send them to `POST /me/confirm`, and run the request again (`MacIdentityGate`, `Mac/Screens/MacAccountSecurity.swift`). Profile & security and Backups (`IdentityGate`) are built on it; Sign-in providers and Upgrade are next.
 
 - **Profile & security** (`AccountSection.tsx`, `DevicesCard.tsx` vs `SetAccountPane.swift`):
   - **At parity on the Mac:** the name edited inline; two-step status with "On since …" and the recovery codes left; two-step setup (the QR code drawn on the Mac, the key with copy, the code, Turn On); the recovery codes shown once with Copy, Download and I Saved Them; Turn Off and New Recovery Codes; Change Password; Sessions (the first five, Show more, Sign Out, Sign Out Everywhere Else); Connect an App (the QR code for an iPhone, Copy Link for another Mac, the two-minute countdown, New Code, closing when the app arrives); the "notifications on" tag. On the iPhone all of these still open the dashboard, apart from the tag.
@@ -443,20 +436,7 @@ The server takes a paired app's token for them once it confirms the password (AD
 - **Registries:** no gaps.
 - **Cloudflare:** no gaps.
 - **Notifications:** no gaps. **Nits:** absolute-time tooltips.
-- **Backups** (`backups/BackupsPane.tsx`, `Destination.tsx`, `RecoveryKit.tsx` vs `SetBackupsPane.swift`). Read-only on the iPhone; missing:
-  - **Destination Test**: write, read back, delete, then "Works".
-  - **Remove**, with confirmation.
-  - **Add / Change Destination dialog:**
-    - Provider picker with 7 entries: Hetzner Storage Box, Backblaze B2, Cloudflare R2, Amazon S3, Wasabi, Other SFTP, Other S3-compatible.
-    - SFTP fields: host, port, user, password or private key.
-    - S3 fields: region, account ID, endpoint, bucket, keys.
-    - More options: prefix, path-style addressing, skip host check, plain HTTP.
-    - **SFTP host-key trust step** (`POST /settings/backup-target/host-key`): the fingerprint, then Trust and Save.
-    - **Test and Save.**
-  - **Recovery kit:**
-    - **Download Kit / Download Again** (`GET /settings/recovery-key`, saved as a .txt file).
-    - **I've Saved It** (`POST /settings/recovery-key/saved`).
-    - *Mac note:* this becomes a file save panel.
+- **Backups:** at parity, on the iPhone too (`Pages/Settings/InstallationBackupsPane.swift`).
 - **Sign-in** (`SignInSection.tsx` vs `SetSignInPane.swift`). Read-only on the iPhone; missing:
   - **Add / Edit Provider dialog:**
     - The provider list: Google, Microsoft Entra ID, Okta, Keycloak, other OIDC, SAML 2.0, GitHub.

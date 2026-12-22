@@ -169,7 +169,7 @@ private struct SvcConfigEditor: View {
                 }
                 SvcSection(.deploy) { SvcDeploySettings(draft: $draft, isDatabase: isDatabase) }
                 SvcSection(.scale) { SvcScaleSettings(context: context, draft: $draft) }
-                SvcSection(.storage) { SvcVolumeSettings(context: context, onClosed: { if !dirty { await reloadConfig() } }) }
+                SvcSection(.storage) { SvcVolumeSettings(context: context) }
             }
             Group {
                 if isDatabase {
