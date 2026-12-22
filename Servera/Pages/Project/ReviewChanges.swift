@@ -544,7 +544,7 @@ enum ChangeWords {
     static let parts = ["database": "Extensions loaded at start", "backup": "Point-in-time recovery"]
 
     private static let labels = [
-        "source.type": "Source", "source.repo": "Repository", "source.branch": "Branch", "source.rootDir": "Root directory",
+        "volume": "Volume", "source.type": "Source", "source.repo": "Repository", "source.branch": "Branch", "source.rootDir": "Root directory",
         "source.watchPaths": "Watch paths", "source.autoDeploy": "Deploy on push", "source.waitForCI": "Wait for checks", "source.image": "Image",
         "source.runtime": "Runtime", "source.runtimeVersion": "Runtime version", "source.mode": "Runs", "source.bundle": "Code",
         "build.builder": "Builder", "build.dockerfilePath": "Dockerfile path", "build.buildCommand": "Build command",

@@ -188,7 +188,7 @@ final class HealthActivity {
         if let only = settings.first, settings.count == 1, variables.isEmpty {
             let name = lower(ChangeWords.label(only.path))
             let (was, now) = (ChangeWords.value(only.path, only.from), ChangeWords.value(only.path, only.to))
-            if case .bool? = only.to { return ("Turned \(name) \(now ?? "off")", true) }
+            if now == "on" || now == "off" { return ("Turned \(name) \(now ?? "")", true) }
             guard let now else { return ("Removed the \(name)", false) }
             // A command or a list of paths is read in what opens under it.
             if case .array? = only.to { return ("Changed the \(name)", false) }
