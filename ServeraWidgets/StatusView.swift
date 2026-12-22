@@ -34,7 +34,7 @@ struct StatusView: View {
     private func top(count: Bool = false) -> some View {
         HStack(spacing: 8) {
             Mark().frame(width: 20, height: 20).foregroundStyle(ink(.fg)).widgetAccentable()
-            if let name = glance.name { Text(name).scaledFont(12, .medium).foregroundStyle(ink(.fgSubtle)).lineLimit(1).truncationMode(.middle) }
+            if let name = glance.name { Text(name).scaledFont(12, .medium).foregroundStyle(ink(.fgSubtle)).lineLimit(1).minimumScaleFactor(0.8).truncationMode(.middle) }
             Spacer(minLength: 0)
             if count {
                 Text(glance.headline).scaledFont(13, .medium).monospacedDigit().foregroundStyle(ink(.fgMuted)).fixedSize()
