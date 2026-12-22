@@ -276,11 +276,10 @@ struct WatchesLosses: ViewModifier {
             if was.bringBack?.state == "running", l.bringBack?.state == "done" {
                 let detail = l.bringBack?.detail ?? ""
                 let done = session.isWorkspaceAdmin ? copy : nil
-                let note = toasts.show(l.backIn + (detail.isEmpty ? "" : ". \(detail)"), stays: true, news: true, action: done == nil ? nil : "Delete the Copy…") {
+                let note = toasts.show(l.backIn + (detail.isEmpty ? "" : ". \(detail)"), lasts: 20, news: true, action: done == nil ? nil : "Delete the Copy…") {
                     if let done { route.asking = ServiceQuestion(kind: .delete, project: project.id, service: done) }
                 }
                 offered = note
-                Task { try? await Task.sleep(for: .seconds(20)); toasts.remove(note) }
             }
         }
     }

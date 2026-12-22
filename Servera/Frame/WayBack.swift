@@ -76,7 +76,7 @@ extension InstallationModel {
     func sayDeleted(_ id: UUID, name: String, keeps: Bool = true, toasts: Toasts) {
         DataDesk.drop(id)
         guard keeps else { toasts.show("\(name) deleted", tone: .neutral); return }
-        toasts.show("\(name) deleted", tone: .neutral, action: "Put Back") { [weak self] in
+        toasts.show("\(name) deleted", tone: .neutral, lasts: 20, action: "Put Back") { [weak self] in
             Task { await self?.putBack(id, name: name, toasts: toasts) }
         }
     }
