@@ -83,7 +83,7 @@ private struct BuildLogs: View {
                 Row(Self.title, note: problem, tone: .danger) {
                     Toggle(isOn: Binding { wanted ?? on } set: { next in
                         problem = nil
-                        if next { asking = true } else { Task { do { try await set(false) } catch { withAnimation(.surface) { problem = error.localizedDescription } } } }
+                        if next { asking = true } else { Task { do { try await set(false) } catch { withAnimation(.surface) { problem = error.said } } } }
                     }) { EmptyView() }
                         .toggleStyle(.design).accessibilityLabel(Self.title)
                 }

@@ -430,8 +430,8 @@ final class Tried {
                 if !result.error.isEmpty { return try stop(result.problem ?? SetProblem(summary: result.error, fix: nil), result.error) }
             }
             try await save()
-        } catch let error as APIError { try stop(SetProblem(summary: error.localizedDescription, fix: nil), "") }
-        catch let error as URLError { try stop(SetProblem(summary: error.localizedDescription, fix: nil), "") }
+        } catch let error as APIError { try stop(SetProblem(summary: error.said, fix: nil), "") }
+        catch let error as URLError { try stop(SetProblem(summary: error.said, fix: nil), "") }
     }
 
     private func stop(_ problem: SetProblem, _ answer: String) throws {
