@@ -43,7 +43,7 @@ final class HealthModel {
         let hours: Int
     }
 
-    static let ranges: [(value: Int, label: String)] = [(1, "1 hr"), (6, "6 hr"), (24, "24 hr"), (168, "7 days")]
+    static let ranges: [(value: Int, label: String)] = [(1, "Last hour"), (6, "Last 6 hours"), (24, "Last 24 hours"), (168, "Last 7 days")]
 
     private let client: APIClient
     private let path: String
