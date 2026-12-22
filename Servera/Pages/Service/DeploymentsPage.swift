@@ -171,9 +171,9 @@ private struct DeploymentRow<Items: View>: View {
                         if let reason = d.reason {
                             Text(reason).type(.caption).foregroundStyle(broken ? (problem?.tone ?? .danger).ink : .fgMuted).fixedSize(horizontal: false, vertical: true)
                         } else if let waits = d.waitsFor {
-                            Text(waits).type(.caption).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(1)
+                            Text(waits).type(.caption).monospacedDigit().foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                         } else if let who, wide || who != "Deployed" {
-                            Text(who).type(.caption).foregroundStyle(.fgMuted).lineLimit(1)
+                            Text(who).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .multilineTextAlignment(.leading)
