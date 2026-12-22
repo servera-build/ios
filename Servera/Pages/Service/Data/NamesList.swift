@@ -34,7 +34,7 @@ struct NamesList: View {
                         ForEach(schemas, id: \.self) { schema in
                             if several {
                                 Text(schema).type(.caption).foregroundStyle(.fgSubtle).lineLimit(1)
-                                    .padding(.horizontal, 14).padding(.top, 10).frame(height: schema == schemas.first ? 40 : 36, alignment: .top)
+                                    .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4).frame(minHeight: schema == schemas.first ? 40 : 36, alignment: .top)
                                     .accessibilityAddTraits(.isHeader)
                             }
                             ForEach(found.filter { $0.schema == schema }) { table in name(table).id(table.id) }

@@ -253,6 +253,27 @@ final class CodeView: UITextView {
         return [run, leave]
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification] {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+            if window != nil { NotificationCenter.default.addObserver(self, selector: #selector(keyboardCame), name: name, object: nil) }
+        }
+    }
+
+    @objc private func keyboardCame() { DispatchQueue.main.async { self.showCaret() } }
+
+    /// SwiftUI keeps only fields of its own clear of the keyboard, and of what floats over it.
+    func showCaret() {
+        guard isFirstResponder, !isScrollEnabled || contentSize.height <= bounds.height + 1, let at = selectedTextRange?.end else { return }
+        var page = superview
+        while page != nil, !(page is UIScrollView) { page = page?.superview }
+        guard let page = page as? UIScrollView else { return }
+        var rect = convert(caretRect(for: at), to: page).insetBy(dx: 0, dy: -20)
+        rect.size.height += 64
+        page.scrollRectToVisible(rect, animated: true)
+    }
+
     @objc private func runKey() { _ = onKey(.run) }
     @objc private func leaveKey() { _ = onKey(.leave) }
 }
@@ -403,7 +424,11 @@ extension CodeHost.Coordinator: NSTextViewDelegate {
 }
 #else
 extension CodeHost.Coordinator: UITextViewDelegate {
-    func textViewDidChange(_ view: UITextView) { typed() }
+    func textViewDidChange(_ view: UITextView) {
+        typed()
+        // Once the page has made room for a line that was added.
+        DispatchQueue.main.async { self.view?.showCaret() }
+    }
     func textViewDidChangeSelection(_ view: UITextView) { selected(view.selectedRange) }
     func textViewDidEndEditing(_ view: UITextView) { field.onLeave() }
 

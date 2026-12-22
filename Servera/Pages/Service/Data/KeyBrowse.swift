@@ -165,6 +165,7 @@ private struct KeyView: View {
     @State private var wrong: Refusal?
     @Environment(Route.self) private var route
     @Environment(Toasts.self) private var toasts
+    @Environment(\.dynamicTypeSize) private var size
     @Environment(\.isWide) private var wide
     @Environment(\.foot) private var foot
 
@@ -209,7 +210,7 @@ private struct KeyView: View {
 
     @ViewBuilder
     private var facts: some View {
-        if let detail = key.detail { Text(detail.facts).type(.caption).foregroundStyle(.fgMuted).help(key.goes.map { "Expires \(Format.dateTime($0))" } ?? "") }
+        if let detail = key.detail { Text(detail.facts).type(.caption).foregroundStyle(.fgMuted).lineLimit(size.isAccessibilitySize ? 4 : 1).fixedSize(horizontal: false, vertical: true).help(key.goes.map { "Expires \(Format.dateTime($0))" } ?? "") }
     }
 
     private var line: some View {
@@ -362,6 +363,7 @@ private struct AddKey: View {
     @State private var first: [String: String] = [:]
     @State private var amount = "1"
     @State private var unit: Int64 = 0
+    @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
 
     private static let types = [("string", "String"), ("hash", "Hash"), ("list", "List"), ("set", "Set"), ("zset", "Sorted Set")]
@@ -396,6 +398,7 @@ private struct AddKey: View {
                     }
                 }
                 FormField("Expires after") { Expiry(amount: $amount, unit: $unit) }
+                if let failure { Trouble(failure) }
             }
             .autocorrectionDisabled()
             #if os(iOS)
@@ -404,7 +407,8 @@ private struct AddKey: View {
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton("Add", .primary) {
-                try await keys.create(name, type, first, ttl: Expiry.ms(amount, unit))
+                failure = nil
+                do { try await keys.create(name, type, first, ttl: Expiry.ms(amount, unit)) } catch { return failure = Refusal(error.localizedDescription).text }
                 dismiss()
                 added(name)
             }
@@ -418,6 +422,7 @@ private struct SetExpiry: View {
     let key: KeyDesk
     @State private var amount: String
     @State private var unit: Int64
+    @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
 
     init(keys: KeysDesk, key: KeyDesk) {
@@ -430,10 +435,14 @@ private struct SetExpiry: View {
     }
 
     var body: some View {
-        DialogFrame("Set Expiry") { Expiry(amount: $amount, unit: $unit) } footer: {
+        DialogFrame("Set Expiry") {
+            Expiry(amount: $amount, unit: $unit)
+            if let failure { Trouble(failure).padding(.top, 16) }
+        } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton("Set", .primary) {
-                try await keys.write("expire", key.hex, ttl: Expiry.ms(amount, unit))
+                failure = nil
+                do { try await keys.write("expire", key.hex, ttl: Expiry.ms(amount, unit)) } catch { return failure = Refusal(error.localizedDescription).text }
                 await key.load()
                 dismiss()
             }

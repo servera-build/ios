@@ -66,43 +66,57 @@ struct QueryPage: View {
         // On a phone what is said about the answer has a line of its own.
         VStack(alignment: .leading, spacing: 0) {
             if !wide { HStack(spacing: 4) { afterwards }.padding(.top, 8) }
-            HStack(spacing: 4) {
-                if scene.admin {
-                    @Bindable var query = query
-                    Toggle(isOn: $query.write) { EmptyView() }.toggleStyle(.design).accessibilityLabel("Allow writes").padding(.trailing, 6)
-                    Text("Allow writes").type(.caption, .medium).foregroundStyle(.fg).fixedSize().onTapGesture { query.write.toggle() }.accessibilityHidden(true).padding(.trailing, 8)
-                }
-                if query.databases.count > 1, let database = query.database {
-                    PickerButton("Database", selection: Binding { database } set: { query.choose($0) }, options: query.databases.map { ($0, $0) }).frame(maxWidth: 160).fixedSize()
-                }
-                if query.write, wide { backUp }
-                Spacer(minLength: 0)
-                if wide { afterwards }
-                if !query.history.isEmpty {
-                    IconButton(.history, "History") { before = true }
-                        .modifier(HistoryCard(open: $before, wide: wide, history: query.history) { query.shown = $0; query.editor.focus() })
-                }
-                // It works whoever asked: Health runs a statement here too.
-                Button {
-                    if !wide { query.editor.blur() }
-                    Task { await query.submit() }
-                } label: {
-                    HStack(spacing: 8) {
-                        if query.running { Spinner(size: 14) }
-                        Text(query.selecting ? "Run Selection" : "Run")
+            if wide { HStack(spacing: 4) { allowing; asking }.frame(minHeight: 60) } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 4) { allowing; asking }.frame(minHeight: 60)
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 4) { allowing }.padding(.top, 8)
+                        HStack(spacing: 4) { asking }.padding(.vertical, 8)
                     }
                 }
-                .buttonStyle(.pill(.primary))
-                .environment(\.isWorking, query.running)
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(query.running || query.shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .padding(.leading, 4)
             }
-            .frame(minHeight: 60)
             if query.write, !wide { backUp.padding(.leading, -16).padding(.bottom, 8) }
         }
         .padding(.leading, wide ? 28 : 16)
         .padding(.trailing, 12)
+    }
+
+    @ViewBuilder
+    private var allowing: some View {
+        if scene.admin {
+            @Bindable var query = query
+            Toggle(isOn: $query.write) { EmptyView() }.toggleStyle(.design).accessibilityLabel("Allow writes").padding(.trailing, 6)
+            Text("Allow writes").type(.caption, .medium).foregroundStyle(.fg).fixedSize().onTapGesture { query.write.toggle() }.accessibilityHidden(true).padding(.trailing, 8)
+        }
+    }
+
+    @ViewBuilder
+    private var asking: some View {
+        if query.databases.count > 1, let database = query.database {
+            PickerButton("Database", selection: Binding { database } set: { query.choose($0) }, options: query.databases.map { ($0, $0) }).frame(maxWidth: 160, alignment: .leading).fixedSize()
+        }
+        if query.write, wide { backUp }
+        Spacer(minLength: 0)
+        if wide { afterwards }
+        if !query.history.isEmpty {
+            IconButton(.history, "History") { before = true }
+                .modifier(HistoryCard(open: $before, wide: wide, history: query.history) { query.shown = $0; query.editor.focus() })
+        }
+        // It works whoever asked: Health runs a statement here too.
+        Button {
+            if !wide { query.editor.blur() }
+            Task { await query.submit() }
+        } label: {
+            HStack(spacing: 8) {
+                if query.running { Spinner(size: 14) }
+                Text(query.selecting ? "Run Selection" : "Run")
+            }
+        }
+        .buttonStyle(.pill(.primary))
+        .environment(\.isWorking, query.running)
+        .keyboardShortcut(.return, modifiers: .command)
+        .disabled(query.running || query.shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .padding(.leading, 4)
     }
 
     private var backUp: some View {
