@@ -83,6 +83,10 @@ struct WelcomeView: View {
         }
         .modifier(ToastLayer())
         .environment(toasts)
+        // Here, not on its page: that one gives way to "Removing" while this still works.
+        .confirm("Stop serving \(elsewhere)?", isPresented: $freeing,
+                 text: "What it runs on this Mac stops, and the data here is deleted. This cannot be undone.",
+                 action: "Remove", typing: "This Mac") { try await home.leaveElsewhere() }
         .dialog(isPresented: $pasteFailed, size: .small) {
             DialogFrame("No link to paste", text: "Copy the link under the code your dashboard shows, then paste it here.") {
                 EmptyView()
@@ -260,14 +264,15 @@ struct WelcomeView: View {
         VStack(spacing: 0) {
             StageTitle("This Mac is in use", size: plan.title).fixedSize().accessibilityAddTraits(.isHeader).rise(0)
             Text("It is a server of \(elsewhere).").type(.subtitle).foregroundStyle(.fgMuted).multilineTextAlignment(.center).padding(.top, 10).rise(1)
+            // A try that failed says why.
+            if home.status?.phase == .failed, let why = home.status?.detail, !why.isEmpty {
+                Text(why).type(.lead).foregroundStyle(.danger).multilineTextAlignment(.center).textSelection(.enabled).padding(.top, 10)
+            }
             Button("Remove It…") { freeing = true }
                 .buttonStyle(.pill(.primary, .tall))
                 .keyboardShortcut(.defaultAction)
                 .padding(.top, 28)
                 .rise(2)
-                .confirm("Stop serving \(elsewhere)?", isPresented: $freeing,
-                         text: "What it runs on this Mac stops, and the data here is deleted. This cannot be undone.",
-                         action: "Remove", typing: "This Mac") { try await home.leaveElsewhere() }
             BackWord { leave() }.padding(.top, 14).rise(3)
         }
     }

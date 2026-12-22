@@ -25,7 +25,7 @@ struct ThisMac: View {
                         }
                     }
                 } else if let status, status.mode != .installation, status.phase != .none, status.serves(model.installation) {
-                    Pane { if left(status, ServersModel.of(model.installation)) { goneLine } else { line(status) } }
+                    Pane { if left(status, ServersModel.of(model.installation)) { goneLine(status) } else { line(status) } }
                 }
             }
         }
@@ -44,8 +44,11 @@ struct ThisMac: View {
         }
     }
 
-    private var goneLine: some View {
-        Row("This Mac", lead: Dot(.neutral), note: "Not a server here any more. What it ran is still on this Mac.") {
+    private func goneLine(_ status: HostStatus) -> some View {
+        let failed = status.phase == .failed
+        return Row("This Mac", lead: Dot(failed ? .danger : .neutral),
+                   note: failed ? "Not a server here any more, but still on this Mac: \(status.detail)" : "Not a server here any more. What it ran is still on this Mac.",
+                   tone: failed ? .danger : nil) {
             Button("Remove…") { removing = true }.buttonStyle(.pill(.secondary, .small))
         }
     }

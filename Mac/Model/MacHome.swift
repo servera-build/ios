@@ -161,8 +161,16 @@ final class MacHome {
 
     /// Ends serving another installation, whatever that one still thinks: its VM goes, and this Mac is free.
     func leaveElsewhere() async throws {
+        defer { poke() }
+        // One the app is signed in to is asked first: it keeps a server that still runs or holds
+        // something. One that does not answer, or lets this app do nothing, does not hold this Mac.
+        if let status = host.status, status.installationURL != nil, let id = status.nodeID,
+           let installation = model?.installations.first(where: { !$0.isDemo && $0.local == nil && status.serves($0) }) {
+            let servers = ServersModel.of(installation)
+            do { try await servers.client.delete("/nodes/\(id.uuidString)") } catch let error as APIError where error.status == 409 { throw error } catch {}
+            Task { await servers.load() }
+        }
         try await host.leave(nil)
-        poke()
     }
 
     /// Remove was asked for and the helper is still registered. Kept, for an app that is closed while
@@ -196,7 +204,7 @@ final class MacHome {
     }
 
     private func pause() async {
-        let quick = settingUp || needsApproval || (exists && [.starting, .stopping, .removing].contains(status?.phase ?? .none))
+        let quick = settingUp || needsApproval || isRemoving || (exists && [.starting, .stopping].contains(status?.phase ?? .none))
         // A Mac that runs none has nothing to follow until it is asked to.
         let idle = !quick && !exists && paired == nil && !asked
         if poked {

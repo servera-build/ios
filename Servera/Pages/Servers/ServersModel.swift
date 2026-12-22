@@ -133,7 +133,14 @@ final class ServersModel {
         // This Mac itself: nothing of it stays behind. Its row says how far that is.
         let host = HostClient.shared
         await host.refresh()
-        if host.status?.mode == .node, host.status?.nodeID == node.id { Task { try? await host.leave(nil) } }
+        if host.status?.mode == .node, host.status?.nodeID == node.id { Task {
+                // The helper may be in the middle of its own look at the VM.
+                for _ in 0..<30 {
+                    do { return try await host.leave(nil) } catch { try? await Task.sleep(for: .seconds(2)) }
+                    if host.status?.phase == .failed || host.status?.nodeID != node.id { return }
+                }
+            }
+        }
         #endif
     }
 
