@@ -28,7 +28,7 @@ final class AddModel {
     @ObservationIgnored let route: Route
     @ObservationIgnored let toasts: Toasts
     /// What it stands in closes, once something was made.
-    @ObservationIgnored let done: () -> Void
+    @ObservationIgnored var done: () -> Void
     @ObservationIgnored var openURL: (URL) -> Void = { _ in }
 
     private(set) var trail = [Frame(step: .start)]

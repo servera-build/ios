@@ -14,7 +14,7 @@ final class Route {
     /// Search (⌘K) is open.
     var searching = false
     /// Something is being added to the project in view, or a project is being started.
-    var adding: AddRequest?
+    var adding: AddRequest? { didSet { if adding != oldValue { begun["add"] = nil } } }
     /// A service is about to be stopped or deleted.
     var asking: ServiceQuestion?
     /// The list of what needs someone is open.
@@ -39,6 +39,7 @@ final class Route {
     private func arrive(at next: Place) {
         for distance in 0..<3 where place.distance >= distance { last[distance] = place }
         if next.page != place.page { work = nil }
+        if next.page != place.page || next.project != place.project || next.home != place.home { begun = [:] }
         place = next
     }
 
@@ -69,6 +70,8 @@ final class Route {
     /// What the full page in view has in hand. It outlasts the view, which is made anew when a phone unfolds
     /// or a window changes from narrow to wide.
     @ObservationIgnored var work: AnyObject?
+    /// What was begun in Add, by where it stands, for the same reason.
+    @ObservationIgnored var begun: [String: AddModel] = [:]
     /// A Compose file that was dropped, for the import page to start with.
     var compose: String?
 

@@ -35,14 +35,22 @@ struct AddSurface: View {
         }
         .onAppear {
             guard add == nil else { return }
-            let made = AddModel(project: project, session: session, model: model, route: route, toasts: toasts, done: done)
+            // Another view of the same one: a phone was folded or turned, a window became narrow.
+            let place = place, kept = route.begun[place]
+            let made = kept ?? AddModel(project: project, session: session, model: model, route: route, toasts: toasts, done: done)
+            made.done = { route.begun[place] = nil; done() }
+            route.begun[place] = made
+            add = made
+            guard kept == nil else { return }
             made.begin(start)
             #if DEBUG
             made.begins()
             #endif
-            add = made
         }
     }
+
+    /// Where it stands: a page of its own, over a project, or in an empty one.
+    private var place: String { route.place.page != nil ? "page" : route.adding != nil ? "add" : "here" }
 
     private var mayAdd: Bool { Self.mayAdd(project, session, model) }
 
