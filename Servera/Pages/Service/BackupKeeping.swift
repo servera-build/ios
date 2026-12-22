@@ -8,6 +8,7 @@ struct BackupKeeping: View {
     let member: Bool
     let ask: (BackupAsk) -> Void
     @Environment(Toasts.self) private var toasts
+    @Environment(\.isWide) private var wide
 
     var body: some View {
         let rules = saving.rules(subject)
@@ -38,7 +39,7 @@ struct BackupKeeping: View {
 
     private func pause(_ rules: ServiceConfig.Backup) -> some View {
         let name = subject.service.name
-        return BackupSetting("While copying", value: rules.pause == true, options: [(false, "\(name) keeps running"), (true, "Pause \(name)")], saved: saving.saved == .pause, locked: !member) { (pause: Bool) in
+        return BackupSetting("While copying", value: rules.pause == true, options: [(false, wide ? "\(name) keeps running" : "Keep running"), (true, wide ? "Pause \(name)" : "Pause")], saved: saving.saved == .pause, locked: !member) { (pause: Bool) in
             save(.pause) { $0.pause = pause }
         }
     }
@@ -84,6 +85,7 @@ struct BackupSetting<Value: Hashable>: View {
     let locked: Bool
     let change: (Value) -> Void
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var size
 
     init(_ title: String, value: Value, options: [(value: Value, label: String)], note: String? = nil, tone: Tone? = nil, saved: Bool, locked: Bool, change: @escaping (Value) -> Void) {
         self.title = title
@@ -97,7 +99,9 @@ struct BackupSetting<Value: Hashable>: View {
     }
 
     var body: some View {
-        Row(title, note: note, tone: tone, value: locked ? options.first { $0.value == value }?.label : nil) {
+        Row(title, note: note, tone: tone, value: locked ? options.first { $0.value == value }?.label : nil,
+            // Beside its title, or under it where text is so large that only one of them fits.
+            stacks: size.isAccessibilitySize && !locked) {
             if !locked {
                 HStack(spacing: 12) {
                     if saved {
@@ -111,6 +115,7 @@ struct BackupSetting<Value: Hashable>: View {
                         .accessibilityLabel("Saved")
                     }
                     PickerButton(title, selection: Binding(get: { value }, set: { if $0 != value { change($0) } }), options: options)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 }
             }
         }
@@ -190,7 +195,7 @@ private struct CopiesElsewhere: View {
                     do { found = try await session.client.get("/settings/backup-target") } catch { failed = found == nil && !(error is CancellationError) }
                 }
         } else {
-            Row("Copies elsewhere", value: recovery.map { $0.offsite ? "Every backup, encrypted" : "None" } ?? "")
+            Row("Copies elsewhere", value: recovery.map { $0.offsite ? wide ? "Every backup, encrypted" : "Encrypted" : "None" } ?? "")
         }
     }
 }

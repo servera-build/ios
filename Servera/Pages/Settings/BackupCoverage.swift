@@ -114,9 +114,11 @@ struct CoverageDialog: View {
 
     var body: some View {
         DialogFrame(title.replacing("volumes", with: "Volumes").replacing("buckets", with: "Buckets")) {
-            Pane {
-                ForEach(rows.prefix(shown)) { row in CoveredRow(row: row, place: place(of: row.item)) { open(row.item) } }
-                if rows.count > shown { ActionRow("Show \(min(rows.count - shown, 30)) More") { withAnimation(.surface) { shown += 30 } } }
+            DialogScroll {
+                Pane {
+                    ForEach(rows.prefix(shown)) { row in CoveredRow(row: row, place: place(of: row.item)) { open(row.item) } }
+                    if rows.count > shown { ActionRow("Show \(min(rows.count - shown, 30)) More") { withAnimation(.surface) { shown += 30 } } }
+                }
             }
         }
     }

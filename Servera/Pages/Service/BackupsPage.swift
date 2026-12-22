@@ -387,13 +387,14 @@ struct BackupLine<Trail: View>: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) { when; why }
                     VStack(alignment: .leading, spacing: 2) { when; if let word { Text(word).type(.caption).foregroundStyle(.fgMuted) } }
                 }
+                if size.isAccessibilitySize { says }
                 if let note {
                     Text(note).type(.caption).foregroundStyle(noteTone?.ink ?? .fgMuted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 16) {
-                Text(value).type(.body).foregroundStyle(tone?.ink ?? .fgMuted).monospacedDigit().lineLimit(1).contentTransition(.opacity)
+                if !size.isAccessibilitySize { says }
                 if keepsEnd { Color.clear.frame(width: Size.target, height: 1).padding(.trailing, -10) } else { trail.padding(.vertical, -10) }
             }
             .fixedSize()
@@ -402,6 +403,10 @@ struct BackupLine<Trail: View>: View {
         .padding(.vertical, 10)
         .frame(minHeight: Size.row)
         .accessibilityElement(children: .contain)
+    }
+
+    private var says: some View {
+        Text(value).type(.body).foregroundStyle(tone?.ink ?? .fgMuted).monospacedDigit().lineLimit(1).contentTransition(.opacity)
     }
 
     private var when: some View {
