@@ -24,8 +24,9 @@ final class VariablesUITests: XCTestCase {
         value.tap()
         // The keyboard is up, and the sheet has moved out of its way.
         sleep(3)
-        value.typeText("4")
-        XCTAssertEqual(value.value as? String, "info4", "typing did not go on after the value")
+        app.keys["s"].tap()
+        XCTAssertEqual(value.value as? String, "infos", "typing did not go on after the value")
+        XCTAssertTrue(app.keys["s"].isHittable, "the keyboard went down while typing")
         shot(app, "2-typed")
         app.buttons["Save"].tap()
         sleep(1)
@@ -55,9 +56,26 @@ final class VariablesUITests: XCTestCase {
         XCTAssertTrue(key.waitForExistence(timeout: 5), "Add Variable opened nothing")
         sleep(1)
         shot(app, "6-add")
+        // By its own keys the keyboard stays where it is on the way to the value.
+        for name in ["M", "more", "shift", "="] {
+            let press = app.keys[name].exists ? app.keys[name] : app.buttons[name].firstMatch
+            XCTAssertTrue(press.waitForExistence(timeout: 3), "no key \(name)")
+            press.tap()
+        }
+        sleep(1)
+        XCTAssertEqual(key.value as? String, "M", "the = is not where the name ends")
+        shot(app, "6-split")
+        XCTAssertTrue(app.keys["space"].isHittable, "the keyboard went down on the way to the value")
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(key.waitForNonExistence(timeout: 5))
+        app.buttons["variable-new"].tap()
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        sleep(1)
         key.typeText("MADE_HERE=yes")
         XCTAssertEqual(key.value as? String, "MADE_HERE")
         shot(app, "7-add-typed")
+        // What is typed by a test puts the keyboard away for a moment, and the sheet moves.
+        sleep(2)
         app.buttons["variable-add"].tap()
         XCTAssertTrue(row(app, "MADE_HERE").waitForExistence(timeout: 8), "the new one is not listed")
 
@@ -144,14 +162,16 @@ final class VariablesUITests: XCTestCase {
         app.typeText("SECOND\ttwo\n")
         XCTAssertTrue(row(app, "SECOND").waitForExistence(timeout: 8), "the second one is not listed")
         shot(app, "w5-added")
-        app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
-        XCTAssertTrue(app.buttons["variable-new"].waitForExistence(timeout: 5), "Esc did not close the row")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.6)).tap()
+        sleep(1)
+        shot(app, "w6-closed")
+        XCTAssertTrue(app.buttons["variable-new"].waitForExistence(timeout: 5), "a press beside it did not close the empty row")
 
         // A .env file pasted on the page itself.
         UIPasteboard.general.string = "PORT=3000\nNODE_ENV=production\n"
         app.typeKey("v", modifierFlags: .command)
         XCTAssertTrue(app.staticTexts["2 variables added"].waitForExistence(timeout: 8), "the page did not take what was pasted")
-        shot(app, "w6-pasted")
+        shot(app, "w7-pasted")
     }
 
     @MainActor
