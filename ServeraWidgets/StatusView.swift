@@ -66,10 +66,11 @@ struct StatusView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// A line for each; one alone may take two.
+    /// A line for each where they fit; else the first alone, on two: half a sentence says nothing.
     private func lines(_ lines: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            ForEach(lines, id: \.self) { Text($0).lineLimit(lines.count == 1 ? 2 : 1) }
+        ViewThatFits(in: .horizontal) {
+            if lines.count > 1 { VStack(alignment: .leading, spacing: 1) { ForEach(lines, id: \.self) { Text($0).lineLimit(1) } } }
+            Text(lines.first ?? "").lineLimit(2)
         }
     }
 
@@ -99,10 +100,11 @@ struct StatusView: View {
     private func list(most: Int, why: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             top(count: true)
-            Spacer(minLength: 6)
             VStack(alignment: .leading, spacing: why ? family == .systemLarge ? 14 : 8 : 9) {
                 ForEach(glance.needs.prefix(most)) { need in Link(destination: glance.link(to: need)) { row(need, why: why) } }
             }
+            .padding(.top, family == .systemLarge ? 18 : 12)
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
