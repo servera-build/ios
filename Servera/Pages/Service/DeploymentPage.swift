@@ -468,7 +468,8 @@ struct FlowRow: Layout {
         var points: [CGPoint] = []
         for view in subviews {
             let size = view.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width { x = 0; y += tall + lines; tall = 0 }
+            // Its own width comes back rounded to the pixel: less than that is no reason for another line.
+            if x > 0, x + size.width > width + 1 { x = 0; y += tall + lines; tall = 0 }
             points.append(CGPoint(x: x, y: y))
             x += size.width + spacing
             tall = max(tall, size.height)
