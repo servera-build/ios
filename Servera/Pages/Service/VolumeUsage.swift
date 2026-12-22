@@ -6,10 +6,11 @@ struct VolumeUsagePage: View {
     let item: CanvasService
     let volume: VolumeSummary
     @State private var hours: Int
+    /// A range was chosen: the way back from an empty one stays.
+    @State private var chosen = false
     @State private var usage: VolumeHistory?
     @State private var failure: String?
     @State private var servers: [VolumeServer] = []
-    @State private var asked = 0
 
     private struct Answer: Decodable, Sendable {
         struct Line: Decodable, Sendable { let id: String; let values: [Double?] }
@@ -40,11 +41,14 @@ struct VolumeUsagePage: View {
             Groups {
                 BackupHead(says: BackupHeadline(tone: full ?? (measured ? .success : .neutral), title: measured ? "\(Format.bytes(used)) used" : "Not measured yet"),
                            trouble: full.flatMap { tone in server.map { ("\($0.name) is almost full", tone) } }) { EmptyView() }
-                VolumeChart(name: volume.name ?? "This volume", history: history, made: volume.createdAt, failure: failure, hours: $hours) { asked += 1 }
-                if let server, let free, let total { DiskPane(volume: volume.name ?? "This volume", server: server.name, used: used, free: free, total: total, full: full) }
+                if measured || failure != nil {
+                    VolumeChart(name: volume.name ?? "This volume", history: history, made: volume.createdAt, failure: failure,
+                                hours: chosen || history.map { $0.points.count > 1 } ?? (failure == nil) ? Binding { hours } set: { hours = $0; chosen = true } : nil) { await load() }
+                }
+                if let server, let free, let total { DiskPane(volume: measured ? volume.name ?? "This volume" : nil, server: server.name, used: used, free: free, total: total, full: full) }
             }
         }
-        .task(id: "\(hours) \(asked)") {
+        .task(id: hours) {
             while !Task.isCancelled {
                 await load()
                 try? await Task.sleep(for: .seconds(60))
@@ -73,7 +77,7 @@ struct VolumeUsagePage: View {
                 failure = nil
             }
         } catch is CancellationError {} catch {
-            if (error as? URLError)?.code != .cancelled, usage == nil { failure = BackupTime.sentence(error.localizedDescription) }
+            if (error as? URLError)?.code != .cancelled, usage == nil { failure = BackupTime.sentence(Unread.why(error)) }
         }
     }
 }
@@ -135,31 +139,36 @@ private struct VolumeChart: View {
     let history: VolumeHistory?
     let made: Date?
     let failure: String?
-    @Binding var hours: Int
-    let retry: () -> Void
+    /// None where there is nothing to choose between.
+    let hours: Binding<Int>?
+    let retry: () async -> Void
     @Environment(\.isWide) private var wide
 
     @State private var clock = ChartClock()
 
     var body: some View {
+        if let failure, history == nil {
+            Row("How full it was", note: failure, tone: .danger) { WorkButton("Try Again", .secondary, .small) { await retry() } }.onPane()
+        } else {
+            chart
+        }
+    }
+
+    private var chart: some View {
         VStack(alignment: .leading, spacing: 12) {
             let layout = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             layout {
                 Group {
-                    if history == nil, failure == nil { Skeleton(width: 176).frame(height: 20) } else { words.type(.body).monospacedDigit().lineLimit(2) }
+                    if history == nil { Skeleton(width: 176).frame(height: 20) } else { words.type(.body).monospacedDigit().lineLimit(2) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Segmented("Time range", selection: $hours, options: VolumeUsagePage.ranges.map { ($0.value, $0.label) })
-                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                if let hours {
+                    Segmented("Time range", selection: hours, options: VolumeUsagePage.ranges.map { ($0.value, $0.label) })
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                }
             }
             .padding(.horizontal, 20)
-            if let failure, history == nil {
-                HStack(spacing: 16) {
-                    Text(failure).type(.body).foregroundStyle(.danger).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Try Again", action: retry).buttonStyle(.pill(.secondary, .small))
-                }
-                .padding(.horizontal, 20)
-            } else if history.map({ $0.points.count > 1 }) ?? true {
+            if history.map({ $0.points.count > 1 }) ?? true {
                 TimeChart("Usage over time", times: history?.times ?? [], series: [.init(id: "used", name: name, values: history?.values ?? [])], unit: .bytes, step: history?.step ?? 60,
                           height: 232, empty: "", bare: true)
                     .environment(\.chartClock, clock)
@@ -167,7 +176,7 @@ private struct VolumeChart: View {
             }
         }
         .padding(.top, 16)
-        .padding(.bottom, history.map { $0.points.count > 1 } ?? (failure == nil) ? 0 : 16)
+        .padding(.bottom, history.map { $0.points.count > 1 } ?? true ? 0 : 16)
         .onPane()
     }
 
@@ -178,13 +187,15 @@ private struct VolumeChart: View {
             return Text("\(Text(Format.bytes(value)).fontWeight(.medium).foregroundStyle(.fg)) \(history.clock(at))").foregroundStyle(.fgMuted)
         }
         let said = history.grew(made: made) ?? history.points.first.map { "First measured \(history.first(made: made).map { BackupTime.inSentence($0) } ?? history.clock($0.date))" }
-        return Text(said ?? "Measured every few minutes while the server is online").foregroundStyle(.fgMuted)
+        return Text(said ?? "Not measured in the \(history.range)").foregroundStyle(.fgMuted)
     }
 }
 
-/// The disk of its server: this volume's part of it, everything else, and what is free.
+/// The disk of its server: this volume's part of it, whose size the title says, everything else, and
+/// what is free.
 private struct DiskPane: View {
-    let volume: String
+    /// None until it was measured.
+    let volume: String?
     let server: String
     let used: Double
     let free: Double
@@ -233,8 +244,8 @@ private struct DiskPane: View {
 
     @ViewBuilder
     private func keys(_ rest: Double) -> some View {
-        if used > 0 { key(.fg, "\(volume) \(Format.bytes(used))") }
-        key(.fgSubtle.opacity(0.5), "\(used > 0 ? "Everything else" : "In use") \(Format.bytes(rest))")
+        if let volume { key(.fg, volume) }
+        key(.fgSubtle.opacity(0.5), "Everything else \(Format.bytes(rest))")
     }
 
     private func key(_ ink: some ShapeStyle, _ words: String) -> some View {
