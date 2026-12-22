@@ -135,7 +135,7 @@ private struct MacStatusRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             dot.alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).type(.body).foregroundStyle(.fg).lineLimit(1)
+                Text(title).type(.body).foregroundStyle(.fg).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 // On one line where they fit, else each on its own.
                 if !notes.isEmpty {
                     ViewThatFits(in: .horizontal) {
