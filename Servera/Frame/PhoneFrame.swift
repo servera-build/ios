@@ -68,7 +68,8 @@ struct PhoneFrame: View {
 }
 
 extension FullPage: Identifiable {
-    var id: Self { self }
+    /// One question after another is one sheet.
+    var id: AnyHashable { if case .question = self { "question" } else { self } }
 }
 
 /// One page of the stack above the first. What it shows is in the route: going from one service to

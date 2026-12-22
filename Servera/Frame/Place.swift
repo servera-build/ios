@@ -120,11 +120,12 @@ enum ProjectGroup: String, Sendable {
     }
 }
 
-/// A page that takes the whole window for a while: making a project, or bringing one in.
+/// A page that takes the whole window for a while: making a project, bringing one in, or what an agent asks.
 enum FullPage: Hashable, Codable, Sendable {
     case newProject
     case importCompose(project: UUID?)
     case importRailway
+    case question(UUID)
 }
 
 /// Where a window is.
@@ -169,6 +170,9 @@ struct Place: Hashable, Codable, Sendable {
         /// The request that is open, by its key.
         var request: String?
     }
+
+    /// The question of an agent that lies over it.
+    var question: UUID? { if case .question(let id) = page { id } else { nil } }
 
     /// How close it is: 0 everything, 1 a project, 2 one of its services or volumes.
     var distance: Int { project == nil ? 0 : service == nil && volume == nil ? 1 : 2 }
@@ -287,6 +291,9 @@ extension Place {
         case "new", "welcome": page = .newProject
         case "import":
             page = parts.count > 1 && parts[1] == "railway" ? .importRailway : .importCompose(project: id("project"))
+        case "approve":
+            guard parts.count > 1, let question = UUID(uuidString: parts[1]) else { return nil }
+            page = .question(question)
         default: return nil
         }
     }

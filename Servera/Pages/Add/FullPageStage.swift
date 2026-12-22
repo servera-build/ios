@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A page that takes the whole window for a while: making a project, or bringing one in.
+/// A page that takes the whole window for a while: making a project, bringing one in, or what an agent asks.
 struct FullPageStage: View {
     let page: FullPage
 
@@ -9,6 +9,7 @@ struct FullPageStage: View {
         case .newProject: NewProjectPage()
         case .importCompose(let project): ComposeImportPage(into: project)
         case .importRailway: RailwayImportPage()
+        case .question(let id): ApprovePage(id: id)
         }
     }
 }

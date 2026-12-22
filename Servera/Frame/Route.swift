@@ -153,6 +153,12 @@ final class Route {
         go { $0.leaveProject(); $0.page = nil; $0.home = .servers; $0.server = id }
     }
 
+    /// Goes where a link, a row or a notification leads. A question is asked over the place one is at,
+    /// and answering it leads back there.
+    func follow(_ next: Place) {
+        if let page = next.page, next.question != nil { show(page) } else { go(to: next) }
+    }
+
     func show(_ page: FullPage) { go { $0.page = page } }
 
     /// One step back from what is in view, whatever way it was reached.

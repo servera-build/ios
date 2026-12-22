@@ -104,7 +104,7 @@ struct InstallationFrame: View {
         guard MacWindows.shared.leads(route) else { return }
         #endif
         app.errand = nil
-        route.go(to: errand.place)
+        route.follow(errand.place)
         if errand.showsState { route.showingState = true }
     }
 
