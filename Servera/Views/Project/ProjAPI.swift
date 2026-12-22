@@ -49,7 +49,7 @@ struct ProjAttention: Decodable, Sendable, Hashable {
     var target: String?
     /// Only worth doing: it is in the list of the whole installation, not among what the service needs.
     var idea: Bool?
-    /// Harm is done already, though the service runs: its tables are gone, or everybody can read a secret.
+    /// Something is lost, although the service runs: red, and before what else its card could say.
     var broken: Bool?
     /// A deleted service whose return mends it.
     var deleted: Gone?

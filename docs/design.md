@@ -175,8 +175,8 @@ or within a double click, as the same press (`OnePress`), so no button has to se
 A deploy is an amber light that travels round its card, drawn by Core Animation (`DeployRing`). When it
 is live the ring closes once in green and a check is drawn; when it fails the card says why, in red.
 What was held back before it went live (ADR 0105) is no failure: its light rests in amber, and every place that
-names it, from the card to the notification, says "held back" in amber. Tables that are gone and a secret
-that everybody can read are said in red before a deployment that failed: that harm is done, whatever became of it.
+names it, from the card to the notification, says "held back" in amber. Tables that are gone
+are said in red before a deployment that failed: that harm is done, whatever became of it.
 Where motion is reduced only the words change. Nothing is drawn while nothing is deployed.
 
 ## Coming closer
