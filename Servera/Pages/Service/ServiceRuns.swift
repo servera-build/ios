@@ -109,7 +109,7 @@ private struct NoDot: View {
 }
 
 /// Shows the rest of a list whose words stand behind a dot's place.
-private struct OlderRow: View {
+struct OlderRow: View {
     let title: String
     let action: () -> Void
 

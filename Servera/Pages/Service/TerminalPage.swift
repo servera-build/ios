@@ -9,6 +9,7 @@ struct TerminalPage: View {
     @Environment(Session.self) private var account
     @Environment(TermSessions.self) private var sessions
     @Environment(\.isWide) private var wide
+    @Environment(\.isTight) private var tight
 
     /// A database's own client, by the name it is typed with.
     private var client: String? {
@@ -30,13 +31,14 @@ struct TerminalPage: View {
         VStack(spacing: 0) {
             if wide {
                 HStack(spacing: 6) {
-                    IconButton(.chevronLeft, "Back") { route.farther() }
+                    // In a small window the bar has the way back.
+                    if !tight { IconButton(.chevronLeft, "Back") { route.farther() } }
                     Text("Terminal").type(.subtitle, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 12)
                     if opens { choices }
                 }
                 .frame(height: Size.button)
-                .padding(.leading, 14)
+                .padding(.leading, tight ? 60 : 14)
                 .padding(.trailing, 24)
                 .padding(.vertical, 12)
             } else if opens, client != nil || count > 1 {

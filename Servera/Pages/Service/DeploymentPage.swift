@@ -10,6 +10,7 @@ struct DeploymentPage: View {
     @Environment(Toasts.self) private var toasts
     @Environment(\.openURL) private var openURL
     @Environment(\.isWide) private var wide
+    @Environment(\.isTight) private var tight
     @State private var stream = DeploymentStream()
     @State private var today: JSONValue?
     @State private var people = DeployPeople()
@@ -30,9 +31,12 @@ struct DeploymentPage: View {
                 page(d)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    if wide { IconButton(.chevronLeft, "Back") { route.farther() }.padding(.leading, 14).padding(.top, 16) }
+                    if wide, !tight { IconButton(.chevronLeft, "Back") { route.farther() }.padding(.leading, 14).padding(.top, 16) }
                     if stream.missing {
-                        EmptyState("There is no such deployment").frame(maxHeight: .infinity)
+                        EmptyState("This deployment is not here", text: "It may have been deleted.") {
+                            Button("All Deployments") { route.settle { $0.deployment = nil } }.buttonStyle(.pill())
+                        }
+                        .frame(maxHeight: .infinity)
                     } else if let failure = stream.failure {
                         PageError(failure, title: "This deployment could not be read") { await stream.open(deployment, on: project.client) }.frame(maxHeight: .infinity)
                     }
@@ -87,7 +91,8 @@ struct DeploymentPage: View {
     private func bar(_ d: Deployment) -> some View {
         let title = d.title(people.name(d, session: session))
         return HStack(alignment: wide ? .center : .top, spacing: 6) {
-            if wide { IconButton(.chevronLeft, "Back") { route.farther() } }
+            // In a small window the bar has the way back, and the title stands over what is under it.
+            if wide, !tight { IconButton(.chevronLeft, "Back") { route.farther() } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).type(.subtitle, .semibold).foregroundStyle(.fg).lineLimit(wide ? 1 : 2).accessibilityAddTraits(.isHeader)
                     .help(d.pulled ?? title)
@@ -106,7 +111,7 @@ struct DeploymentPage: View {
                     .background { Button("Search Log") { searching = true }.keyboardShortcut("f", modifiers: .command).opacity(0).accessibilityHidden(true) }
             }
         }
-        .padding(.leading, wide ? 14 : 20)
+        .padding(.leading, tight ? 60 : wide ? 14 : 20)
         .padding(.trailing, wide ? 24 : 20)
         .padding(.top, wide ? 20 : 12)
         .padding(.bottom, wide ? 8 : 12)
@@ -351,6 +356,9 @@ final class DeploymentStream {
     private func take(_ d: Deployment) {
         if let mine = deployment, mine.id == d.id, let old = mine.updatedAt, let new = d.updatedAt, new < old { return }
         failure = nil
+        // What it changed is not told along with its log.
+        var d = d
+        if d.changes == nil, deployment?.id == d.id { d.changes = deployment?.changes }
         if d != deployment { deployment = d }
     }
 }
@@ -417,13 +425,16 @@ private struct DeploymentSteps: View {
     let steps: [DeployStep]
     let show: (Int) -> Void
 
+    /// The times come all at once when it is over: one after the other they would push the steps to come aside.
+    private var over: Bool { steps.allSatisfy { $0.state != .now && $0.state != .later } }
+
     var body: some View {
         FlowRow(spacing: 0, lines: 0) {
             ForEach(steps) { step in
                 Button { if let seq = step.seq { show(seq) } } label: {
                     HStack(spacing: 6) {
                         Text(step.label).type(.body, .medium).foregroundStyle(ink(step.state))
-                        if let took = step.took, took >= 0.1 { Text(Format.duration(took)).type(.body).monospacedDigit().foregroundStyle(.fgMuted) }
+                        if over, let took = step.took, took >= 0.1 { Text(Format.duration(took)).type(.body).monospacedDigit().foregroundStyle(.fgMuted) }
                     }
                     .padding(.horizontal, 10)
                     .frame(minHeight: Size.target)

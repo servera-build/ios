@@ -148,8 +148,8 @@ struct DeploymentItems: View {
     }
 }
 
-/// Who asked for a deployment, as the workspace names them: "you" for oneself. Read only when somebody
-/// else did.
+/// Who asked for a deployment, as the workspace names them; nobody needs to be told what they did
+/// themselves. Read only when somebody else did.
 @MainActor
 @Observable
 final class DeployPeople {
@@ -170,7 +170,6 @@ final class DeployPeople {
     }
 
     func name(_ deployment: Deployment, session: Session) -> String? {
-        guard let who = deployment.triggeredBy else { return nil }
-        return who == session.user?.id ? "you" : names[who]
+        deployment.triggeredBy.flatMap { $0 == session.user?.id ? nil : names[$0] }
     }
 }
