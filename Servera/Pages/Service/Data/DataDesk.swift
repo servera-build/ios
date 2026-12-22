@@ -56,11 +56,13 @@ final class DataDesk {
     private(set) var applying = false
     /// How many were applied a moment ago, said where Apply was pressed.
     private(set) var applied: Int?
-    var refused: Refusal?
+    var refused: Refusal? { didSet { if refused == nil { met = nil } } }
+    /// Refused because somebody changed the same rows since they were read.
+    private(set) var met: (table: String, rows: [TableEdits.Met])?
 
     var view = DataPlace.browse
     /// The table, key or collection seen last.
-    var last: String?
+    var last: String? { didSet { if engine != nil, engine != "redis", last != oldValue { UserDefaults.standard.set(last, forKey: Self.lastKey(service)) } } }
     @ObservationIgnored private var rows: [String: TableRows] = [:]
     @ObservationIgnored lazy var query = QueryDesk(self)
     @ObservationIgnored lazy var health = HealthDesk(self)
@@ -84,7 +86,17 @@ final class DataDesk {
         self.service = service
         self.environment = environment
         key = "\(service.uuidString).\(environment["environment"] ?? "")"
+        last = UserDefaults.standard.string(forKey: Self.lastKey(service))
     }
+
+    /// A table is remembered for the next visit; a key, which may not live as long, only while the app runs.
+    private static func lastKey(_ service: UUID) -> String { "servera.db-open.\(service.uuidString.lowercased())" }
+
+    /// The table a first visit opens: not a tool's own, which begin with an underscore and come first.
+    static func first(of tables: [DBTable]?) -> DBTable? { tables?.first { !$0.name.hasPrefix("_") } ?? tables?.first }
+
+    /// How many changes wait in all databases: they are lost when the app ends.
+    static var waiting: Int { all.values.reduce(0) { $0 + $1.changes } }
 
     var path: String { "/services/\(service.uuidString.lowercased())" }
     var sql: Bool { engine == "postgres" || engine == "mysql" }
@@ -196,8 +208,28 @@ final class DataDesk {
             return held.count
         }
         struct Body: Encodable { let table: String; let changes: [DBRowChange] }
-        let data = try await raw("POST", "database/rows", body: JSONEncoder().encode(Body(table: id, changes: held.changes)))
-        return try JSONDecoder().decode(DBApplied.self, from: data).applied
+        let sent = held.changes
+        do {
+            let data = try await raw("POST", "database/rows", body: JSONEncoder().encode(Body(table: id, changes: sent)))
+            return try JSONDecoder().decode(DBApplied.self, from: data).applied
+        } catch let error as APIError where error.code == "row_changed" {
+            struct Answer: Decodable { let rows: [DBChangedRow] }
+            let rows = error.body.flatMap { try? JSONDecoder().decode(Answer.self, from: $0) }?.rows ?? []
+            throw Meanwhile(table: id, met: held.met(rows, sent: sent), error: error)
+        }
+    }
+
+    private struct Meanwhile: Error {
+        let table: String
+        let met: [TableEdits.Met]
+        let error: APIError
+    }
+
+    /// Leaves what others wrote meanwhile, or writes over it.
+    func settle(mine: Bool) async {
+        guard let met, !applying else { return }
+        edit(met.table) { if mine { $0.overwrite(met.rows) } else { $0.keepTheirs(met.rows) } }
+        if mine { await apply() }
     }
 
     func apply() async {
@@ -222,6 +254,9 @@ final class DataDesk {
                 revision += 1
             }
             say(done)
+        } catch let meanwhile as Meanwhile {
+            refused = Refusal(meanwhile.error.localizedDescription)
+            if !meanwhile.met.isEmpty { met = (meanwhile.table, meanwhile.met) }
         } catch {
             refused = Refusal(error.localizedDescription)
         }
@@ -494,7 +529,7 @@ final class TableRows {
     private func put(_ edits: inout TableEdits, _ index: Int, _ col: Int, _ value: String?, was: String?? = nil) {
         guard let c = columns?[col] else { return }
         if index < added.count { edits.set(new: added[index].id, c.name, to: .some(value)) }
-        else if let key = key(index), let stored = stored(index) { edits.set(key, c.name, to: value, was: was ?? stored.cells[col]) }
+        else if let key = key(index), let stored = stored(index) { edits.set(key, c.name, to: value, was: was ?? (stored.cut.contains(col) ? nil : .some(stored.cells[col]))) }
     }
 
     /// A sheet's values go over the cells from `spot` on; rows that came with their names are new

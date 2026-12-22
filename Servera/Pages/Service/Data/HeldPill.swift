@@ -10,8 +10,8 @@ struct HeldPill: View {
         let count = desk.changes, tables = desk.edits.count
         VStack(spacing: 8) {
             if count > 0 {
-                if let refused = desk.refused {
-                    VStack(alignment: .leading, spacing: 2) {
+                if let met = desk.met?.rows { over { Meanwhile(met: met, desk: desk).padding(16) } } else if let refused = desk.refused {
+                    over { VStack(alignment: .leading, spacing: 2) {
                         Text(refused.text).foregroundStyle(.danger)
                         if let more = refused.more { Text(more).foregroundStyle(.fgMuted) }
                     }
@@ -19,12 +19,7 @@ struct HeldPill: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background { RoundedRectangle(cornerRadius: Corner.card, style: .continuous).fill(.surface).depth(.float, radius: Corner.card) }
-                    .onOver()
-                    .frame(maxWidth: 560)
-                    .padding(.horizontal, 16)
-                    .transition(.opacity)
+                    .padding(.vertical, 12) }
                 }
                 HStack(spacing: 2) {
                     (Text(Format.plural(count, "change")).foregroundStyle(.fg).fontWeight(.semibold)
@@ -75,5 +70,56 @@ struct HeldPill: View {
         .animation(.surface, value: desk.refused)
         .animation(.surface, value: desk.applied)
         .sensoryFeedback(.success, trigger: desk.applied) { $1 != nil }
+    }
+
+    private func over(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .background { RoundedRectangle(cornerRadius: Corner.card, style: .continuous).fill(.surface).depth(.float, radius: Corner.card) }
+            .onOver()
+            .frame(maxWidth: 560)
+            .padding(.horizontal, 16)
+            .transition(.opacity)
+    }
+}
+
+/// Changes that would go over somebody else's: what stands there now, what would, and which it is to be.
+private struct Meanwhile: View {
+    let met: [TableEdits.Met]
+    let desk: DataDesk
+
+    /// As many values as are read at a glance; the rest is counted.
+    private static let shown = 4
+
+    var body: some View {
+        let gone = met.count(where: \.gone)
+        let values = met.flatMap { m in m.values.map { (met.count > 1 ? "\(m.key.values.joined(separator: ", ")) · \($0.column)" : $0.column, $0) } }
+        VStack(alignment: .leading, spacing: 12) {
+            Text(!values.isEmpty ? "Changed meanwhile" : gone == 1 ? "This row was deleted meanwhile" : "\(Format.plural(gone, "row")) were deleted meanwhile")
+                .type(.body, .semibold).foregroundStyle(.fg)
+            if !values.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(values.prefix(Self.shown).enumerated()), id: \.offset) { _, v in
+                        HStack(spacing: 8) {
+                            Text(v.0).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                            value(v.1.theirs, mine: false)
+                            Icon(.arrowRight, size: 14).foregroundStyle(.fgSubtle).accessibilityLabel("to")
+                            value(v.1.mine, mine: true)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    if values.count > Self.shown { Text("and \(values.count - Self.shown) more").foregroundStyle(.fgMuted) }
+                    if gone > 0 { Text("\(Format.plural(gone, "row")) deleted meanwhile").foregroundStyle(.fgMuted) }
+                }
+                .type(.body)
+            }
+            HStack(spacing: 8) {
+                if !values.isEmpty { Button("Use Mine") { Task { await desk.settle(mine: true) } }.buttonStyle(.pill(.secondary, .small)) }
+                Button(values.isEmpty ? "Discard My Change" : "Keep Theirs") { Task { await desk.settle(mine: false) } }.buttonStyle(.pill(.secondary, .small))
+            }
+        }
+    }
+
+    private func value(_ text: String?, mine: Bool) -> some View {
+        Text(verbatim: text.map { $0.isEmpty ? "empty" : $0 } ?? "NULL").foregroundStyle((text ?? "").isEmpty ? .fgSubtle : mine ? .change : .fg).lineLimit(1)
     }
 }

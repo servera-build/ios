@@ -8,7 +8,7 @@ import AppKit
 // What the database and backup screens share: a way to the API that keeps an answer as it came,
 // the dashboard's number and time words (features/database/format.ts), and a few small views.
 
-private struct DBErrorBody: Decodable { let error: String }
+private struct DBErrorBody: Decodable { let error: String; let code: String? }
 
 extension CharacterSet {
     /// A query value's characters left as they are: everything a query may hold except its own
@@ -43,7 +43,8 @@ extension APIClient {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            throw APIError(status: status, message: (try? JSONDecoder().decode(DBErrorBody.self, from: data))?.error)
+            let said = try? JSONDecoder().decode(DBErrorBody.self, from: data)
+            throw APIError(status: status, message: said?.error, code: said?.code, body: data)
         }
         return data
     }

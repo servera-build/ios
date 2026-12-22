@@ -75,6 +75,22 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
         #endif
     }
 
+    /// Changes to data that were not applied live in the app alone.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let waiting = DataDesk.waiting
+        guard waiting > 0 else { return .terminateNow }
+        let question = NSAlert()
+        question.messageText = "Quit and Lose \(Format.plural(waiting, "Change"))?"
+        question.informativeText = "\(waiting == 1 ? "It is" : "They are") not applied to the database yet."
+        question.addButton(withTitle: "Cancel")
+        question.addButton(withTitle: "Quit").hasDestructiveAction = true
+        guard let window = sender.windows.first(where: { $0.isVisible && $0.canBecomeMain && $0.attachedSheet == nil }) else {
+            return question.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
+        }
+        question.beginSheetModal(for: window) { sender.reply(toApplicationShouldTerminate: $0 != .alertFirstButtonReturn) }
+        return .terminateLater
+    }
+
     func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         model.push.tokenArrived(deviceToken, installations: model.installations.map(\.id))
     }

@@ -74,6 +74,17 @@ struct DBRowChange: Encodable, Sendable, Equatable {
     let op: String
     var key: [String: String]?
     var values: [String: String?]?
+    /// What the columns of an update held when they were read: where one holds something else by now,
+    /// nothing is saved. An older installation does not look at it.
+    var was: [String: String?]?
+}
+
+/// Of a refused write (409 row_changed), a row that somebody changed since it was read.
+struct DBChangedRow: Decodable, Sendable {
+    /// Which of the changes that were sent.
+    let change: Int
+    var gone: Bool?
+    var values: [String: String?]?
 }
 
 struct DBApplied: Decodable, Sendable { let applied: Int }

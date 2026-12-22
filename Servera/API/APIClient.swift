@@ -138,6 +138,8 @@ struct APIError: Error, LocalizedError, Equatable {
     let status: Int
     let message: String?
     var code: String?
+    /// The whole answer, where a page reads more of it.
+    var body: Data?
 
     /// The device token was revoked (unpaired from the dashboard) or has expired.
     var signedOut: Bool { status == 401 }

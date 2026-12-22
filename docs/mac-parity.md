@@ -347,6 +347,10 @@ Web: `features/database/`. Both apps: `Servera/Pages/Service/DataPage.swift`, `S
 
 At parity: Browse, Query and Health of every engine, and the rows and dialogs of a database's Settings.
 
+- **A row somebody else changed** is not overwritten: a change carries what its columns held, and the pill asks with Use Mine and Keep Theirs. An older installation does not compare, and saves as before.
+- **Unapplied changes** stay while the app runs, whatever page is open. The Mac asks before it quits with some; iOS ends an app without asking.
+- **The table one had open** is remembered on the device, per database. Redis keys are not.
+
 ## 13. Volumes, buckets, functions
 
 - **Volume** (`features/volume/VolumePage.tsx` vs `Pages/Service/VolumePage.swift`): at parity, on the iPhone too.

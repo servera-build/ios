@@ -6,7 +6,7 @@ extension DataScene {
     /// The table that shows: the one asked for, or on a laptop the last one, or the first.
     func table(wide: Bool) -> DBTable? {
         func named(_ id: String?) -> DBTable? { desk.tables?.first { $0.id == id } }
-        return named(open) ?? (wide ? named(desk.last) ?? desk.tables?.first : nil)
+        return named(open) ?? (wide ? named(desk.last) ?? DataDesk.first(of: desk.tables) : nil)
     }
 }
 
