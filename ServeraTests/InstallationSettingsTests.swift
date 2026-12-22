@@ -83,6 +83,7 @@ struct InstallationSettingsTests {
     }
 
     @Test func tokenAccess() {
+        #expect(TokenRules.named([UUID(uuidString: "01A2835F-8ABB-71AE-BA42-734F77C3E087")!]) == ["01a2835f-8abb-71ae-ba42-734f77c3e087"])
         #expect(TokenRules.access(for: ["owner"], inProject: false).map(\.role) == ["member", "viewer", "admin", ""])
         #expect(TokenRules.access(for: ["member"], inProject: true).map(\.role) == ["member", "viewer"])
         #expect(TokenRules.access(for: [], inProject: false).map(\.role) == ["viewer"])

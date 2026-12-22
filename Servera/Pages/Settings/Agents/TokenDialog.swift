@@ -20,7 +20,7 @@ struct TokenDialog: View {
     @State private var failure: Error?
 
     private struct Made: Decodable, Sendable { let id: UUID; let token: String; let expiresAt: Date? }
-    private struct Wanted: Encodable, Sendable { let name: String; let role: String; let projects: [UUID]; let expiresInDays: Int }
+    private struct Wanted: Encodable, Sendable { let name: String; let role: String; let projects: [String]; let expiresInDays: Int }
 
     private var typed: String { name.trimmingCharacters(in: .whitespaces) }
     private var access: [TokenRules.Access] {
@@ -74,7 +74,7 @@ struct TokenDialog: View {
 
     private func create() async {
         failure = nil
-        let wanted = Wanted(name: String(typed.prefix(100)), role: chosen.role, projects: project.map { [$0.id] } ?? Array(only ?? []), expiresInDays: days)
+        let wanted = Wanted(name: String(typed.prefix(100)), role: chosen.role, projects: TokenRules.named(project.map { [$0.id] } ?? Array(only ?? [])), expiresInDays: days)
         do {
             let answer: Made = try await session.client.post("/tokens", body: wanted)
             locked = true

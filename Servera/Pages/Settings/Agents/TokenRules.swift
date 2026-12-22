@@ -60,6 +60,9 @@ enum TokenRules {
         return access.filter { ranks[$0.role]! <= mine } + (inProject || mine == 0 ? [] : [unlimited])
     }
 
+    /// Projects as the server asks for them: it takes a name too, and so compares an id letter by letter.
+    static func named(_ projects: [UUID]) -> [String] { projects.map { $0.uuidString.lowercased() } }
+
     static func state(_ ends: Date?, _ now: Date = .now) -> SetToken.State {
         let left = ends?.timeIntervalSince(now) ?? .infinity
         return left <= 0 ? .expired : left < 7 * 86_400 ? .soon : .live
