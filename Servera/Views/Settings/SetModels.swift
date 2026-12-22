@@ -36,6 +36,8 @@ struct SetInvite: Decodable, Sendable, Identifiable, Equatable {
     let createdAt: Date
     let expiresAt: Date
     let invitedBy: String?
+    /// Its email could not be sent: the link has to be passed on.
+    let notMailed: Bool?
 }
 
 struct SetCreatedInvite: Decodable, Sendable {
@@ -282,10 +284,6 @@ struct SetToken: Decodable, Sendable, Identifiable, Equatable {
     let createdAt: Date
     let lastUsedAt: Date?
     let expiresAt: Date?
-
-    /// `servera login` makes one per sign-in, named "CLI on <host>": a machine, not a token made on
-    /// purpose.
-    var loginHost: String? {
-        name.hasPrefix("CLI on ") && role == nil && projects == nil ? String(name.dropFirst(7)) : nil
-    }
+    /// What would lose data or open it to strangers waits for a person's yes (ADR 0108).
+    let asks: Bool?
 }

@@ -369,6 +369,17 @@ struct AsideButton: ViewModifier {
     }
 }
 
+/// The button that takes something away stands apart from the others, at the start of their row: over
+/// the gap the row leaves before its first button.
+struct RemoveAside: ViewModifier {
+    @Environment(\.fillsActions) private var fills
+    func body(content: Content) -> some View {
+        if fills { content.buttonStyle(.pill(.destructive, .tall, fill: true)) } else {
+            content.buttonStyle(.pill(.destructive)).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, -8).layoutPriority(1)
+        }
+    }
+}
+
 /// A dialog's long list: on the Mac it scrolls inside the dialog, on an iPhone the whole sheet does.
 struct DialogList<Content: View>: View {
     var cap: CGFloat = 460
@@ -429,4 +440,27 @@ extension Tried {
     @ViewBuilder var note: some View {
         if let problem { TroubleNote(problem.summary.asSentence, fix: problem.fix, answer: answer == problem.summary ? nil : .some(answer)) }
     }
+}
+
+/// One step of a dialog that walks through something: the second half of a double click answers
+/// nothing in the step that has just taken its place.
+private struct TakesOnePress<Step: Equatable>: ViewModifier {
+    let step: Step
+    @State private var settled = true
+
+    func body(content: Content) -> some View {
+        content
+            .allowsHitTesting(settled)
+            .onChange(of: step) {
+                settled = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    settled = true
+                }
+            }
+    }
+}
+
+extension View {
+    func takesOnePress(_ step: some Equatable) -> some View { modifier(TakesOnePress(step: step)) }
 }

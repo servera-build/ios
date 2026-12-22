@@ -28,7 +28,7 @@ struct SettingsPanePage: View {
     @State private var pull = PullToRead()
 
     var body: some View {
-        if [.notifications, .domains, .sources, .updates].contains(pane) {
+        if pane != .thisMac {
             page.environment(pull).refreshable { await pull.read?() }
         } else { page }
     }
@@ -61,7 +61,7 @@ struct PaneContent: View {
     var body: some View {
         // A link can lead to a pane that is not this person's.
         if session.user != nil, pane.parent == nil, pane != .thisMac, !SettingsPane.words(for: session).contains(pane) {
-            EmptyState("\(pane.label) is for administrators", text: "Ask one of them to change it.")
+            EmptyState(pane == .sources ? "Viewers cannot open this" : "Only administrators can open this")
         } else { content }
     }
 

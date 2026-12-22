@@ -12,6 +12,7 @@ struct NamedRow<Lead: View, Trail: View>: View {
     var note: String?
     var tone: Tone?
     var value: String?
+    var valueTone: Tone?
     /// The moment behind a value like "3 hr ago", in full under the pointer.
     var at: Date?
     /// The name says what the value is, so a long value gives way to it: "Workspace".
@@ -22,13 +23,14 @@ struct NamedRow<Lead: View, Trail: View>: View {
     @Environment(\.isWide) private var wide
     @Environment(\.dynamicTypeSize) private var type
 
-    init(_ name: String, aside: String? = nil, note: String? = nil, tone: Tone? = nil, value: String? = nil, at: Date? = nil, isLabel: Bool = false, action: (() -> Void)? = nil,
+    init(_ name: String, aside: String? = nil, note: String? = nil, tone: Tone? = nil, value: String? = nil, valueTone: Tone? = nil, at: Date? = nil, isLabel: Bool = false, action: (() -> Void)? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trail: () -> Trail) {
         self.name = name
         self.aside = aside
         self.note = note
         self.tone = tone
         self.value = value
+        self.valueTone = valueTone
         self.at = at
         self.isLabel = isLabel
         self.action = action
@@ -65,14 +67,14 @@ struct NamedRow<Lead: View, Trail: View>: View {
                     Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted).lineLimit(wide ? 1 : 3)
                 }
                 if let value, type.isAccessibilitySize {
-                    Text(value).type(.caption).foregroundStyle(.fgMuted)
+                    Text(value).type(.caption).foregroundStyle(valueTone?.ink ?? .fgMuted)
                 }
             }
             .multilineTextAlignment(.leading)
             .layoutPriority(isLabel ? 2 : 0)
             Spacer(minLength: 0)
             if let value, !type.isAccessibilitySize {
-                Text(value).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
+                Text(value).type(.body).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
                     .layoutPriority(wide ? 0 : 1)
                     .help(at.map { Format.dateTime($0) } ?? "")
             }
@@ -147,6 +149,44 @@ struct FactsMenu<Content: View>: View {
             Section { content } header: { Text(facts.joined(separator: "\n")) }
             #endif
         }
+    }
+}
+
+/// A choice of a menu that cannot be taken now, with why under it.
+struct KeptButton: View {
+    let title: String
+    let why: String?
+    let action: () -> Void
+
+    init(_ title: String, why: String?, action: @escaping () -> Void) {
+        self.title = title
+        self.why = why
+        self.action = action
+    }
+
+    var body: some View {
+        Button(role: .destructive, action: action) {
+            Text(title)
+            if let why { Text(why) }
+        }
+        .disabled(why != nil)
+    }
+}
+
+/// A list that could not be read: what it is, why, and the way to try again.
+struct UnreadRow: View {
+    let title: String
+    let why: String
+    let retry: () async -> Void
+
+    init(_ title: String, _ why: String, retry: @escaping () async -> Void) {
+        self.title = title
+        self.why = why
+        self.retry = retry
+    }
+
+    var body: some View {
+        Row(title, note: why, tone: .danger) { WorkButton("Try Again", .secondary, .small) { await retry() } }
     }
 }
 

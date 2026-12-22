@@ -72,7 +72,7 @@ private struct IdentityQuestion: View {
     private struct Answer: Encodable, Sendable { let password: String; let code: String }
 
     var body: some View {
-        DialogFrame("Confirm It’s You", text: "Your password, before this is done.") {
+        DialogFrame("Confirm It Is You", text: "It counts for ten minutes, on this device.") {
             VStack(alignment: .leading, spacing: 20) {
                 FormField("Password", error: failure) {
                     Field("Password", text: $password, secure: true, wrong: failure != nil, focusesFirst: true)
