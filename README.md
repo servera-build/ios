@@ -25,7 +25,7 @@ Everything after `installation` is optional: the app goes as far as the link nam
 
 ## Notifications
 
-Settings → Phone notifications turns them on for the installation in view
+Settings → Notifications turns them on for the installation in view
 ([ADR 0077](https://github.com/servera-build/servera/blob/main/docs/adr/0077-phone-notifications.md)):
 the app asks Apple for a token, takes a grant from the relay ([servera-build/push](https://github.com/servera-build/push)),
 makes an X25519 key for the installation and hands it the grant and the public half. The
