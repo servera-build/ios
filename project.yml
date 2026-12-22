@@ -382,6 +382,42 @@ targets:
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_STRICT_CONCURRENCY: complete
+  # What both apps must agree on with everything else: the words, the numbers and the addresses. The
+  # same tests in each app, inside it.
+  ServeraTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - ServeraTests
+    dependencies:
+      - target: Servera
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: build.servera.app.tests
+        DEVELOPMENT_TEAM: PDC2FEBG96
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_STRICT_CONCURRENCY: complete
+  ServeraMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - ServeraTests
+      - ServeraMacTests
+    dependencies:
+      - target: ServeraMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: build.servera.mac.tests
+        DEVELOPMENT_TEAM: PDC2FEBG96
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Developer ID Application"
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_STRICT_CONCURRENCY: complete
+      configs:
+        DebugHost:
+          TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Servera Dev.app/Contents/MacOS/Servera Dev"
+          BUNDLE_LOADER: $(TEST_HOST)
   # The Mac's main flows through the demo (Developer Mode and the _developer group let XCUITest
   # drive the app).
   ServeraMacUITests:
@@ -417,9 +453,18 @@ schemes:
     build:
       targets:
         ServeraMac: all
+        ServeraMacTests: [test]
         ServeraMacUITests: [test]
+    # Never as the installed app: its tests have the development build's names, and its windows stay
+    # out of the way (Mac/App/MacDebug.swift).
     test:
+      config: DebugHost
+      commandLineArguments:
+        "-macQuiet YES": true
+        "-macStore tests": true
+        "-demo YES": true
       targets:
+        - ServeraMacTests
         - ServeraMacUITests
     run:
       config: Debug
@@ -429,7 +474,9 @@ schemes:
     build:
       targets:
         Servera: all
+        ServeraTests: [test]
         ServeraUITests: [test]
     test:
       targets:
+        - ServeraTests
         - ServeraUITests

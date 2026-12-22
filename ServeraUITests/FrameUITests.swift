@@ -1,0 +1,176 @@
+import XCTest
+
+/// The frame of the iPhone app, in the demo: closer and back again by every way there is, every place,
+/// every pane, search, the state and Add. What a page shows in detail is not looked at here.
+final class FrameUITests: Walk {
+    // MARK: Three distances
+
+    func testCloserAndBack() {
+        open()
+        press("project-storefront")
+        XCTAssertTrue(button("place-services").waitForExistence(timeout: 10), "the project did not open")
+        press("service-api")
+        XCTAssertTrue(app.descendants(matching: .any)["service-state"].firstMatch.waitForExistence(timeout: 10), "the service did not open")
+        XCTAssertTrue(button("place-overview").isSelected, "a service does not open at its Overview")
+
+        // The arrow, one step at a time; and it is gone where there is nothing further back.
+        press("back")
+        XCTAssertTrue(button("service-api").waitForExistence(timeout: 10), "back did not lead to the project")
+        press("back")
+        XCTAssertTrue(button("project-storefront").waitForExistence(timeout: 10), "back did not lead to every project")
+        waitUntilGone(button("back"), "there is a way back from the first page")
+
+        // The swipe from the edge.
+        press("project-storefront")
+        press("service-api")
+        XCTAssertTrue(button("place-overview").waitForExistence(timeout: 10))
+        swipeBack()
+        XCTAssertTrue(button("service-api").waitForExistence(timeout: 10), "a swipe did not lead to the project")
+        swipeBack()
+        XCTAssertTrue(button("project-storefront").waitForExistence(timeout: 10), "a swipe did not lead to every project")
+    }
+
+    /// From a page inside a service's place, and from a pane inside Settings, back is one step.
+    func testBackFromDeepIn() {
+        open("/projects/storefront?service=api&tab=settings&section=networking")
+        press("back")
+        XCTAssertTrue(button("place-settings").waitForExistence(timeout: 10) && button("place-settings").isSelected, "back left the service")
+        press("back")
+        XCTAssertTrue(button("place-services").waitForExistence(timeout: 10), "back did not lead to the project")
+        open("/settings/tokens")
+        let inner = words()
+        press("back")
+        assertOwn("You", since: inner)
+        press("back")
+        XCTAssertTrue(button("place-settings").waitForExistence(timeout: 10), "back did not lead to Settings")
+        waitUntilGone(button("back"), "Settings has a way back")
+    }
+
+    private func swipeBack() {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+    }
+
+    // MARK: Places
+
+    func testEveryPlace() {
+        open()
+        walk(["servers", "settings", "projects"], of: "home")
+        open("/projects/storefront")
+        walk(["logs", "health", "settings", "services"], of: "project")
+        open("/projects/storefront?service=api")
+        walk(["deployments", "logs", "variables", "settings", "overview"], of: "app")
+        open("/projects/storefront?service=postgres")
+        walk(["data", "backups", "logs", "settings", "overview"], of: "database")
+    }
+
+    private func walk(_ places: [String], of what: String) {
+        for place in places {
+            XCTAssertTrue(button("place-\(place)").waitForExistence(timeout: 15), "\(what) has no \(place)")
+            let before = words()
+            press("place-\(place)")
+            let chosen = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: button("place-\(place)"))
+            wait(for: [chosen], timeout: 15)
+            assertOwn("\(what)-\(place)", since: before)
+        }
+    }
+
+    func testEverySettingsPane() {
+        open("/settings")
+        for pane in ["You", "Notifications", "Backups", "Domains", "Sources", "People", "Updates"] {
+            let before = words()
+            pressRow(pane)
+            assertOwn("settings-\(pane)", since: before)
+            press("back", "\(pane) has no way back")
+            waitUntilGone(button("back"), "back from \(pane) did not lead to Settings")
+        }
+        for pane in ["tokens", "agents", "sign-in", "activity"] {
+            open("/settings/\(pane)")
+            XCTAssertTrue(button("back").waitForExistence(timeout: 10), "\(pane) did not open")
+            assertOwn("settings-\(pane)", since: [])
+        }
+        open("/projects/storefront/settings")
+        for pane in ["General", "Variables", "Environments", "Access", "Webhooks"] {
+            let before = words()
+            pressRow(pane)
+            assertOwn("project-settings-\(pane)", since: before)
+            press("back")
+            XCTAssertTrue(button("place-settings").waitForExistence(timeout: 10))
+        }
+    }
+
+    // MARK: At every distance
+
+    func testSearch() {
+        for start in ["/", "/projects/storefront", "/projects/storefront?service=api"] {
+            open(start)
+            press("bar-search")
+            let field = app.textFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 10), "Search has no field, from \(start)")
+            field.typeText("analytics")
+            pressFound("analytics")
+            waitUntilGone(field, "Search stayed open")
+            XCTAssertTrue(button("place-services").waitForExistence(timeout: 10), "Search did not open the project, from \(start)")
+        }
+    }
+
+    private func pressFound(_ name: String) {
+        let found = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ AND NOT identifier BEGINSWITH 'project-'", name)).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 10), "Search did not find \(name)")
+        found.tap()
+    }
+
+    func testStateList() {
+        for start in ["/", "/projects/storefront?service=api"] {
+            open(start)
+            press("state")
+            let word = app.staticTexts["All fine"].firstMatch
+            XCTAssertTrue(word.waitForExistence(timeout: 10), "the list does not say how things are, from \(start)")
+            keep("state")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+            waitUntilGone(word, "the list does not close")
+        }
+    }
+
+    func testAdd() {
+        open()
+        let home = words()
+        press("bar-new-project")
+        assertOwn("new-project", since: home)
+        open("/projects/storefront")
+        XCTAssertTrue(button("service-api").waitForExistence(timeout: 15))
+        let project = words()
+        press("bar-add")
+        assertOwn("add", since: project)
+    }
+
+    func testAccount() {
+        open()
+        press("account")
+        XCTAssertTrue(app.buttons["Leave Demo"].firstMatch.waitForExistence(timeout: 10), "the account menu has no way out")
+    }
+
+    // MARK: From outside
+
+    /// The links of a widget, a notification and a Live Activity.
+    func testLinks() {
+        let link = "servera://open?installation=00000000-0000-4000-8000-000000000de0"
+        open(nil, ["-openLink", "\(link)&at=/settings/backups"])
+        XCTAssertTrue(button("back").waitForExistence(timeout: 10), "an address did not open its place")
+        open(nil, ["-openLink", "\(link)&show=state"])
+        XCTAssertTrue(app.staticTexts["All fine"].firstMatch.waitForExistence(timeout: 10), "the state did not open")
+    }
+
+    /// With the largest text there is, everything in the frame can still be pressed.
+    func testLargestText() {
+        for start in ["/", "/projects/storefront", "/projects/storefront?service=api"] {
+            open(start, ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+            var ids = ["bar-search", "state", "account", "place-settings"]
+            if start != "/" { ids.append("back") }
+            for id in ids {
+                XCTAssertTrue(button(id).waitForExistence(timeout: 10) && button(id).isHittable, "\(id) cannot be pressed at \(start)")
+            }
+            keep("largest-\(ids.count)-\(start.count)")
+        }
+    }
+}
