@@ -114,6 +114,7 @@ private struct DeletedRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         name
                         Text("\(left)\(Text(verbatim: place.isEmpty ? "" : ", \(place)").foregroundStyle(.fgSubtle))").type(.caption)
+                            .lineLimit(large ? 3 : twin ? 2 : 1)
                     }
                 }
                 Spacer(minLength: 0)
@@ -142,7 +143,7 @@ private struct DeletedRow: View {
             }
             .padding(.leading, large ? 36 : 0)
         }
-        .padding(.vertical, large ? 10 : 0)
+        .padding(.vertical, large ? 10 : twin && !wide ? 8 : 0)
         .frame(minHeight: wide ? Size.row : 60)
         .accessibilityElement(children: .contain)
     }
