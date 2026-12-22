@@ -173,7 +173,7 @@ struct PlaceWords: View {
                         .foregroundStyle(on ? .fg : .fgMuted)
                         .lineLimit(1)
                         .fixedSize()
-                        .padding(.horizontal, floats ? 10 : tight ? 8 : 12)
+                        .padding(.horizontal, floats ? words.count > 5 ? 5 : 10 : tight ? 8 : 12)
                         .frame(height: floats ? 40 : 36)
                         .background {
                             if on {

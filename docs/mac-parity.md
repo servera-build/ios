@@ -332,41 +332,14 @@ The tab set and order are identical:
 
 ## 11. Service settings, section by section
 
-Web: `features/service/SettingsTab.tsx`, `features/service/settings/*`, `DomainRow.tsx`, `CloudflareDomain.tsx`, `RateLimitDialog.tsx`, `MonitorsSection.tsx`, `features/database/*Setting*.tsx`, `HighAvailability.tsx`, `DatabaseSection.tsx`. iPhone: `Service/ServiceSettingsTab.swift`, `ServiceConfig/*`, `Service/Database/DatabaseSettingsSection.swift`, `DBVersionSettings.swift`, `DBHighAvailability.swift`, `DBExtensions.swift`.
+Web: `features/service/settings/*`. Mac and iPhone: `Pages/Service/ServiceSettingsPage.swift`, `Pages/Service/Settings/*`, and for a database's own rows `Pages/Service/Database/*`.
 
-The structure, section list, shared draft with its Unsaved changes bar, filter box, jump chips and "No settings match" state are all present.
+Both apps have the dashboard's panes and rows, in its words and order: General, Source, Networking, Running, Scale (with the volume) and Alerts. A database has one page instead. A field saves when it is left, a switch or a choice at once; what waits for a deploy has a blue dot. A phone shows the panes as a list and opens each as a page.
 
-- **Page shell:**
-  - `?section=` deep link: at parity on the Mac (dashboard links and the Needs Attention fixes bring the section into view); the iPhone opens Settings at the top.
-  - **Partial: filter granularity in Database.**
-    - iPhone: the whole Database section is one filter block. "password" shows every database setting.
-    - Web keywords that the iPhone never matches: pgbouncer, pool, rebuild, collation, locale, valkey, modules, upgrade, major, lts, replica, failover, ha, pgvector, postgis, timescaledb, pg_cron, pgcrypto, uuid, trigram, username, login, rotate, reset, and more.
-  - `/` to focus the filter and Esc to clear it: at parity on the Mac.
-  - **Wide-layout table of contents.** At 800 px and wider, the web shows a sticky section list beside the content; narrower, it shows the sections as chips. The Mac's panel is under 800 points wide beside the sidebar, so it shows the chips, as the dashboard does at that width. The Mac draws the dashboard's section rail (each section's mark on a vertical line).
-  - **Cosmetic:** in Database, Image and Update automatically come after Extensions on the iPhone, but before Pooling on the web.
-- **General:** no gaps.
-- **Source:**
-  - **Root directory folder suggestions** (`GET /git/tree`): equivalent on the Mac, as a "Folders in the repository" menu beside the field (the root's folders first, and the truncation note); the web's popover filters as you type. The iPhone has a plain field.
-  - **Watch paths pattern suggestions** ("Patterns from the repository"): equivalent on the Mac, as a menu under the list. Missing on the iPhone.
-  - **Watch paths description.** With a root directory set, the web explains that pushes changing `/<root>` deploy when no pattern is set: at parity on the Mac; the iPhone text never changes.
-  - **Branch picker:** "Find a branch" search at parity on the Mac (a popover, Return takes the first match); the iPhone uses a plain menu.
-  - **Partial: repository picker:**
-    - no "Git servers" link and no Refresh button;
-    - "Connect GitHub, GitLab, Gitea or Forgejo" is not a link;
-    - search ignores the connection name;
-    - no private-repository lock on the collapsed field.
-  - **Image registry line:** "· Registries" opens Settings → Registries on the Mac; on the iPhone it is not a link.
-- **Build:** no gaps.
-- **Deploy:** User, Working directory and Shared memory are at parity on the Mac; missing on the iPhone.
-- **Networking:**
-  - "Connect Cloudflare" opens Settings → Cloudflare on the Mac, in the web's sentence; on the iPhone it is not a link.
-  - Saving a rate limit says "<host>: N/min per visitor" (or "has no rate limit") on the Mac; the iPhone shows no toast.
-- **Scale:** the Mac refreshes the server list every 15 s, as the web polls it, so online state and the Move to… candidates stay current. **Partial on the iPhone:** it loads once.
-- **Storage (volume):** no gaps.
-- **Database settings** (credentials, password rotation, Postgres, Redis and MySQL version and rebuild, HA and standby, image and auto-update, pooling, extensions): no gaps apart from the filter.
-- **Backups schedule:** no gaps.
-- **Alerts (monitors):** no gaps.
-- **Danger Zone:** no gaps.
+- **Addresses:** `?section=` and `?target=` open the pane and show the row, under the sections' earlier names too.
+- **Search** finds a setting by its name or by what else it is called, and leads to its row.
+- **Connection of a database** is a row here; the dashboard has it behind Connect on the Overview.
+- **On an iPhone** a version's row shows the version as its name, with its support under it: there is no room for both beside the button, and nothing to point with.
 
 ## 12. Data and a database's settings
 

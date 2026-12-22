@@ -81,16 +81,6 @@ private struct SettingsOfService: View {
     }
 }
 
-/// Takes the keyboard from whatever has it.
-@MainActor
-func leaveField() {
-    #if os(macOS)
-    if NSApp.keyWindow?.firstResponder is NSText { NSApp.keyWindow?.makeFirstResponder(nil) }
-    #else
-    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    #endif
-}
-
 /// One pane, or the one page of a database. All but the first wait for the settings themselves.
 private struct SettingPaneContent: View {
     let pane: SettingPane?

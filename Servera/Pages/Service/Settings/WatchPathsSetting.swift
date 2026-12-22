@@ -30,7 +30,7 @@ private struct WatchPathsDialog: View {
 
     var body: some View {
         let offers = typed.isEmpty ? [] : Array(RepositoryTree.filter(tree.patterns(under: root), typed: typed, without: paths).prefix(6))
-        SettingForm("Watch Paths", text: "A push is deployed only when it changes a file that matches. Without a pattern, \(root.isEmpty ? "every push is" : "every push that changes /\(root) is").") {
+        SettingForm("Watch Paths", text: "A push is deployed only when it changes a file that matches. Without a pattern, \(root.isEmpty ? "every push is" : "every push that changes /\u{2060}\(root) is").") {
             let all = all
             try await settings.save("source.watchPaths", all.isEmpty ? .null : .array(all.map { .string($0) }))
             dismiss()

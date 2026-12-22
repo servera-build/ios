@@ -184,7 +184,7 @@ struct AddressRow: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).type(.body, .medium).foregroundStyle(.fg)
-                    Text(address).type(.caption, mono: true).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    HostName(address).type(.caption, mono: true).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                     if let note { Text(note).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 0)
@@ -290,14 +290,16 @@ struct SettingField: View {
     }
 
     private var field: some View {
-        HStack(alignment: .center, spacing: 0) {
+        // A phone keeps the letters a field began with until it is left.
+        let machine = mono && (focused || !text.wrappedValue.isEmpty)
+        return HStack(alignment: .center, spacing: 0) {
             if let mark { mark.padding(.trailing, 10) }
             TextField(title, text: text, prompt: Text(prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: long ? .vertical : .horizontal)
                 .textFieldStyle(.plain)
                 .labelsHidden()
                 .lineLimit(long ? 1...18 : 1...1)
                 // An empty field is as high as the word that stands for it.
-                .type(mono && !text.wrappedValue.isEmpty ? .caption : .body, mono: mono && !text.wrappedValue.isEmpty)
+                .type(machine ? .caption : .body, mono: machine)
                 .foregroundStyle(.fg)
                 .focused($focused)
                 .onSubmit { focused = false; commit() }
@@ -390,7 +392,11 @@ struct SettingField: View {
         guard next != saving else { return }
         guard next != value else { return putBackQuietly() }
         problem = check?(next)
-        guard problem == nil else { return }
+        if let problem {
+            // Deploy can take the page away right under it.
+            if !presence.here { toasts.fail("\(title) was not saved. \(problem)") }
+            return
+        }
         saving = next
         Task {
             do {
@@ -438,7 +444,8 @@ struct Typing: ViewModifier {
         content
             .autocorrectionDisabled(keys != .name)
             .textInputAutocapitalization(keys == .name ? .sentences : .never)
-            .keyboardType(keys == .number ? .numbersAndPunctuation : .default)
+            // This keyboard leaves two hyphens and straight quotes as they are typed: a command needs them.
+            .keyboardType(keys == .number ? .numbersAndPunctuation : keys == .name ? .default : .asciiCapable)
             .submitLabel(.done)
         #else
         content.autocorrectionDisabled()
@@ -779,7 +786,8 @@ struct FormInput: View {
     var keys = SettingField.Keys.code
     var focusesFirst = false
     var check: SettingCheck.Check?
-    /// What is wrong is said once it was left or Return was pressed, not while it is typed.
+    /// What is wrong is said once it was left, Return was pressed or nobody types any more: a dialog's
+    /// only field is hard to leave, and its button does not say why it cannot be pressed.
     var patient = false
     @State private var left = false
     @FocusState private var focused: Bool
@@ -794,6 +802,11 @@ struct FormInput: View {
         .onChange(of: focused) { _, now in left = !now && !text.isEmpty }
         .onChange(of: returns) { left = !text.isEmpty }
         .onChange(of: text) { if focused { left = false } }
+        .task(id: text) {
+            guard patient, !text.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { withAnimation(.surface) { left = true } }
+        }
         .onAppear { if focusesFirst { focused = true } }
     }
 
