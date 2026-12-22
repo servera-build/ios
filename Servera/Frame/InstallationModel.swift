@@ -114,7 +114,7 @@ final class InstallationModel {
             needs = try await Self.patiently(patience) { [client] in try await client.get("/needs") }
             needsFailure = nil
             answeredAt = .now
-            if needs?.state != "unknown" { ApprovalNotices.keep(ApprovalNotices.waiting(in: needs), of: installation.id, asked: asked) }
+            if needs?.state != "unknown" { ApprovalNotices.keep(ApprovalNotices.waiting(in: needs), of: installation.id, client) }
         } catch let error as APIError where error.status == 404 {
             // An installation from before it kept the list: what its projects say of themselves.
             answeredAt = .now

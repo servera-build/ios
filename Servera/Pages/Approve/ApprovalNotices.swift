@@ -23,11 +23,15 @@ enum ApprovalNotices {
         Set((list?.rows ?? []).compactMap { $0.id.hasPrefix("approval:") ? UUID(uuidString: String($0.id.dropFirst(9))) : nil })
     }
 
-    static func clear(_ id: UUID) { remove { question, _, _ in question == id } }
+    static func clear(_ id: UUID) { remove { question, _ in question == id } }
 
-    /// Leaves only those of an installation that waited when it was asked.
-    static func keep(_ waiting: Set<UUID>, of installation: UUID, asked: Date) {
-        remove { question, from, at in from == installation && !waiting.contains(question) && at < asked }
+    /// Leaves only those of an installation that wait. Its list may be from before a question that was
+    /// sent a moment ago, so each that is not on it is asked for by itself.
+    static func keep(_ waiting: Set<UUID>, of installation: UUID, _ client: APIClient) {
+        remove { question, from in
+            guard from == installation, !waiting.contains(question) else { return false }
+            do { return try await client.approval(question).state != .waiting } catch { return (error as? APIError)?.status == 404 }
+        }
     }
 
     /// The question a notification's link leads to.
@@ -36,13 +40,13 @@ enum ApprovalNotices {
         return (id, to.installationID)
     }
 
-    private static func remove(_ over: @escaping @Sendable (_ question: UUID, _ installation: UUID, _ at: Date) -> Bool) {
+    private static func remove(_ over: @escaping @Sendable (_ question: UUID, _ installation: UUID) async -> Bool) {
         Task {
             let center = UNUserNotificationCenter.current()
-            let gone = await center.deliveredNotifications().filter { note in
-                (note.request.content.userInfo["link"] as? String).flatMap(question).map { over($0.id, $0.installation, note.date) } ?? false
+            for note in await center.deliveredNotifications() {
+                guard let asks = (note.request.content.userInfo["link"] as? String).flatMap(question), await over(asks.id, asks.installation) else { continue }
+                center.removeDeliveredNotifications(withIdentifiers: [note.request.identifier])
             }
-            if !gone.isEmpty { center.removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier)) }
         }
     }
 }
