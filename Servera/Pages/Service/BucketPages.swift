@@ -1,24 +1,37 @@
 import SwiftUI
 
-/// GET /services/{id}/bucket: a bucket's address, its keys, how much is in it, and its copy elsewhere.
-struct BucketInfo: Decodable, Sendable {
-    struct Backup: Decodable, Sendable {
+/// GET /services/{id}/bucket: a bucket's address, its keys, how much is in it, and its backup.
+struct BucketInfo: Decodable, Sendable, Equatable {
+    /// Its copy in another storage, made every hour.
+    struct Backup: Decodable, Sendable, Equatable {
+        /// Whether backups have a place at all; a server that does not say so leaves it out.
+        let offsite: Bool?
         let mirroredAt: Date?
         let mirrorError: String?
-        let mirroredObjects: Int64?
+        let mirroredObjects: Int?
         let restoreState: String?
         let restoreDetail: String?
+
+        var elsewhere: Bool { offsite ?? (mirroredAt != nil || mirrorError?.isEmpty == false) }
+        var kept: Int { mirroredObjects ?? 0 }
     }
+
     let bucket: String
     let endpoint: String
     let region: String
     let accessKeyId: String?
     let secretAccessKey: String?
-    let objects: Int64?
-    let sizeBytes: Int64?
-    /// Pages on any site may use presigned addresses to it.
+    /// Left out when the storage does not answer.
+    let objects: Int?
+    let sizeBytes: Double?
+    /// The storage no longer has it, as after its disk was lost.
+    let gone: Bool?
+    /// Whether pages in a browser may use it; left out when it has a rule that was not set here.
     var cors: Bool?
     let backup: Backup?
+
+    /// Nothing is in it while its backup has something: lost, or emptied on purpose.
+    var emptied: Bool { objects == 0 && (backup?.kept ?? 0) > 0 }
 }
 
 /// A bucket as the server knows it, for its pages.
@@ -29,14 +42,14 @@ private final class BucketModel {
     private(set) var missing = false
     private(set) var failure: String?
     @ObservationIgnored let project: ProjectModel
-    @ObservationIgnored let item: CanvasService
+    @ObservationIgnored let id: UUID
 
     init(_ project: ProjectModel, _ item: CanvasService) {
         self.project = project
-        self.item = item
+        id = item.id
     }
 
-    var path: String { "/services/\(item.id.uuidString)/bucket" }
+    var path: String { "/services/\(id.uuidString)/bucket" }
 
     func load() async {
         do {
@@ -45,13 +58,35 @@ private final class BucketModel {
             failure = nil
         } catch let error as APIError where error.status == 404 {
             missing = true
-        } catch is CancellationError {} catch let error as URLError where error.code == .cancelled {} catch {
-            if info == nil { failure = error.localizedDescription }
+            failure = nil
+        } catch { if !Task.isCancelled, info == nil { failure = error.localizedDescription } }
+    }
+
+    /// Asked often while something is under way.
+    func follow() async {
+        while !Task.isCancelled {
+            await load()
+            try? await Task.sleep(for: .seconds(info?.backup?.restoreState == "running" ? 2 : missing || failure != nil ? 3 : 60))
         }
+    }
+
+    /// The bucket is there a moment after its deployment is asked for.
+    func create() async throws {
+        let _: Deployment = try await project.client.call("POST", "/services/\(id.uuidString)/deployments", query: project.query)
+        for _ in 0..<20 where missing || info?.gone == true {
+            await load()
+            try await Task.sleep(for: .seconds(1))
+        }
+        await project.loadServices()
+    }
+
+    func restore() async throws {
+        try await project.client.post(path + "/restore", query: project.query)
+        await load()
     }
 }
 
-/// What a bucket shows first: how much is in it, how a program reaches it, and its copy elsewhere.
+/// What a bucket shows first: how much is in it, how to reach it, and its backup.
 struct BucketOverviewPage: View {
     let project: ProjectModel
     let item: CanvasService
@@ -66,50 +101,140 @@ struct BucketOverviewPage: View {
     var body: some View {
         Page {
             if bucket.missing {
-                EmptyState("Not in this environment yet") {
-                    WorkButton("Create Bucket", .primary) {
-                        let _: Deployment = try await project.client.call("POST", "/services/\(item.id.uuidString)/deployments", query: project.query)
-                        await project.loadServices()
-                        await bucket.load()
-                    }
-                }
+                BucketMissing(bucket: bucket)
             } else {
-                Groups {
-                    ServiceHead(project: project, item: item, holds: bucket.info.map(holds))
-                    Loaded(bucket.info, failure: bucket.failure, rows: 5, retry: bucket.load) { info in
-                        Groups {
+                Loaded(bucket.info, failure: bucket.failure, rows: 5, retry: bucket.load) { info in
+                    Groups {
+                        if info.gone == true {
+                            BucketLost(bucket: bucket, info: info)
+                        } else {
+                            BucketHead(name: item.service.name, info: info)
                             Pane {
-                                BucketField(title: "Bucket", value: info.bucket)
-                                BucketField(title: "Endpoint", value: info.endpoint)
-                                BucketField(title: "Region", value: info.region)
-                                if let key = info.accessKeyId, !key.isEmpty { BucketField(title: "Access key", value: key) }
-                                if let secret = info.secretAccessKey, !secret.isEmpty { BucketField(title: "Secret key", value: secret, secret: true) }
+                                BucketFact(title: "Endpoint", value: info.endpoint)
+                                BucketFact(title: "Bucket", value: info.bucket)
+                                BucketFact(title: "Region", value: info.region)
+                                if let key = info.accessKeyId, !key.isEmpty { BucketFact(title: "Access key ID", value: key) }
+                                if let secret = info.secretAccessKey, !secret.isEmpty { BucketFact(title: "Secret access key", value: secret, secret: true) }
                             }
-                            BucketUse(name: item.service.name, info: info)
-                            if let copy = info.backup { BucketCopy(bucket: bucket, copy: copy) }
+                            if let backup = info.backup { BucketBackup(bucket: bucket, name: item.service.name, info: info, backup: backup) }
                         }
                     }
                 }
             }
         }
-        // Close while something is written back into it.
-        .task(id: [item.id.uuidString, item.deployment?.status.rawValue ?? "", bucket.info?.backup?.restoreState ?? ""]) {
-            await bucket.load()
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(bucket.info?.backup?.restoreState == "running" || item.deployment?.inProgress == true ? 2 : 60))
-                if !Task.isCancelled { await bucket.load() }
+        .task(id: item.deployment?.status) { await bucket.follow() }
+    }
+}
+
+/// How it is in one word, large, with what can be done about it.
+private struct BucketState<Action: View>: View {
+    let tone: Tone
+    var busy = false
+    let word: String
+    var aside: String?
+    @ViewBuilder var action: Action
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                title.lineLimit(1)
+                Spacer(minLength: 16)
+                action
             }
+            VStack(alignment: .leading, spacing: 16) {
+                title
+                action
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(minHeight: Size.button)
     }
 
-    private func holds(_ info: BucketInfo) -> String {
-        guard let objects = info.objects else { return "" }
-        return objects == 0 ? "Empty" : [Format.plural(Int(objects), "object"), info.sizeBytes.map { Format.bytes(Double($0)) }].compactMap { $0 }.joined(separator: ", ")
+    private var title: some View {
+        HStack(spacing: 14) {
+            Dot(tone, busy: busy, size: 12)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(word).type(.heading, .semibold).foregroundStyle(.fg)
+                if let aside { Text(aside).type(.lead).monospacedDigit().foregroundStyle(.fgMuted) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("service-state")
+    }
+}
+
+private struct BucketHead: View {
+    let name: String
+    let info: BucketInfo
+    @State private var connects = false
+
+    var body: some View {
+        let objects = info.objects
+        BucketState(tone: objects == nil ? .neutral : .success, word: objects.map { $0 > 0 ? Format.bytes(info.sizeBytes) : "Empty" } ?? "Unknown",
+                    aside: objects.map { $0 > 0 ? Format.plural($0, "object") : nil } ?? "The storage does not answer") {
+            if info.secretAccessKey?.isEmpty == false {
+                // With nothing in it, this is the first thing to do.
+                Button("Connect") { connects = true }.buttonStyle(.pill(objects == 0 ? .primary : .secondary))
+            }
+        }
+        .dialog(isPresented: $connects, size: .large) { BucketLines(name: name, info: info) }
+    }
+}
+
+/// Not in this environment yet.
+private struct BucketMissing: View {
+    let bucket: BucketModel
+    @Environment(Session.self) private var session
+    @Environment(Toasts.self) private var toasts
+    @State private var creating = false
+
+    var body: some View {
+        BucketState(tone: creating ? .warning : .neutral, busy: creating, word: creating ? "Creating" : "Not created yet") {
+            if session.canDeploy, !creating {
+                Button("Create Bucket") {
+                    creating = true
+                    Task {
+                        do { try await bucket.create() } catch { toasts.fail(error) }
+                        creating = false
+                    }
+                }
+                .buttonStyle(.pill(.primary))
+            }
+        }
+        .animation(.surface, value: creating)
+    }
+}
+
+/// Its storage was lost, and it with it: its backup, if there is one, brings it back.
+private struct BucketLost: View {
+    let bucket: BucketModel
+    let info: BucketInfo
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        let kept = info.backup?.kept ?? 0
+        Groups {
+            BucketState(tone: .danger, word: "Down") {}
+            VStack(alignment: .leading, spacing: 16) {
+                Text(kept > 0 ? "The storage no longer has this bucket. Its backup from \(Format.ago(info.backup?.mirroredAt)) has \(Format.plural(kept, "object"))."
+                    : "The storage no longer has this bucket, and there is no backup of it.")
+                    .type(.lead).lineSpacing(3).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
+                if kept > 0 {
+                    if session.isWorkspaceAdmin { WorkButton("Restore", .primary) { try await bucket.restore() } }
+                } else if session.canDeploy {
+                    WorkButton("Create It Again", .primary) { try await bucket.create() }
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onPane()
+        }
     }
 }
 
 /// A value by its name, to copy; a secret one to look at first.
-private struct BucketField: View {
+private struct BucketFact: View {
     let title: String
     let value: String
     var secret = false
@@ -121,7 +246,7 @@ private struct BucketField: View {
             if wide {
                 Text(title).type(.body, .medium).foregroundStyle(.fg)
                 Spacer(minLength: 16)
-                words
+                words.multilineTextAlignment(.trailing)
             } else {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).type(.caption).foregroundStyle(.fgMuted)
@@ -134,106 +259,147 @@ private struct BucketField: View {
         }
         .padding(.leading, 20)
         .padding(.trailing, 10)
-        .frame(minHeight: wide ? Size.row : 64)
+        .padding(.vertical, 6)
+        .frame(minHeight: wide ? Size.row : 60)
     }
 
     private var words: some View {
-        Text(secret && !shown ? String(repeating: "•", count: 20) : value).type(wide ? .caption : .body, mono: true).foregroundStyle(.fg).lineLimit(1).truncationMode(.middle)
+        Text(secret && !shown ? "••••••••" : value).type(wide ? .caption : .body, mono: true).foregroundStyle(wide ? .fgMuted : .fg)
+            // A secret of 64 characters is two even lines.
+            .frame(maxWidth: !wide ? .infinity : secret ? 260 : 440, alignment: wide ? .trailing : .leading)
             .textSelection(.enabled)
             .padding(.trailing, wide ? 4 : 0)
     }
 }
 
-/// How another service names it in its variables, or what a program elsewhere needs.
-private struct BucketUse: View {
+/// The same as lines to paste: into the variables of a service here, or into a file anywhere else.
+private struct BucketLines: View {
     let name: String
     let info: BucketInfo
-    @State private var outside = false
+    @State private var file = false
 
     var body: some View {
-        let mine = ["BUCKET", "ACCESS_KEY_ID", "SECRET_ACCESS_KEY", "ENDPOINT", "REGION"].map { "S3_\($0)=${{\(name).\($0)}}" }.joined(separator: "\n")
-        let hidden = String(repeating: "•", count: 20)
-        Pane("Use It") {
-            HStack(alignment: .top, spacing: 8) {
-                Text(outside ? block(secret: hidden) : mine).type(.caption, mono: true).lineSpacing(5).foregroundStyle(.fg).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 16)
-                CopyButton(outside ? block(secret: info.secretAccessKey ?? "") : mine, worded: true).padding(.top, 6).padding(.trailing, -10)
-            }
-            .padding(.horizontal, 20)
-            Row("Addresses are by path", value: "endpoint/bucket/key")
-        } action: {
-            if info.accessKeyId?.isEmpty == false {
-                Segmented("Where", selection: $outside, options: [(false, "In a Service"), (true, "Elsewhere")]).fixedSize()
+        DialogFrame("Connect to \(name)") {
+            VStack(alignment: .leading, spacing: 16) {
+                Segmented("Where", selection: $file, options: [(false, "Service Variables"), (true, ".env File")]).fixedSize()
+                CodeBlock(lines(secret: "••••••••"), copies: lines(secret: info.secretAccessKey ?? ""))
             }
         }
     }
 
-    private func block(secret: String) -> String {
-        "BUCKET=\(info.bucket)\nACCESS_KEY_ID=\(info.accessKeyId ?? "")\nSECRET_ACCESS_KEY=\(secret)\nENDPOINT=\(info.endpoint)\nREGION=\(info.region)"
+    private func lines(secret: String) -> String {
+        let values = [("ENDPOINT", info.endpoint), ("REGION", info.region), ("BUCKET", info.bucket), ("ACCESS_KEY_ID", info.accessKeyId ?? ""), ("SECRET_ACCESS_KEY", secret)]
+        return (values.map { "S3_\($0.0)=" + (file ? $0.1 : "${{\(name).\($0.0)}}") } + ["S3_FORCE_PATH_STYLE=true"]).joined(separator: "\n")
     }
 }
 
-/// Its copy where the backups go: when, or what is wrong with it, and the way back.
-private struct BucketCopy: View {
+/// Its copy in another storage: when it was made, and what can be done with it.
+private struct BucketBackup: View {
     let bucket: BucketModel
-    let copy: BucketInfo.Backup
+    let name: String
+    let info: BucketInfo
+    let backup: BucketInfo.Backup
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
     @Environment(Route.self) private var route
-    @State private var asks = false
+    @State private var restores = false
+    @State private var empties = false
+    @State private var running = false
+    @State private var failure: String?
+
+    private enum Mend { case backup, restore }
 
     var body: some View {
-        let name = bucket.item.service.name, restoring = copy.restoreState == "running"
-        Pane("Copy Elsewhere") {
-            if let at = copy.mirroredAt {
-                TimelineView(.periodic(from: .now, by: 30)) { time in
-                    Row("Copied \(Format.ago(at, now: time.date))", lead: Dot(copy.mirrorError?.isEmpty == false ? .danger : .success), note: note, tone: failed ? .danger : nil) {
-                        if session.isWorkspaceAdmin {
-                            RowMenu {
-                                Button("Restore from Copy…") { asks = true }.disabled(restoring)
-                            }
-                        }
-                    }
-                }
-            } else {
-                Row("Not copied yet", note: copy.mirrorError.flatMap { $0.isEmpty ? nil : $0 }, tone: .danger, value: session.isWorkspaceAdmin ? "Backups" : nil,
-                    action: session.isWorkspaceAdmin ? { route.open(settings: .backups) } : nil)
-            }
-            if restoring { Row("Restoring", lead: Dot(.warning, busy: true), note: copy.restoreDetail) }
-        } action: {
-            if session.isWorkspaceAdmin, copy.mirroredAt != nil || copy.mirrorError?.isEmpty == false {
-                WorkButton("Copy Now", .secondary, .small) {
-                    struct Stats: Decodable, Sendable { let uploaded: Int }
-                    let stats: Stats = try await bucket.project.client.call("POST", bucket.path + "/mirror", query: bucket.project.query)
-                    await bucket.load()
-                    toasts.show(stats.uploaded == 0 ? "Nothing new to copy" : "\(Format.plural(stats.uploaded, "object")) copied")
+        TimelineView(.periodic(from: .now, by: 30)) { time in
+            let words = words(time.date)
+            Pane {
+                if !backup.elsewhere, session.isAdmin, words.problem == nil {
+                    Row("Backup", value: words.value) { route.open(settings: .backups) }
+                } else {
+                    Row("Backup", note: words.problem, tone: .danger, value: words.value) { trail(busy: words.busy, mend: words.mend) }
+                    .help(backup.mirroredAt.map { "\(Format.dateTime($0)), \(Format.plural(backup.kept, "object"))" } ?? "")
                 }
             }
         }
-        .confirm("Restore \(name) from its copy?", isPresented: $asks,
-                 text: "Every object in the copy is written back into the bucket, replacing objects with the same name. Objects that exist only in the bucket are kept.",
-                 action: "Restore") {
-            try await bucket.project.client.post(bucket.path + "/restore", query: bucket.project.query)
-            await bucket.load()
+        // One that ends while someone looks says so; one that failed stays in the row.
+        .onChange(of: backup.restoreState) { before, now in
+            if before == "running", now == "succeeded" { toasts.show(backup.restoreDetail.flatMap { $0.isEmpty ? nil : $0 } ?? "Restored") }
+        }
+        .confirm("Restore \(name) from its backup?", isPresented: $restores,
+                 text: "It has \(Format.plural(backup.kept, "object")) from \(Format.ago(backup.mirroredAt))." + (info.emptied ? "" : " They replace what has the same name; everything else in the bucket stays."),
+                 action: "Restore", danger: !info.emptied) { try await bucket.restore() }
+        .confirm("Empty the backup of \(name) too?", isPresented: $empties,
+                 text: "The bucket is empty. Its backup still has \(Format.plural(backup.kept, "object")), which cannot be restored after this.",
+                 action: "Empty Backup") { await run(emptied: true) }
+    }
+
+    @ViewBuilder
+    private func trail(busy: Bool, mend: Mend?) -> some View {
+        if busy {
+            Spinner(size: 16)
+        } else if session.isWorkspaceAdmin, backup.elsewhere {
+            HStack(spacing: 8) {
+                if let mend {
+                    Button(mend == .restore ? "Restore…" : "Try Again") { if mend == .restore { restores = true } else { backUp() } }
+                        .buttonStyle(.pill(.secondary, .small))
+                }
+                if mend != .backup || backup.mirroredAt != nil {
+                    RowMenu("Backup") {
+                        if mend != .backup { Button("Back Up Now") { backUp() } }
+                        if mend != .restore, backup.mirroredAt != nil { Button("Restore…") { restores = true } }
+                    }
+                }
+            }
         }
     }
 
-    private var failed: Bool { copy.mirrorError?.isEmpty == false || copy.restoreState == "failed" }
-    private var note: String? {
-        if let error = copy.mirrorError, !error.isEmpty { return error }
-        if copy.restoreState == "failed" { return "The restore failed" + (copy.restoreDetail.map { ": \($0)" } ?? "") }
-        return copy.mirroredObjects.map { Format.plural(Int($0), "object") }
+    private func words(_ now: Date) -> (value: String?, busy: Bool, problem: String?, mend: Mend?) {
+        func text(_ s: String?) -> String? { s.flatMap { $0.isEmpty ? nil : $0 } }
+        if backup.restoreState == "running" { return ("Restoring…", true, nil, nil) }
+        if running { return ("Backing up…", true, nil, nil) }
+        if backup.restoreState == "failed" { return (nil, false, plain(backup.restoreDetail ?? "The restore failed").capitalizedFirst, .restore) }
+        if let failure { return (nil, false, "Not backed up: \(plain(failure))", .backup) }
+        if !backup.elsewhere { return ("None", false, nil, nil) }
+        if let error = text(backup.mirrorError) {
+            if info.emptied { return (nil, false, "The bucket is empty, but its backup has \(Format.plural(backup.kept, "object"))", .restore) }
+            return (nil, false, "Not backed up \(behind(now)): \(plain(error))", .backup)
+        }
+        return (backup.mirroredAt.map { Format.ago($0, now: now) } ?? "Within the hour", false, nil, nil)
+    }
+
+    /// "for 3 hr", "since yesterday", "yet": how long it has not been backed up.
+    private func behind(_ now: Date) -> String {
+        guard let at = backup.mirroredAt else { return "yet" }
+        let ago = Format.ago(at, now: now)
+        return ago == "just now" ? "for a moment" : ago.hasSuffix(" ago") ? "for \(ago.dropLast(4))" : "since \(ago)"
+    }
+
+    private func plain(_ text: String) -> String { text.count > 160 ? text.prefix(159) + "…" : text }
+
+    private func backUp() {
+        if info.emptied { empties = true } else { Task { await run(emptied: false) } }
+    }
+
+    private func run(emptied: Bool) async {
+        withAnimation(.surface) { running = true }
+        do {
+            try await bucket.project.client.post(bucket.path + "/mirror", query: bucket.project.query.merging(emptied ? ["emptied": "true"] : [:]) { $1 })
+            failure = nil
+        } catch { failure = error.localizedDescription }
+        await bucket.load()
+        withAnimation(.surface) { running = false }
     }
 }
 
-/// What can be changed about a bucket: its name, who may use it, and its end.
+/// What a bucket is called, who may use it, and its end.
 struct BucketSettingsPage: View {
     let project: ProjectModel
     let item: CanvasService
     @State private var bucket: BucketModel
     @State private var name: String
+    @State private var saved = false
     @State private var asks = false
+    @FocusState private var naming: Bool
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
     @Environment(Route.self) private var route
@@ -246,22 +412,21 @@ struct BucketSettingsPage: View {
     }
 
     var body: some View {
-        let typed = name.trimmingCharacters(in: .whitespaces), changed = !typed.isEmpty && typed != item.service.name
         Page {
             Groups {
                 Pane {
-                    Row("Name", value: session.canDeploy ? nil : item.service.name, stacks: true) {
-                        if session.canDeploy {
-                            HStack(spacing: 8) {
-                                Field("Name", text: $name, submit: { if changed { Task { await rename(typed) } } }).frame(maxWidth: 320)
-                                if changed { WorkButton("Save", .primary) { await rename(typed) } }
-                            }
+                    if session.canDeploy {
+                        Row("Name", stacks: true) {
+                            Field("Name", text: $name, submit: rename).focused($naming).frame(maxWidth: 320)
+                                .overlay(alignment: .trailing) { if saved { DrawnCheck(size: 16).foregroundStyle(.success).padding(.trailing, 14).allowsHitTesting(false) } }
                         }
+                    } else {
+                        Row("Name", value: item.service.name)
                     }
-                    if session.canDeploy, bucket.info?.cors != nil {
-                        SwitchRow("Uploads from browsers", note: "Pages on any site can use signed addresses to it", isOn: Binding(get: { bucket.info?.cors == true }, set: allow))
+                    if let info = bucket.info, info.gone != true { access(info) }
+                    if session.isWorkspaceAdmin, let info = bucket.info, info.gone != true {
+                        Row("Keys") { Button("Reset…") { asks = true }.buttonStyle(.pill(.secondary, .small)) }
                     }
-                    if session.isWorkspaceAdmin, bucket.info?.accessKeyId?.isEmpty == false { ActionRow("New Keys…") { asks = true } }
                 }
                 if session.isWorkspaceAdmin {
                     Pane {
@@ -270,23 +435,48 @@ struct BucketSettingsPage: View {
                 }
             }
         }
-        .task(id: item.id) { await bucket.load() }
-        .confirm("New keys for \(item.service.name)?", isPresented: $asks,
-                 text: "The current key stops working immediately. Services in Servera get the new one through a redeploy; programs elsewhere need it from you.",
-                 action: "Make New Keys") {
+        .task(id: item.id) { await bucket.follow() }
+        .onChange(of: naming) { if !naming { rename() } }
+        .onChange(of: item.service.name) { if !naming { name = item.service.name } }
+        .confirm("Reset the keys of \(item.service.name)?", isPresented: $asks,
+                 text: "The keys it has now stop working at once. The services here that use it are deployed again with the new ones; anything elsewhere needs them from you.",
+                 action: "Reset Keys") {
             struct Answer: Decodable, Sendable { let redeployed: [String]? }
             let answer: Answer = try await project.client.call("POST", bucket.path + "/credentials", query: project.query)
             await bucket.load()
-            let services = answer.redeployed ?? []
-            toasts.show(services.isEmpty ? "New keys are in place" : "New keys. Redeploying \(services.formatted(.list(type: .and)))")
+            let names = answer.redeployed ?? []
+            let who = names.count > 3 ? Format.plural(names.count, "service") : [names.dropLast().joined(separator: ", "), names.last ?? ""].filter { !$0.isEmpty }.joined(separator: " and ")
+            toasts.show(names.isEmpty ? "The bucket has new keys" : "New keys: deploying \(who) with them")
         }
     }
 
-    private func rename(_ name: String) async {
-        do {
-            try await project.client.patch("/services/\(item.id.uuidString)", body: ["name": name])
-            await project.loadServices()
-        } catch { toasts.fail(error) }
+    /// A rule that someone set with an S3 client stays theirs. A server that does not say whose it is
+    /// leaves it out for one that was never set.
+    @ViewBuilder
+    private func access(_ info: BucketInfo) -> some View {
+        let title = "Browser access (CORS)", theirs = info.cors == nil && info.backup?.offsite != nil
+        if theirs {
+            if info.objects != nil { Row(title, value: "Your own rule") }
+        } else if session.canDeploy {
+            SwitchRow(title, isOn: Binding(get: { bucket.info?.cors == true }, set: allow))
+                .help("Pages on any site may use signed links to it. Every request still needs its signature.")
+        } else {
+            Row(title, value: info.cors == true ? "On" : "Off")
+        }
+    }
+
+    private func rename() {
+        let typed = name.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty, typed != item.service.name else { name = item.service.name; return }
+        Task {
+            do {
+                try await project.client.patch("/services/\(item.id.uuidString)", body: ["name": typed])
+                await project.loadServices()
+                withAnimation(.surface) { saved = true }
+                try? await Task.sleep(for: .seconds(1.8))
+                withAnimation(.surface) { saved = false }
+            } catch { toasts.fail(error) }
+        }
     }
 
     private func allow(_ on: Bool) {

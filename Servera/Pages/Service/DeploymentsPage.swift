@@ -115,7 +115,7 @@ private struct DeploymentRow<Items: View>: View {
                         Text(d.name).type(.body, .medium).foregroundStyle(.fg).lineLimit(wide ? 1 : 2)
                         if !wide { when(failed: problem != nil).type(.caption) }
                         if let problem {
-                            Text(problem.reason).type(.caption).foregroundStyle(.danger).lineLimit(3)
+                            Text(problem.reason).type(.caption).foregroundStyle(.danger).lineLimit(2)
                         } else if let who {
                             Text(who).type(.caption).foregroundStyle(.fgMuted).lineLimit(1)
                         }

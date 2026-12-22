@@ -497,36 +497,6 @@ extension DSIcons {
 }
 #endif
 
-/// The colour of a deployment's state, as its dot shows it.
-enum DeploymentTone {
-    static func of(_ status: DeploymentStatus) -> Color {
-        switch status {
-        case .active: Theme.success
-        case .queued, .building, .deploying: Theme.warning
-        case .waiting, .moving: Theme.fgMuted
-        case .failed, .crashed: Theme.danger
-        default: Theme.fgSubtle
-        }
-    }
-
-    static func label(_ status: DeploymentStatus) -> String {
-        switch status {
-        case .waiting: "Waiting"
-        case .moving: "Moving"
-        case .queued: "Queued"
-        case .building: "Building"
-        case .deploying: "Deploying"
-        case .active: "Running"
-        case .failed: "Failed"
-        case .crashed: "Crashed"
-        case .removed: "Removed"
-        case .cancelled: "Cancelled"
-        case .skipped: "Skipped"
-        case .unknown: "Unknown"
-        }
-    }
-}
-
 extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
