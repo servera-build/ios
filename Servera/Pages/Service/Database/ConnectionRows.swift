@@ -112,7 +112,6 @@ private struct FactLine<End: View>: View {
     let copies: String?
     let text: String
     let end: End
-    @Environment(\.isWide) private var wide
 
     init(_ name: String, copies: String, shown: String? = nil, @ViewBuilder end: () -> End) {
         self.name = name
@@ -138,11 +137,11 @@ private struct FactLine<End: View>: View {
 }
 
 extension FactLine {
-    /// On a phone an address takes two lines. It may break anywhere there, or a hyphen that is not
-    /// part of it would stand at the break; what is then in the text is not to be selected.
+    /// On a touch screen an address takes two lines. It may break anywhere there, or a hyphen that is
+    /// not part of it would stand at the break; what is then in the text is not to be selected.
     @ViewBuilder
     fileprivate var words: some View {
-        if wide || copies == nil { Text(verbatim: text).textSelection(.enabled) } else {
+        if Size.target < 40 || copies == nil { Text(verbatim: text).textSelection(.enabled) } else {
             Text(verbatim: text.map(String.init).joined(separator: "\u{200B}")).accessibilityLabel(text)
         }
     }
