@@ -189,9 +189,17 @@ struct ServiceQuestionDialog: View {
                 case .stop: stop(item)
                 case .delete: if let unsaved { deleteAnyway(item, unsaved) } else { delete(item) }
                 }
+            } else {
+                Spinner(size: 20).frame(maxWidth: .infinity, minHeight: 160)
             }
         }
-        .onAppear { item = item ?? project.item(question.service) }
+        .onChange(of: project.item(question.service)?.id, initial: true) { item = item ?? project.item(question.service) }
+        // Asked before the project was read, it waits for it; what is no longer there has nothing to ask.
+        .task {
+            guard item == nil else { return }
+            await project.load()
+            if project.item(question.service) == nil { dismiss() }
+        }
         .task { if question.kind == .delete { way = await model.wayBack() } }
     }
 
