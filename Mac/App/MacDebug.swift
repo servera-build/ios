@@ -162,7 +162,7 @@ enum MacDriver {
             case "click" where numbers.count >= 2: await click(CGPoint(x: numbers[0], y: numbers[1]))
             case "menu" where numbers.count >= 2: await menu(at: CGPoint(x: numbers[0], y: numbers[1]), pick: args.split(separator: ",").dropFirst(2).joined(separator: ","))
             case "rightmenu" where numbers.count >= 2:
-                await menu(at: CGPoint(x: numbers[0], y: numbers[1]), pick: args.split(separator: ",").dropFirst(2).joined(separator: ","), right: true)
+                contextMenu(at: CGPoint(x: numbers[0], y: numbers[1]), pick: args.split(separator: ",").dropFirst(2).joined(separator: ","))
             case "hidclick" where numbers.count >= 2:
                 if let window {
                     let screen = window.convertPoint(toScreen: windowPoint(CGPoint(x: numbers[0], y: numbers[1]), in: window))
@@ -246,23 +246,34 @@ enum MacDriver {
     }
 
     /// Opens the menu at a point and picks the item with that title. A menu runs a loop of its own, so its opening is waited for before the click.
-    static func menu(at p: CGPoint, pick title: String, right: Bool = false) async {
+    static func menu(at p: CGPoint, pick title: String) async {
         let opened = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
             nonisolated(unsafe) let menu = note.object as? NSMenu
             RunLoop.main.perform(inModes: [.common, .eventTracking]) {
                 MainActor.assumeIsolated {
-                    NSLog("macDrive: menu \(menu?.items.map(\.title) ?? [])")
-                    guard let menu, let item = menu.items.first(where: { $0.title == title }) else { menu?.cancelTracking(); return NSLog("macDrive: no item \(title)") }
+                    guard let menu, let item = menu.items.first(where: { $0.title == title }) else { return NSLog("macDrive: no item \(title)") }
                     menu.cancelTracking()
                     menu.performActionForItem(at: menu.index(of: item))
                 }
             }
         }
-        if right, let window {
-            mouse(.rightMouseDown, p, in: window)
-            mouse(.rightMouseUp, p, in: window)
-        } else { await click(p) }
+        await click(p)
         NotificationCenter.default.removeObserver(opened)
+    }
+
+    /// The menu of a right click there, asked for and used without being shown.
+    static func contextMenu(at p: CGPoint, pick title: String) {
+        guard let window, let content = window.contentView,
+              let event = NSEvent.mouseEvent(with: .rightMouseDown, location: windowPoint(p, in: window), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        else { return }
+        var view = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow), menu: NSMenu?
+        while menu == nil, let now = view { menu = now.menu(for: event); view = now.superview }
+        guard let menu else { return NSLog("macDrive: no menu") }
+        menu.update()
+        NSLog("macDrive: menu \(menu.items.map { $0.isEnabled ? $0.title : "(\($0.title))" })")
+        guard let item = menu.items.first(where: { $0.title == title }) else { return }
+        menu.performActionForItem(at: menu.index(of: item))
     }
 
     static func drag(from a: CGPoint, to b: CGPoint) async {
