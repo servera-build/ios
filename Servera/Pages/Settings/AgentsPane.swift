@@ -80,13 +80,22 @@ private struct NewAgentRow: View {
         let says = arrived.map { "\($0) is signed in" } ?? (waiting ? "Paste it into your agent" : nil)
         Row("New agent", lead: RowLead { Icon(.bot, size: 20) }, note: says) {
             HStack(spacing: 16) {
-                WorkButton("Copy Prompt", .secondary, .small, done: "Copied") {
-                    Clipboard.copy(AgentWords.prompt(session.installation.origin))
-                    copied()
+                // Whoever has the prompt comes back with a code.
+                if waiting {
+                    Button("Enter Code") { open = .approve }.buttonStyle(.pill(.secondary, .small))
+                } else {
+                    WorkButton("Copy Prompt", .secondary, .small, done: "Copied") {
+                        Clipboard.copy(AgentWords.prompt(session.installation.origin))
+                        copied()
+                    }
                 }
                 RowMenu("More for a new agent") {
                     Button("Set Up by Hand…") { open = .byHand }
-                    Button("Sign In a Terminal…") { open = .approve }
+                    if waiting {
+                        Button("Copy Prompt") { Clipboard.copy(AgentWords.prompt(session.installation.origin)) }
+                    } else {
+                        Button("Enter Code…") { open = .approve }
+                    }
                 }
             }
         }

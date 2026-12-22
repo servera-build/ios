@@ -45,7 +45,7 @@ enum AddPrompt {
         \(task)
 
         1. Install the Servera CLI: `curl -fsSL \(origin)/cli/install.sh | sh`
-        2. Sign in: `servera login \(origin)`. Tell me the code it shows; I approve it in the browser.
+        2. Sign in: `servera login \(origin)`. Tell me the code it shows; I allow it in the Servera app, with Enter Code under Settings → You → Agents and Tokens.
         3. Add its MCP server for yourself: `servera mcp install` (or `--agent <yours>`), then reload your tools.
         4. \(work), give it a domain, and tell me the URL.
         Ask me before deleting anything.

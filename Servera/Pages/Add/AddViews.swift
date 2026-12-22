@@ -71,7 +71,7 @@ extension AddModel {
         case .empty: .work { try await self.makeEmpty() }
         case .prompt: .now { self.go(.prompt) }
         }
-        return AddItem(id: choice.rawValue, mark: .choice(choice), name: choice.name(home: home), end: logos ? .logos(choice) : nil, act: act)
+        return AddItem(id: choice.rawValue, mark: .choice(choice), name: choice.name(home: home), hint: choice == .prompt ? "Claude Code, Cursor, Codex…" : nil, end: logos ? .logos(choice) : nil, act: act)
     }
 
     private func items(_ found: AddFound) -> [AddItem] {
