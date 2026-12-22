@@ -22,7 +22,7 @@ extension ProjectModel {
     func act(_ act: DeployAct, on deployment: Deployment?, of item: CanvasService, route: Route) async throws -> Deployment? {
         let name = item.service.name
         #if os(iOS)
-        guard await OwnerCheck.confirm(act == .cancel ? "Cancel the deployment of \(name)" : act == .putBack ? "Put back a deployment of \(name)" : "Deploy \(name)")
+        guard await OwnerCheck.confirm(act == .cancel ? "Stop the deployment of \(name)" : act == .putBack ? "Put back a deployment of \(name)" : "Deploy \(name)")
         else { return nil }
         #endif
         let began: Deployment?

@@ -115,7 +115,7 @@ enum GlanceLoader {
     static func load() async -> Glance {
         let directory = Keychain.directory()
         guard let installation = directory.shown else {
-            return Glance(state: .notConnected, why: "Open Servera to connect it")
+            return Glance(state: .notConnected, why: "Open Servera to connect")
         }
         let name = directory.installations.count > 1 ? installation.title : nil
         // The demo answers inside the app only (docs/demo.md).

@@ -120,6 +120,6 @@ private extension Glance {
     static let two = Glance(name: "servera.example.com", state: .needs, count: 2, needs: Array(trouble[1...2]))
     static let many = Glance(state: .needs, count: 12, needs: trouble)
     static let unknown = Glance(name: "servera.example.com", state: .unknown, why: "Servera does not answer")
-    static let out = Glance(state: .notConnected, why: "Open Servera to connect it")
+    static let out = Glance(state: .notConnected, why: "Open Servera to connect")
 }
 #endif

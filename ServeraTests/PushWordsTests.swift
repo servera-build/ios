@@ -8,10 +8,11 @@ struct PushWordsTests {
         ("deployment.failed", "Failed · api", "api (shop/staging) failed to deploy: the build failed: npm ci exited with 1.", "api failed", "The build failed: npm ci exited with 1 · shop, staging"),
         ("deployment.crashed", "Crashed · api", "api (shop/production) crashed: out of memory", "api is down", "Out of memory · shop"),
         ("backup.failed", "Backup failed · postgres", "Backup of postgres (shop/production) failed: no space left", "The last backup of postgres failed", "No space left · shop"),
-        ("node.offline", "Offline · fra1", "🔴 fra1 is offline: it has not answered for 2m0s. Services on it may be down.", "fra1 is offline", "It has not answered for 2m0s. Services on it may be down."),
+        ("node.offline", "Offline · fra1", "🔴 fra1 is offline: it has not answered for 2m0s. Services on it may be down.", "fra1 is offline", "It has not answered for 2 min. Services on it may be down."),
         ("node.online", "Online · fra1", "🟢 fra1 is back online.", "fra1 is online again", "fra1 is back online."),
+        ("monitor.triggered", "Triggered · api", "🔴 High CPU on api (shop/production): cpu is 0.9 (above 0.8)", "High CPU on api", "shop · cpu is 0.9 (above 0.8)"),
+        ("monitor.resolved", "Resolved · api", "🟢 Resolved: High CPU on api (shop/staging)", "High CPU on api is over", "shop, staging"),
         // Nothing this knows: as it came, without the sign before it.
-        ("monitor.triggered", "Triggered · api", "🔴 High CPU on api (shop/production): cpu is 0.9 (above 0.8)", "Triggered · api", "High CPU on api (shop/production): cpu is 0.9 (above 0.8)"),
         ("test", "Test", "Notifications from this installation reach this device.", "Test", "Notifications from this installation reach this device."),
         // An installation that already says it so.
         ("deployment.succeeded", "api is live", "shop", "api is live", "shop"),

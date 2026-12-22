@@ -6,7 +6,7 @@ import Foundation
 @MainActor
 enum DeployActivities {
     static func start(_ deployment: Deployment, context: ServiceContext) {
-        LiveNotifier.shared.follow(deployment.id, service: context.service.name, installation: context.installation)
+        LiveNotifier.shared.follow(service: context.service.id)
     }
 }
 #endif

@@ -37,7 +37,7 @@ final class FrameUITests: Walk {
         XCTAssertTrue(button("place-settings").waitForExistence(timeout: 10) && button("place-settings").isSelected, "back left the service")
         press("back")
         XCTAssertTrue(button("place-services").waitForExistence(timeout: 10), "back did not lead to the project")
-        open("/settings/tokens")
+        open("/settings/agents")
         let inner = words()
         press("back")
         assertOwn("You", since: inner)
@@ -84,7 +84,7 @@ final class FrameUITests: Walk {
             press("back", "\(pane) has no way back")
             waitUntilGone(button("back"), "back from \(pane) did not lead to Settings")
         }
-        for pane in ["tokens", "agents", "sign-in", "activity"] {
+        for pane in ["agents", "sign-in", "activity"] {
             open("/settings/\(pane)")
             XCTAssertTrue(button("back").waitForExistence(timeout: 10), "\(pane) did not open")
             assertOwn("settings-\(pane)", since: [])
@@ -124,13 +124,16 @@ final class FrameUITests: Walk {
         for start in ["/", "/projects/storefront?service=api"] {
             open(start)
             press("state")
-            let word = app.staticTexts["All fine"].firstMatch
-            XCTAssertTrue(word.waitForExistence(timeout: 10), "the list does not say how things are, from \(start)")
+            let fact = factOfTheState
+            XCTAssertTrue(fact.waitForExistence(timeout: 10), "the list does not say why all is well, from \(start)")
             keep("state")
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
-            waitUntilGone(word, "the list does not close")
+            waitUntilGone(fact, "the list does not close")
         }
     }
+
+    /// What the demo's list says while nothing needs anyone.
+    private var factOfTheState: XCUIElement { any("services online") }
 
     func testAdd() {
         open()
@@ -147,7 +150,7 @@ final class FrameUITests: Walk {
     func testAccount() {
         open()
         press("account")
-        XCTAssertTrue(app.buttons["Leave Demo"].firstMatch.waitForExistence(timeout: 10), "the account menu has no way out")
+        XCTAssertTrue(any("Leave Demo").waitForExistence(timeout: 10), "the account menu has no way out")
     }
 
     // MARK: From outside
@@ -158,7 +161,7 @@ final class FrameUITests: Walk {
         open(nil, ["-openLink", "\(link)&at=/settings/backups"])
         XCTAssertTrue(button("back").waitForExistence(timeout: 10), "an address did not open its place")
         open(nil, ["-openLink", "\(link)&show=state"])
-        XCTAssertTrue(app.staticTexts["All fine"].firstMatch.waitForExistence(timeout: 10), "the state did not open")
+        XCTAssertTrue(factOfTheState.waitForExistence(timeout: 10), "the state did not open")
     }
 
     /// A phone without a passcode asks before it changes what runs, and does nothing on Cancel.

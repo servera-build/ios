@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-/// The deploy in one line: how far it is, what it is, and how long it takes or took.
+/// The deploy as its card says it: how far it is, what it is, and under that the step and the time.
 struct DeployLine: View {
     let attributes: DeployAttributes
     let state: DeployAttributes.ContentState
@@ -18,39 +18,26 @@ struct DeployLine: View {
                 }
                 .font(.system(size: 17, weight: .semibold)).tracking(-0.2).foregroundStyle(.fg).lineLimit(1)
                 .accessibilityElement(children: .combine)
-                if let note = phase.note { Text(note).font(.system(size: 15)).foregroundStyle(.fgMuted).lineLimit(1) }
+                if let under { under.font(.system(size: 15)).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(1) }
             }
             .contentTransition(.opacity)
-            Spacer(minLength: 0)
-            DeployTime(attributes: attributes, state: state)
-                .font(.system(size: 17)).monospacedDigit().foregroundStyle(.fgMuted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: 42)
     }
-}
 
-/// The time since the deploy began, counting while it runs; then how long it took.
-struct DeployTime: View {
-    let attributes: DeployAttributes
-    let state: DeployAttributes.ContentState
-
-    var body: some View {
-        if DeployPhase(state.phase).working {
-            // A counting text takes all the width there is. On a dimmed Lock Screen the system shows
-            // it coarser ("5 minutes"): one line, whatever it says.
-            Text(attributes.begun ?? state.sinceDate, style: .timer)
-                .multilineTextAlignment(.trailing)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(width: 76, alignment: .trailing)
-        } else if let took {
-            Text(took).lineLimit(1).fixedSize()
+    /// "Building · 0:42" while it works, counting by itself; then how long it took.
+    private var under: Text? {
+        let phase = DeployPhase(state.phase)
+        if phase.working {
+            let time = Text(attributes.begun ?? state.sinceDate, style: .timer)
+            return phase.note.map { Text("\($0) · \(time)") } ?? time
         }
+        return (phase.note ?? took).map { Text(verbatim: $0) }
     }
 
     private var took: String? {
-        guard let started = attributes.started else { return nil }
+        guard let started = attributes.started, DeployPhase(state.phase).live || DeployPhase(state.phase).failed else { return nil }
         let seconds = state.sinceDate.timeIntervalSince(started)
         return seconds >= 1 ? Format.duration(seconds.rounded()) : nil
     }

@@ -238,10 +238,11 @@ extension CanvasService {
     var waiting: String { "\(pending) \(config?.source?.image ?? "") \(next?.id.uuidString ?? "")" }
 }
 
-/// On a phone its owner is asked first (ADR 0075). A no leaves everything as it is.
+/// On a phone its owner is asked first (ADR 0075), after the dialog that said what follows. A no leaves
+/// everything as it is.
 func owner(_ reason: String) async throws {
     #if os(iOS)
-    guard await OwnerCheck.confirm(reason) else { throw CancellationError() }
+    guard await OwnerCheck.confirm(reason, asked: true) else { throw CancellationError() }
     #endif
 }
 

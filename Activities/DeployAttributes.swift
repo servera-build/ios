@@ -61,7 +61,7 @@ struct DeployPhase: Equatable {
     }
 
     /// The word under the sentence, while it says something the sentence does not.
-    var note: String? { live || failed || name == "removed" ? nil : word.label }
+    var note: String? { live || failed || ["deploying", "removed"].contains(name) ? nil : word.label }
 
     /// How much of the ring is closed. One that did not make it stops short.
     var share: Double {

@@ -33,7 +33,7 @@ extension BackupSubject {
 @MainActor
 func confirmsRestore(_ name: String) async -> Bool {
     #if os(iOS)
-    return await OwnerCheck.confirm("Restore \(name)")
+    return await OwnerCheck.confirm("Restore \(name)", asked: true)
     #else
     return true
     #endif
