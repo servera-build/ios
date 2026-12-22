@@ -4,12 +4,6 @@ import Foundation
 extension AddModel {
     enum Starter: String { case http, webhook, cron }
 
-    /// One service to make, and when it runs.
-    private struct New {
-        var service: AddNewService
-        var schedule: String?
-    }
-
     private struct Made: Decodable, Sendable { let id: UUID; var name: String? }
 
     /// What was made, and where it opens when it is one thing.
@@ -38,7 +32,7 @@ extension AddModel {
         switch job {
         case .function(let runtime): try await run(AddNames.random(), [from(runtime, .cron, schedule)], opens: .code)
         case .repo(let code): try await run(AddNames.code(code.repo, in: code.rootDir), [from(code, schedule)])
-        case .image(let image): try await run(AddNames.image(image), [from(image, schedule)])
+        case .image(let image, let command): try await run(AddNames.image(image), [from(image, schedule, command)])
         }
     }
 
@@ -47,16 +41,16 @@ extension AddModel {
 
     func makeFunction(_ runtime: AddRuntime, of code: AddRepoRef) async throws {
         let source = AddNewService.Source(type: "code", repo: code.repo, branch: code.branch, rootDir: code.rootDir, runtime: runtime.key, autoDeploy: true)
-        try await run(AddNames.code(code.repo), [New(service: AddNewService(name: AddNames.code(code.repo, in: code.rootDir), source: source))])
+        try await run(AddNames.code(code.repo), [AddNewService(name: AddNames.code(code.repo, in: code.rootDir), source: source)])
     }
 
     // Databases, buckets and templates deploy themselves.
     func makeDatabase(_ database: AddDatabase, _ version: String?) async throws {
-        try await put(database.name) { at in Filled(services: try await self.add([New(service: AddNewService(name: database.name, template: database.key, version: version))], at)) }
+        try await put(database.name) { at in Filled(services: try await self.add([AddNewService(name: database.name, template: database.key, version: version)], at)) }
     }
 
     func makeBucket() async throws {
-        try await put("storage") { at in Filled(services: try await self.add([New(service: AddNewService(name: "Bucket", template: "bucket"))], at)) }
+        try await put("storage") { at in Filled(services: try await self.add([AddNewService(name: "Bucket", template: "bucket")], at)) }
     }
 
     func makeTemplate(_ template: AddTemplate) async throws {
@@ -69,22 +63,22 @@ extension AddModel {
 
     /// An empty service in a project; at home, an empty project.
     func makeEmpty() async throws {
-        try await put(AddNames.random()) { at in self.home ? Filled() : Filled(services: try await self.add([New(service: AddNewService(name: "service"))], at)) }
+        try await put(AddNames.random()) { at in self.home ? Filled() : Filled(services: try await self.add([AddNewService(name: "service")], at)) }
     }
 
     // MARK: How
 
-    private func from(_ code: AddRepoRef, _ schedule: String? = nil) -> New {
-        New(service: AddNewService(name: AddNames.code(code.repo, in: code.rootDir), source: .init(type: "repo", repo: code.repo, branch: code.branch, rootDir: code.rootDir, autoDeploy: true)), schedule: schedule)
+    private func from(_ code: AddRepoRef, _ schedule: String? = nil) -> AddNewService {
+        AddNewService(name: AddNames.code(code.repo, in: code.rootDir), source: .init(type: "repo", repo: code.repo, branch: code.branch, rootDir: code.rootDir, autoDeploy: true), cronSchedule: schedule)
     }
 
-    private func from(_ image: String, _ schedule: String? = nil) -> New {
-        New(service: AddNewService(name: AddNames.image(image), source: .init(type: "image", image: image, autoDeploy: false)), schedule: schedule)
+    private func from(_ image: String, _ schedule: String? = nil, _ command: String? = nil) -> AddNewService {
+        AddNewService(name: AddNames.image(image), source: .init(type: "image", image: image, autoDeploy: false), startCommand: command, cronSchedule: schedule)
     }
 
-    private func from(_ runtime: AddRuntime, _ starter: Starter, _ schedule: String? = nil) -> New {
+    private func from(_ runtime: AddRuntime, _ starter: Starter, _ schedule: String? = nil) -> AddNewService {
         let name = switch starter { case .http: "function"; case .webhook: "webhook"; case .cron: "cron" }
-        return New(service: AddNewService(name: name, source: .init(type: "code", runtime: runtime.key, autoDeploy: false), starter: starter.rawValue), schedule: schedule)
+        return AddNewService(name: name, source: .init(type: "code", runtime: runtime.key, autoDeploy: false), starter: starter.rawValue, cronSchedule: schedule)
     }
 
     private struct At: Sendable {
@@ -132,7 +126,7 @@ extension AddModel {
         }
     }
 
-    private func add(_ things: [New], _ at: At) async throws -> [Made] {
+    private func add(_ things: [AddNewService], _ at: At) async throws -> [Made] {
         if let project, project.services == nil { await project.loadServices() }
         let there = project?.services ?? []
         var names = there.map(\.service.name)
@@ -140,28 +134,54 @@ extension AddModel {
         let free = CGPoint(x: placed.map(\.x).max().map { $0 + MapLayout.step } ?? 0, y: placed.map(\.y).min() ?? 0)
         var made: [Made] = []
         for (i, thing) in things.enumerated() {
-            var service = thing.service
-            service.name = AddNames.free(service.name, among: names)
+            var service = thing
             service.canvasX = (free.x + CGFloat(i) * MapLayout.step).rounded()
             service.canvasY = free.y.rounded()
-            names.append(service.name)
-            var one: Made = try await client.call("POST", "/projects/\(at.project)/services", body: service)
-            one.name = one.name ?? service.name
-            if let schedule = thing.schedule {
-                // When it runs is a setting of the environment, set before it is deployed.
-                var config: JSONValue = try await client.get("/services/\(one.id)/config", query: at.query)
-                config["deploy.cronSchedule"] = .string(schedule)
-                try await client.send("PUT", "/services/\(one.id)/config", query: at.query, body: config)
+            do { made.append(try await create(service, at, &names)) } catch {
+                // What is there already is deployed and shown; nothing is made twice by trying again.
+                if made.isEmpty { throw error }
+                toasts.fail("Only \(made.count) of \(things.count) services were created: \(error.localizedDescription)")
+                return made
             }
-            made.append(one)
         }
         return made
+    }
+
+    /// Nobody typed these names, so one that is taken where the map does not show it (in another
+    /// environment, or since a moment ago) is no reason to stop: the next one is tried.
+    private func create(_ thing: AddNewService, _ at: At, _ names: inout [String]) async throws -> Made {
+        var service = thing, tries = 1
+        while true {
+            service.name = AddNames.free(thing.name, among: names)
+            names.append(service.name)
+            do {
+                var made = try await post(service, at)
+                made.name = made.name ?? service.name
+                return made
+            } catch let error as APIError where error.status == 409 && tries < 5 { tries += 1 }
+        }
+    }
+
+    /// An installation from before a schedule came with the service takes it as a setting, before it is deployed.
+    private func post(_ service: AddNewService, _ at: At) async throws -> Made {
+        do { return try await client.call("POST", "/projects/\(at.project)/services", body: service) } catch let error as APIError
+            where error.status == 400 && error.localizedDescription.contains("unknown field") && service.cronSchedule != nil {
+            var bare = service
+            bare.startCommand = nil
+            bare.cronSchedule = nil
+            let made: Made = try await client.call("POST", "/projects/\(at.project)/services", body: bare)
+            try await client.changeConfig(of: made.id, query: at.query) { config in
+                config["deploy.cronSchedule"] = .string(service.cronSchedule ?? "")
+                if let command = service.startCommand { config["deploy.startCommand"] = .string(command) }
+            }
+            return made
+        }
     }
 
     private struct Begun: Decodable, Sendable { let id: UUID }
 
     /// Makes them and deploys them; a deployment that cannot begin is said, and the service opens.
-    private func run(_ name: String, _ things: [New], opens place: ServicePlace = .deployments) async throws {
+    private func run(_ name: String, _ things: [AddNewService], opens place: ServicePlace = .deployments) async throws {
         try await put(name) { at in
             var filled = Filled(services: try await self.add(things, at), place: place)
             var failure: Error?

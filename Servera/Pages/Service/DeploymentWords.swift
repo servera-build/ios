@@ -60,7 +60,11 @@ extension Deployment {
     private static func words(_ changes: DeploymentChanges) -> String {
         let all = changes.settings.map { setting in
             let name = ChangeWords.label(setting.path)
-            guard let value = ChangeWords.value(setting.path, setting.to) else { return "\(name) removed" }
+            guard let value = ChangeWords.value(setting.path, setting.to) else {
+                // "Replicas 1", where what it falls back to is a figure.
+                let unset = ChangeWords.unset(setting.path)
+                return unset.first?.isNumber == true ? "\(name) \(unset)" : "\(name) removed"
+            }
             // A longer one is not read in a title.
             if value.count > 32 { return "\(name) changed" }
             if case .number = setting.to { return "\(name) \(value)" }
@@ -71,18 +75,45 @@ extension Deployment {
 
     /// What tells it from the one before it: the note of the changes it brought, else its commit or its
     /// image where that is another one, else what else it changed. One that changed nothing, or of which
-    /// nobody knows, is told by how it came about.
-    func title(_ person: String?) -> String {
+    /// nobody knows, is told by how it came about. One that puts an older one back is called after that
+    /// one, which is looked for among `known`. `person` is who asked for it, where that is somebody else.
+    func title(_ person: String?, among known: [Deployment] = []) -> String {
+        source?.putBack == nil ? ownTitle(person) : "Put back: \((putBack(among: known) ?? self).ownTitle(nil))"
+    }
+
+    private func ownTitle(_ person: String?) -> String {
         if let changeMessage, !changeMessage.isEmpty { return changeMessage }
         if let changes, !changes.code, trigger != "push", !changes.settings.contains(where: { $0.path == "source.image" }) {
             let words = Self.words(changes)
-            return words.isEmpty ? who(person) : words
+            return words.isEmpty ? act(person) : words
         }
         // Every version of a function was called "Function code" once.
         if let subject = source?.message?.split(separator: "\n").first.map({ $0.trimmingCharacters(in: .whitespaces) }), !subject.isEmpty, subject != "Function code" { return subject }
         if let commit { return "Commit \(commit.prefix(7))" }
         if let pulled { return Self.imageName(pulled) }
-        return sourceType == "code" && changes?.code == true ? "Code changed" : who(person)
+        return sourceType == "code" && changes?.code == true ? "Code changed" : act(person)
+    }
+
+    /// The deployment this one puts back, however often it was put back already, as far as it is known.
+    private func putBack(among known: [Deployment]) -> Deployment? {
+        var of: Deployment?, next = source?.putBack, seen: Set<UUID> = [id]
+        while let id = next, seen.insert(id).inserted, let found = known.first(where: { $0.id == id }) { of = found; next = found.source?.putBack }
+        return of
+    }
+
+    /// What tells one that brought nothing new: "Redeploy by Ada Lovelace". It is the same from the start to the end.
+    private func act(_ person: String?) -> String {
+        guard let act = ["redeploy": "Redeploy", "manual": "Deployment", "cli": "Deployment"][trigger ?? ""] else { return who(person) }
+        return person.map { "\(act) by \($0)" } ?? act
+    }
+
+    /// These say more without a person than their verb alone does.
+    private var ofItself: Bool { ["config", "move", "move-rollback", "image-update"].contains(trigger ?? "") }
+
+    /// Who it was, where that says more than its title and its time: somebody else, or Servera itself.
+    func byWhom(_ person: String?) -> String? {
+        let who = who(person)
+        return who.contains(" by ") || ofItself ? who : nil
     }
 
     /// "Pushed by Ada Lovelace", or what started it when nobody did. `person` is who asked for it, where
@@ -92,8 +123,6 @@ extension Deployment {
                      "rollback": "Put back", "undelete": "Put back", "config": "Changed", "move": "Moved", "move-rollback": "Moved back", "image-update": "Updated"]
         let trigger = trigger ?? "", verb = verbs[trigger]
         if let verb, let name = trigger == "push" ? source?.authorName : person, !name.isEmpty { return "\(verb) by \(name)" }
-        // These say more without a person than their verb alone does.
-        let ofItself = ["config", "move", "move-rollback", "image-update"].contains(trigger)
         return ofItself ? upper(triggerName(trigger)) : verb ?? upper(triggerName(trigger))
     }
 
@@ -147,15 +176,17 @@ extension Deployment {
 extension Deployment {
     private var detail: String { statusDetail ?? "" }
 
-    /// Stopped by a person, and nothing took its place.
-    var wasStopped: Bool { status == .removed && detail == "stopped by user" }
+    private var endedByHand: Bool { status == .removed && detail == "stopped by user" }
+    /// Stopped by a person, and nothing took its place since: it is still the service's own.
+    func isStopped(_ item: CanvasService) -> Bool { endedByHand && item.deployment?.id == id }
     /// Whether it served once: only such a one can be put back.
     var wasLive: Bool { liveAt != nil || (status == .removed && startedAt != nil) }
 
-    /// "Live", "Building", "Failed"; "Stopped" when a person stopped the service.
-    var word: Word {
-        // An image is not built.
-        wasStopped ? Words.service("stopped") : Words.deployment(status == .building && pulled != nil ? "deploying" : status.rawValue)
+    /// "Live", "Building", "Failed"; "Stopped" while the service is stopped with it.
+    func word(in item: CanvasService) -> Word {
+        // An image is not built; what was sent from a computer is, whatever the service has as its source.
+        let pulls = pulled != nil && (source?.upload ?? "").isEmpty
+        return isStopped(item) ? Words.service("stopped") : Words.deployment(status == .building && pulls ? "deploying" : status.rawValue)
     }
 
     /// What its clock counts from: the build's start, or the wait before it.
@@ -169,7 +200,7 @@ extension Deployment {
         case .skipped: return has("newer commit", detail, ignoresCase: true) ? "for a newer commit" : nil
         case .removed:
             if detail.hasPrefix("moving to ") { return "to move to \(detail.dropFirst(10))" }
-            if !detail.isEmpty, !wasStopped, !detail.hasPrefix("replaced by a newer") { return detail }
+            if !detail.isEmpty, !endedByHand, !detail.hasPrefix("replaced by a newer") { return detail }
             guard let liveAt, let end = updatedAt ?? finishedAt else { return nil }
             return "live for \(Format.duration(end.timeIntervalSince(liveAt)))"
         default: return nil
@@ -212,17 +243,20 @@ extension Deployment {
 struct DeployProblem: Equatable {
     /// Where it is mended.
     enum Fix: Equatable {
-        case place(String, ServicePlace, section: String? = nil)
+        case place(String, ServicePlace, section: String? = nil, target: String? = nil)
         case pane(String, SettingsPane)
         case servers
         case latest
+        /// The port it listens on: a press sets it and deploys.
+        case port(Int)
         case checks
 
         var label: String {
             switch self {
-            case .place(let label, _, _), .pane(let label, _): label
+            case .place(let label, _, _, _), .pane(let label, _): label
             case .servers: "Servers"
             case .latest: "Deploy Latest Commit"
+            case .port(let port): "Use Port \(port)"
             case .checks: "View Checks"
             }
         }
@@ -240,12 +274,20 @@ struct DeployProblem: Equatable {
 
     var tone: Tone { held ? .warning : .danger }
 
-    /// In one line, for a row: what the app said itself, else what is known. Of one that was held back,
-    /// that it is not live comes first.
-    var reason: String { (held ? nil : line) ?? (detail.map { "\(title). \($0)" } ?? title) }
+    /// What happened and what else is known, in one line.
+    var summary: String { detail.map { "\(title). \($0)" } ?? title }
 }
 
 extension Deployment {
+    /// Why it did not make it in one line, for a row: what the app said itself, else what is known. One that
+    /// kept running and was never ready did not say why: its last line may be "Listening on :80". Of one that
+    /// was held back, that it is not live comes first.
+    var reason: String? {
+        guard let problem else { return nil }
+        if let line = problem.line, !problem.held, !has("not healthy before timeout: (?!health command)", detail) { return line }
+        return problem.summary
+    }
+
     var problem: DeployProblem? {
         if let held = Words.held(detail) {
             return DeployProblem(title: "Held back", detail: sentence(held), line: Self.telling(check?.pages?.first { $0.broken == true }?.lines ?? []), held: true)
@@ -287,9 +329,16 @@ extension Deployment {
         leaks.map(\.name).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
-    /// A function is mended in its code, and an image has no build.
+    /// A function is mended in its code, and an image has no build. One that ends at once has an image that does, or a command.
     private func inItsPlace(_ problem: DeployProblem) -> DeployProblem {
-        guard case .place(_, _, "build") = problem.fix, sourceType != "repo" else { return problem }
+        if problem.fix == Self.command {
+            var problem = problem
+            if sourceType == "code" { problem.fix = .place("Edit Code", .code) }
+            else if set("deploy.startCommand") != nil { problem.fix = Self.start }
+            else if sourceType == "image" { problem.detail = "Nothing in this image keeps running." }
+            return problem
+        }
+        guard case .place(_, _, "build", _) = problem.fix, sourceType != "repo" else { return problem }
         var problem = problem
         problem.fix = sourceType == "code" ? .place("Edit Code", .code) : nil
         return problem
@@ -305,9 +354,10 @@ extension Deployment {
         return nil
     }
 
-    private static func settings(_ label: String, _ section: String) -> DeployProblem.Fix { .place(label, .settings, section: section) }
-    private static let build = settings("Build Settings", "build"), from = settings("Source Settings", "source"), start = settings("Change Start Command", "deploy"), prepare = settings("Change Pre-Deploy Command", "deploy")
-    private static let memory = settings("Raise Memory", "scale"), check = settings("Change Health Check", "deploy"), port = settings("Change Port", "networking")
+    private static func settings(_ label: String, _ section: String, _ target: String? = nil) -> DeployProblem.Fix { .place(label, .settings, section: section, target: target) }
+    private static let build = settings("Build Settings", "build"), from = settings("Source Settings", "source"), port = settings("Change Port", "networking")
+    private static let start = settings("Change Start Command", "deploy", "deploy.startCommand"), command = settings("Set Start Command", "deploy", "deploy.startCommand"), prepare = settings("Change Pre-Deploy Command", "deploy", "deploy.preDeployCommand")
+    private static let memory = settings("Raise Memory", "scale"), check = settings("Change Health Check", "deploy", "deploy.healthcheckPath")
     private static let variables = DeployProblem.Fix.place("Edit Variables", .variables), access = DeployProblem.Fix.pane("Give Access", .sources), registries = DeployProblem.Fix.pane("Sources", .sources)
 
     private static func exit(_ code: String?) -> String { "Exit code \(code ?? "?")." }
@@ -339,12 +389,15 @@ extension Deployment {
         (#"^(.+) is now at (\S+), not the commit (\S+?) this deployment builds"#, { DeployProblem(title: "\($0[1] ?? "") has moved on", detail: "Its newest commit is \($0[2] ?? "").", fix: .latest) }),
         (#"^cannot build \S+: ([\s\S]*)$"#, { DeployProblem(title: "The repository cannot be built", detail: sentence($0[1]), fix: access) }),
         (#"^pull image: (\S+) is private or does not exist"#, { DeployProblem(title: "The image cannot be pulled", detail: "\($0[1] ?? "") is private or does not exist.", fix: from) }),
-        (#"^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)"#, { DeployProblem(title: "\($0[1] ?? "The registry") refused the saved password", fix: registries) }),
+        (#"^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.,]?(?:\s|$)"#, { DeployProblem(title: "\($0[1].map(Deployment.registry) ?? "The registry") refused the saved password", fix: registries) }),
         (#"^pull image: (\S+) has no build for this server's processor"#, { DeployProblem(title: "The image does not run on this server's processor", detail: "\($0[1] ?? "") has no build for it.", fix: from) }),
         (#"^pull image: (?:there is no image|pull) (\S+?):? [\s\S]*(?:: not found|manifest unknown)"#, { DeployProblem(title: "There is no \(Deployment.imageName($0[1] ?? ""))", fix: from) }),
         (#"(?i)^pull image: pull (\S+): [\s\S]*(?:toomanyrequests|too many requests|rate limit)"#, { full(Deployment.registry($0[1] ?? "")) }),
         (#"^pull image: (.+?) limits how often images can be pulled"#, { full($0[1] ?? "") }),
         (#"^pull image: (?:pull \S+: )?(?:Error response from daemon: )?([\s\S]*)$"#, { DeployProblem(title: "The image cannot be pulled", detail: sentence($0[1])) }),
+        (#"(?i)^pre-deploy command [\s\S]*exec:? "?(?:/bin/)?sh"?(?: failed)?: .*(?:no such file|not found)"#, { _ in
+            DeployProblem(title: "This image has no shell, so it cannot run a pre-deploy command", fix: prepare)
+        }),
         (#"^pre-deploy command exited with code (\d+)(?:; it last printed: ([\s\S]+))?"#, { m in
             DeployProblem(title: "The pre-deploy command failed", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: fix(of: m[2]) ?? prepare)
         }),
@@ -359,21 +412,32 @@ extension Deployment {
         (#"^server offline: the (?:server|node) holding this service's volume is offline"#, { _ in DeployProblem(title: "The server its volume is on does not answer", fix: .servers) }),
         (#"^server offline: ([\s\S]*)$"#, { DeployProblem(title: "No server could take it", detail: sentence($0[1]), fix: .servers) }),
         (#"^(?:deployment failed: )?(?:container was killed: )?out of memory"#, { _ in DeployProblem(title: "It ran out of memory", fix: memory) }),
+        (#"(?i)^deployment failed: [\s\S]*exec:? "?(?:/bin/)?sh"?(?: failed)?: .*(?:no such file|not found)"#, { _ in
+            DeployProblem(title: "This image has no shell, so it cannot run a start command", fix: start)
+        }),
+        (#"^deployment failed: container exited with code 0\b"#, { _ in DeployProblem(title: "It finished at once", detail: "Nothing in it keeps running.", fix: command) }),
         (#"^deployment failed: container exited with code (\d+)(?:; it last printed: ([\s\S]+))?"#, { m in
             DeployProblem(title: "It stopped while starting", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: fix(of: m[2]) ?? (m[1] == "127" ? start : nil))
         }),
+        (#"^(?:deployment failed: )?the container could not start: ([\s\S]*)$"#, { DeployProblem(title: "The container could not start", detail: sentence($0[1])) }),
         (#"^deployment failed: the container crashed (\d+) times while starting(?:; (?:it last printed: ([\s\S]+)|check the deploy logs))?"#, { m in
             DeployProblem(title: "It keeps stopping while it starts", detail: m[2] == nil ? "\(m[1] ?? "Several") times in a row." : nil, line: m[2], fix: fix(of: m[2]))
         }),
         (#"^deployment failed: not healthy before timeout: health check (\S+) returned (\d+)(?:; it last printed: ([\s\S]+))?"#, {
             DeployProblem(title: "It never passed its health check", detail: "\($0[1] ?? "") answered \($0[2] ?? "").", line: $0[3], fix: check)
         }),
+        (#"^deployment failed: not healthy before timeout: health check \S+ Get [^;]*?:(\d+): connect: connection refused(?:; it last printed: ([\s\S]+))?"#, {
+            DeployProblem(title: "Nothing answers on port \($0[1] ?? "")", line: $0[2], fix: port)
+        }),
         (#"^deployment failed: not healthy before timeout: health check (\S+?):? ([\s\S]*?)(?:; it last printed: ([\s\S]+))?$"#, { m in
             let why = m[2] ?? "", refused = has("refused", why)
             return DeployProblem(title: "Nothing answered at \(m[1] ?? "")",
                                  detail: refused ? "Nothing listens on its port." : has("timeout|deadline", why, ignoresCase: true) ? "It took too long." : sentence(why), line: m[3], fix: refused ? port : check)
         }),
-        (#"^deployment failed: not healthy before timeout: port (\d+) is not accepting[^;]*(?:; it last printed: ([\s\S]+))?"#, { DeployProblem(title: "Nothing answers on port \($0[1] ?? "")", line: $0[2], fix: port) }),
+        (#"^deployment failed: not healthy before timeout: port (\d+) is not accepting[^;]*(?:; it listens on ([\d, ]+))?(?:; it last printed: ([\s\S]+))?"#, { m in
+            let there = m[2]?.trimmingCharacters(in: .whitespaces), first = there.flatMap { Int($0.prefix { $0.isNumber }) }
+            return DeployProblem(title: "Nothing answers on port \(m[1] ?? "")", detail: there.map { "It listens on \($0)." }, line: m[3], fix: first.map { .port($0) } ?? port)
+        }),
         (#"^deployment failed: not healthy before timeout: health command exited with code (\d+)(?:: ([\s\S]+))?"#, { m in
             DeployProblem(title: "It never passed its health check", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: check)
         }),
@@ -481,24 +545,14 @@ struct DeploySetting: Identifiable, Equatable {
 }
 
 extension Deployment {
-    /// Whether it ran with the settings the service has now, so that putting it back and redeploying it
-    /// are the same; nil while today's are not read.
-    func sameSettings(_ now: JSONValue?) -> Bool? {
-        guard let config, let now else { return nil }
-        func rest(_ value: JSONValue) -> JSONValue { var value = value; value["source"] = .null; return value }
-        return rest(config) == rest(now)
-    }
-
     /// The settings it ran with that were not left to Servera, or are not today.
     func settings(_ now: JSONValue?) -> [DeploySetting] {
-        /// What it means that a setting was left alone, where that has a word.
-        let alone = ["deploy.replicas": "1", "deploy.restartPolicy": "on failure", "build.builder": "automatic"]
         let then = Self.named(config ?? .null), today = Self.named(now ?? config ?? .null)
         return zip(then, today).compactMap { then, today in
             let name = ChangeWords.label(then.path)
             if then.value == today.value { return then.value.isEmpty ? nil : DeploySetting(name: name, value: then.value) }
-            let unset = alone[then.path] ?? "not set"
-            return DeploySetting(name: name, value: then.value.isEmpty ? upper(unset) : then.value, now: today.value.isEmpty ? unset : today.value)
+            let unset = ChangeWords.unset(then.path)
+            return DeploySetting(name: name, value: then.value.isEmpty ? unset : then.value, now: today.value.isEmpty ? unset.prefix(1).lowercased() + unset.dropFirst() : today.value)
         }
     }
 

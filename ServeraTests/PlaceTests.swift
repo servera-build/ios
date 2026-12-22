@@ -157,8 +157,8 @@ struct PlaceTests {
         let pane = try place("/settings/tokens")
         #expect(pane.fartherOnPhone?.pane == .you)
         #expect(pane.fartherOnPhone?.fartherOnPhone == Place(home: .settings))
-        let section = try place("\(Self.at)?service=\(Self.service)&section=networking")
-        #expect(section.fartherOnPhone?.service == Self.service && section.fartherOnPhone?.section == nil)
+        // The settings of a service are one page: a part of them is no step.
+        #expect(try place("\(Self.at)?service=\(Self.service)&section=networking").fartherOnPhone?.distance == 1)
         #expect(try place("\(Self.at)/settings/access").fartherOnPhone == Place(project: Self.project, projectPlace: .settings))
     }
     #endif

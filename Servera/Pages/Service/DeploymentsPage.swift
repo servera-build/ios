@@ -10,7 +10,7 @@ struct DeploymentsPage: View {
     @Environment(LiveChanges.self) private var live: LiveChanges?
     @State private var list: [Deployment]?
     @State private var failure: String?
-    @State private var today: JSONValue?
+    @State private var asking: Deployment?
     @State private var people = DeployPeople()
     /// The ones before the newest thirty, a page at a time, once someone asks for them.
     @State private var older: [Deployment] = []
@@ -34,22 +34,19 @@ struct DeploymentsPage: View {
                     let lead = list.first { [.active, .crashed].contains($0.status) } ?? list.first
                     // The same image or commit again, by another person or in another way: that tells the rows apart.
                     // By who it was, not by their name, which may still be on its way.
-                    let ways = Dictionary(grouping: list) { $0.title($0.triggeredBy?.uuidString) }.mapValues { Set($0.map { $0.who($0.triggeredBy?.uuidString) }).count }
+                    let ways = Dictionary(grouping: list) { $0.title($0.triggeredBy?.uuidString, among: list) }.mapValues { Set($0.map { $0.who($0.triggeredBy?.uuidString) }).count }
                     let last = list.brokenNow
                     // Once its change was put back, a failure is past without another deployment.
                     let broken = last?.status == .skipped || item.condition.is == "down" || item.condition.lastFailed == true ? last?.id : nil
                     Ticking(every: list.contains(where: \.inProgress) ? 1 : 30) { now in
-                        // Of several from one day long past only the clock tells which was which.
-                        let days = Dictionary(grouping: list.filter { now.timeIntervalSince($0.createdAt) > 86400 }) { Format.ago($0.createdAt, now: now) }.mapValues(\.count)
                         Pane {
                             if list.isEmpty { empty }
                             ForEach(list) { d in
-                                let person = people.name(d, session: session), title = d.title(person), ago = Format.ago(d.createdAt, now: now)
-                                DeploymentRow(deployment: d, title: title, who: ways[d.title(d.triggeredBy?.uuidString), default: 1] > 1 ? d.who(person) : nil, broken: d.id == broken,
-                                              at: days[ago, default: 0] > 1 ? Format.dayTime(d.createdAt) : ago, now: now) {
+                                let person = people.name(d, session: session), title = d.title(person, among: list)
+                                DeploymentRow(deployment: d, word: d.word(in: item), title: title, who: ways[d.title(d.triggeredBy?.uuidString, among: list), default: 1] > 1 ? d.who(person) : nil, broken: d.id == broken, now: now) {
                                     route.open(deployment: d.id)
                                 } menu: {
-                                    DeploymentItems(project: project, item: item, deployment: d, newest: d.id == lead?.id, today: today, anyway: d.canGoAnyway(list)) { started in
+                                    DeploymentItems(project: project, item: item, deployment: d, newest: d.id == lead?.id, anyway: d.canGoAnyway(list), asking: $asking) { started in
                                         begin(started)
                                         withAnimation(.panel) { scroll.scrollTo("top", anchor: .top) }
                                     }
@@ -77,7 +74,7 @@ struct DeploymentsPage: View {
                 await LiveChanges.wait(live, seconds: list?.contains(where: \.inProgress) == true ? 2 : 10, project: project.id)
             }
         }
-        .task(id: item.pending) { today = try? await project.client.get("/services/\(item.id.uuidString)/config", query: project.query) }
+        .putsBack($asking, of: item, in: project, began: begin)
     }
 
     @ViewBuilder
@@ -101,7 +98,7 @@ struct DeploymentsPage: View {
     private func begin(_ started: Deployment) {
         guard let list, !list.contains(where: { $0.id == started.id }) else { return }
         var started = started
-        // The same code again: its title does not turn from a commit into "Redeployed" a moment later.
+        // The same code again: its title does not turn from a commit into "Redeploy" a moment later.
         if started.changes == nil, ["redeploy", "rollback"].contains(started.trigger) { started.changes = DeploymentChanges(code: false, settings: [], variables: nil) }
         self.list = [started] + list
     }
@@ -121,7 +118,9 @@ struct DeploymentsPage: View {
                                                                   query: project.query.merging(["limit": String(Self.page), "before": last.id.uuidString]) { $1 })
             guard service == item.id else { return }
             olderFailure = nil
-            hasOlder = more.count == Self.page
+            // An installation that knows no "before" gives the newest again.
+            let known = Set(rows?.map(\.id) ?? [])
+            hasOlder = more.count == Self.page && more.contains { !known.contains($0.id) }
             keep(more)
             await people.load(for: more, project: project, session: session)
         } catch is CancellationError {
@@ -148,11 +147,11 @@ struct DeploymentsPage: View {
 /// line says why it failed, or who, where another row reads the same.
 private struct DeploymentRow<Items: View>: View {
     let deployment: Deployment
+    let word: Word
     let title: String
     let who: String?
     /// It failed or was held back, and nothing has mended that yet.
     let broken: Bool
-    let at: String
     let now: Date
     let open: () -> Void
     @ViewBuilder let menu: Items
@@ -168,8 +167,11 @@ private struct DeploymentRow<Items: View>: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(size.isAccessibilitySize ? 5 : wide ? 1 : 2)
                         if !wide { when(failed: problem != nil).type(.caption) }
-                        if let problem {
-                            Text(problem.reason).type(.caption).foregroundStyle(broken ? problem.tone.ink : .fgMuted).lineLimit(size.isAccessibilitySize ? 6 : 2)
+                        // Why it failed, what it waits for, or else who made it.
+                        if let reason = d.reason {
+                            Text(reason).type(.caption).foregroundStyle(broken ? (problem?.tone ?? .danger).ink : .fgMuted).lineLimit(size.isAccessibilitySize ? 6 : 2)
+                        } else if let waits = d.waitsFor {
+                            Text(waits).type(.caption).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(1)
                         } else if let who, wide || who != "Deployed" {
                             Text(who).type(.caption).foregroundStyle(.fgMuted).lineLimit(1)
                         }
@@ -204,11 +206,11 @@ private struct DeploymentRow<Items: View>: View {
 
     /// "Live · 48 min ago", "Building · 0:42": when, after its word where the word says something.
     private func when(failed: Bool) -> Text {
-        let d = deployment, word = d.word
+        let d = deployment
         if word.busy { return Text("\(word.label) · \(Format.stopwatch(now.timeIntervalSince(d.runningSince)))").monospacedDigit().foregroundStyle(.warning) }
-        let ago = Text(at).monospacedDigit().foregroundStyle(.fgMuted)
+        let ago = Text(Format.ago(d.createdAt, now: now)).monospacedDigit().foregroundStyle(.fgMuted)
         if d.status == .active { return Text("\(Text(word.label).foregroundStyle(.fg))\(Text(" · ").foregroundStyle(.fgMuted))\(ago)") }
-        if !failed, [.cancelled, .skipped].contains(d.status) || d.wasStopped { return Text("\(Text("\(word.label) · ").foregroundStyle(.fgMuted))\(ago)") }
+        if !failed, [.cancelled, .skipped].contains(d.status) || word == Words.service("stopped") { return Text("\(Text("\(word.label) · ").foregroundStyle(.fgMuted))\(ago)") }
         return ago
     }
 }

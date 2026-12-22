@@ -21,9 +21,9 @@ enum SettingCheck {
         }
     }
 
+    /// As Add reads it: its page or the command that pulls it names an image too.
     static func image(_ text: String) -> String? {
-        text.isEmpty || text.wholeMatch(of: /[a-zA-Z0-9][a-zA-Z0-9._\/:@-]*/) != nil ? nil
-            : "An image has a name like ghcr.io/owner/app:1.2, without spaces."
+        text.isEmpty || AddUnderstand.readImage(text) != nil ? nil : "An image has a name like ghcr.io/owner/app:1.2, in lower case."
     }
 
     static func user(_ text: String) -> String? {
@@ -51,12 +51,18 @@ enum SettingCheck {
         return text.allSatisfy { $0 == "/" } || text.split(separator: "/").contains("..") ? "Use a folder of its own, like /data." : nil
     }
 
-    /// A domain as it was meant, when an address was pasted: "https://shop.acme.dev/cart" is shop.acme.dev.
-    static func asDomain(_ text: String) -> String {
-        var name = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacing(/^[a-z]+:\/\//, with: "")
-        name = name.replacing(/[\/:?#].*$/, with: "")
-        return name.hasSuffix(".") ? String(name.dropLast()) : name
+    /// A domain and a port as they were meant, when an address was pasted: "https://shop.acme.dev:8080/cart".
+    static func address(_ text: String) -> (hostname: String, port: String?) {
+        let rest = text.trimmingCharacters(in: .whitespacesAndNewlines).replacing(/^[a-zA-Z]+:\/\//, with: "")
+        guard let read = rest.prefixMatch(of: /([^\/:?#]*)(?::(\d+)(?=[\/?#]|$))?/) else { return ("", nil) }
+        let typed = read.1.lowercased().replacing(/\.$/, with: "")
+        // "müller.de" is stored as DNS has it: "xn--mller-kva.de".
+        let hostname = typed.allSatisfy(\.isASCII) ? typed : URLComponents(string: "http://\(typed)")?.encodedHost ?? typed
+        return (hostname, read.2.map(String.init))
     }
+
+    /// Whether an address says how it is opened: the port in it is then the visitor's, not the service's.
+    static func hasScheme(_ text: String) -> Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).prefixMatch(of: /[a-zA-Z]+:\/\//) != nil }
 
     static func domain(_ text: String) -> String? {
         text.isEmpty || text.wholeMatch(of: /(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]/) != nil ? nil

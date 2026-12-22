@@ -171,9 +171,13 @@ struct WorkButton: View {
         working = true
         // What went wrong before is being tried again.
         toasts?.forgetFailures()
+        let pressed = Date.now
         Task {
             do {
                 try await (latest.action ?? action)()
+                // A server beside one answers within a double click, whose second press is not for the next work.
+                let rest = Motion.doubleClick - Date.now.timeIntervalSince(pressed)
+                if rest > 0 { try? await Task.sleep(for: .seconds(rest)) }
                 working = false
                 if done != nil {
                     withAnimation(.surface) { finished = true }

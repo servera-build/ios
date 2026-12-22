@@ -115,7 +115,7 @@ struct SearchDialog: View {
             let project = model.open(at.project)
             guard let item = project.item(at.service) else { return project.services == nil && project.failure == nil && !project.gone ? nil : [] }
             let role = session.workspaces.first { $0.id == model.project(at.project)?.workspaceId }?.role
-            return ServiceAction.of(item, admin: role == "owner" || role == "admin", viewer: role == "viewer").map { .init(action: $0, label: $0.label(item)) }
+            return ServiceAction.of(item, admin: role == "owner" || role == "admin", viewer: role == "viewer", running: project.runs(item)).map { .init(action: $0, label: $0.label(item)) }
         }
         return w
     }

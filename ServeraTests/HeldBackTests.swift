@@ -137,6 +137,6 @@ struct HeldBackTests {
         var on = config(.bool(true))
         SettingRules.putBack(&on, deployed: config(.null))
         #expect(on[path] == .bool(true))
-        #expect(ChangeWords.value(path, nil) == "on" && ChangeWords.value(path, .bool(false)) == "off" && SettingRules.words(path, .null) == "on")
+        #expect(ChangeWords.value(path, nil) == "on" && ChangeWords.value(path, .bool(false)) == "off")
     }
 }

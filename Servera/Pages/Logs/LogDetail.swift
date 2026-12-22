@@ -178,8 +178,8 @@ struct LineDetail: View {
     private static let each = 5, reads = 50
 
     private var message: [LogRecord] {
-        // Among the lines of its service alone it is whole; the list may have lines of others in between.
-        let alone = read.firstIndex { $0.id == id }.map { Array(near[read.message(at: $0)]) } ?? []
+        // Among all the lines of its service it is whole; the list may show only those that were searched for.
+        let alone = read.firstIndex { $0.id == id }.map { read.message(at: $0).map { near[$0] } } ?? []
         let found = alone.count > listed.count ? alone : listed
         return source.service != nil && found.first?.service != source.service ? [] : found
     }

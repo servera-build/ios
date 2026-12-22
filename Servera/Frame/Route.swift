@@ -109,13 +109,15 @@ final class Route {
         }
     }
 
-    func open(service id: UUID, at place: ServicePlace = .overview, section: String? = nil) {
+    func open(service id: UUID, at place: ServicePlace = .overview, section: String? = nil, target: String? = nil) {
         go { p in
             p.leaveService()
             p.projectPlace = .services
             p.service = id
             p.servicePlace = place
             p.section = section
+            // The row of the pane that lights up.
+            if let target { p.asked.requests = target }
         }
     }
 

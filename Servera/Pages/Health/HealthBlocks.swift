@@ -271,10 +271,11 @@ struct LogTail: View {
 
     /// A frame of a stack trace shares the red of what it goes on from.
     private var failing: [Bool] {
-        var mark: LogLayout.Mark = [], last: LogView.Line?
+        var mark: LogLayout.Mark = [], last: LogView.Line?, lasts: [String: (LogView.Line, LogLayout.Mark)] = [:]
         return rows.map { row in
-            mark = LogLayout.mark(row.line, after: last, mark)
+            mark = LogLayout.mark(row.line, after: last, mark, own: row.line.place.flatMap { lasts[$0] })
             last = row.line
+            if let place = row.line.place { lasts[place] = (row.line, mark) }
             return marks && mark.contains(.fails)
         }
     }

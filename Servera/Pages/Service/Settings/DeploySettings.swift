@@ -129,8 +129,8 @@ private struct HealthCheckDialog: View {
     var body: some View {
         let path = path.trimmingCharacters(in: .whitespaces), command = command.trimmingCharacters(in: .whitespacesAndNewlines).replacing(/\s*\n\s*/, with: " ")
         let checkTimeout = SettingCheck.whole(1...3600)
-        let ready = checkTimeout(timeout) == nil && (kind != .path || !path.isEmpty && SettingCheck.httpPath(path) == nil) && (kind != .command || !command.isEmpty)
-        SettingForm("Health Check", text: "A new deployment gets the traffic once it passes.", ready: ready) {
+        SettingForm("Health Check", text: "A new deployment gets the traffic once it passes.", ready: kind == .automatic || !(kind == .path ? path : command).isEmpty,
+                    wrong: checkTimeout(timeout) != nil || kind == .path && SettingCheck.httpPath(path) != nil) {
             let kind = kind, timeout = Double(timeout), liveness = kind != .automatic && liveness
             try await settings.save {
                 $0["deploy.healthcheckPath"] = kind == .path ? .string(path) : .null
@@ -149,10 +149,10 @@ private struct HealthCheckDialog: View {
                     .type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
             case .path:
                 FormInput(label: "Path", text: $path, prompt: "/health", mono: true, hint: "It passes when it answers with a 2xx or a redirect within 5 seconds.",
-                          focusesFirst: true, check: { SettingCheck.httpPath($0.trimmingCharacters(in: .whitespaces)) }, patient: true)
+                          focusesFirst: true, check: SettingCheck.httpPath, wants: "Enter a path, like /health", patient: true)
             case .command:
                 FormInput(label: "Command", text: $command, prompt: "curl -fsS localhost:3000/health", mono: true, long: true,
-                          hint: "Runs in the container. It passes when it exits with 0 within 10 seconds.", focusesFirst: true)
+                          hint: "Runs in the container. It passes when it exits with 0 within 10 seconds.", focusesFirst: true, wants: "Enter a command")
             }
             FormInput(label: "Give up after", text: $timeout, prompt: "300", unit: "s", keys: .number, check: checkTimeout)
             if kind != .automatic {
@@ -171,9 +171,10 @@ private struct ScheduleSetting: View {
     @State private var open = false
 
     var body: some View {
-        let schedule = settings["deploy.cronSchedule"].string ?? "", preset = Schedule.preset(schedule)
-        SettingRow("Cron schedule", waiting: settings.waiting("deploy.cronSchedule"), value: schedule.isEmpty ? "None" : preset ?? schedule,
-                   mono: !schedule.isEmpty && preset == nil, action: settings.canEdit ? { open = true } : nil)
+        let schedule = (settings["deploy.cronSchedule"].string ?? "").trimmingCharacters(in: .whitespaces), said = Schedule.said(schedule)
+        SettingRow("Cron schedule", waiting: settings.waiting("deploy.cronSchedule"),
+                   note: said == nil || Schedule.preset(schedule) != nil ? nil : schedule, monoNote: true,
+                   value: schedule.isEmpty ? "None" : said ?? schedule, mono: !schedule.isEmpty && said == nil, action: settings.canEdit ? { open = true } : nil)
             .anchored("deploy.cronSchedule")
             .dialog(isPresented: $open) { CronDialog(stored: schedule).environment(settings) }
     }
@@ -194,9 +195,9 @@ private struct CronDialog: View {
     }
 
     var body: some View {
-        let text = schedule.trimmingCharacters(in: .whitespaces)
-        let next = Schedule.next(text, after: opened).map { "Next run \(Format.dayTime($0)) your time, \(Format.ago($0, now: opened))" }
-        SettingForm("Cron Schedule", text: "It starts at these times and exits when its work is done, instead of staying up.", ready: Schedule.isValid(text),
+        let text = schedule.trimmingCharacters(in: .whitespaces), next = Schedule.nextRuns(text, now: opened)
+        let form = "Use five fields for minute, hour, day, month and weekday, like 30 6 * * 1-5."
+        SettingForm("Cron Schedule", text: "It starts at these times and exits when its work is done, instead of staying up.", wrong: !Schedule.isValid(text),
                     removal: stored.isEmpty ? nil : ("Remove Schedule", { try await save("") })) {
             try await save(text)
         } fields: {
@@ -207,8 +208,8 @@ private struct CronDialog: View {
                 }), options: Cron.presets.map { (value: $0.1, label: Schedule.preset($0.1) ?? $0.0) } + [("", "Custom")], asField: true)
             }
             if custom {
-                FormInput(label: "Cron expression", text: $schedule, prompt: "30 6 * * 1-5", mono: true, hint: next ?? "Minute, hour, day, month and weekday, in UTC.", focusesFirst: true,
-                          check: { Schedule.isValid($0) ? nil : "Use five fields for minute, hour, day, month and weekday, like 30 6 * * 1-5." }, patient: true)
+                FormInput(label: "Cron expression", text: $schedule, prompt: "30 6 * * 1-5", mono: true, hint: next.map { "In UTC. \($0)" } ?? "Minute, hour, day, month and weekday, in UTC.", focusesFirst: true,
+                          check: { Schedule.isValid($0) ? nil : form }, wants: form, patient: true)
             }
         }
     }
@@ -237,6 +238,26 @@ enum Schedule {
     static func preset(_ schedule: String) -> String? {
         Cron.presets.first { $0.1 == schedule.trimmingCharacters(in: .whitespaces) }.map { $0.0.contains(":") ? "\($0.0) UTC" : $0.0 }
     }
+
+    /// A preset's name, or the words for one's own; nil for one that has none and is told as it is written.
+    static func said(_ schedule: String) -> String? {
+        if let name = preset(schedule) { return name }
+        let words = words(schedule)
+        return schedule.isEmpty || words.hasPrefix(schedule) ? nil : words.prefix(1).uppercased() + words.dropFirst()
+    }
+
+    /// The next two times it runs: "Next at 18:00, then tomorrow at 06:00, in your time."
+    static func nextRuns(_ schedule: String, now: Date) -> String? {
+        guard let first = next(schedule, after: now) else { return nil }
+        let second = next(schedule, after: first).map { ", then \(BackupTime.ahead($0, now: now))" } ?? ""
+        return "Next \(BackupTime.ahead(first, now: now))\(second), in your time."
+    }
+
+    /// The words the server takes for one, written as it takes them.
+    private static let named = [
+        "@hourly": "0 * * * *", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@weekly": "0 0 * * 0",
+        "@monthly": "0 0 1 * *", "@yearly": "0 0 1 1 *", "@annually": "0 0 1 1 *",
+    ]
 
     /// As people say it: "every 15 minutes", "Mondays at 03:00 UTC". One that has no short words is itself.
     static func words(_ schedule: String) -> String {
@@ -270,7 +291,7 @@ enum Schedule {
         return itself
     }
 
-    /// Whether it can be a schedule. Those the server reads in another way ("@hourly") are left to it.
+    /// Whether it can be a schedule. Those only the server reads ("@every 90m") are left to it.
     static func isValid(_ schedule: String) -> Bool {
         let schedule = schedule.trimmingCharacters(in: .whitespaces)
         return ["@", "TZ=", "CRON_TZ="].contains(where: schedule.hasPrefix) || read(schedule) != nil
@@ -293,7 +314,7 @@ enum Schedule {
     }
 
     private static func read(_ schedule: String) -> [Allowed]? {
-        let parts = schedule.lowercased().split(whereSeparator: \.isWhitespace)
+        let text = schedule.trimmingCharacters(in: .whitespaces), parts = (named[text] ?? text).lowercased().split(whereSeparator: \.isWhitespace)
         guard parts.count == fields.count else { return nil }
         let all = zip(parts, fields).compactMap { allowed(String($0), $1.range, $1.names) }
         return all.count == fields.count ? all : nil

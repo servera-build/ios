@@ -24,6 +24,7 @@ extension AddModel {
         case .language(let schedule): language(schedule: schedule)
         case .starter(let runtime): starter(runtime)
         case .cron: cron
+        case .command(let image): command(image)
         case .when(let job): when(job)
         case .compose: composeView
         case .prompt: promptView
@@ -65,7 +66,10 @@ extension AddModel {
 
     private func items(_ found: AddFound) -> [AddItem] {
         switch found {
-        case .choice(let choice): return [self.choice(choice)]
+        case .choice(let choice):
+            var item = self.choice(choice)
+            if choice == .cron { item.hint = AddSchedule.read(said).map { $0.utc ? "\($0.name) UTC" : $0.name } }
+            return [item]
         case .repo(let ref, let known):
             return [AddItem(id: "repo:\(ref.repo)", mark: .provider(known?.host ?? AddGit.provider(ref.repo)), verb: "Deploy", name: AddGit.label(ref.repo), hint: Self.within(ref),
                             end: known?.pushedAt.map { .text(Format.ago($0)) }, act: .work { try await self.pick(ref, known: known, .app) }, ahead: { self.peek(ref, known: known) })]
@@ -303,22 +307,36 @@ extension AddModel {
     }
 
     private var cron: AddView {
-        let list = repos.data ?? []
+        let list = repos.data ?? [], found = AddFind.repos(list, said)
         var items: [AddItem] = []
         if typed.isEmpty { items.append(AddItem(id: "function", mark: .choice(.function), name: "A New Function…", act: .now { self.go(.language(schedule: true)) })) }
         items += links(.cron)
-        for case .image(let image) in AddUnderstand.read(said) { items.append(AddItem(id: "image:\(image)", mark: .image(image), name: image, act: .now { self.go(.when(.image(image))) })) }
+        // One word is a repository before it is an image.
+        if let image = AddUnderstand.readImage(said), AddUnderstand.isImage(image) || (found.isEmpty && !repos.pending) {
+            items.append(AddItem(id: "image:\(image)", mark: .image(image), name: image, act: .now { self.go(.command(image)) }))
+        }
         let known = Set(items.map(\.id))
-        items += AddFind.repos(list, said).map { item($0, .cron) }.filter { !known.contains($0.id) }
+        items += found.map { item($0, .cron) }.filter { !known.contains($0.id) }
         if typed.isEmpty, !repos.pending, list.isEmpty { items.append(AddItem(id: "git", mark: .choice(.git), name: "A Git Repository…", act: .now { self.go(.git(.cron)) })) }
-        return AddView(ask: "What should run?", items: items, waiting: repos.pending)
+        return AddView(ask: "What should run? Repository or image", items: items, waiting: repos.pending)
     }
 
-    /// Schedules are UTC, as the server runs them; the hour on the person's own clock stands beside.
+    /// An image that does one thing has it as its own command; most need to be told.
+    private func command(_ image: String) -> AddView {
+        let command = typed
+        return AddView(ask: "Which command?", items: [
+            AddItem(id: "command", mark: .image(image), verb: command.isEmpty ? nil : "Run", name: command.isEmpty ? "The Image’s Own Command" : command,
+                    act: .now { self.go(.when(.image(image, command: command.isEmpty ? nil : command))) }),
+        ])
+    }
+
+    /// What is said in words is meant by the person's own clock; what is written for cron is UTC, as the
+    /// server runs it. A schedule that was said at the very beginning is offered first.
     private func when(_ job: AddJob) -> AddView {
-        let schedules = typed.isEmpty ? AddSchedule.presets : [AddSchedule.read(said)].compactMap { $0 }
+        let read = AddSchedule.read(typed.isEmpty ? trail[0].text : said)
+        let schedules = [read].compactMap { $0 } + (typed.isEmpty ? AddSchedule.presets().filter { $0.cron != read?.cron } : [])
         return AddView(ask: "When? For example, weekdays at 8", items: schedules.map { s in
-            AddItem(id: s.cron, name: s.name, hint: s.hasTime ? "UTC\(s.local().map { ", \($0) here" } ?? "")" : nil, end: s.name == s.cron ? nil : .code(s.cron), act: .work { try await self.makeJob(job, s.cron) })
+            AddItem(id: s.cron, name: s.name, hint: s.hint(), act: .work { try await self.makeJob(job, s.cron) })
         }, note: schedules.isEmpty ? .init(text: "Say it as “every 10 minutes”, “mondays at 9” or in cron’s own five fields") : nil)
     }
 

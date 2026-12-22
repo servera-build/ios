@@ -239,12 +239,8 @@ final class DropRun {
         begun[serviceID] = deployment.id
     }
 
-    private func configure(_ serviceID: UUID, _ environmentID: UUID, _ change: (inout JSONValue) -> Void) async throws {
-        let path = "/services/\(serviceID.uuidString)/config"
-        let query = ["environment": environmentID.uuidString]
-        var config: JSONValue = try await client.get(path, query: query)
-        change(&config)
-        try await client.send("PUT", path, query: query, body: config)
+    private func configure(_ serviceID: UUID, _ environmentID: UUID, _ change: @MainActor (inout JSONValue) -> Void) async throws {
+        try await client.changeConfig(of: serviceID, query: ["environment": environmentID.uuidString], change)
     }
 
     /// Packs the service's files off the main thread, then sends them; the upload starts its deploy.

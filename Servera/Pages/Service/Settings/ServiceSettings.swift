@@ -1,17 +1,16 @@
 import SwiftUI
 
-/// The panes of a service's settings, by the names their addresses have. A database has so few
-/// settings that they are one page: the first.
-enum SettingPane: String, CaseIterable, Identifiable {
-    case general, source, networking, deploy, scale, alerts
+/// The parts of an app's settings, in their order down the page, by the names their addresses have. A
+/// database's page has its own.
+enum SettingPart: String, CaseIterable, Identifiable {
+    case source, networking, deploy, scale, alerts
     var id: Self { self }
     /// Not Deploy: that is what the button beside it does.
     var label: String { self == .deploy ? "Running" : rawValue.capitalized }
+    /// What it is called on its page, apart from the rows.
+    var anchor: String { "part:\(rawValue)" }
 
-    /// The name of the pane an address asks for, for the bar.
-    static func title(_ section: String) -> String { of("app", section).pane.label }
-
-    /// Where a database's one page has what is a pane of its own for an app.
+    /// Where a database's one page has what is a part of its own for an app.
     private static let inDatabase = ["database": "version", "networking": "public", "scale": "server", "storage": "volume", "alerts": "alerts"]
 
     /// Settings that are changed together, in a dialog behind one row or as one choice.
@@ -23,15 +22,15 @@ enum SettingPane: String, CaseIterable, Identifiable {
         "build.staticDir": "build.builder", "build.spaFallback": "build.builder",
     ]
 
-    /// Where an address leads (?section=networking&target=private): the pane, and the row in it to show.
-    /// The names Settings had for its sections while it was one long page work too.
-    static func of(_ kind: String, _ section: String?, target: String? = nil) -> (pane: SettingPane, row: String?) {
+    /// Where an address leads (?section=networking&target=private): the part, or none for the page itself,
+    /// and the row to light. What the parts were called before leads there too.
+    static func of(_ kind: String, _ section: String?, target: String? = nil) -> (part: SettingPart?, row: String?) {
         let row = target.map { together[$0] ?? $0 }
-        if section == "danger" { return (.general, row ?? "delete") }
-        if kind == "database" { return (.general, row ?? section.flatMap { inDatabase[$0] }) }
+        if section == "danger" { return (nil, row ?? "delete") }
+        if kind == "database" { return (nil, row ?? section.flatMap { inDatabase[$0] }) }
         if section == "storage" { return (.scale, row ?? "volume") }
         if section == "build" { return (.source, row ?? "build.builder") }
-        return (section.flatMap(SettingPane.init) ?? .general, row)
+        return (section.flatMap(SettingPart.init), row)
     }
 }
 
@@ -48,8 +47,10 @@ final class ServiceSettings {
     let query: [String: String]
     /// The row an address led to, until it was shown.
     private(set) var target: String?
-    /// Brings a row into view.
-    @ObservationIgnored var scroll: (String) -> Void = { _ in }
+    /// The part an address led to, where it named no row.
+    private(set) var part: SettingPart?
+    /// Brings a row or a part into view.
+    @ObservationIgnored var scroll: (String, UnitPoint) -> Void = { _, _ in }
     private(set) var failure: String?
     private var saved: JSONValue?
     private var edits: [Edit] = []
@@ -67,8 +68,9 @@ final class ServiceSettings {
         query = project.query
     }
 
-    func show(_ row: String) { target = row }
-    func shown() { target = nil }
+    func show(_ row: String) { target = row; part = nil }
+    func show(_ part: SettingPart) { self.part = part; target = nil }
+    func shown() { target = nil; part = nil }
 
     var client: APIClient { project.client }
     var item: CanvasService { project.item(service) ?? held }
@@ -115,18 +117,18 @@ final class ServiceSettings {
     }
 
     /// Saves one change. The settings are stored whole, so changes are saved one after another, each
-    /// on what the server has then.
+    /// on what the server has then, also when somebody else saves another one at that moment.
     func save(_ change: @escaping Change) async throws {
         let edit = Edit(change: change), before = last
         edits.append(edit)
         let task = Task {
             _ = await before?.result
             defer { edits.removeAll { $0.id == edit.id } }
-            var config: JSONValue = try await client.get("\(path)/config", query: query)
-            change(&config)
-            SettingRules.clean(&config)
-            SettingRules.putBack(&config, deployed: deployed)
-            saved = try await client.call("PUT", "\(path)/config", query: query, body: config)
+            saved = try await client.changeConfig(of: service, query: query) { config in
+                change(&config)
+                SettingRules.clean(&config)
+                SettingRules.putBack(&config, deployed: self.deployed)
+            }
         }
         last = task
         try await Saving.hold { try await task.value }
@@ -148,7 +150,7 @@ final class ServiceSettings {
         guard let config, let deployed else { return nil }
         let waiting = paths.filter { !SettingRules.same(config, deployed, $0) }
         guard let first = waiting.first else { return nil }
-        return Self.notDeployed(waiting.count == 1 ? SettingRules.words(first, deployed[first]) : nil)
+        return Self.notDeployed(waiting.count == 1 ? ChangeWords.value(first, deployed[first]) : nil)
     }
 
     /// What the mark of a change says, with what runs now where that is one value.
@@ -175,13 +177,6 @@ enum SettingRules {
         "deploy.drainSeconds": "Draining", "deploy.overlapSeconds": "Overlap", "networking.port": "Port",
         "deploy.pageCheck": "Check pages before going live",
     ]
-
-    private static let units: [String: String] = [
-        "deploy.shmSizeMB": " MB", "deploy.healthcheckTimeout": "s", "deploy.drainSeconds": "s", "deploy.overlapSeconds": "s",
-        "deploy.resources.memoryMB": " MB", "deploy.resources.cpus": " vCPU",
-    ]
-
-    private static let switches: Set = ["source.autoDeploy", "source.waitForCI", "build.spaFallback", "deploy.liveness"]
 
     private static func unset(_ path: String, _ value: JSONValue) -> Bool {
         switch value {
@@ -210,19 +205,6 @@ enum SettingRules {
         (!isSet(a, path) && !isSet(b, path)) || a[path] == b[path]
     }
 
-    /// A setting's value in words; nil when it is not set.
-    static func words(_ path: String, _ value: JSONValue) -> String? {
-        if defaults[path] == .bool(true) { return isOn(path, value) ? "on" : "off" }
-        if switches.contains(path) { return value.bool == true ? "on" : "off" }
-        guard !unset(path, value) else { return nil }
-        switch value {
-        case .number(let n): return SettingCheck.plain(n) + (units[path] ?? "")
-        case .string(let text): return text
-        case .array(let list): return list.compactMap(\.string).joined(separator: ", ")
-        default: return nil
-        }
-    }
-
     /// A default that was edited and put back is written as the deployment has it (set to 10, or not
     /// set), so that it is no change. A switch that is on by itself is said to be on: the server takes
     /// silence for "leave it as it is".
@@ -243,7 +225,8 @@ enum SettingRules {
         let built = type == "repo" || type.isEmpty
         drop("source.repo", "source.branch", "source.watchPaths", unless: fromRepo)
         drop("source.rootDir", unless: fromRepo || built)
-        drop("source.image", unless: type == "image")
+        // What keeps an image up to date goes with the image: the next one was not asked about.
+        drop("source.image", "source.autoUpdate", unless: type == "image")
         let pushes = fromRepo && c["source.autoDeploy"].bool == true
         c["source.autoDeploy"] = .bool(pushes)
         drop("source.waitForCI", unless: pushes)

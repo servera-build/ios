@@ -48,7 +48,7 @@ struct ServiceStage: View {
         case .logs: ServiceLogsPage(project: project, item: item)
         case .variables: VariablesPage(project: project, item: item)
         case .settings where item.service.kind == "bucket": BucketSettingsPage(project: project, item: item)
-        case .settings: ServiceSettingsPage(project: project, item: item, section: place.section, pushed: pushed)
+        case .settings: ServiceSettingsPage(project: project, item: item, section: place.section)
         }
     }
 }

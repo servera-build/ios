@@ -25,6 +25,19 @@ struct FnFile: Codable, Sendable, Equatable, Hashable {
 /// PUT /services/{id}/code: every file of the function (a file left out is removed).
 struct FnPutCode: Encodable, Sendable {
     let files: [FnFile]
+    /// The bundle they were made from: when somebody saved another since, the answer is 412.
+    let base: String?
+}
+
+extension APIClient {
+    /// Saves a function's files, made from `base`. An older installation knows no base and refuses to be told one.
+    func save(code files: [FnFile], base: String?, of service: UUID, query: [String: String]) async throws -> FnCode {
+        let path = "/services/\(service.uuidString)/code", base = base.flatMap { $0.isEmpty ? nil : $0 }
+        do { return try await call("PUT", path, query: query, body: FnPutCode(files: files, base: base)) } catch let error as APIError
+            where base != nil && error.message?.contains(#"unknown field "base""#) == true {
+            return try await call("PUT", path, query: query, body: FnPutCode(files: files, base: nil))
+        }
+    }
 }
 
 /// POST /services/{id}/invoke: one request to the running function.
@@ -131,6 +144,9 @@ struct FnRequest: Equatable {
 @Observable
 final class FnDesk {
     var edits: [String: FnEdit] = [:]
+    /// The code the edits belong to: what they began with, or what was saved since and does not touch them.
+    /// It outlives a discard, which can be put back.
+    var base: FnCode?
     var open: String?
     var testing = false
     var request = FnRequest()
@@ -162,6 +178,20 @@ final class FnDesk {
             case .text(let text): before[path] != text
             }
         }.keys)
+    }
+
+    /// The edited files somebody else saved too, since the edits began: deployed as they are, theirs would be gone.
+    func clashes(_ stored: FnCode) -> [String] {
+        guard let base, base.bundle != stored.bundle else { return [] }
+        func at(_ files: [FnFile], _ path: String) -> String? { files.first { $0.path == path }?.content }
+        return changed(stored.files).filter { at(base.files, $0) != at(stored.files, $0) }.sorted()
+    }
+
+    /// The code is another one by now. What was saved is no edit any more; what is typed goes on from it,
+    /// unless somebody else changed the same file.
+    func follow(_ stored: FnCode) {
+        settle(stored.files)
+        if base?.bundle != stored.bundle, clashes(stored).isEmpty { base = stored }
     }
 
     /// Keeps only what still differs from what was saved.

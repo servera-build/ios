@@ -12,7 +12,7 @@ struct ImageSource: View {
         let running = newer.running(settings.item)
         Pane {
             TextSetting("source.image", prompt: "ghcr.io/owner/app:latest", check: { $0.isEmpty ? "It needs an image to run." : SettingCheck.image($0) }, mono: true,
-                        mark: AnyView(mark), menu: AnyView(menu(running)))
+                        mark: AnyView(mark), menu: AnyView(menu(running)), read: { AddUnderstand.readImage($0) ?? $0 })
             ImageUpdateSetting(newer: newer)
             AutoUpdateSetting()
             // A public image needs none; a private one without them says so in the deployment that fails (ADR 0050).

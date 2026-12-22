@@ -45,10 +45,14 @@ struct ProjAttention: Decodable, Sendable, Hashable {
     let detail: String?
     let tab: String
     let section: String?
+    /// The row of that section it is about.
+    var target: String?
     /// Only worth doing: it is in the list of the whole installation, not among what the service needs.
     var idea: Bool?
     /// A deleted service whose return mends it.
     var deleted: Gone?
+    /// The ports it listens on, where nothing answers on the one it is asked at.
+    var ports: [Int]?
 
     struct Gone: Decodable, Sendable, Hashable {
         let id: UUID
@@ -58,6 +62,7 @@ struct ProjAttention: Decodable, Sendable, Hashable {
     /// Where it is fixed, in words: the button that takes you there.
     var place: String {
         if tab == "variables" { return "Variables" }
+        if kind == "port" { return "Port" }
         if section == "networking" { return "Domains" }
         if section == "source" { return "Source" }
         return "Settings"
@@ -103,50 +108,6 @@ extension APIClient {
     /// The project's environments as they are now, previews included.
     func projDetail(_ projectID: UUID) async throws -> ProjDetail {
         try await get("/projects/\(projectID.uuidString)")
-    }
-}
-
-/// A setting's name and its values in words (lib/changes.ts), for change sets and Sync.
-enum ProjSetting {
-    private static let labels = [
-        "source.type": "Source", "source.repo": "Repository", "source.branch": "Branch", "source.rootDir": "Root directory",
-        "source.watchPaths": "Watch paths", "source.autoDeploy": "Deploy on push", "source.waitForCI": "Wait for CI",
-        "source.image": "Image", "build.builder": "Builder", "build.dockerfilePath": "Dockerfile path",
-        "build.buildCommand": "Build command", "build.staticDir": "Static directory", "build.spaFallback": "Single-page app fallback",
-        "deploy.startCommand": "Start command", "deploy.preDeployCommand": "Pre-deploy command",
-        "deploy.healthcheckPath": "Healthcheck path", "deploy.healthcheckTimeout": "Healthcheck timeout",
-        "deploy.healthcheckCommand": "Healthcheck command", "deploy.liveness": "Keep checking",
-        "deploy.restartPolicy": "Restart policy", "deploy.maxRestarts": "Maximum restarts", "deploy.replicas": "Replicas",
-        "deploy.cronSchedule": "Cron schedule", "deploy.resources.cpus": "CPU limit", "deploy.resources.memoryMB": "Memory limit",
-        "deploy.drainSeconds": "Draining", "deploy.overlapSeconds": "Overlap", "networking.port": "Port",
-        "deploy.pageCheck": "Check pages before going live",
-        "networking.aliases": "Private names",
-    ]
-    private static let units = [
-        "deploy.healthcheckTimeout": "s", "deploy.drainSeconds": "s", "deploy.overlapSeconds": "s",
-        "deploy.resources.memoryMB": " MB", "deploy.resources.cpus": " vCPU",
-    ]
-    private static let switches: Set<String> = ["source.autoDeploy", "source.waitForCI", "build.spaFallback", "deploy.liveness"]
-
-    static func label(_ path: String) -> String { labels[path] ?? path }
-
-    /// A value in words; nil when it is not set.
-    static func value(_ path: String, _ value: JSONValue?) -> String? {
-        // On when it is not set (ADR 0105).
-        if path == "deploy.pageCheck" { return value == .bool(false) ? "off" : "on" }
-        if switches.contains(path) { return value == .bool(true) ? "on" : "off" }
-        switch value ?? .null {
-        case .null: return nil
-        case .string(let s): return s.isEmpty ? nil : s
-        case .bool(let b): return b ? "on" : "off"
-        case .number(let n):
-            let text = n == n.rounded() ? String(Int(n)) : String(n)
-            return text + (units[path] ?? "")
-        case .array(let a): return a.map { $0.string ?? "\($0)" }.joined(separator: ", ")
-        case .object:
-            let data = (try? JSONEncoder().encode(value)) ?? Data()
-            return String(decoding: data, as: UTF8.self)
-        }
     }
 }
 

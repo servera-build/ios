@@ -70,6 +70,15 @@ struct CronRuns: View {
                 try? await Task.sleep(for: .seconds(pause))
             }
         }
+        // One that was just started or stopped is recorded a moment later.
+        .task(id: project.runsAsked) {
+            guard project.runsAsked > 0 else { return }
+            for pause in [0.2, 0.8] {
+                try? await Task.sleep(for: .seconds(pause))
+                if Task.isCancelled { return }
+                await load()
+            }
+        }
     }
 
     /// Soon while one runs, and right after the next one is due.
@@ -88,6 +97,7 @@ struct CronRuns: View {
                 answer = new
                 open.formUnion(fresh)
             }
+            project.saw(runs: new.runs.contains { $0.status == "running" }, of: item)
             known = (known ?? []).union(new.runs.map(\.id))
             failure = nil
             // A job of every minute leaves a gap between the two after a while, and one that ended would
@@ -217,15 +227,21 @@ private struct RunRow: View {
         .padding(.bottom, 16)
     }
 
-    private var words: (title: String, note: String?) {
-        let took = Format.duration((run.finishedAt ?? run.startedAt).timeIntervalSince(run.startedAt))
-        switch run.status {
+    private var words: (title: String, note: String?) { run.words }
+}
+
+extension CronRuns.Run {
+    /// How it went, and when it failed or did not start, why.
+    var words: (title: String, note: String?) {
+        let took = Format.duration((finishedAt ?? startedAt).timeIntervalSince(startedAt))
+        switch status {
         case "running": return ("Running", nil)
         case "skipped": return ("Skipped", "The one before it was still running")
+        case "stopped": return ("Stopped after \(took)", nil)
         case "failed":
             // Without an exit code it never ran to an end, and what the server knows says more than a time.
-            guard let code = run.exitCode else { return ("Failed", run.detail.flatMap { $0.isEmpty ? nil : $0.capitalizedFirst }) }
-            return ("Failed after \(took)", code == 137 ? "It was killed, usually for lack of memory" : ownWords(run.detail) ?? "Exit code \(code)")
+            guard let code = exitCode else { return ("Failed", detail.flatMap { $0.isEmpty ? nil : $0.capitalizedFirst }) }
+            return ("Failed after \(took)", code == 137 ? "It was killed, usually for lack of memory" : ownWords(detail) ?? "Exit code \(code)")
         default: return ("Finished in \(took)", nil)
         }
     }

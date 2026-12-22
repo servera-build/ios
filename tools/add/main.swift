@@ -121,14 +121,25 @@ for (text, cron, name) in [
     ("noon", "0 12 * * *", "Daily at 12:00"), ("weekdays at 8.15", "15 8 * * 1-5", "Weekdays at 08:15"), ("weekends", "0 3 * * 6,0", "Weekends at 03:00"),
     ("every monday at 10 am", "0 10 * * 1", "Mondays at 10:00"), ("on fridays", "0 3 * * 5", "Fridays at 03:00"), ("weekly", "0 3 * * 1", "Mondays at 03:00"),
     ("monthly", "0 3 1 * *", "Monthly on the 1st at 03:00"), ("on the 15th of the month at 7", "0 7 15 * *", "Monthly on the 15th at 07:00"),
-] { expect(AddSchedule.read(text), AddSchedule(cron: cron, name: name), text) }
-for cron in ["*/15 * * * *", "0 3 * * 1-5", "5,35 8-18 * * mon-fri", "0 0 1 jan *", "0 */2 * * *"] { expect(AddSchedule.read(cron), AddSchedule(cron: cron, name: cron), cron) }
+] { expect(AddSchedule.read(text, ahead: 0), AddSchedule(cron: cron, name: name), text) }
+// An hour in words is the person's own, and the server's is UTC.
+for (text, ahead, cron) in [
+    ("weekdays at 8", 60, "0 7 * * 1-5"), ("weekdays at 8", -300, "0 13 * * 1-5"), ("daily at 9", 330, "30 3 * * *"), ("weekdays at 0:30", 60, "30 23 * * 0-4"),
+    ("weekdays at 22", -300, "0 3 * * 2-6"), ("weekends at 1", 180, "0 22 * * 5,6"), ("weekends at 22", -300, "0 3 * * 0,1"), ("sundays at 1", 180, "0 22 * * 6"),
+    ("on the 15th at 1", 180, "0 22 14 * *"), ("on the 15th at 22", -300, "0 3 16 * *"),
+] { expect(AddSchedule.read(text, ahead: ahead), AddSchedule(cron: cron, name: AddSchedule.read(text, ahead: 0)!.name), "\(text), \(ahead) ahead") }
+for (text, ahead, cron, name) in [
+    ("weekdays at 8 utc", 60, "0 8 * * 1-5", "Weekdays at 08:00"), ("on the 1st at 1", 180, "0 1 1 * *", "Monthly on the 1st at 01:00"), ("on the 28th at 22", -300, "0 22 28 * *", "Monthly on the 28th at 22:00"),
+] { expect(AddSchedule.read(text, ahead: ahead), AddSchedule(cron: cron, name: name, utc: true), "\(text), \(ahead) ahead") }
+for cron in ["*/15 * * * *", "0 3 * * 1-5", "5,35 8-18 * * mon-fri", "0 0 1 jan *", "0 */2 * * *"] { expect(AddSchedule.read(cron, ahead: 60)?.cron, cron, cron); expect(AddSchedule.read(cron, ahead: 60)?.name, cron, cron) }
+expect(AddSchedule.read("0 3 * * 1-5", ahead: 60)?.utc, true, "an hour of cron is UTC's")
+expect(AddSchedule.read("*/15 * * * *", ahead: 60)?.utc, false, "nobody's clock says other minutes")
 expect(AddSchedule.read("@daily")?.cron, "0 0 * * *", "@daily")
-for text in ["", "soon", "every 7 minutes", "every 0 minutes", "61 * * * *", "0 3 * * 7", "0 3 * mon *", "* * * *", "at 25:00", "13pm", "every blue moon"] { expect(AddSchedule.read(text), nil, text) }
-expect(AddSchedule.presets.map(\.name), ["Every 15 minutes", "Hourly", "Daily at 03:00", "Mondays at 03:00"], "presets")
+for text in ["", "soon", "every 7 minutes", "every 0 minutes", "61 * * * *", "0 3 * * 7", "0 3 * mon *", "* * * *", "at 25:00", "13pm", "every blue moon", "mongo", "sunflower", "su"] { expect(AddSchedule.read(text), nil, text) }
+expect(AddSchedule.presets(ahead: 60).map(\.name), ["Every 15 minutes", "Hourly", "Daily at 03:00", "Mondays at 03:00"], "presets")
 let nightly = AddSchedule(cron: "0 3 * * *", name: "")
-for (offset, there) in [(180, "06:00"), (-300, "22:00"), (330, "08:30"), (0, nil)] as [(Int, String?)] { expect(nightly.local(offset: offset), there, "3:00 at \(offset)") }
-expect(AddSchedule(cron: "0 * * * *", name: "").local(offset: 180), nil, "hourly has no hour")
+for (offset, there) in [(180, "06:00"), (-300, "22:00"), (330, "08:30"), (0, nil)] as [(Int, String?)] { expect(nightly.local(ahead: offset), there, "3:00 at \(offset)") }
+expect(AddSchedule(cron: "0 * * * *", name: "").local(ahead: 180), nil, "hourly has no hour")
 
 // MARK: Names and the prompt
 
@@ -167,7 +178,7 @@ let all = AddCatalogue(
         AddRepo(fullName: "alexm/shop-theme", pushedAt: date("2026-12-21T00:00:00Z"), provider: "github"),
         AddRepo(fullName: "platform/collector", cloneUrl: "https://gitlab.com/platform/collector.git", pushedAt: date("2026-11-01T00:00:00Z"), provider: "gitlab"),
     ],
-    runtimes: [AddRuntime(key: "bun", name: "Bun"), AddRuntime(key: "python", name: "Python"), AddRuntime(key: "go", name: "Go")])
+    runtimes: [AddRuntime(key: "node", name: "Node.js"), AddRuntime(key: "bun", name: "Bun"), AddRuntime(key: "python", name: "Python"), AddRuntime(key: "go", name: "Go")])
 
 func said(_ f: AddFound) -> String {
     switch f {
@@ -189,7 +200,9 @@ for (text, first) in [
     ("mongo", "mongo"), ("redis", "valkey 9"), ("mysql 8.4", "mysql 8.4"), ("s3", "the choice bucket"), ("docker compose", "the choice compose"), ("github", "the choice git"),
     ("cron", "the choice cron"), ("railway", "the choice railway"), ("python function", "python function"), ("golang", "go function"), ("shop", "acme/shop"), ("acme/sh", "acme/shop"),
     ("collector", "https://gitlab.com/platform/collector.git"), ("acme/shop", "acme/shop"), ("https://github.com/acme/shop", "acme/shop"), ("nginx", "nginx"), ("nginx:1.27", "nginx:1.27"),
-    ("ghcr.io/acme/web", "ghcr.io/acme/web"), ("an app where my team votes on lunch", "prompt"), ("frobnicator", "prompt"),
+    ("ghcr.io/acme/web", "ghcr.io/acme/web"), ("an app where my team votes on lunch", "prompt"), ("frobnicator", "frobnicator"), ("Frobnicator", "frobnicator"), ("home-assistant", "home-assistant"),
+    ("my-tool", "my-tool"), ("postgres-exporter", "postgres-exporter"), ("password-manager", "vaultwarden"), ("node.js", "node function"), ("müzik", "prompt"),
+    ("weekdays at 8", "the choice cron"),
 ] { expect(answers(text).first, first, text) }
 expect(answers("analytics").prefix(4).sorted(), ["matomo", "metabase", "superset", "umami"], "analytics")
 expect(answers("a blog").prefix(2).sorted(), ["ghost", "wordpress"], "a blog")

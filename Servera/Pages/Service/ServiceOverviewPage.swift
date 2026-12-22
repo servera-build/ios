@@ -12,7 +12,8 @@ struct ServiceOverviewPage: View {
 
     var body: some View {
         // What is only worth doing is in the one list; but without a source this row is the only way on.
-        let attention = item.attention?.filter { $0.idea != true || $0.kind == "source" } ?? []
+        // A domain that does not lead here says so in its own row.
+        let attention = item.attention?.filter { ($0.idea != true || $0.kind == "source") && $0.kind != "domain" } ?? []
         let serves = item.condition.serves
         Page {
             Groups {
@@ -34,7 +35,7 @@ struct ServiceOverviewPage: View {
 
     @ViewBuilder
     private func needs(_ a: ProjAttention) -> some View {
-        let open = { route.open(service: item.id, at: ServicePlace(address: a.tab) ?? .overview, section: a.section) }
+        let open = { route.open(service: item.id, at: ServicePlace(address: a.tab) ?? .overview, section: a.section, target: a.target) }
         if let gone = a.deleted, session.isWorkspaceAdmin {
             // What it misses comes back from here; everything else is mended where it is set.
             Row(a.title, lead: Dot(.warning), note: a.detail) {
@@ -43,6 +44,15 @@ struct ServiceOverviewPage: View {
                     await project.loadServices()
                 }
             }
+        } else if a.kind == "port", session.canDeploy, let port = a.ports?.first, item.domains?.contains(where: { $0.targetPort == nil }) == true {
+            // Nothing takes the requests it gets, and it listens somewhere else: one press sends them there.
+            // Its button says where; of several, all are told.
+            Row(a.title, lead: Dot(.warning), note: a.ports?.count == 1 ? nil : a.detail) {
+                WorkButton("Use Port \(port)", .secondary, .small) { try await project.use(port: port, for: item, deploys: item.pending == 0, route: route) }
+            }
+        } else if a.tab == "variables", !session.canDeploy {
+            // A viewer has no variables to be taken to.
+            Row(a.title, lead: Dot(.warning), note: a.detail)
         } else if a.idea == true {
             Row(a.title, note: a.detail, value: a.place, action: open)
         } else {
@@ -170,7 +180,7 @@ struct ServiceHead: View {
     }
 
     private var actions: some View {
-        let all = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: !session.canDeploy)
+        let all = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: !session.canDeploy, running: project.runs(item))
         // What there is to do before anything else can happen is a button; the rest waits in the menu.
         let lead = all.first { $0.button != nil }
         return HStack(spacing: 8) {
@@ -208,13 +218,11 @@ private struct ServiceFailure: View {
             let problem = why(deployment)
             VStack(alignment: .leading, spacing: 0) {
                 if failed { Text("The last deployment \(problem.held ? "was held back" : "failed")").type(.body, .semibold).foregroundStyle(.fg).padding(.bottom, 4).accessibilityAddTraits(.isHeader) }
-                Text(problem.detail.map { problem.held ? $0 : "\(problem.title). \($0)" } ?? problem.title).type(.lead).lineSpacing(3).foregroundStyle(.fg)
+                Text((problem.held ? problem.detail : nil) ?? problem.summary).type(.lead).lineSpacing(3).foregroundStyle(.fg)
                 if let line = problem.line { Text(line).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).padding(.top, 6) }
                 FlowRow(spacing: 8, lines: 8) {
                     if let fix = problem.fix {
-                        FixButton(fix: fix, item: item, checks: deployment?.checksURL) {
-                            if let started = try await project.act(.latest, on: deployment, of: item, route: route) { route.open(deployment: started.id) }
-                        }
+                        FixButton(fix: fix, item: item, project: project, checks: deployment?.checksURL) { route.open(deployment: $0.id) }
                     }
                     // What a running one printed is in the service's log, not in its deployment's.
                     if let deployment, deployment.status == .failed {
@@ -246,7 +254,7 @@ private extension ServiceFailure {
         if down, (item.replicas ?? []).contains(where: { $0.oomKilled == true }) {
             return DeployProblem(title: "It ran out of memory", fix: .place("Raise Memory", .settings, section: "scale"))
         }
-        return deployment?.problem ?? DeployProblem(title: "It stopped by itself", detail: deployment?.statusDetail.flatMap { $0.isEmpty ? nil : $0 })
+        return deployment?.problem ?? DeployProblem(title: "It stopped by itself")
     }
 }
 
@@ -257,6 +265,7 @@ struct ServiceReach: View {
     let project: ProjectModel
     let item: CanvasService
     @Environment(Toasts.self) private var toasts
+    @Environment(Route.self) private var route
     @Environment(\.openURL) private var openURL
     @State private var proxies: [SvcTCPProxy] = []
     @State private var all = false
@@ -268,6 +277,8 @@ struct ServiceReach: View {
     @Environment(\.isWide) private var wide
     @Environment(\.dynamicTypeSize) private var size
     private var large: Bool { size.isAccessibilitySize }
+    /// What is said of an address stands under it, where it would leave the address no room.
+    private var under: Bool { large || !wide }
 
     var body: some View {
         let domains = (item.domains ?? []).ordered
@@ -276,13 +287,19 @@ struct ServiceReach: View {
         if open || (item.schedule == nil && item.condition.is != "none") {
             Pane {
                 ForEach(all ? domains : Array(domains.prefix(3)), id: \.identity) { domain in
-                    let word = domain.word
+                    let state = domain.word.map { word in
+                        Button { route.open(service: item.id, at: .settings, section: "networking", target: domain.hostname) } label: {
+                            Text(word.label).type(under ? .caption : .body).foregroundStyle(word.tone.ink).lineLimit(large ? 3 : 1).fixedSize(horizontal: !large, vertical: true)
+                                .frame(minHeight: under ? nil : Size.target).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     HStack(spacing: 16) {
-                        Group {
+                        VStack(alignment: .leading, spacing: 2) {
                             if domain.openable, let url = domain.url(project.installation) {
                                 Button { openURL(url) } label: {
                                     HStack(spacing: 4) {
-                                        Text(domain.shown)
+                                        HostName(domain.shown)
                                         Icon(.arrowUpRight, size: 16).foregroundStyle(.fgSubtle)
                                     }
                                 }
@@ -290,19 +307,21 @@ struct ServiceReach: View {
                                 .accessibilityLabel(domain.shown)
                                 .accessibilityHint("Opens it")
                             } else {
-                                Text(domain.hostname).type(.body, .medium).foregroundStyle(.fg)
+                                HostName(domain.hostname).type(.body, .medium).foregroundStyle(.fg)
                             }
+                            if under { state }
                         }
                         .multilineTextAlignment(.leading)
                         .lineLimit(large ? 4 : 1)
                         .truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        if let word { Text(word.label).type(.body).foregroundStyle(word.tone.ink).lineLimit(1).fixedSize() }
+                        if !under { state }
                         CopyButton(domain.localHostname == nil ? domain.hostname : domain.url(project.installation)?.absoluteString ?? domain.shown,
                                    label: "Copy \(domain.shown)")
                             .padding(.trailing, -10)
                     }
                     .padding(.horizontal, 20)
+                    .padding(.vertical, under ? 10 : 0)
                     .frame(minHeight: Size.row)
                 }
                 if domains.count > 3, !all { ActionRow("Show \(domains.count - 3) More") { withAnimation(.surface) { all = true } } }
@@ -322,14 +341,18 @@ struct ServiceReach: View {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 16) {
                             // An address is one word: its middle can go, its port cannot.
-                            Text(host).type(.body, .medium).foregroundStyle(.fg).lineLimit(large ? 4 : 1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-                            if !large { Text("Private").type(.body).foregroundStyle(.fgMuted).fixedSize() }
+                            VStack(alignment: .leading, spacing: 2) {
+                                HostName(host).type(.body, .medium).foregroundStyle(.fg).lineLimit(large ? 4 : 1).truncationMode(.middle)
+                                if under { Text("Private").type(.caption).foregroundStyle(.fgMuted) }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            if !under { Text("Private").type(.body).foregroundStyle(.fgMuted).fixedSize() }
                             HStack(spacing: 8) {
                                 if wide, generates { WorkButton("Generate Domain", .secondary, .small) { try await generate() } }
                                 CopyButton(host).padding(.trailing, -10)
                             }
                         }
-                        .padding(.vertical, large ? 10 : 0)
+                        .padding(.vertical, under ? 10 : 0)
                         .frame(minHeight: Size.row)
                         if !wide, generates { WorkButton("Generate Domain", .secondary, .small) { try await generate() }.padding(.bottom, 16) }
                     }
@@ -386,8 +409,7 @@ struct ServiceReach: View {
     }
 
     private func generate() async throws {
-        let domain: DomainSummary = try await project.client.call("POST", "/services/\(item.id.uuidString)/domains", query: project.query, body: Empty())
-        toasts.show("\(domain.hostname) added")
+        let _: DomainSummary = try await project.client.call("POST", "/services/\(item.id.uuidString)/domains", query: project.query, body: Empty())
         await project.loadServices()
     }
 }

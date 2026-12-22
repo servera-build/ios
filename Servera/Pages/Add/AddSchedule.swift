@@ -5,9 +5,15 @@ struct AddSchedule: Hashable, Sendable {
     let cron: String
     /// As people say it: "Daily at 09:30". An expression of their own is its own name.
     let name: String
+    /// Its hour is UTC's, and not the person's own.
+    var utc = false
 
-    /// The schedules offered before anything is typed: the ones a service's Settings offers.
-    static let presets = ["every 15 minutes", "hourly", "daily", "weekly"].compactMap(read)
+    /// The schedules offered before anything is typed: those of a service's Settings, at that hour of the
+    /// person's own clock.
+    static func presets(ahead: Int = Self.ahead) -> [AddSchedule] { ["every 15 minutes", "hourly", "daily", "weekly"].compactMap { read($0, ahead: ahead) } }
+
+    /// How many minutes the person's clock is ahead of UTC.
+    static var ahead: Int { TimeZone.current.secondsFromGMT() / 60 }
 
     private static let days = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
     private static let dayNames = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"]
@@ -25,13 +31,34 @@ struct AddSchedule: Hashable, Sendable {
     private static let weekends = AddPattern(#"^weekends?$"#)
     private static let monthly = AddPattern(#"^(?:month|monthly|first(?: day)?(?: of)?(?: month)?)$"#)
     private static let dayOfMonth = AddPattern(#"^(\d{1,2})(?:st|nd|rd|th)?(?: of)?(?: month)?$"#)
-    private static let letters = AddPattern("^[a-z]+$")
+    private static let saysUTC = AddPattern(#"\butc\b"#)
+
+    /// The days a schedule runs on.
+    private enum Days {
+        case all, week([Int]), month(Int)
+
+        /// Cron's last three fields for the days that are `n` later; none when they are not the same days of
+        /// every month.
+        func later(_ n: Int) -> String? {
+            switch self {
+            case .all: return "* * *"
+            case .month(let day): return n == 0 || (1...28).contains(day + n) ? "\(day + n) * *" : nil
+            case .week(let days):
+                let moved = days.map { ($0 + n + 7) % 7 }
+                return "* * " + (moved.count > 2 ? "\(moved[0])-\(moved[moved.count - 1])" : moved.map(String.init).joined(separator: ","))
+            }
+        }
+    }
+
+    /// What is written for cron; whose hour it is matters only when it names one.
+    private static func written(_ cron: String, _ name: String) -> AddSchedule { AddSchedule(cron: cron, name: name, utc: cron.split(separator: " ")[1] != "*") }
 
     /// A schedule in words or in cron's own five fields: "every 5 minutes", "weekdays at 9", "30 2 * * *".
-    static func read(_ text: String) -> AddSchedule? {
+    /// The server runs schedules in UTC; an hour in words is the person's own, unless they say UTC.
+    static func read(_ text: String, ahead: Int = Self.ahead) -> AddSchedule? {
         let t = squeezed(text.lowercased())
-        if let cron = nicknames[t] { return AddSchedule(cron: cron, name: t) }
-        if isCron(t) { return AddSchedule(cron: t, name: t) }
+        if let cron = nicknames[t] { return written(cron, t) }
+        if isCron(t) { return written(t, t) }
 
         if let found = every.first(in: t), let number = found[1], let unit = found[2] {
             let minutes = unit.hasPrefix("m")
@@ -46,18 +73,27 @@ struct AddSchedule: Hashable, Sendable {
         if halfHour.fits(t) { return AddSchedule(cron: "*/30 * * * *", name: "Every 30 minutes") }
 
         guard let time = readTime(t) else { return nil }
-        func on(_ days: String, _ name: String) -> AddSchedule {
-            AddSchedule(cron: "\(time.minute) \(time.hour) \(days)", name: "\(name) at \(clock(time.hour * 60 + time.minute))")
+        func on(_ days: Days, _ name: String) -> AddSchedule {
+            /// The same moment by a clock that is this many minutes ahead.
+            func by(_ minutes: Int) -> String? {
+                let all = time.hour * 60 + time.minute + minutes, over = Int((Double(all) / 1440).rounded(.down)), left = all - over * 1440
+                return days.later(over).map { "\(left % 60) \(left / 60) \($0)" }
+            }
+            // The 1st may begin on the last day of UTC's month, which cron cannot say: then it is UTC's 1st.
+            let own = saysUTC.fits(t) ? nil : by(-ahead)
+            return AddSchedule(cron: own ?? by(0)!, name: "\(name) at \(clock(time.hour * 60 + time.minute))", utc: own == nil)
         }
         let when = squeezed(filler.replacing(in: time.rest, with: " "))
-        if when.isEmpty ? time.said : daily.fits(when) { return on("* * *", "Daily") }
-        if weekdays.fits(when) { return on("* * 1-5", "Weekdays") }
-        if weekends.fits(when) { return on("* * 6,0", "Weekends") }
-        if when == "week" || when == "weekly" { return on("* * 1", "Mondays") }
-        if monthly.fits(when) { return on("1 * *", "Monthly on the 1st") }
-        if let day = dayOfMonth.first(in: when)?[1].flatMap({ Int($0) }), (1...28).contains(day) { return on("\(day) * *", "Monthly on the \(ordinal(day))") }
-        guard letters.fits(when), let day = days.firstIndex(where: when.hasPrefix) else { return nil }
-        return on("* * \(day)", dayNames[day])
+        if when.isEmpty ? time.said : daily.fits(when) { return on(.all, "Daily") }
+        if weekdays.fits(when) { return on(.week([1, 2, 3, 4, 5]), "Weekdays") }
+        if weekends.fits(when) { return on(.week([6, 0]), "Weekends") }
+        if when == "week" || when == "weekly" { return on(.week([1]), "Mondays") }
+        if monthly.fits(when) { return on(.month(1), "Monthly on the 1st") }
+        if let day = dayOfMonth.first(in: when)?[1].flatMap({ Int($0) }), (1...28).contains(day) { return on(.month(day), "Monthly on the \(ordinal(day))") }
+        // "mon", "tues", "fridays"; but "mongo" is no day.
+        let start = when.hasSuffix("s") ? String(when.dropLast()) : when
+        guard when.count > 2, let day = dayNames.firstIndex(where: { $0.lowercased().hasPrefix(start) }) else { return nil }
+        return on(.week([day]), dayNames[day])
     }
 
     private static func squeezed(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
@@ -112,13 +148,12 @@ struct AddSchedule: Hashable, Sendable {
     }
 
     /// A schedule that names an hour, said in the time of the person's own clock; none when that is UTC's.
-    func local(offset: Int = TimeZone.current.secondsFromGMT() / 60) -> String? {
+    func local(ahead: Int = Self.ahead) -> String? {
         let fields = cron.split(separator: " ")
-        guard offset != 0, let minute = Int(fields[0]), let hour = Int(fields[1]) else { return nil }
-        return Self.clock((hour * 60 + minute + offset + 1440) % 1440)
+        guard ahead != 0, let minute = Int(fields[0]), let hour = Int(fields[1]) else { return nil }
+        return Self.clock((hour * 60 + minute + ahead + 1440) % 1440)
     }
 
-    /// It names an hour of the day.
-    var hasTime: Bool { Self.timed.fits(name) }
-    private static let timed = AddPattern(#"\d\d:\d\d"#)
+    /// Whose hour it names, where that is not the person's own: "UTC, 11:00 here".
+    func hint(ahead: Int = Self.ahead) -> String? { utc ? "UTC\(local(ahead: ahead).map { ", \($0) here" } ?? "")" : nil }
 }

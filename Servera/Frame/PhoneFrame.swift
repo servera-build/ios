@@ -74,7 +74,7 @@ extension FullPage: Identifiable {
 /// One page of the stack above the first. What it shows is in the route: going from one service to
 /// the next changes the page in place.
 enum Step: Hashable {
-    case server, pane, parentPane, project, projectPane, near, section, open, deployment, terminal
+    case server, pane, parentPane, project, projectPane, near, open, deployment, terminal
 
     static func steps(to place: Place) -> [Step] {
         var steps: [Step] = []
@@ -83,7 +83,6 @@ enum Step: Hashable {
             if place.projectPlace == .settings, place.projectPane != nil { steps.append(.projectPane) }
             if place.near != nil {
                 steps.append(.near)
-                if place.servicePlace == .settings, place.section != nil { steps.append(.section) }
                 if place.servicePlace == .data, place.open != nil { steps.append(.open) }
                 if place.deployment != nil { steps.append(.deployment) }
                 if place.terminal { steps.append(.terminal) }
@@ -105,7 +104,6 @@ enum Step: Hashable {
         case .project: place.leaveProject()
         case .projectPane: place.projectPane = nil
         case .near: place.leaveService()
-        case .section: place.section = nil
         case .open: place.open = nil
         case .deployment: place.deployment = nil
         case .terminal: place.terminal = false
@@ -151,7 +149,7 @@ private struct StepPage: View {
                     .id(near)
                     .navigationTransition(.zoom(sourceID: near.card, in: cards))
             }
-        case .section, .open:
+        case .open:
             inside(place) { ServiceStage(project: $0, item: $1, place: place, pushed: true) }
         case .deployment:
             inside(place) { project, item in

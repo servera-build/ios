@@ -28,18 +28,29 @@ struct DomainDetails: View {
         let make = domain.toMake || domain.state == "unchecked" && domain.kind == "custom"
         let byServera = make && domain.cloudflare != nil
         let byCloudflare = make && domain.cloudflare == nil && !(domain.cloudflareZone ?? "").isEmpty && settings.isAdmin
-        return DialogFrame(domain.shown) {
+        return DialogFrame(HostName.breaking(domain.shown)) {
             VStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 10) {
+                let word = HStack(spacing: 10) {
                     Dot(state.tone, busy: state.busy)
                     Text(state.label).type(.body, .medium).foregroundStyle(.fg)
-                    Spacer(minLength: 0)
-                    if let at = domain.dns?.checkedAt { Text("Checked \(Format.ago(at))").type(.caption).foregroundStyle(.fgSubtle) }
+                }
+                let checked = domain.dns?.checkedAt.map { Text("Checked \(Format.ago($0))").type(.caption).foregroundStyle(.fgSubtle) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        word
+                        Spacer(minLength: 0)
+                        checked
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        word
+                        checked
+                    }
                 }
                 let words = words(domain, make: make, byServera: byServera)
                 if !words.characters.isEmpty {
                     Text(words).type(.body).lineSpacing(3).foregroundStyle(.fgMuted).tint(Ink.fg.color(on: .over)).fixedSize(horizontal: false, vertical: true)
-                        .environment(\.openURL, OpenURLAction { _ in
+                        .environment(\.openURL, OpenURLAction { url in
+                            guard url.scheme == "servera" else { return .systemAction }
                             dismiss()
                             route.open(settings: .domains)
                             return .handled
@@ -66,13 +77,21 @@ struct DomainDetails: View {
     }
 
     private func words(_ domain: ServiceDomain, make: Bool, byServera: Bool) -> AttributedString {
-        var words = [byServera ? "Its record is in Cloudflare. Public DNS shows it within a few minutes, and Servera looks for it by itself." : domain.advice]
+        let unknown = make && !byServera && domain.isAddressUnknown
+        var words = [byServera ? "Its record is in Cloudflare. Public DNS shows it within a few minutes, and Servera looks for it by itself."
+            : unknown ? "Servera does not know this server’s public address." : domain.advice]
         if domain.state == "live", let until = domain.dns?.certExpiresAt { words.append("It renews by itself before \(Format.date(until)).") }
         if !make, let cloudflare = domain.cloudflare {
             words.append("Its record was set up through Cloudflare \(Format.ago(cloudflare.appliedAt))\(cloudflare.isProxied ? ", proxied" : "").")
         }
         words.removeAll(where: \.isEmpty)
-        var text = AttributedString(words.joined(separator: " "))
+        var text = AttributedString(words.joined(separator: " ").replacing(domain.shown, with: HostName.breaking(domain.shown)))
+        if unknown, settings.session.isAdmin {
+            var link = AttributedString("Tell It")
+            link.link = URL(string: "https://github.com/servera-build/servera/blob/main/docs/guides/domains.md#the-record-to-create")
+            link.underlineStyle = .single
+            text += AttributedString(" ") + link
+        }
         if connected == false {
             var link = AttributedString("Connect Cloudflare")
             link.link = URL(string: "servera:cloudflare")

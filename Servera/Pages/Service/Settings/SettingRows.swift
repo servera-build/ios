@@ -23,7 +23,7 @@ private struct RowAnchor: ViewModifier {
                 guard asked else { return }
                 // What unfolds with it, or comes from the server beside it, takes its place first.
                 try? await Task.sleep(for: .milliseconds(250))
-                withAnimation(.panel) { settings.scroll(row); lit = true }
+                withAnimation(.panel) { settings.scroll(row, .center); lit = true }
                 try? await Task.sleep(for: .seconds(1.4))
                 withAnimation(.panel) { lit = false }
                 settings.shown()
@@ -46,6 +46,8 @@ struct SettingRow<Lead: View, Control: View>: View {
     var waiting: String?
     var problem: String?
     var note: String?
+    /// The note is something a machine reads.
+    var monoNote = false
     var tone: Tone?
     var value: String?
     var mono: Bool
@@ -118,7 +120,7 @@ struct SettingRow<Lead: View, Control: View>: View {
                 if let waiting { Dot(.change, label: waiting).help(waiting).transition(.scale.combined(with: .opacity)) }
             }
             .animation(.surface, value: waiting)
-            if let note { Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted).fixedSize(horizontal: false, vertical: true) }
+            if let note { Text(note).type(.caption, mono: monoNote).foregroundStyle(tone?.ink ?? .fgMuted).fixedSize(horizontal: false, vertical: true) }
         }
         .multilineTextAlignment(.leading)
         .layoutPriority(stacks ? 1 : 0)
@@ -162,10 +164,11 @@ extension SettingRow where Lead == EmptyView {
 }
 
 extension SettingRow where Lead == EmptyView, Control == EmptyView {
-    init(_ title: String, hint: String? = nil, waiting: String? = nil, problem: String? = nil, note: String? = nil, tone: Tone? = nil,
+    init(_ title: String, hint: String? = nil, waiting: String? = nil, problem: String? = nil, note: String? = nil, monoNote: Bool = false, tone: Tone? = nil,
          value: String? = nil, mono: Bool = false, action: (() -> Void)? = nil) {
         self.init(title, hint: hint, waiting: waiting, problem: problem, note: note, tone: tone, value: value, mono: mono,
                   action: action, lead: { EmptyView() }, control: { EmptyView() })
+        self.monoNote = monoNote
     }
 }
 
@@ -388,7 +391,8 @@ struct SettingField: View {
         pause?.cancel()
         guard let typed = draft else { return }
         var next = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        if next.lowercased() == prompt.lowercased() { next = "" }
+        // "Automatic", where the field says "Automatic, 3000".
+        if [prompt, prompt.replacing(/, .*/, with: "")].contains(where: { $0.lowercased() == next.lowercased() }) { next = "" }
         guard next != saving else { return }
         guard next != value else { return putBackQuietly() }
         problem = check?(next)
@@ -466,10 +470,12 @@ struct TextSetting: View {
     var locked = false
     var mark: AnyView?
     var menu: AnyView?
+    /// What is meant by what was typed: an image's name, of its page's address.
+    var read: (String) -> String
     @Environment(ServiceSettings.self) private var settings
 
     init(_ path: String, hint: String? = nil, prompt: String = "", check: SettingCheck.Check? = nil, mono: Bool = false, long: Bool = false,
-         offers: [String] = [], offersNote: String? = nil, locked: Bool = false, mark: AnyView? = nil, menu: AnyView? = nil) {
+         offers: [String] = [], offersNote: String? = nil, locked: Bool = false, mark: AnyView? = nil, menu: AnyView? = nil, read: @escaping (String) -> String = { $0 }) {
         self.path = path
         self.hint = hint
         self.prompt = prompt
@@ -481,12 +487,13 @@ struct TextSetting: View {
         self.locked = locked
         self.mark = mark
         self.menu = menu
+        self.read = read
     }
 
     var body: some View {
         SettingField(title: SettingRules.labels[path] ?? path, hint: hint, waiting: settings.waiting(path), value: settings[path].string ?? "",
                      prompt: prompt, check: check, mono: mono, long: long, offers: offers, offersNote: offersNote, locked: locked, mark: mark, menu: menu) {
-            try await settings.save(path, .text($0))
+            try await settings.save(path, .text(read($0)))
         }
         .anchored(path)
     }
@@ -712,23 +719,28 @@ struct SettingForm<Fields: View>: View {
     let title: String
     var text: String?
     var submit = "Save"
+    /// Everything it needs is filled in. The button can be pressed all the same: what is missing says so then.
     var ready = true
+    /// Something in it cannot be used: its field says why when the button is pressed.
+    var wrong = false
     /// Takes away what the dialog sets, at the other end: "Remove Schedule".
     var removal: (label: String, run: () async throws -> Void)?
     let save: () async throws -> Void
     @ViewBuilder var fields: Fields
     @State private var problem: String?
     @State private var busy = false
+    @State private var refusal = FormRefusal()
     @Environment(ServiceSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isWide) private var wide
 
-    init(_ title: String, text: String? = nil, submit: String = "Save", ready: Bool = true, removal: (label: String, run: () async throws -> Void)? = nil,
+    init(_ title: String, text: String? = nil, submit: String = "Save", ready: Bool = true, wrong: Bool = false, removal: (label: String, run: () async throws -> Void)? = nil,
          save: @escaping () async throws -> Void, @ViewBuilder fields: () -> Fields) {
         self.title = title
         self.text = text
         self.submit = submit
         self.ready = ready
+        self.wrong = wrong
         self.removal = removal
         self.save = save
         self.fields = fields()
@@ -742,6 +754,7 @@ struct SettingForm<Fields: View>: View {
                     Text(problem).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .environment(refusal)
         } footer: {
             if settings.canEdit {
                 if let removal {
@@ -753,9 +766,9 @@ struct SettingForm<Fields: View>: View {
                         .disabled(busy)
                 }
                 Button("Cancel") { dismiss() }.dialogButton(leaves: true)
-                WorkButton(submit, .primary) { await attempt(save) }
+                WorkButton(submit, .primary) { if wrong || !ready { refusal.say() } else { await attempt(save) } }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!ready || busy)
+                    .disabled(busy)
             } else {
                 Button("Done") { dismiss() }.dialogButton(leaves: true).keyboardShortcut(.defaultAction)
             }
@@ -774,6 +787,26 @@ struct SettingForm<Fields: View>: View {
     }
 }
 
+/// A dialog was sent with something in it that cannot be used: every field that is wrong says so, and the
+/// first of them has the keyboard.
+@MainActor
+@Observable
+final class FormRefusal {
+    private(set) var count = 0
+    @ObservationIgnored private var taken = false
+
+    func say() {
+        taken = false
+        count += 1
+    }
+
+    /// Whether the keyboard goes to whoever asks: only once each time.
+    func takes() -> Bool {
+        defer { taken = true }
+        return !taken
+    }
+}
+
 /// A field of a dialog: its name over it, what it is in inside it, and what is wrong under it.
 struct FormInput: View {
     let label: String
@@ -786,22 +819,34 @@ struct FormInput: View {
     var keys = SettingField.Keys.code
     var focusesFirst = false
     var check: SettingCheck.Check?
-    /// What is wrong is said once it was left, Return was pressed or nobody types any more: a dialog's
-    /// only field is hard to leave, and its button does not say why it cannot be pressed.
+    /// What to say when it is empty and the dialog was sent; without it, it may be.
+    var wants: String?
+    /// What is wrong is said once it was left, the dialog was sent or nobody types any more.
     var patient = false
     @State private var left = false
+    @State private var asked = false
     @FocusState private var focused: Bool
     @Environment(\.returns) private var returns
+    @Environment(FormRefusal.self) private var refusal: FormRefusal?
     @Environment(ServiceSettings.self) private var settings
 
     var body: some View {
-        let wrong = patient && !left ? nil : check?(text)
+        let wrong = problem == nil || (isEmpty ? !asked : patient && !left) ? nil : problem
         FormField(label, hint: hint, error: wrong) {
             if settings.canEdit { field(wrong: wrong != nil) } else { read }
         }
-        .onChange(of: focused) { _, now in left = !now && !text.isEmpty }
+        .onChange(of: focused) { _, now in if !now { left = !text.isEmpty } }
+        .onChange(of: refusal?.count) {
+            guard problem != nil else { return }
+            left = true
+            asked = true
+            if refusal?.takes() == true { focused = true }
+        }
         .onChange(of: returns) { left = !text.isEmpty }
-        .onChange(of: text) { if focused { left = false } }
+        .onChange(of: text) {
+            asked = false
+            if focused { left = false }
+        }
         .task(id: text) {
             guard patient, !text.isEmpty else { return }
             try? await Task.sleep(for: .seconds(1.5))
@@ -809,6 +854,9 @@ struct FormInput: View {
         }
         .onAppear { if focusesFirst { focused = true } }
     }
+
+    private var isEmpty: Bool { text.allSatisfy(\.isWhitespace) }
+    private var problem: String? { isEmpty ? wants : check?(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
 
     private var read: some View {
         let set = !text.isEmpty, shown = set ? text : prompt

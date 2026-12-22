@@ -78,6 +78,28 @@ struct APIClient: Sendable {
         let _: Empty? = try await send("DELETE", path, body: Optional<Empty>.none)
     }
 
+    /// Which state of a service's settings an answer has, and which one a save was made from.
+    private static let settingsHeader = "X-Servera-Settings"
+
+    /// Changes a service's settings. They are stored whole, so a change is made to what they are at that
+    /// moment: when somebody else saves in between, the server refuses (412), and the same change is made
+    /// to what is there then. An installation from before it named their state takes the save as it comes.
+    @MainActor
+    @discardableResult
+    func changeConfig(of service: UUID, query: [String: String], _ change: @MainActor (inout JSONValue) -> Void) async throws -> JSONValue {
+        let path = "/services/\(service.uuidString)/config"
+        while true {
+            let (data, answer) = try await ask("GET", path, query: query, body: Optional<Empty>.none)
+            var config = try JSONDecoder().decode(JSONValue.self, from: data)
+            change(&config)
+            do {
+                let state = answer?.value(forHTTPHeaderField: Self.settingsHeader)
+                let saved = try await ask("PUT", path, query: query, body: config, headers: state.map { [Self.settingsHeader: $0] } ?? [:])
+                return try JSONDecoder().decode(JSONValue.self, from: saved.0)
+            } catch let error as APIError where error.status == 412 { try Task.checkCancellation() }
+        }
+    }
+
     /// The bytes at an address the installation gave, such as a project's logo.
     func data(at address: String) async throws -> Data {
         guard let url = URL(string: address, relativeTo: server) else { throw APIError(status: 0, message: nil) }
@@ -89,7 +111,8 @@ struct APIClient: Sendable {
         return data
     }
 
-    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, query: [String: String] = [:], body: B?) async throws -> T {
+    /// Asks, and gives the answer as it came; a refusal is thrown in the installation's own words.
+    private func ask<B: Encodable>(_ method: String, _ path: String, query: [String: String], body: B?, headers: [String: String] = [:]) async throws -> (Data, HTTPURLResponse?) {
         var components = URLComponents(url: server.appending(path: "/api/v1" + path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) } }
         var request = URLRequest(url: components.url!)
@@ -107,6 +130,7 @@ struct APIClient: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(body)
         }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response): (Data, URLResponse)
         // A question is answered at once; the system waits a minute before it calls that a silence.
         let late = method == "GET" ? Task { [server] in
@@ -126,6 +150,11 @@ struct APIClient: Sendable {
             let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
             throw APIError(status: status, message: body?.error, code: body?.code)
         }
+        return (data, response as? HTTPURLResponse)
+    }
+
+    private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, query: [String: String] = [:], body: B?) async throws -> T {
+        let (data, answer) = try await ask(method, path, query: query, body: body)
         // The answer as it came, for a page that reads it itself (LogRecord).
         if let data = data as? T { return data }
         if T.self == Empty.self || T.self == Optional<Empty>.self || data.isEmpty {
@@ -137,7 +166,7 @@ struct APIClient: Sendable {
             #if DEBUG
             print("\(method) \(path): \(error)")
             #endif
-            throw APIError(status: status, message: "This app and the installation are too far apart in version. Update the older one.")
+            throw APIError(status: answer?.statusCode ?? 0, message: "This app and the installation are too far apart in version. Update the older one.")
         }
     }
 }

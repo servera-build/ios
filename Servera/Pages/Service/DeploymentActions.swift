@@ -6,7 +6,8 @@ enum DeployAct: Hashable {
     case latest
     /// Its code, with the settings the service has now.
     case redeploy
-    /// Its code and its settings, as they were.
+    /// Its code, its settings and its variables, as they were. What was changed since goes, also what was
+    /// never deployed: that is asked first.
     case putBack
     /// One that was held back, as it is and without another look (ADR 0105): nothing is built.
     case anyway
@@ -81,6 +82,18 @@ extension ProjectModel {
         return await began(try await again(held, ["unchecked": "true"]), item, route)
     }
 
+    /// Sends requests to the port a service listens on, and deploys that; where other changes wait
+    /// already, their deployment takes it along.
+    @discardableResult
+    func use(port: Int, for item: CanvasService, deploys: Bool = true, route: Route) async throws -> Deployment? {
+        #if os(iOS)
+        if deploys { guard await OwnerCheck.confirm("Deploy \(item.service.name)") else { return nil } }
+        #endif
+        try await client.changeConfig(of: item.id, query: query) { $0["networking.port"] = .number(Double(port)) }
+        guard deploys else { await loadServices(); return nil }
+        return try await begin(item, route: route)
+    }
+
     private func began(_ deployment: Deployment?, _ item: CanvasService, _ route: Route) async -> Deployment? {
         if let deployment { show(started: deployment, of: item.id) }
         if let deployment, let context = context(for: item, route: route) { DeployActivities.start(deployment, context: context) }
@@ -93,27 +106,28 @@ extension Route {
     /// Leads to where a problem is mended.
     func open(_ fix: DeployProblem.Fix, of service: UUID) {
         switch fix {
-        case .place(_, let place, let section): open(service: service, at: place, section: section)
+        case .place(_, let place, let section, let target): open(service: service, at: place, section: section, target: target)
         case .pane(_, let pane): open(settings: pane)
         case .servers: home(.servers)
-        case .latest, .checks: break
+        case .latest, .port, .checks: break
         }
     }
 }
 
 extension Deployment {
-    /// Served once and does not any more: it can be put back. One that a person stopped is started
-    /// again, unless a newer one took its place since.
-    func isPast(newest: Bool) -> Bool { ![.active, .crashed].contains(status) && !inProgress && wasLive && !(wasStopped && newest) }
-    func againLabel(newest: Bool) -> String { wasStopped && newest ? "Start" : "Redeploy" }
+    /// Served once and does not any more: it can be put back. The one the service is stopped with is started again.
+    func isPast(_ item: CanvasService) -> Bool { ![.active, .crashed].contains(status) && !inProgress && wasLive && !isStopped(item) }
+    func againLabel(_ item: CanvasService) -> String { isStopped(item) ? "Start" : "Redeploy" }
 }
 
 /// The way to what mends a failed deployment: a place, or the one press that does it.
 struct FixButton: View {
     let fix: DeployProblem.Fix
     let item: CanvasService
+    let project: ProjectModel
     let checks: URL?
-    let latest: () async throws -> Void
+    /// The deployment a press here began.
+    let began: (Deployment) async -> Void
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(\.openURL) private var openURL
@@ -124,7 +138,11 @@ struct FixButton: View {
                 Button { openURL(checks) } label: { HStack(spacing: 6) { Text(fix.label); Icon(.arrowUpRight, size: 16) } }.buttonStyle(.pill(.primary))
             }
         } else if session.canDeploy {
-            if fix == .latest { WorkButton(fix.label, .primary, action: latest) } else { Button(fix.label) { route.open(fix, of: item.id) }.buttonStyle(.pill(.primary)) }
+            switch fix {
+            case .latest: WorkButton(fix.label, .primary) { if let started = try await project.act(.latest, on: nil, of: item, route: route) { await began(started) } }
+            case .port(let port): WorkButton(fix.label, .primary) { if let started = try await project.use(port: port, for: item, route: route) { await began(started) } }
+            default: Button(fix.label) { route.open(fix, of: item.id) }.buttonStyle(.pill(.primary))
+            }
         }
     }
 }
@@ -136,38 +154,30 @@ struct DeploymentItems: View {
     let item: CanvasService
     let deployment: Deployment
     let newest: Bool
-    /// The service's settings today, once read.
-    let today: JSONValue?
     /// It was held back, and can still go live as it is.
     var anyway = false
     var beside: DeployAct?
+    /// The one that is asked about before it is put back.
+    @Binding var asking: Deployment?
     let began: (Deployment) -> Void
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
 
     var body: some View {
-        let d = deployment, live = [.active, .crashed].contains(d.status), type = item.config?.source?.type ?? ""
-        let same = d.sameSettings(today) ?? true, past = d.isPast(newest: newest), again = d.againLabel(newest: newest)
+        let d = deployment, source = item.config?.source
+        // One act, by how it is. It is not said twice where a button beside the menu does it.
+        let does: DeployAct = d.inProgress ? .cancel : d.isPast(item) ? .putBack : .redeploy
         if session.canDeploy {
-            if d.inProgress {
-                if beside != .cancel { button("Cancel", .cancel) }
-            } else {
-                if past, beside != .putBack { button("Put This One Back", .putBack, hint: same ? nil : "With the settings it had") }
-                if !(past && same), beside != .redeploy { button(again, .redeploy, hint: same ? nil : "With the settings of today") }
-                if !past, !same { button("\(again) as It Was", .putBack, hint: "With the settings it had") }
-                if anyway, beside != .anyway { button("Deploy Anyway", .anyway) }
-                if newest, !type.isEmpty, type != "code" { button(type == "image" ? "Deploy Latest Image" : "Deploy Latest Commit", .latest) }
-            }
+            if does != beside { button(does == .cancel ? "Cancel" : does == .putBack ? "Put This One Back" : d.againLabel(item), does) }
+            if anyway, beside != .anyway { button("Deploy Anyway", .anyway) }
+            // Where a push deploys by itself, the newest commit is the live one.
+            if newest, !d.inProgress, source?.type == "repo", source?.autoDeploy != true { button("Deploy Latest Commit", .latest) }
         }
         if let commit = d.source?.commit, !commit.isEmpty {
             Button("Copy Commit") { copy(commit, "Commit") }
         } else if let image = d.pulled {
             Button("Copy Image") { copy(image, "Image") }
-        }
-        if session.canDeploy, live {
-            Divider()
-            Button("Stop…") { route.asking = ServiceQuestion(kind: .stop, project: project.id, service: item.id) }
         }
     }
 
@@ -176,14 +186,36 @@ struct DeploymentItems: View {
         toasts.show("\(what) copied")
     }
 
-    private func button(_ label: String, _ act: DeployAct, hint: String? = nil) -> some View {
-        Button {
+    private func button(_ label: String, _ act: DeployAct) -> some View {
+        Button(label) {
+            if act == .putBack, item.pending > 0 { asking = deployment; return }
             Task {
                 do { if let started = try await project.act(act, on: deployment, of: item, route: route) { began(started) } } catch { toasts.fail(error) }
             }
-        } label: {
-            Text(label)
-            if let hint { Text(hint) }
+        }
+    }
+}
+
+extension View {
+    /// Asks before a deployment is put back over changes that were never deployed.
+    func putsBack(_ asking: Binding<Deployment?>, of item: CanvasService, in project: ProjectModel, began: @escaping (Deployment) -> Void) -> some View {
+        dialog(item: asking, size: .small) { PutBackQuestion(project: project, item: item, deployment: $0, began: began) }
+    }
+}
+
+private struct PutBackQuestion: View {
+    let project: ProjectModel
+    let item: CanvasService
+    let deployment: Deployment
+    let began: (Deployment) -> Void
+    @Environment(Route.self) private var route
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        QuestionFrame("Put This One Back?", text: "Changes that are not deployed yet are lost.", action: "Put Back") {
+            guard let started = try await project.act(.putBack, on: deployment, of: item, route: route) else { return }
+            dismiss()
+            began(started)
         }
     }
 }

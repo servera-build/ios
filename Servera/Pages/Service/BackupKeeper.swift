@@ -293,22 +293,19 @@ final class BackupSaving {
     func rules(_ subject: BackupSubject) -> ServiceConfig.Backup { draft ?? subject.rules }
 
     @discardableResult
-    func save(_ field: Field, _ subject: BackupSubject, toasts: Toasts, change: (inout ServiceConfig.Backup) -> Void) async -> Bool {
+    func save(_ field: Field, _ subject: BackupSubject, toasts: Toasts, change: @escaping @MainActor (inout ServiceConfig.Backup) -> Void) async -> Bool {
         var next = rules(subject)
         change(&next)
         draft = next
         turn += 1
         let mine = turn
-        let path = "/services/\(subject.item.id.uuidString)/config", client = subject.project.client, query = subject.project.query
         do {
-            var config: JSONValue = try await client.get(path, query: query)
-            config["backup.schedule"] = .text(next.schedule ?? "")
-            config["backup.retentionDays"] = .number(next.retentionDays.map(Double.init))
-            config["backup.pause"] = next.pause == true ? .bool(true) : .null
-            config["backup.pitr"] = next.pitr == false ? .bool(false) : .null
-            config["backup.pitrDays"] = .number(next.pitrDays.map(Double.init))
-            config["backup.drillIntervalDays"] = .number(next.drillIntervalDays.map(Double.init))
-            try await client.send("PUT", path, query: query, body: config)
+            // The one change goes into what is saved at that moment: somebody else may have set another.
+            try await subject.project.client.changeConfig(of: subject.item.id, query: subject.project.query) { config in
+                var backup = ServiceConfig.Backup(config["backup"])
+                change(&backup)
+                backup.write(to: &config)
+            }
             await subject.project.loadServices()
             guard mine == turn else { return true }
             draft = nil
@@ -323,5 +320,21 @@ final class BackupSaving {
             toasts.fail(error)
             return false
         }
+    }
+}
+
+extension ServiceConfig.Backup {
+    init(_ json: JSONValue) {
+        self.init(schedule: json["schedule"].string, retentionDays: json["retentionDays"].int, pause: json["pause"].bool, pitr: json["pitr"].bool,
+                  pitrDays: json["pitrDays"].int, drillIntervalDays: json["drillIntervalDays"].int)
+    }
+
+    func write(to config: inout JSONValue) {
+        config["backup.schedule"] = .text(schedule ?? "")
+        config["backup.retentionDays"] = .number(retentionDays.map(Double.init))
+        config["backup.pause"] = pause == true ? .bool(true) : .null
+        config["backup.pitr"] = pitr == false ? .bool(false) : .null
+        config["backup.pitrDays"] = .number(pitrDays.map(Double.init))
+        config["backup.drillIntervalDays"] = .number(drillIntervalDays.map(Double.init))
     }
 }

@@ -120,6 +120,7 @@ enum AddFind {
         "deno": "typescript javascript ts js", "go": "golang",
     ]
     /// What is said beside a language when a function in it is meant: "python webhook".
+    private static let every = AddPattern(#"^\s*every(?:\s+\S*){1,3}$"#, [.caseInsensitive])
     private static let functionWords = "function serverless lambda webhook endpoint api cron script handler code"
 
     /// Images people run by one word.
@@ -330,28 +331,33 @@ enum AddFind {
             return named.map { .database($0.database, version: $0.version) }
         }
 
+        // "every ni", "weekdays at 8", "30 2 * * *": what is said is when.
+        if every.fits(text) || (text.trimmed.contains(where: \.isWhitespace) && AddSchedule.read(text) != nil) { return [.choice(.cron)] }
+
         let whole = fold(text)
-        let words = wanted(text)
         let typed = whole.components(separatedBy: " ")
+        // "home-assistant" is one name: all of it counts, and what answers half of it is not meant.
+        let image = text.trimmed.lowercased(), oneName = oneWord.fits(image)
+        let words = oneName ? typed : wanted(text)
         var scored: [Scored<AddFound>] = AddChoice.allCases.map { fit(.choice($0), whole, words, entry($0, home: home)).lifted(by: 2) }
-        scored += all.templates.map { fit(.template($0), whole, words, entry($0), partly: true).lifted(by: 1) }
+        scored += all.templates.map { fit(.template($0), whole, words, entry($0), partly: !oneName).lifted(by: 1) }
         scored += named.map { Scored(found: .database($0.database, version: $0.version), score: called + 1) }
         scored += all.runtimes.map { Scored(found: .function($0), score: function($0, words)) }
         scored += byPush(all.repos).map { fit(found($0), whole, typed, entry($0)) }
         var results = best(scored)
         if results.isEmpty { results = guesses(words, all) }
         // A sentence, or a wish that nothing answers whole, is work for an agent: before what answers half of it.
-        if typed.count > 3 || (words.count > 1 && !scored.contains { $0.score > 0 && !$0.partly }) {
+        if !oneName, typed.count > 3 || (words.count > 1 && !scored.contains { $0.score > 0 && !$0.partly }) {
             let half = words.count > 2 && scored.allSatisfy { $0.score < sentence }
             results.insert(.prompt, at: half ? 0 : results.count)
         }
         if !results.isEmpty { return results }
-        // One word nothing here is called: an image everybody has, or else a wish.
-        let image: [AddFound] = oneWord.fits(text.trimmed) ? [.image(text.trimmed)] : []
-        return knownImages.contains(text.trimmed) ? image : [.prompt] + image
+        // One word nothing here is called: an image, before it is a wish.
+        if !oneName { return [.prompt] }
+        return knownImages.contains(image) ? [.image(image)] : [.image(image), .prompt]
     }
 
-    private static let oneWord = AddPattern("^[a-z0-9][a-z0-9._-]+$")
+    private static let oneWord = AddPattern("^[a-z0-9][a-z0-9._-]*$")
 
     /// Whether the first answer stays the first, whatever repositories there are: what a text is by its
     /// shape or its name does, what only answers to it does not.
@@ -360,7 +366,7 @@ enum AddFind {
         let typed = fold(text)
         return switch first {
         case .template(let t): fold(t.name).hasPrefix(typed) || fold(t.key).hasPrefix(typed)
-        case .choice(let c): fold(c.name(home: false)).hasPrefix(typed)
+        case .choice(let c): fold(c.name(home: false)).hasPrefix(typed) || AddSchedule.read(text) != nil
         case .prompt: typed.components(separatedBy: " ").count > 3
         default: true
         }
@@ -370,7 +376,7 @@ enum AddFind {
     private static func function(_ r: AddRuntime, _ words: [String]) -> Double {
         let names = [r.key] + (languages[r.key]?.components(separatedBy: " ") ?? [])
         guard let language = words.first(where: { w in names.contains(w) || (w.count > 3 && names.contains { $0.hasPrefix(w) }) }) else { return 0 }
-        if words.contains(where: { $0 != language && !has(functionWords, $0) }) { return 0 }
+        if words.contains(where: { $0 != language && !names.contains($0) && !has(functionWords, $0) }) { return 0 }
         return r.key == language ? exact : called
     }
 
