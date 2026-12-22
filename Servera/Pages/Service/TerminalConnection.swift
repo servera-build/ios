@@ -13,11 +13,17 @@ enum TermEnd: Equatable, Sendable {
     case noShell
     /// The connection broke; the shell went with it.
     case lost
+    /// This person may not open one: another try is answered the same.
+    case refused(String)
     case error(String)
+
+    /// Nothing is won by another try.
+    var isFinal: Bool { if case .refused = self { true } else { self == .noShell } }
 
     /// Why nothing runs in the terminal any more, in one line.
     func line(_ name: String, running: Bool, replaced: Bool) -> String {
         if self == .noShell { return "This image has no shell" }
+        if case .refused(let message) = self { return message.prefix(1).uppercased() + message.dropFirst() }
         if !running { return "\(name) is not running any more" }
         if case .error(let message) = self { return message.prefix(1).uppercased() + message.dropFirst() }
         if replaced { return "A newer deployment took its place" }
@@ -239,13 +245,14 @@ final class TermConnection {
         request.timeoutInterval = 10
         let plain = request
         Task { [weak self] in
-            var why = "Servera did not answer"
+            var end = TermEnd.error("Servera did not answer")
             if let (data, response) = try? await URLSession.shared.data(for: plain) {
                 struct Refusal: Decodable { let error: String }
-                if (response as? HTTPURLResponse)?.statusCode == 426 { why = "A proxy in front of Servera does not let the terminal through" }
-                else if let refusal = try? JSONDecoder().decode(Refusal.self, from: data) { why = refusal.error }
+                let status = (response as? HTTPURLResponse)?.statusCode
+                if status == 426 { end = .error("A proxy in front of Servera does not let WebSockets through") }
+                else if let refusal = try? JSONDecoder().decode(Refusal.self, from: data) { end = status == 403 ? .refused(refusal.error) : .error(refusal.error) }
             }
-            self?.finish(.error(why))
+            self?.finish(end)
         }
     }
 
