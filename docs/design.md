@@ -52,7 +52,8 @@ hand. It has no ground of its own; what scrolls under it fades out.
   state is a dot with its count.
 - Menus are the system's own, with words and no icons.
 - The list behind the state, and Search, lie over the page on a wide window
-  (`FloatLayer`) and are sheets on a phone.
+  (`FloatLayer`) and are sheets on a phone. Behind Search and Add the page steps back (`dims`); a Mac's
+  toolbar lies over the window's content and is darkened by itself (`UnderSearch`).
 
 ## Pages
 
