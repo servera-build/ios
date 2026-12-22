@@ -136,7 +136,8 @@ struct Approach<ID: Hashable, Stage: View, Near: View>: View {
         guard let at = crossings.firstIndex(where: { $0.id == id }) else { return }
         crossings[at].landed = true
         // Whatever was still on its way back is behind it now.
-        if open != nil { crossings.removeFirst(at); covered = true }
+        crossings.removeFirst(at)
+        covered = true
     }
 
     private func drop(_ id: UUID) {
@@ -183,6 +184,8 @@ private struct CrossingView<ID: Hashable, Page: View>: View {
     @State private var grown: Bool
     @State private var pageShows: Bool
     @State private var faceShows: Bool
+    /// Counts the turns: the end of a way that was not gone to its end says nothing.
+    @State private var turn = 0
 
     init(crossing: Crossing<ID>, open: Bool, whole: CGRect, size: CGSize, still: Bool, landed: @escaping () -> Void, left: @escaping () -> Void, @ViewBuilder page: () -> Page) {
         self.crossing = crossing
@@ -232,32 +235,36 @@ private struct CrossingView<ID: Hashable, Page: View>: View {
             // fastest part of the way with it.
             Task {
                 try? await Task.sleep(for: .milliseconds(12))
-                if open { come() }
+                if turn == 0 { come() }
             }
         }
         .onChange(of: open) { if open { come() } else { leave() } }
     }
 
     private func come() {
+        turn += 1
+        let now = turn, arrive = { if turn == now { landed() } }
         guard crossing.place != nil else {
             grown = true
             faceShows = false
-            withAnimation(.easeOut(duration: 0.22)) { pageShows = true } completion: { if open { landed() } }
+            withAnimation(.easeOut(duration: 0.22)) { pageShows = true } completion: { arrive() }
             return
         }
         withAnimation(.easeOut(duration: 0.12)) { faceShows = false }
         withAnimation(.easeOut(duration: 0.24).delay(0.06)) { pageShows = true }
-        withAnimation(.travel) { grown = true } completion: { if open { landed() } }
+        withAnimation(.travel) { grown = true } completion: { arrive() }
     }
 
     private func leave() {
+        turn += 1
+        let now = turn, go = { if turn == now { left() } }
         guard crossing.place != nil else {
-            withAnimation(.easeOut(duration: 0.14)) { pageShows = false } completion: { if !open { left() } }
+            withAnimation(.easeOut(duration: 0.14)) { pageShows = false } completion: { go() }
             return
         }
         withAnimation(.easeOut(duration: 0.14)) { pageShows = false }
         withAnimation(.easeInOut(duration: 0.14).delay(0.1)) { faceShows = true }
-        withAnimation(Motion.leaving) { grown = false } completion: { if !open { left() } }
+        withAnimation(Motion.leaving) { grown = false } completion: { go() }
     }
 }
 
