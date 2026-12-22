@@ -19,6 +19,8 @@ final class ProjectModel {
     private(set) var gone = false
     /// The cron jobs that run at this moment, as far as a list of runs has seen.
     private(set) var jobs: Set<UUID> = []
+    /// Tables that disappeared from its databases, once the page of one was opened.
+    let losses = Losses()
     /// Counts the runs that were started or stopped here: a list of them looks again.
     private(set) var runsAsked = 0
     /// The environment `services` belongs to.
