@@ -224,12 +224,12 @@ private struct OldData: View {
                 }
             }
         }
-        .confirm(rebuild.upgrades ? "Put \(name) back on \(rebuild.doc.fromVersion ?? rebuild.doc.fromMajor)?" : "Put the old data of \(name) back?", isPresented: $back,
-                 text: "It restarts on its data as it was \(Format.ago(rebuild.switchedAt)). What was written since then is lost.", action: "Put Back") {
+        .confirm(rebuild.upgrades ? "Put \(name) Back on \(rebuild.doc.fromVersion ?? rebuild.doc.fromMajor)?" : "Put the Old Data of \(name) Back?", isPresented: $back,
+                 text: "It restarts on the data from before the \(what), \(Format.ago(rebuild.switchedAt)). What was written since then is lost.", action: "Put Back") {
             try await owner("Put the old data of \(name) back")
             try await settings.endRebuild(back: true)
         }
-        .confirm("Finish the \(what)?", isPresented: $finish, text: "The old data (\(Format.bytes(Double(rebuild.doc.sizeBytes)))) is deleted and can no longer be put back.", action: "Finish", danger: false) {
+        .confirm("Finish the \(what.capitalized)?", isPresented: $finish, text: "The old data (\(Format.bytes(Double(rebuild.doc.sizeBytes)))) is deleted and can no longer be put back.", action: "Finish", danger: false) {
             try await owner("Finish the \(what) of \(name)")
             try await settings.endRebuild(back: false)
         }

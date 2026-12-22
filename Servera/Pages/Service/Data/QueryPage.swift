@@ -45,7 +45,7 @@ struct QueryPage: View {
         }
         .task { await query.loadDatabases() }
         .fileExporter(isPresented: Binding { saving != nil } set: { if !$0 { saving = nil } }, document: saving, contentType: .data, defaultFilename: saving?.name) { result in
-            if case .success = result, query.cutShort { toasts.show("Values of more than 2,000 characters are cut in this file", tone: .neutral) }
+            if case .success = result, query.cutShort { toasts.show("File downloaded: \(QueryDesk.cut)", tone: .neutral) }
         }
     }
 
@@ -222,18 +222,20 @@ private struct QueryAnswer: View {
         GridContent(label: "Result", columns: query.look, count: query.rows.count, row: { query.rows.indices.contains($0) ? query.rows[$0] : nil }, top: query.run,
                     menu: { spot in
                         if spot.to != nil { return [.item("Copy \(Format.plural(spot.span.count, "Row"))") { copy(spot) }] }
-                        return [.item("Copy Value") { copy(spot) }, .item("Copy as JSON") { said(query.json(spot.row), "Row") }, .item("Open Row") { query.reading = spot.row }]
+                        return [.item("Copy Value") { copy(spot) }, .item("Copy as JSON") { said(query.json(spot.row), "Row", cut: !query.rows[spot.row].cut.isEmpty) }, .item("Open Row") { query.reading = spot.row }]
                     }, onOpen: { query.reading = $0 }, onCopy: copy)
     }
 
-    private func said(_ text: String, _ what: String) {
+    private func said(_ text: String, _ what: String, cut: Bool) {
         Clipboard.copy(text)
-        toasts.show("\(what) copied")
+        toasts.show("\(what) copied\(cut ? ": \(QueryDesk.cut)" : "")")
     }
 
     private func copy(_ spot: GridSpot) {
-        if spot.to != nil { said(RowText.sheet(query.look.map(\.name), query.rows[spot.span].map { $0.cells.map(\.written) }), Format.plural(spot.span.count, "row")) }
-        else if let value = query.rows[spot.row].cells[spot.col].written { said(value, "Value") }
+        if spot.to != nil {
+            let some = query.rows[spot.span]
+            said(RowText.sheet(query.look.map(\.name), some.map { $0.cells.map(\.written) }), Format.plural(some.count, "row"), cut: some.contains { !$0.cut.isEmpty })
+        } else if let value = query.rows[spot.row].cells[spot.col].written { said(value, "Value", cut: query.rows[spot.row].cut.contains(spot.col)) }
     }
 }
 
@@ -247,7 +249,7 @@ struct ResultRow: View {
         if let index = query.reading, query.rows.indices.contains(index) {
             RowPage(context: "Result", title: "Row \(index + 1)", columns: query.look, row: query.rows[index],
                     step: { by in query.rows.indices.contains(index + by) ? { query.reading = index + by } : nil },
-                    menu: [.item("Copy as JSON") { Clipboard.copy(query.json(index)); toasts.show("Row copied") }]) {
+                    menu: [.item("Copy as JSON") { Clipboard.copy(query.json(index)); toasts.show("Row copied\(query.rows[index].cut.isEmpty ? "" : ": \(QueryDesk.cut)")") }]) {
                 query.reading = nil
                 if wide { query.handle.select(GridSpot(row: index, col: 0)) }
             }
