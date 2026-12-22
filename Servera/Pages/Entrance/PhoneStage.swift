@@ -77,7 +77,9 @@ final class PhoneStage: EntranceScene {
             }
             p.set(body: b)
             if t < 2.6 {
-                p.set(drift: .init(core: max(8, load.squareRoot() * body * 1.03), far: hypot(w, h) * 0.5, flow: 20 + t, in: seg(t, 0.95, 1.5), out: seg(load, 0.93, 1),
+                // The dots come from no farther than the words, which rise while they arrive.
+                let far = max(open + 40, hypot(max(0, words.minX - centre.x), max(0, words.minY - centre.y)))
+                p.set(drift: .init(core: max(8, load.squareRoot() * body * 1.03), far: far, flow: 20 + t, in: seg(t, 0.95, 1.5), out: seg(load, 0.93, 1),
                                    dim: 1 - seg(t, 2.4, 2.6), base: -1.1, twist: open))
             }
         }
