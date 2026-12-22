@@ -25,11 +25,7 @@ struct ByHandDialog: View {
                 marks
                 Segmented("How", selection: $way, options: [(.terminal, "Terminal"), (.token, "Token"), (.file, "AGENTS.md")])
                 CodeBlock(code)
-                if way != .file {
-                    if let agent { Text(agent.location).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) } else {
-                        CodeBlock(AgentWords.settings, title: "Its MCP settings")
-                    }
-                }
+                if way != .file, agent == nil { CodeBlock(AgentWords.settings, title: "Its MCP settings") }
             }
             .animation(.panel, value: id)
             .animation(.panel, value: way)

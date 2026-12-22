@@ -1,21 +1,20 @@
 import SwiftUI
 
-/// An agent that `servera mcp install` configures, and where it keeps its MCP servers.
+/// An agent that `servera mcp install` configures.
 struct Agent: Identifiable, Sendable {
     let id: String
     let name: String
     /// How a name says that it is this one: "Claude Code on alex-macbook", "claude-reviewer".
     fileprivate let match: String
     let install: String
-    let location: String
 
     static let all = [
-        Agent(id: "claude", name: "Claude Code", match: #"\bclaude\b"#, install: "servera mcp install", location: "Adds it for your user; --project adds it to this repository"),
-        Agent(id: "cursor", name: "Cursor", match: #"\bcursor\b"#, install: "servera mcp install --agent cursor", location: "Writes ~/.cursor/mcp.json; --project writes .cursor/mcp.json"),
-        Agent(id: "vscode", name: "VS Code", match: #"\b(vs ?code|copilot)\b"#, install: "servera mcp install --agent vscode --project", location: "Writes .vscode/mcp.json in this repository"),
-        Agent(id: "codex", name: "Codex", match: #"\bcodex\b"#, install: "servera mcp install --agent codex", location: "Writes ~/.codex/config.toml; --project writes .codex/config.toml"),
-        Agent(id: "gemini", name: "Gemini CLI", match: #"\bgemini\b"#, install: "servera mcp install --agent gemini", location: "Writes ~/.gemini/settings.json; --project writes .gemini/settings.json"),
-        Agent(id: "windsurf", name: "Windsurf", match: #"\bwindsurf\b"#, install: "servera mcp install --agent windsurf", location: "Writes ~/.codeium/windsurf/mcp_config.json"),
+        Agent(id: "claude", name: "Claude Code", match: #"\bclaude\b"#, install: "servera mcp install"),
+        Agent(id: "cursor", name: "Cursor", match: #"\bcursor\b"#, install: "servera mcp install --agent cursor"),
+        Agent(id: "vscode", name: "VS Code", match: #"\b(vs ?code|copilot)\b"#, install: "servera mcp install --agent vscode --project"),
+        Agent(id: "codex", name: "Codex", match: #"\bcodex\b"#, install: "servera mcp install --agent codex"),
+        Agent(id: "gemini", name: "Gemini CLI", match: #"\bgemini\b"#, install: "servera mcp install --agent gemini"),
+        Agent(id: "windsurf", name: "Windsurf", match: #"\bwindsurf\b"#, install: "servera mcp install --agent windsurf"),
     ]
 
     /// The agent a token is named after, if it is.
