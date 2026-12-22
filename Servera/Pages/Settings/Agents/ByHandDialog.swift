@@ -27,7 +27,7 @@ struct ByHandDialog: View {
                 CodeBlock(code)
                 if way != .file {
                     if let agent { Text(agent.location).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) } else {
-                        CodeBlock(AgentWords.settings, title: "Its MCP Settings")
+                        CodeBlock(AgentWords.settings, title: "Its MCP settings")
                     }
                 }
             }

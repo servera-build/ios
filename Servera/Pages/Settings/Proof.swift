@@ -10,7 +10,8 @@ final class Proof {
         let id = UUID()
         /// Known already, because the form had it: only the code is missing.
         let password: String?
-        fileprivate let answer: (Bool) -> Void
+        /// Nil: confirmed.
+        fileprivate let answer: (Error?) -> Void
     }
 
     fileprivate(set) var ask: Ask?
@@ -30,17 +31,17 @@ final class Proof {
             if let password, session.user?.twoStep != true {
                 try await confirm(password: password)
             } else {
-                let confirmed = await withCheckedContinuation { waiting in ask = Ask(password: password) { waiting.resume(returning: $0) } }
-                guard confirmed else { throw CancellationError() }
+                let refused: Error? = await withCheckedContinuation { waiting in ask = Ask(password: password) { waiting.resume(returning: $0) } }
+                if let refused { throw refused }
             }
             return try await work()
         }
     }
 
-    fileprivate func close(_ confirmed: Bool) {
+    fileprivate func close(_ refused: Error? = CancellationError()) {
         guard let open = ask else { return }
         ask = nil
-        open.answer(confirmed)
+        open.answer(refused)
     }
 }
 
@@ -55,7 +56,7 @@ struct Asking: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { if proof == nil { proof = Proof(session) } }
-            .dialog(item: Binding(get: { here ? proof?.ask : nil }, set: { if $0 == nil, here { proof?.close(false) } }), size: .small) { ask in
+            .dialog(item: Binding(get: { here ? proof?.ask : nil }, set: { if $0 == nil, here { proof?.close() } }), size: .small) { ask in
                 if let proof { ProofDialog(proof: proof, ask: ask) }
             }
     }
@@ -87,8 +88,11 @@ private struct ProofDialog: View {
         failure = nil
         do {
             try await proof.confirm(password: ask.password ?? identity.password, code: identity.code)
-            proof.close(true)
-        } catch { failure = error }
+            proof.close(nil)
+        } catch {
+            // The password is the form's below: it says there that it is wrong.
+            if ask.password != nil, error.localizedDescription.contains("password") { proof.close(error) } else { failure = error }
+        }
     }
 }
 

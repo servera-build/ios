@@ -10,6 +10,7 @@ struct PasswordDialog: View {
     @State private var next = ""
     @State private var shown = false
     @State private var failure: Error?
+    @FocusState private var onCurrent: Bool
 
     private static let shortest = 12
 
@@ -30,6 +31,7 @@ struct PasswordDialog: View {
             VStack(alignment: .leading, spacing: 20) {
                 FormField("Current password", error: about == .current ? words : nil) {
                     Field("Current password", text: $current, secure: true, wrong: about == .current, focusesFirst: true)
+                        .focused($onCurrent)
                         #if os(iOS)
                         .textContentType(.password)
                         #endif
@@ -66,6 +68,9 @@ struct PasswordDialog: View {
             try await proof.run(password: current) { try await session.client.send("POST", "/me/password", body: Change(current: current, new: next)) }
             dismiss()
             changed()
-        } catch is CancellationError {} catch { failure = error }
+        } catch is CancellationError {} catch {
+            failure = error
+            if about == .current { onCurrent = true }
+        }
     }
 }

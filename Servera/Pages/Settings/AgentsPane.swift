@@ -27,7 +27,8 @@ struct AgentsPane: View {
     private func wait() {
         Task {
             await load()
-            before = Set((tokens ?? []).map(\.id))
+            // Without the list, one that was there all along would seem to have arrived.
+            before = tokens.map { Set($0.map(\.id)) }
         }
     }
 
@@ -104,6 +105,7 @@ private struct SetUpAgent: View {
             .padding(.top, 36)
             .padding(.bottom, 32)
             .animation(.panel, value: says)
+            .overlay(alignment: .top) { AgentEdge() }
             Row("Set Up by Hand") { open = .byHand }
             Row("Approve a Sign-In") { open = .approve }
         }
@@ -116,6 +118,19 @@ private struct SetUpAgent: View {
         guard !still else { return }
         popped = 0
         for i in Agent.all.indices { withAnimation(.settle.delay(Double(i) * 0.06)) { popped = i + 1 } }
+    }
+}
+
+/// The thin line of colour on what is handed to an agent.
+private struct AgentEdge: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let colors: [UInt32] = scheme == .dark ? [0x9D8CFF, 0xD99BFF, 0x5FD4E6] : [0x7C5CFF, 0xC86BFA, 0x22B8CF]
+        LinearGradient(colors: [.clear] + colors.map { Shade($0).color } + [.clear], startPoint: .leading, endPoint: .trailing)
+            .frame(height: 1)
+            .padding(.horizontal, 18)
+            .accessibilityHidden(true)
     }
 }
 
@@ -171,7 +186,7 @@ private struct KeyList: View {
 
     private func row(_ key: AccountKey) -> some View {
         NamedRow(key.name, note: key.state == .soon ? key.expiresAt.map { "Stops working \(Format.ago($0))" } : nil, tone: .warning,
-                 value: key.state == .expired ? "Expired" : key.lastUsed.map { Format.ago($0) } ?? "Not used yet") {
+                 value: key.state == .expired ? "Expired" : key.lastUsed.map { Format.ago($0) } ?? "Not used yet", at: key.lastUsed) {
             RowLead {
                 if let agent = key.agent { AgentMark(id: agent) } else { Icon(key.isSignIn ? .squareTerminal : .keyRound, size: 20) }
             }
@@ -190,7 +205,12 @@ private struct KeyList: View {
     }
 
     private func end(_ key: AccountKey) async throws {
-        for token in key.tokens { try await session.client.delete("/tokens/\(token.id.uuidString)") }
+        do {
+            for token in key.tokens { try await session.client.delete("/tokens/\(token.id.uuidString)") }
+        } catch {
+            await reload()
+            throw error
+        }
         await reload()
     }
 }
