@@ -67,6 +67,10 @@ struct NamedRow<Lead: View, Trail: View>: View {
         }
     }
 
+    /// What the words leave over. A plain spacer takes half of the row before the name is measured, and a
+    /// name that would fit breaks.
+    private var room: some View { Spacer(minLength: 0).layoutPriority(-1) }
+
     private var line: some View {
         HStack(spacing: 16) {
             lead
@@ -76,9 +80,8 @@ struct NamedRow<Lead: View, Trail: View>: View {
                         + Text(aside.map { "  \($0)" } ?? "").font(.step(.body)).foregroundStyle(.fgMuted))
                         .lineLimit(wide ? 1 : 3)
                         .help(name)
-                    // The room beside a spacer is there once, so that a name that fits stays on its line.
                     if noteUnderBoth {
-                        Spacer(minLength: 0).padding(.leading, -16)
+                        room
                         worth
                     }
                 }
@@ -92,7 +95,7 @@ struct NamedRow<Lead: View, Trail: View>: View {
             .multilineTextAlignment(.leading)
             .layoutPriority(isLabel ? 2 : 0)
             if !noteUnderBoth {
-                Spacer(minLength: 0).padding(.leading, value == nil ? 0 : -16)
+                room
                 worth
             }
         }
