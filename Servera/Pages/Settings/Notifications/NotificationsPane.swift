@@ -19,7 +19,7 @@ struct NotificationsPane: View {
                 Loaded(found, failure: failure, rows: 3, retry: load) { d in
                     channels(d)
                     Pane {
-                        if d.smtp.configured, let host = d.smtp.host { AddressRow(title: "Email Server", address: host) { settingUpEmail = true } } else {
+                        if d.smtp.configured, let host = d.smtp.host { HostRow(title: "Email Server", address: host) { settingUpEmail = true } } else {
                             Row("Email Server", value: "Not set up") { settingUpEmail = true }
                         }
                     }
