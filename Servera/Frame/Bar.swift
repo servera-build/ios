@@ -232,7 +232,11 @@ struct PathRow: Layout {
 
     private func widths(_ proposal: ProposedViewSize, _ subviews: Subviews) -> [CGFloat] {
         let room = (proposal.width ?? .infinity) - Self.gap * CGFloat(max(0, subviews.count - 1))
-        return Self.share(room, among: subviews.map { Part(wants: $0.sizeThatFits(.unspecified).width, turn: $0[Way.self].turn, keeps: $0[Way.self].keeps) })
+        let parts = subviews.map { Part(wants: $0.sizeThatFits(.unspecified).width, turn: $0[Way.self].turn, keeps: $0[Way.self].keeps) }
+        // A name is cut after a letter, not at a point: what it then leaves is no gap before the next one.
+        return zip(Self.share(room, among: parts), zip(parts, subviews)).map { width, of in
+            width < of.0.wants ? min(width, of.1.sizeThatFits(ProposedViewSize(width: width, height: nil)).width) : width
+        }
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
