@@ -13,7 +13,7 @@ struct ServiceOverviewPage: View {
             Groups {
                 ServiceHead(project: project, item: item)
                 ServiceFailure(project: project, item: item)
-                if let attention = item.attention, !attention.isEmpty {
+                if let attention = item.attention?.filter({ $0.idea != true }), !attention.isEmpty {
                     Pane {
                         ForEach(attention, id: \.self) { a in
                             Row(a.title, lead: Dot(.warning), note: a.detail, value: a.place) {
@@ -43,7 +43,8 @@ struct ServiceHead: View {
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
     @Environment(\.openURL) private var openURL
-    /// A serverless function says whether it runs now, from its gateway (ADR 0067).
+    @Environment(\.isWide) private var wide
+    /// How many of a serverless function run now, from its gateway (ADR 0067).
     @State private var activity: FnActivity?
 
     var body: some View {
@@ -74,7 +75,7 @@ struct ServiceHead: View {
         HStack(spacing: 14) {
             Dot(word.tone, busy: word.busy, size: 12)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(word.busy ? word.label : activity.flatMap { $0.serverless ? $0.summary : nil } ?? word.label)
+                Text(word.label)
                     .type(.heading, .semibold)
                     .foregroundStyle(.fg)
                     .contentTransition(.opacity)
@@ -92,10 +93,10 @@ struct ServiceHead: View {
     private func aside(_ word: Word) -> String? {
         if word.busy { return nil }
         let state = item.condition, d = item.deployment
-        if let schedule = item.schedule, state.serves { return "\(Cron.words(schedule)) (UTC)" }
+        if let schedule = item.schedule, state.serves { return Schedule.words(schedule) }
         if state.is == "none", !item.hasSource { return "Connect a repository or an image in Settings" }
-        // How long its deployment is live says nothing of how long it has been idle.
-        if activity?.serverless == true { return nil }
+        // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
+        if item.serverless, state.serves { return activity.flatMap { $0.running > 1 ? Format.plural($0.running, "instance") : nil } }
         guard let since = d?.status == .active ? (d?.liveAt ?? d?.startedAt) : (d?.finishedAt ?? d?.updatedAt) else { return nil }
         return Format.ago(since).replacing(#/ ago$/#, with: "")
     }
@@ -113,7 +114,8 @@ struct ServiceHead: View {
             if let lead {
                 WorkButton(lead.label(item), .primary) { try await project.perform(lead, on: item, route: route, toasts: toasts) }
             }
-            if item.condition.serves, let domain = item.domains?.primary, let url = domain.url(project.installation) {
+            // A phone has no room for both; the address below opens too.
+            if wide || item.next == nil, item.condition.serves, let domain = item.domains?.primary, let url = domain.url(project.installation) {
                 Button { openURL(url) } label: {
                     HStack(spacing: 6) {
                         Text("Open")
@@ -138,24 +140,9 @@ struct ServiceHead: View {
     }
 }
 
-extension FnActivity {
-    /// "Idle", "1 instance", "2 instances · 3 in flight".
-    var summary: String {
-        if starting > 0, running == 0 { return "Starting" }
-        if running == 0 { return paused > 0 ? "Paused" : "Idle" }
-        let instances = Format.plural(running, "instance")
-        return inFlight > 0 ? "\(instances) · \(inFlight) in flight" : instances
-    }
-}
-
-/// Schedules, as people say them.
+/// The schedules offered wherever one is set.
 enum Cron {
     static let presets = [("Every 15 minutes", "*/15 * * * *"), ("Hourly", "0 * * * *"), ("Daily at 03:00", "0 3 * * *"), ("Weekly", "0 3 * * 1")]
-
-    static func words(_ schedule: String) -> String {
-        let schedule = schedule.trimmingCharacters(in: .whitespaces)
-        return presets.first { $0.1 == schedule }?.0.lowercased() ?? schedule
-    }
 }
 
 // MARK: - What happened
@@ -165,7 +152,6 @@ private struct ServiceFailure: View {
     let project: ProjectModel
     let item: CanvasService
     @Environment(Route.self) private var route
-    @Environment(Session.self) private var session
     @State private var newest: Deployment?
 
     private var down: Bool { item.condition.is == "down" }
@@ -177,16 +163,21 @@ private struct ServiceFailure: View {
             let deployment = (down ? own : nil) ?? item.failed ?? newest ?? item.deployment
             let problem = why(deployment)
             VStack(alignment: .leading, spacing: 0) {
-                if failed { Text("The last deployment failed").type(.body).foregroundStyle(.fgMuted).padding(.bottom, 4) }
-                Text(problem.title).type(.subtitle, .semibold).foregroundStyle(.fg)
-                if let detail = problem.detail { Text(detail).type(.lead).lineSpacing(3).foregroundStyle(.fg).padding(.top, 4) }
-                if let line = problem.line { Text(line).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).padding(.top, 8) }
+                if failed { Text("The last deployment failed").type(.body, .semibold).foregroundStyle(.fg).padding(.bottom, 4).accessibilityAddTraits(.isHeader) }
+                Text(problem.detail.map { "\(problem.title). \($0)" } ?? problem.title).type(.lead).lineSpacing(3).foregroundStyle(.fg)
+                if let line = problem.line { Text(line).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).padding(.top, 6) }
                 FlowRow(spacing: 8, lines: 8) {
-                    if let fix = problem.fix, session.canDeploy, fix != .latest, fix != .checks { Button(fix.label) { route.open(fix, of: item.id) }.buttonStyle(.pill(.primary)) }
-                    Button("View Logs") {
-                        if let deployment { route.open(deployment: deployment.id) } else { route.open(service: item.id, at: .logs) }
+                    if let fix = problem.fix {
+                        FixButton(fix: fix, item: item, checks: deployment?.checksURL) {
+                            if let started = try await project.act(.latest, on: deployment, of: item, route: route) { route.open(deployment: started.id) }
+                        }
                     }
-                    .buttonStyle(.pill())
+                    // What a running one printed is in the service's log, not in its deployment's.
+                    if let deployment, deployment.status == .failed {
+                        Button("View Log") { route.open(deployment: deployment.id) }.buttonStyle(.pill())
+                    } else {
+                        Button("View Logs") { route.open(service: item.id, at: .logs) }.buttonStyle(.pill())
+                    }
                 }
                 .padding(.top, 16)
             }
@@ -209,7 +200,7 @@ private struct ServiceFailure: View {
 private extension ServiceFailure {
     func why(_ deployment: Deployment?) -> DeployProblem {
         if down, (item.replicas ?? []).contains(where: { $0.oomKilled == true }) {
-            return DeployProblem(title: "It ran out of memory", fix: .place("Raise Its Memory", .settings, section: "scale"))
+            return DeployProblem(title: "It ran out of memory", fix: .place("Raise Memory", .settings, section: "scale"))
         }
         return deployment?.problem ?? DeployProblem(title: "It stopped by itself", detail: deployment?.statusDetail.flatMap { $0.isEmpty ? nil : $0 })
     }

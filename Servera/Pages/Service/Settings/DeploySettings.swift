@@ -227,6 +227,38 @@ enum Schedule {
         Cron.presets.first { $0.1 == schedule.trimmingCharacters(in: .whitespaces) }.map { $0.0.contains(":") ? "\($0.0) UTC" : $0.0 }
     }
 
+    /// As people say it: "every 15 minutes", "Mondays at 03:00 UTC". One that has no short words is itself.
+    static func words(_ schedule: String) -> String {
+        let text = schedule.trimmingCharacters(in: .whitespaces), itself = "\(text) UTC"
+        guard let read = read(text) else { return text }
+        let (minutes, hours, days, months, weekdays) = (read[0], read[1], read[2], read[3], read[4])
+        guard months.any else { return itself }
+        func only(_ field: Allowed) -> Int? { field.at.count == 1 ? field.at.first : nil }
+        func two(_ n: Int) -> String { n < 10 ? "0\(n)" : String(n) }
+        /// "every 15", when that many go evenly into the whole and it begins at 0.
+        func every(_ field: Allowed, _ whole: Int) -> Int? {
+            guard field.at.count > 1, whole % field.at.count == 0 else { return nil }
+            let step = whole / field.at.count
+            return field.at.allSatisfy { $0 % step == 0 } ? step : nil
+        }
+        let minute = only(minutes), hour = only(hours)
+        if days.any, weekdays.any, hour == nil {
+            if hours.any, let step = every(minutes, 60) { return step == 1 ? "every minute" : "every \(step) minutes" }
+            guard let minute, let step = every(hours, 24) else { return itself }
+            if step == 1 { return minute == 0 ? "hourly" : "hourly at :\(two(minute))" }
+            return minute == 0 ? "every \(step) hours" : itself
+        }
+        guard let minute, let hour else { return itself }
+        let at = "at \(two(hour)):\(two(minute)) UTC"
+        if days.any, weekdays.any { return "daily \(at)" }
+        if days.any, let weekday = only(weekdays) {
+            return "\(["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"][weekday]) \(at)"
+        }
+        if days.any, weekdays.at == [1, 2, 3, 4, 5] { return "weekdays \(at)" }
+        if weekdays.any, let day = only(days) { return "on day \(day) of the month \(at)" }
+        return itself
+    }
+
     /// Whether it can be a schedule. Those the server reads in another way ("@hourly") are left to it.
     static func isValid(_ schedule: String) -> Bool {
         let schedule = schedule.trimmingCharacters(in: .whitespaces)

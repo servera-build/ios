@@ -70,7 +70,7 @@ struct CardFace: Equatable {
             return Line(text: memory ? "It ran out of memory" : reason(item.deployment) ?? word.label, tone: .danger)
         }
         if state.lastFailed == true { return Line(text: reason(item.failed) ?? Words.lastFailed.label, tone: .danger) }
-        if let need = item.attention?.first { return Line(text: need.title, tone: .warning) }
+        if let need = item.attention?.first(where: { $0.idea != true }) { return Line(text: need.title, tone: .warning) }
         if item.pending > 0 { return Line(text: Format.plural(item.pending, "change"), tone: .change) }
         // One that rests answers, but says why it takes a moment.
         if !state.serves || state.is == "asleep" || state.is == "idle" { return Line(text: word.label, tone: .quiet) }

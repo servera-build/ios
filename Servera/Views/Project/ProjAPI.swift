@@ -99,6 +99,8 @@ struct ProjAttention: Decodable, Sendable, Hashable {
     let detail: String?
     let tab: String
     let section: String?
+    /// Only worth doing: it is in the list of the whole installation, not among what the service needs.
+    var idea: Bool?
 
     /// Where it is fixed, in words: the button that takes you there.
     var place: String {

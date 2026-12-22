@@ -90,8 +90,10 @@ struct CronRuns: View {
             }
             known = (known ?? []).union(new.runs.map(\.id))
             failure = nil
-            // A job of every minute leaves a gap between the two after a while.
-            if let older, !new.runs.contains(where: { run in older.contains { $0.id == run.id } }) { await more() }
+            // A job of every minute leaves a gap between the two after a while, and one that ended would
+            // run on among the older ones.
+            let now = Set(new.runs.map(\.id))
+            if let older, !older.contains(where: { now.contains($0.id) }) || older.contains(where: { $0.status == "running" && !now.contains($0.id) }) { await more() }
         } catch { if !Task.isCancelled { failure = error.localizedDescription } }
     }
 
@@ -149,7 +151,7 @@ private struct RunFold<Title: View, Value: View>: View {
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 value.type(.body).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(1).fixedSize()
-                Chevron().rotationEffect(.degrees(open ? 90 : 0))
+                Icon(.chevronDown, size: 16).foregroundStyle(.fgSubtle).rotationEffect(.degrees(open ? 180 : 0)).padding(.trailing, -4)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
@@ -170,6 +172,7 @@ private struct RunRow: View {
     let press: () -> Void
     @Environment(\.isWide) private var wide
     @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
 
     var body: some View {
         let words = words, running = run.status == "running", failed = run.status == "failed"
@@ -191,7 +194,7 @@ private struct RunRow: View {
         // Only the end of a long output is kept, after this mark.
         let kept = (run.output ?? "").replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: ""), cut = kept.hasPrefix("…\n")
         let text = cut ? String(kept.dropFirst(2)) : kept
-        let facts = [run.trigger == "manual" ? "Run by \(run.triggeredByName ?? "hand")" : nil, run.exitCode.flatMap { $0 == 0 ? nil : "Exit code \($0)" }, Format.dateTime(run.startedAt)]
+        let facts = [run.trigger == "manual" ? "Run by \(run.triggeredBy != nil && run.triggeredBy == session.user?.id ? "you" : run.triggeredByName.flatMap { $0.isEmpty ? nil : $0 } ?? "hand")" : nil, run.exitCode.flatMap { $0 == 0 ? nil : "Exit code \($0)" }, Format.dateTime(run.startedAt)]
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
                 Text(facts.compactMap { $0 }.joined(separator: " · ")).type(.caption).foregroundStyle(.fgMuted)
@@ -260,6 +263,7 @@ struct FunctionRequests: View {
     @State private var activity: FnActivity?
     /// A row stays where it is while the next answers come in.
     @State private var order: [String] = []
+    @State private var failure: String?
     @State private var all = false
 
     private static let first = 5
@@ -288,7 +292,7 @@ struct FunctionRequests: View {
                             if hidden > 0 { OlderRow(title: "Show \(hidden) More") { withAnimation(.surface) { all = true } } }
                             if rows.isEmpty {
                                 EmptyRow("No recent requests") {
-                                    if session.canDeploy {
+                                    if session.canDeploy, item.config?.source?.mode != "worker" {
                                         Button("Test") {
                                             FnDesk.of(item.id, project.environmentID).testing = true
                                             route.open(service: item.id, at: .code)
@@ -300,23 +304,30 @@ struct FunctionRequests: View {
                         }
                     }
                 }
+            } else if let failure {
+                Pane { EmptyRow(failure) { WorkButton("Try Again", .secondary, .small) { await load() } } }
             } else {
                 SkeletonRows(3)
             }
         }
         .task(id: item.id) {
             while !Task.isCancelled {
-                if let new: FnActivity = try? await project.client.get("/services/\(item.id.uuidString)/function-activity", query: project.query) {
-                    let keys = (new.recent ?? []).map(\.key)
-                    var seen = Set(order)
-                    withAnimation(activity == nil ? nil : .surface) {
-                        order = keys.filter { seen.insert($0).inserted } + order
-                        activity = new
-                    }
-                }
+                await load()
                 try? await Task.sleep(for: .seconds(5))
             }
         }
+    }
+
+    private func load() async {
+        do {
+            let new: FnActivity = try await project.client.get("/services/\(item.id.uuidString)/function-activity", query: project.query)
+            var seen = Set(order)
+            withAnimation(activity == nil ? nil : .surface) {
+                order = (new.recent ?? []).map(\.key).filter { seen.insert($0).inserted } + order
+                activity = new
+            }
+            failure = nil
+        } catch { if !Task.isCancelled { failure = error.localizedDescription } }
     }
 
     private func rows(_ activity: FnActivity) -> [Asked] {
@@ -358,7 +369,7 @@ private struct RequestRow: View {
     var body: some View {
         let r = request, broke = r.broke
         VStack(spacing: 0) {
-            RunFold(tone: broke ? .danger : nil, note: broke ? (r.status > 0 ? "Answered \(r.status)" : "No answer after \(Format.latency(Double(r.durationMs)))") : nil, open: open != nil) {
+            RunFold(tone: broke ? .danger : nil, note: broke ? (r.status > 0 ? "Answered \(r.status)" : "No answer after \(Format.duration(Double(r.durationMs) / 1000))") : nil, open: open != nil) {
                 lines = nil
                 withAnimation(.surface) { open = open == nil ? r : nil }
             } title: {
@@ -383,10 +394,13 @@ private struct RequestRow: View {
             if let lines, !lines.isEmpty {
                 Printed {
                     ForEach(lines) { line in
-                        Text(line.message.replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: "")).foregroundStyle(line.level == "error" ? .danger : .fg)
+                        Text(line.message.replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: ""))
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, 12)
+                            .overlay(alignment: .leading) { if line.level == "error" { Rectangle().fill(.danger).frame(width: 3) } }
                     }
                 }
+                .padding(.leading, -12)
             } else {
                 Text(failed ? "Its log could not be read" : lines == nil ? " " : "It printed nothing").type(.body).foregroundStyle(.fgMuted)
             }
