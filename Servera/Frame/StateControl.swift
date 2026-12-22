@@ -231,7 +231,7 @@ struct StateList: View {
     private func open(_ need: NeedsList.Need) {
         leave()
         guard let url = URL(string: need.action.url), let place = Place(address: url) else { return }
-        route.go(to: place)
+        route.follow(place)
     }
 
     private func later(_ need: NeedsList.Need) {

@@ -65,6 +65,18 @@ final class MacFirstDrop {
         Task {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
+                let client = installation.client()
+                if await client.plansFolders() == true {
+                    let (packed, planned) = try await Self.plan(url, name: name, workspace: workspace, client)
+                    guard Self.simple(planned, packed) else {
+                        state = .waiting
+                        icon = nil
+                        return unusual(url)
+                    }
+                    state = .building(since: .now)
+                    stage.take(from: point)
+                    return await build(planned, packed, workspace: workspace, on: stage)
+                }
                 let (tree, plan) = try await Task.detached(priority: .userInitiated) { () throws -> (any DropTree, DropPlan) in
                     if url.pathExtension.lowercased() == "zip" {
                         let tree = try ZipTree(url: url)
@@ -83,7 +95,7 @@ final class MacFirstDrop {
                 await build(tree, plan, workspace: workspace, on: stage)
             } catch {
                 (state, icon) = (.waiting, nil)
-                trouble = error.localizedDescription
+                trouble = FolderWork.sentence(error)
                 stage.carry(nil, in: .zero)
             }
         }
@@ -95,7 +107,31 @@ final class MacFirstDrop {
         stage.enter(.drop)
     }
 
-    /// One app or a folder of pages, whose values are all there: nothing to ask.
+    /// Read here and planned by the server (ADR 0106).
+    private static func plan(_ url: URL, name: String, workspace: UUID?, _ client: APIClient) async throws -> (PackedFolder, PlannedFolder) {
+        let packed = try await Task.detached(priority: .userInitiated) {
+            FolderWork.isArchive(url) ? try PackedFolder.archive(url, name: name, access: FolderAccess(url)) : try PackedFolder.pack([url], name: name)
+        }.value
+        return (packed, try await client.plan(packed, for: FolderPlace(workspace: workspace)) { _ in })
+    }
+
+    /// One app or a folder of pages, with nothing to ask or to say first.
+    private static func simple(_ planned: PlannedFolder, _ packed: PackedFolder) -> Bool {
+        let asks = FolderQuestions(planned, env: packed.env, update: false)
+        return planned.plan.kind != "unclear" && planned.update == nil && planned.plan.apps.count == 1 && planned.plan.databases.isEmpty && planned.plan.notes.isEmpty
+            && asks.needed.isEmpty && asks.starts.isEmpty
+    }
+
+    private func build(_ planned: PlannedFolder, _ packed: PackedFolder, workspace: UUID?, on stage: MacStage) async {
+        do {
+            let answers = FolderQuestions(planned, env: packed.env, update: false).answers(values: [:], start: [:], databases: [:])
+            let done = try await installation.client().apply(planned.id, answers, to: FolderPlace(workspace: workspace))
+            name = done.project.name
+            await follow(done.project.id, done.environment.id, on: stage)
+        } catch { state = .failed(FolderWork.sentence(error)) }
+    }
+
+    /// The same, as this Mac plans it for an older installation.
     private static func simple(_ plan: DropPlan) -> Bool {
         [.app, .staticSite].contains(plan.kind) && plan.services.count == 1 && plan.services.allSatisfy(\.needed.isEmpty)
             && plan.databases.isEmpty && plan.bytes <= DropArchive.maxBytes
@@ -112,8 +148,12 @@ final class MacFirstDrop {
             state = .failed(run.failure ?? "It could not be uploaded.")
             return
         }
-        made = HomeCreated(projectID: id, environmentID: run.environmentID)
-        let project = ProjectModel(installation, id: id, environment: run.environmentID)
+        await follow(id, run.environmentID, on: stage)
+    }
+
+    private func follow(_ id: UUID, _ environment: UUID?, on stage: MacStage) async {
+        made = HomeCreated(projectID: id, environmentID: environment)
+        let project = ProjectModel(installation, id: id, environment: environment)
         // A first build can take minutes: it is followed for as long as the entrance is there.
         while !left {
             await project.load()

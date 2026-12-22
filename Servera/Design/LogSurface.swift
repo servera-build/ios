@@ -640,8 +640,8 @@ private struct LogPen {
             context.fill(CGRect(x: look.inset / 2 - (look.inset > 24 ? 0 : 2), y: box.minY, width: 3, height: box.height))
         }
         let rowsY = layout.rowsY(item)
-        let stacks = look.stacks && !look.columns.isEmpty
-        let headY = stacks ? rowsY - layout.row : rowsY
+        let stacks = layout.stacks
+        let headY = stacks ? rowsY - layout.head(item) : rowsY
         if !stacks || layout.head(item) > 0 {
             // Several lines of one second say it once; pointing at one says it again.
             if !item.mark.contains(.goesOn), lit || stacks || !item.mark.contains(.sameTime) {
@@ -651,8 +651,14 @@ private struct LogPen {
                 for (i, column) in look.columns.enumerated() {
                     guard var word = item.line.cells[column.id] else { continue }
                     if word.count > column.letters, !stacks { word = word.prefix(column.letters - 1) + "…" }
-                    let x = layout.columnX[i + 1] + (column.end && !stacks ? CGFloat(column.letters - word.count) * layout.letter : 0)
-                    write(word, layout.font, inks.muted, x: x, y: headY + baseline)
+                    let under = stacks && layout.headRows > 1
+                    let x = layout.columnX[i + 1] + (column.end && !stacks ? CGFloat(column.letters - word.count) * layout.letter : 0) - (under ? layout.columnX[1] - look.inset : 0)
+                    let room = Int((look.width - look.inset - x) / layout.letter)
+                    if stacks, word.count > room {
+                        guard room > 1 else { continue }
+                        word = word.prefix(room - 1) + "…"
+                    }
+                    write(word, layout.font, inks.muted, x: x, y: headY + baseline + (under ? layout.row : 0))
                 }
             }
         }
@@ -686,9 +692,6 @@ private struct LogPen {
             let isLast = shape.cut && i == shape.rows.count - 1
             let part = NSMutableAttributedString(attributedString: text.attributedSubstring(from: NSRange(range)))
             if isLast {
-                if CGFloat(range.count + 1) * layout.letter > layout.look.width - layout.look.inset - layout.textX, part.length > 1 {
-                    part.deleteCharacters(in: NSRange(location: part.length - 1, length: 1))
-                }
                 part.append(NSAttributedString(string: "…", attributes: [.font: layout.font, LogPen.ink: inks.subtle]))
             }
             let line = CTLineCreateWithAttributedString(part)

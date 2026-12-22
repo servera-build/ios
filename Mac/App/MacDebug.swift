@@ -198,6 +198,11 @@ enum MacDriver {
             case "board":
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(args.replacingOccurrences(of: "\\n", with: "\n"), forType: .string)
+            // Into the field that is being typed in, from the board of a quiet app: never the person's.
+            case "paste" where MacDebug.quiet:
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(args.replacingOccurrences(of: "\\n", with: "\n"), forType: .string)
+                if let editor = window.map({ $0.attachedSheet ?? $0 })?.firstResponder { editor.tryToPerform(#selector(NSText.paste(_:)), with: nil) }
             case "key": key(args)
             case "hidscroll" where numbers.count >= 3:
                 // A real scroll at a point: the pointer goes there, then the wheel turns.

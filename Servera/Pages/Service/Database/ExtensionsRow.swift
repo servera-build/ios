@@ -113,6 +113,7 @@ private struct ExtensionLine: View {
     }
 
     private func install() async {
+        guard !working else { return }
         working = true
         failure = nil
         defer { working = false }

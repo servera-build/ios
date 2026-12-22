@@ -61,6 +61,9 @@ struct ServiceIcon: View {
         "mysql": ("logo-mysql", true),
         "mariadb": ("logo-mariadb", true),
         "mongo": ("logo-mongodb", false),
+        "nginx": ("logo-nginx", false),
+        "rabbitmq": ("logo-rabbitmq", false),
+        "adminer": ("logo-adminer", true),
     ]
 
     private var mark: Mark {

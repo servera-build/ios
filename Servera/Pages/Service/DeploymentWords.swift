@@ -184,10 +184,11 @@ extension Deployment {
 
     /// "Live", "Building", "Failed"; "Stopped" while the service is stopped with it.
     func word(in item: CanvasService) -> Word {
-        // An image is not built; what was sent from a computer is, whatever the service has as its source.
-        let pulls = pulled != nil && (source?.upload ?? "").isEmpty
-        return isStopped(item) ? Words.service("stopped") : Words.deployment(status == .building && pulls ? "deploying" : status.rawValue)
+        isStopped(item) ? Words.service("stopped") : Words.deployment(phase)
     }
+
+    /// An image is not built; what was sent from a computer is, whatever the service has as its source.
+    var phase: String { status == .building && pulled != nil && (source?.upload ?? "").isEmpty ? "deploying" : status.rawValue }
 
     /// What its clock counts from: the build's start, or the wait before it.
     var runningSince: Date { buildStartedAt ?? createdAt }

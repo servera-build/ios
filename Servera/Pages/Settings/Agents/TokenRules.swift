@@ -158,7 +158,7 @@ private struct StopAsking: ViewModifier {
     func body(content: Content) -> some View {
         content.dialog(item: $stopping, size: .small) { asked in
             QuestionFrame("Stop Asking for \(asked.name)?",
-                          text: "It can then delete databases and their backups, write over data and open a database to the internet without your yes.",
+                          text: "It can then delete databases, write over data and open a database to the internet without your yes.",
                           action: "Stop Asking", danger: false) {
                 do { try await asked.set(false, session.client) } catch {
                     await reload()

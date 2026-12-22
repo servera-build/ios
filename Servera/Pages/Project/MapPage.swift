@@ -39,7 +39,6 @@ struct MapPage: View {
         }
         .overlay(alignment: .topLeading) { MovingPanel(project: project).padding(.leading, wide ? 16 : 12).padding(.top, 8) }
         .overlay(alignment: .bottom) { ChangesPill(project: project).padding(.bottom, foot) }
-        .takesFolders(project)
         .id(project.environmentID)
     }
 
@@ -59,6 +58,7 @@ struct MapPage: View {
     /// Lays the map out again from its lines: apps above what they use, databases at the bottom. The
     /// cards glide to their places, and Put Back takes them to where they were.
     private func arrange() async {
+        guard !arranging else { return }
         arranging = true
         defer { arranging = false }
         do {

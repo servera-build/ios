@@ -25,7 +25,9 @@ as a Developer ID–signed, notarized disk image.
 - **`Mac/Model/LiveNotifier.swift`** asks each paired installation every 20 seconds what needs someone
   and how its projects are. It feeds the menu bar, and for an installation whose notifications are not
   on (below) it posts a local notification when a deploy goes live, fails or is held back, a service is
-  down, or tables disappeared from a database. Once they are turned off in Settings it says only how a deploy started on this Mac ended.
+  down, or tables disappeared from a database. Once they are turned off in Settings it says only how a
+  deploy started on this Mac ended.
+  It tells of an agent's question the same way, for the tokens of the person who is signed in.
 - **The menu bar's menu** is a window (`MenuBarExtra`), so it goes through its rows by keys itself:
   arrows, Return, Escape. One row is lit, by the keys or by the pointer.
 - **Notifications** come as the iPhone's do (ADR 0077, and 0082 in the main repository): through
@@ -56,15 +58,20 @@ or sleeps where an installation has no stream.
 
 ## Dropping a folder
 
-A folder or a `.zip` dragged onto the projects page, a project card or a project's canvas becomes a
-project or services in one (ADR 0083 in the main repository, `docs/guides/drop-a-folder.md`):
+A folder, a `.zip` or a `.tar.gz` dragged onto any page of a window goes online: into the project that
+is open, onto the project's card it is dropped on, or as a new project. Folder in Add chooses one, on
+the iPhone and iPad too. The installation plans it (ADR 0106 in the main repository,
+`docs/guides/drop-a-folder.md`), so the app and the dashboard show the same dialog:
 
+- `Servera/Model/Folder/`: reads the folder, leaves out what `leave.json` names, packs a gzipped tar in
+  Swift (the app is sandboxed: no `tar`), and holds the plan and the answers. `leave.json` and the test's
+  `vectors.json` are the server's own: `scripts/sync-plan.py <main repository>` copies them;
+- `Servera/Pages/Add/Folder/`: `FolderWork` sends, plans and deploys, one per window; `FolderDialog` asks;
 - `Mac/Views/Drop/MacFolderDrop.swift`: the drop zone, its motion (springs) and the liquid, drawn
-  by `Mac/Design/MacLiquid.metal` as one distance field;
-- `Mac/Model/Drop/MacDropArchive.swift`: reading a folder or a zip and packing a gzipped tar, in
-  Swift (the app is sandboxed: no `tar` or `ditto`);
-- `Mac/Model/Drop/MacDropPlan.swift`: what the folder becomes; `MacDropRun.swift`: creating it and
-  uploading each service's files; `Mac/Views/Drop/MacDropReview.swift`: the plan and its progress.
+  by `Mac/Design/MacLiquid.metal` as one distance field.
+
+An installation without `POST /plans` gets the Mac's own planner (ADR 0083): `MacOlderDrop.swift`,
+`MacDropReview.swift` and `Mac/Model/Drop/`. The iPhone has no Folder row there.
 
 The Metal file needs Xcode's Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
 

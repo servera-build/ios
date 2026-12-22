@@ -9,11 +9,7 @@ struct VariableValue: View {
 
     var body: some View {
         if v.isSealed {
-            HStack(spacing: 6) {
-                Icon(.lockKeyhole, size: 16)
-                Text("Sealed").type(.caption)
-            }
-            .foregroundStyle(.fgMuted)
+            SealedWord()
         } else if v.value.isEmpty {
             word("Empty")
         } else {
@@ -74,6 +70,16 @@ extension String {
     /// What a reference leads to, mostly an address: shown, it breaks between its parts, and within one
     /// only where that is longer than a line. Never copied like this.
     var followed: String { count > 1000 ? self : replacing(#/[\/@:?&=,\-](?=[^\/@:?&=,\-])/#) { "\($0.output)\u{200B}" } }
+}
+
+struct SealedWord: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Icon(.lockKeyhole, size: 16)
+            Text("Sealed").type(.caption)
+        }
+        .foregroundStyle(.fgMuted)
+    }
 }
 
 struct MaskedValue: View {

@@ -53,10 +53,10 @@ hand. It has no ground of its own; what scrolls under it fades out.
 - Where a window is narrower than `Size.roomy`, an arrow stands for the names above the open one and the
   state is a dot with its count. An environment that is not the usual one then stands under the
   service's name.
-- What is short of room gives it up in this order: a menu's arrow, the end of a name's middle, the
-  places. Search, **+**, the state and the person always stay. A viewer has no **+**.
+- What is short of room gives it up in this order: a menu's arrow, on a phone the picture before a
+  name, a name's middle, the places. Search, **+**, the state and the person always stay. A viewer has no **+**.
 - Where Servera itself does not answer, the state says so in words at every width, "Cannot check"; where it
-  is tight **+** makes room for them. What is on the page stops claiming anything (`isAway`): dots are grey
+  is tight Search and **+** make room for them and for the name of what is open. What is on the page stops claiming anything (`isAway`): dots are grey
   and still, clocks stand (`Ticking`), a card has no coloured edge, and a service says when Servera last
   answered. Every unanswered question is asked about at once (`Silence`), then again every three seconds.
 - Menus are the system's own, with words and no icons.
@@ -143,10 +143,10 @@ first question to the last. It stands in four places, on what its host gives it:
 - **On a phone** the keyboard comes when the field is touched, or where something has to be written.
   A link on the pasteboard is offered with the system's paste button; the app reads nothing unasked.
 
-**A folder dropped on the Mac app** becomes the same things ([mac.md](mac.md)). While it is dragged,
-ink in the colour of the main button gathers at the foot of the window and round a project's card; one
-target holds it at a time. Then one dialog: what it becomes, what only a person can decide, Deploy.
-The same rows say how far each is.
+**A folder** becomes the same things ([mac.md](mac.md)): by the row Folder, or dropped on a window of the
+Mac. While it is dragged, ink in the colour of the main button gathers at the foot of the window and
+round a project's card; one target holds it at a time. Then one dialog, the dashboard's: what it
+becomes, what only the person knows, Deploy. Return deploys something new; a new version is pressed.
 
 ## The map
 
@@ -169,6 +169,8 @@ its name is blue where changes wait; then only the names are left, and at last o
 
 A double click is one press: what comes under the pointer (the page a card grew into, the next change
 in Review, a card under the pill that just left) does not take its second half (`Motion.doubleClick`).
+One press also sends one request: the client takes the same change asked for again, while it is on its way
+or within a double click, as the same press (`OnePress`), so no button has to see to that itself.
 
 A deploy is an amber light that travels round its card, drawn by Core Animation (`DeployRing`). When it
 is live the ring closes once in green and a check is drawn; when it fails the card says why, in red.
@@ -221,6 +223,18 @@ when the app is opened again, and says once how it ended while it is watched. Wh
 what, and why something cannot be done, is the server's answer. An installation from before it looked
 shows none of it.
 
+## A question of an agent
+
+An agent that asks first (ADR 0108 in the main repository) waits on `/approve/<id>`, one page with the
+dashboard's words (`Servera/Pages/Approve/`): what it wants, what is known about it, and **Don’t Allow**
+beside **Allow Once** or **Allow for an Hour**. Both weigh the same. To allow asks for the owner, as a stop
+does. The row in the list behind the state, a notification and a link all lead there.
+
+It is asked over the place someone is at, and its last button leads back there (`Route.follow`). With
+something in hand it opens over that and leaves it as it was: a sheet on an iPhone and iPad
+(`ApproveSheet`), a window of its own on a Mac. The way back from the question closes that window; Settings
+or a link opened in it stays in it.
+
 ## While the app is closed
 
 Widgets, Live Activities, notifications and the Mac's menu bar say the same words as the bar: "All
@@ -229,6 +243,10 @@ the thing, not its project; each line opens the place where it is mended. A depl
 mark: amber while it works, closed and green with a check when it is live, red where it failed, amber still where it was held back. Where
 the system takes the colours away (the Lock Screen, tinted and clear Home Screens) the same picture
 holds by shape alone: a check, a number, a full dot or an open one.
+
+A question's notification says who asks and for what, as the server wrote it, and leads to its page. It
+goes away once the question no longer waits, wherever it was answered. The list of what needs someone is a
+moment behind, so the question itself is asked for before its notification is taken away.
 
 ## Search
 
@@ -271,6 +289,7 @@ A development build opens any page without a person:
 | `-at "/projects/storefront?service=api&tab=logs"` | Opens a place by the dashboard's address; names work too |
 | `-show search`, `add`, `state`, `shortcuts`, `deleted`, `connect`, `new-workspace` or `sign-out` | Opens that |
 | `-cookie "needs=many"` | Sent with every request, for a server of made-up data |
+| `-folder '{"shop":{"index.html":"<h1>Hello</h1>"}}'` | Puts that folder online, as if it had been dropped where `-at` stands |
 | `-look dark` | iPhone: the dark appearance |
 | `-macAppearance dark`, `-macSize 1440x900` | Mac: the appearance, the window's size |
 | `-show camera`, `camera-off` or `no-link` | iPhone, not paired: the page of the camera, and what its welcome says |

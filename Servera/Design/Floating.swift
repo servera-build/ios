@@ -164,8 +164,7 @@ private struct DialogSurface: ViewModifier {
         content
             .modifier(ReturnPresses())
             .frame(width: size.rawValue)
-            .frame(maxHeight: 760)
-            .fixedSize(horizontal: false, vertical: true)
+            .modifier(FitsWindow())
             .modifier(OverGround())
             .interactiveDismissDisabled(locked)
             .environment(\.interactiveDismissOff, locked)
@@ -197,6 +196,35 @@ private struct DialogSurface: ViewModifier {
     }
     #endif
 }
+
+#if os(macOS)
+/// A dialog is as high as what it says, and no higher than its window: then the part of it that scrolls gives way
+/// (DialogScroll), never its title or its buttons.
+private struct FitsWindow: ViewModifier {
+    @State private var most: CGFloat = 760
+
+    func body(content: Content) -> some View {
+        Fit(most: most) { content }.onAppear {
+            guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && !$0.isSheet }) else { return }
+            most = min(760, (window.sheetParent ?? window).frame.height - 40)
+        }
+    }
+
+    private struct Fit: Layout {
+        let most: CGFloat
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            guard let content = subviews.first else { return .zero }
+            let whole = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+            return whole.height <= most ? whole : content.sizeThatFits(ProposedViewSize(width: proposal.width, height: most))
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
+    }
+}
+#endif
 
 #if os(iOS)
 /// The system keeps the words that are typed over the keyboard, but not the field round them.
@@ -478,6 +506,13 @@ final class Toasts {
     func fail(_ error: Error) { show(error.said, tone: .danger) }
     func fail(_ text: String) { show(text, tone: .danger) }
 
+    /// Its button was pressed. While it leaves it can still be pressed, and is not heard.
+    func act(on note: Note) {
+        guard notes.contains(where: { $0.id == note.id }) else { return }
+        note.action?()
+        remove(note.id)
+    }
+
     func remove(_ id: UUID) { withAnimation(.leave) { notes.removeAll { $0.id == id } } }
 
     /// They were read, or what they are about is tried again.
@@ -505,7 +540,7 @@ private struct DialogNotes: View {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(note.text).foregroundStyle(note.tone == .danger ? .danger : .fg).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         if let title = note.actionTitle {
-                            Button(title) { note.action?(); toasts?.remove(note.id) }.buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(.fg)
+                            Button(title) { toasts?.act(on: note) }.buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(.fg)
                         }
                     }
                     .type(.body)
@@ -542,7 +577,7 @@ struct ToastLayer: ViewModifier {
                             }
                             Text(note.text).type(.body, .medium).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
                             if let title = note.actionTitle {
-                                Button(title) { note.action?(); toasts.remove(note.id) }
+                                Button(title) { toasts.act(on: note) }
                                     .buttonStyle(.plain).type(.body, .semibold).foregroundStyle(.fg).padding(.leading, 6)
                             }
                             if note.tone == .danger { IconButton(.x, "Dismiss", size: 16) { toasts.remove(note.id) }.padding(.vertical, -10) }

@@ -61,7 +61,7 @@ struct LogKind: Identifiable {
         LogKind(id: "alerts", label: "Alerts and webhooks", actions: "monitor,webhook"),
         LogKind(id: "people", label: "People", actions: "workspace"),
         LogKind(id: "signins", label: "Sign-ins and accounts", actions: "auth,user,device,scim,setup", installation: true),
-        LogKind(id: "tokens", label: "Agents and tokens", actions: "token,approval", installation: true),
+        LogKind(id: "tokens", label: "Agents and tokens", actions: "token,approval"),
         LogKind(id: "servers", label: "Servers", actions: "node", installation: true),
         LogKind(id: "settings", label: "Settings and updates", actions: "settings,system,installation,control_plane,notification_channel,signin,git,github,registry"),
     ]
@@ -231,6 +231,8 @@ enum LogWords {
         case "service.update": return "renamed a service to \(or(d.text("name"), "{t}"))"
         case "service.delete": return d.text("with").isEmpty ? "deleted {service}" : "deleted {service} with \(d.text("with"))"
         case "service.image_update": return "updated {t} to \(or(d.text("image"), "a newer image"))"
+        case "service.public_variable":
+            return "said that \(or(d.text("name"), "a variable")) of {t} \(d.on("public") ? "is meant to be public" : "is a secret again")"
         case "service.exec":
             let command = d.texts("cmd").joined(separator: " ")
             if d.text("mode") == "db" { return "opened the database shell of {t}" }
@@ -403,7 +405,7 @@ enum LogWords {
 
     private static func fact(_ key: String, _ value: JSONValue) -> String {
         switch value {
-        case .array(let list): return list.map(plain).filter { UUID(uuidString: $0) == nil }.joined(separator: key == "cmd" ? " " : ", ")
+        case .array(let list): return list.map(plain).filter { UUID(uuidString: $0) == nil }.joined(separator: key == "cmd" ? " " : key == "facts" ? " · " : ", ")
         case .bool(let on): return on ? "Yes" : "No"
         case .number(let n) where key == "bytes": return Format.bytes(n)
         case .number(let n) where key == "expiresInDays": return n > 0 ? "After \(Format.plural(Int(n), "day"))" : "Never"

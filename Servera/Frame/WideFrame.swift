@@ -32,13 +32,13 @@ struct WideFrame: View {
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         // The window measures an item when it comes: with other room, or more to say, other items.
-        .toolbar { if tight, model.needsUnanswered { bars(place) } else { bars(place) } }
+        .toolbar { if place.question != nil { alone(place) } else if tight, model.needsUnanswered { bars(place) } else { bars(place) } }
         #else
         .safeAreaInset(edge: .top, spacing: 0) {
             BarLayout {
                 BarPath(place: place)
                 BarPlaces(place: place)
-                BarActions(place: place)
+                if place.question == nil { BarActions(place: place) } else { Color.clear.frame(width: 0, height: 0) }
             }
             // The bar has one height, so its words stop growing where they would leave it.
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -54,6 +54,12 @@ struct WideFrame: View {
     private func bars(_ place: Place) -> some ToolbarContent {
         if barWidth == BarRoom.steps[0] { bar(place) } else if barWidth == BarRoom.steps[1] { bar(place) } else if barWidth == BarRoom.steps[2] { bar(place) }
         else if barWidth == BarRoom.steps[3] { bar(place) } else { bar(place) }
+    }
+
+    /// Over a question there is only the way back.
+    @ToolbarContentBuilder
+    private func alone(_ place: Place) -> some ToolbarContent {
+        ToolbarItem(placement: .navigation) { BarPath(place: place).fixedSize() }.sharedBackgroundVisibility(.hidden)
     }
 
     @ToolbarContentBuilder
@@ -109,6 +115,7 @@ struct HomeStage: View {
             .transition(.opacity)
         }
         .animation(.surface, value: place.home)
+        .takesFolders()
     }
 }
 
@@ -127,6 +134,7 @@ struct ProjectStage: View {
             NearStage(project: project, near: near)
         }
         .modifier(ProjectLoads(project: project, environment: place.environment))
+        .takesFolders(project)
     }
 }
 

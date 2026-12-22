@@ -45,6 +45,16 @@ struct BackupTests {
 
     private var pitr: RecoveryState { RecoveryState(pitr: true, earliest: Self.local(2026, 12, 12, 14, 2, 11)) }
 
+    @Test func knowsAFileByItsChecksum() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("abc".utf8).write(to: file)
+        #expect(try await BackupFile.checksum(file) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        // Longer than the piece that is read at a time.
+        try Data(repeating: 0x61, count: 3_000_000).write(to: file)
+        #expect(try await BackupFile.checksum(file) == "2a152c894398719c0570f83fac34ac03a0f6e8e474b995c2403aa5434f7b9dd4")
+    }
+
     @Test func saysFromWhenTheDataCanBeBroughtBack() {
         let whole = page([backup(5)], pitr, tests: [test(48, "succeeded")])
         #expect(whole.tone == .success)
@@ -251,5 +261,16 @@ struct BackupTests {
         #expect(name("21 Dec 23:05 PostgreSQL", noon) == "12:00 PostgreSQL")
         #expect(name("20 Dec 05:20 UTC PostgreSQL", noon) == "12:00 PostgreSQL")
         #expect(name("\(name("PostgreSQL", Self.local(2026, 9, 3, 4, 5)))", noon) == "12:00 PostgreSQL")
+    }
+
+    /// A restore goes on when only its answer was lost, and never began when the request did not arrive.
+    @Test @MainActor func theAnswerWasCutOff() {
+        #expect(BackupKeeper.isCut(URLError(.networkConnectionLost)))
+        #expect(BackupKeeper.isCut(URLError(.timedOut)))
+        #expect(BackupKeeper.isCut(APIError(status: 502, message: nil)))
+        #expect(!BackupKeeper.isCut(URLError(.cannotConnectToHost)))
+        #expect(!BackupKeeper.isCut(URLError(.notConnectedToInternet)))
+        #expect(!BackupKeeper.isCut(APIError(status: 409, message: "already restoring")))
+        #expect(!BackupKeeper.isCut(APIError(status: 500, message: nil)))
     }
 }

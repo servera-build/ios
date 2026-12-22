@@ -44,6 +44,11 @@ final class MacWindows {
         return entries.values.first { $0.route === lead } ?? (entries.count == 1 ? entries.values.first : nil)
     }
 
+    /// A dialog is open in this window.
+    func hasSheet(_ route: Route) -> Bool {
+        entries.contains { number, entry in entry.route === route && NSApp.window(withWindowNumber: number)?.attachedSheet != nil }
+    }
+
     /// Whether this window is the one a link opens in.
     func leads(_ route: Route) -> Bool { lead == nil || lead === route }
 

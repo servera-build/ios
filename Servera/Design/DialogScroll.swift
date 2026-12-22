@@ -30,10 +30,12 @@ struct DialogScroll<Content: View>: View {
             }
             .animation(.press, value: more)
         }
-        .frame(height: min(max(height, 1), max(200, most - spare)))
+        .frame(minHeight: min(max(height, 1), 120), idealHeight: tall, maxHeight: tall)
         .padding(.horizontal, -24)
         .onAppear(perform: measure)
     }
+
+    private var tall: CGFloat { min(max(height, 1), max(200, most - spare)) }
 
     private func measure() {
         #if os(macOS)

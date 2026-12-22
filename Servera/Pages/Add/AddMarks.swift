@@ -23,6 +23,7 @@ extension AddChoice {
     var icon: Icons {
         switch self {
         case .git: .gitBranch
+        case .folder: .folder
         case .database: .database
         case .template: .layoutGrid
         case .image: .container

@@ -34,12 +34,19 @@ struct VariableList: Sendable, Equatable {
     /// Names whose value nobody may read: the sealed ones, and those that lead to one (ADR 0051).
     var unreadable: Set<String> = []
     var provided: [String] = []
+    /// The names it gets from its project.
+    var shared: [String] = []
     /// What the server could not follow, in its words. None: it was not asked (shared variables).
     var warnings: [String]?
     /// Names somebody said are meant to be public: no deployment is held back for them (ADR 0105).
     var isPublic: Set<String> = []
     /// What waits for a deploy, by name.
     var changes: [String: VariableChange] = [:]
+
+    /// What a service receives that is neither its own nor Servera's: its project shares it.
+    static func shared(variables: [ListedVariable], resolved: [String: String], unreadable: Set<String>, provided: [String]) -> [String] {
+        unreadable.union(resolved.keys).subtracting(variables.map(\.key)).subtracting(provided).sorted(by: byName)
+    }
 
     subscript(key: String) -> ListedVariable? { variables.first { $0.key == key } }
 

@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         Demo.register()
         UNUserNotificationCenter.current().delegate = self
-        model.push.refresh(installations: model.installations.filter { !$0.isDemo }.map(\.id))
+        model.push.refresh(installations: model.installations.filter { !$0.isDemo })
         #if DEBUG
         // -demo YES opens the demo at launch (screenshots, UI tests).
         if UserDefaults.standard.bool(forKey: "demo") { model.startDemo() }
