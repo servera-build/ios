@@ -85,7 +85,7 @@ struct TroubleNote: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(summary).type(.body, .medium).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
-            if let fix { Text(fix).type(.body).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true) }
+            if let fix { LinkedText(fix.replacing(/https:\/\/[^\s()<>]*[^\s()<>.,;:]/) { "[\($0.output)](\($0.output))" }).type(.body).foregroundStyle(.fg) }
             if let answer, !answer.isEmpty {
                 Button { withAnimation(.surface) { open.toggle() } } label: {
                     HStack(spacing: 4) {

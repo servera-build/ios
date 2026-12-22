@@ -182,8 +182,13 @@ private struct SourceRow: View {
         HStack(spacing: 16) {
             BrandLogo(source.logo)
             VStack(alignment: .leading, spacing: 2) {
-                Text(source.name).type(.body, .medium).foregroundStyle(.fg)
-                if !wide, action == nil { place }
+                if wide || action != nil { name } else {
+                    // One line, where both have room in it.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 16) { name.lineLimit(1); Spacer(minLength: 0); place.lineLimit(1) }
+                        VStack(alignment: .leading, spacing: 2) { name; place }
+                    }
+                }
                 if let trouble = source.trouble { Text(trouble.text).type(.caption).foregroundStyle(trouble.tone.ink) }
                 if !wide, let action { action.padding(.top, 4) }
             }
@@ -198,6 +203,7 @@ private struct SourceRow: View {
         .frame(minHeight: Size.row)
     }
 
+    private var name: some View { Text(source.name).type(.body, .medium).foregroundStyle(.fg) }
     private var place: some View { Text(source.place).type(.body).foregroundStyle(.fgMuted) }
 
     /// The one thing it waits for.
@@ -260,7 +266,7 @@ private struct RemoveSource: View {
     var body: some View {
         switch source.of {
         case .server(let c):
-            QuestionFrame("Remove \(c.name)?",
+            QuestionFrame("Remove \(c.account) on \(CodeSource.address(c.baseUrl))?",
                           text: "Servera takes its webhooks there away. Services from its private repositories cannot be built again; what runs keeps running.",
                           action: "Remove") {
                 try await session.client.delete("/git/connections/\(c.id)")
@@ -318,8 +324,10 @@ private struct WorkspacesDialog: View {
     private func save() async {
         failure = nil
         let account = source.account ?? ""
+        let changed = workspaces.filter { on.contains($0.id) != CodeSource.mayUse($0.accounts, account) }
+        guard !changed.isEmpty else { return dismiss() }
         do {
-            for w in workspaces where on.contains(w.id) != CodeSource.mayUse(w.accounts, account) {
+            for w in changed {
                 try await session.client.send("PUT", "/workspaces/\(w.id.uuidString)/github",
                                               body: ["accounts": CodeSource.accounts(w.accounts, of: every, account, on: on.contains(w.id))])
             }

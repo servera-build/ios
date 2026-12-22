@@ -30,7 +30,7 @@ struct CodeSource: Identifiable {
         }
         for i in installations {
             let trouble: (String, Tone)? = !i.approved ? ("Installed the app by itself, so it waits for your approval", .warning)
-                : i.missingPermissions?.isEmpty == false ? ("The app may not show deployments on GitHub yet", .warning) : nil
+                : i.missingPermissions?.isEmpty == false ? ("The app cannot show deployments on GitHub yet", .warning) : nil
             out.append(CodeSource(id: "github-\(i.id)", logo: "github", name: i.account, place: "GitHub", trouble: trouble, account: i.account.lowercased(), of: .installation(i)))
         }
         if github?.staticToken == true {
