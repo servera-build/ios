@@ -24,6 +24,9 @@ struct PhoneFrame: View {
                 BarPath(place: place).frame(maxWidth: .infinity, alignment: .leading)
                 BarActions(place: place)
             }
+            // The bar has one height, so its words stop growing where they would push each other out;
+            // the pill's do not grow, as a tab bar's: held down, a word shows large.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .padding(.leading, 12)
             .padding(.trailing, 6)
             .frame(height: Size.bar)
@@ -31,6 +34,7 @@ struct PhoneFrame: View {
         .overlay(alignment: .bottom) {
             // The pill of places floats over the page and stays behind the keyboard.
             BarPlaces(place: place, floats: true)
+                .dynamicTypeSize(...DynamicTypeSize.large)
                 .glass()
                 .padding(.bottom, 4)
                 .animation(.panel, value: place.distance)

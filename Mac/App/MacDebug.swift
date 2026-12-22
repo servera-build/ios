@@ -10,6 +10,7 @@ import UserNotifications
 /// - `-at`, `-show`: see DebugStart.
 /// - `-macQuiet YES` keeps the app out of the Dock and its windows behind everything, awake and drawn
 ///   as if in front, for pictures while someone works on this Mac.
+/// - `-macMenu YES` shows the menu bar's menu alone, in a window.
 /// - `-openLink servera://open?…` opens a place, as a notification would.
 /// - `-macAppearance dark|light` sets the app's appearance.
 /// - `-macSize 900x600` sets the main window's size.
@@ -35,6 +36,7 @@ enum MacDebug {
 
     static func launched(model: AppModel) {
         if quiet { MacQuiet.start() }
+        if UserDefaults.standard.bool(forKey: "macMenu") { MacStatusMenu.picture(model) }
         if let appearance = UserDefaults.standard.string(forKey: "macAppearance") {
             NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
         }

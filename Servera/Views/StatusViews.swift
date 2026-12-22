@@ -21,46 +21,6 @@ struct DottedGround: View {
     }
 }
 
-/// How a service is doing, said with a word and a coloured dot, never the colour alone.
-struct NodeStatus: Equatable {
-    let label: String
-    let tone: Color
-    var busy = false
-    var failing = false
-
-    /// As the canvas says it (lib/status.ts): a newer deployment on its way is the card's state; a
-    /// cron job's live deployment is its schedule; an asleep app or idle function waits for a request.
-    init(_ item: CanvasService) {
-        let current = item.next ?? item.deployment
-        let resting = item.next == nil && current?.status == .active
-        if resting, item.asleep == true { self.init(label: "Asleep", tone: Theme.fgSubtle); return }
-        if resting, item.idle == true { self.init(label: "Idle", tone: Theme.fgSubtle); return }
-        if resting, !(item.config?.deploy?.cronSchedule ?? "").isEmpty { self.init(label: "Scheduled", tone: Theme.success); return }
-        switch current?.status {
-        case .active?: self.init(label: "Running", tone: Theme.success)
-        case .waiting?: self.init(label: "Waiting", tone: Theme.fgMuted, busy: true)
-        case .moving?: self.init(label: "Moving", tone: Theme.fgMuted, busy: true)
-        case .queued?: self.init(label: "Queued", tone: Theme.warning, busy: true)
-        case .building?: self.init(label: "Building", tone: Theme.warning, busy: true)
-        case .deploying?: self.init(label: "Deploying", tone: Theme.warning, busy: true)
-        case .failed?: self.init(label: "Failed", tone: Theme.danger, failing: true)
-        case .crashed?: self.init(label: "Crashed", tone: Theme.danger, failing: true)
-        case .removed?: self.init(label: "Stopped", tone: Theme.fgSubtle)
-        case .cancelled?: self.init(label: "Cancelled", tone: Theme.fgSubtle)
-        case .skipped?: self.init(label: "Skipped", tone: Theme.fgSubtle)
-        case .unknown?: self.init(label: "Unknown", tone: Theme.fgSubtle)
-        case nil: self.init(label: "Not deployed", tone: Theme.fgSubtle)
-        }
-    }
-
-    init(label: String, tone: Color, busy: Bool = false, failing: Bool = false) {
-        self.label = label
-        self.tone = tone
-        self.busy = busy
-        self.failing = failing
-    }
-}
-
 /// A dot in its tone, with a soft halo, as the canvas cards show state.
 struct StatusDot: View {
     let tone: Color

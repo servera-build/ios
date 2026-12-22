@@ -10,8 +10,16 @@ struct ServeraApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(delegate.model)
+            #if DEBUG
+            // -widgets home|tinted|clear|standby|lock|activity: what shows while the app is closed.
+            if let page = UserDefaults.standard.string(forKey: "widgets") {
+                WidgetGallery(page: page)
+            } else {
+                RootView().environment(delegate.model)
+            }
+            #else
+            RootView().environment(delegate.model)
+            #endif
         }
     }
 }

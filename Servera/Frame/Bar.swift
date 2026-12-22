@@ -149,6 +149,9 @@ struct PlaceWords: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("place-\(word.id)")
+                #if os(iOS)
+                .accessibilityShowsLargeContentViewer { Text(word.label) }
+                #endif
             }
         }
         .padding(floats ? 4 : 0)

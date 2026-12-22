@@ -41,8 +41,7 @@ struct TemplateMark: View {
                     .foregroundStyle(mark.color.flatMap { $0.hasPrefix("#") ? Color(homeHex: $0) : nil } ?? Theme.fg)
             }
         } else {
-            Image(systemName: "square.3.layers.3d")
-                .font(.system(size: size * 0.72))
+            DSIcon(.layers, size: size * 0.75, stroke: 1.75)
                 .foregroundStyle(Theme.fgMuted)
                 .frame(width: size, height: size)
         }

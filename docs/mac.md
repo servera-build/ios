@@ -175,15 +175,19 @@ dashboard address of a paired installation (`http://localhost:8080/projects/<id>
 
 ### UI tests
 
-`ServeraMacUITests` walks the shell through the demo, so no installation is needed: the sidebar's
-places, ⌘1–⌘4 and ⌘,, New Project, both ⌘K palettes (opening, closing, choosing), the project's bar
-popovers and sections, and the service panel's tabs. The run keeps a list of installations of its
+`ServeraMacUITests` walks the frame through the demo, so no installation is needed: closer and back
+by Esc, ⌘↑, ⌘[ and the path, every place and every pane of Settings, Search, the state and Add. The
+run keeps a list of installations of its
 own (`-macStore uitest`), so the Mac's own pairing stays as it was. XCUITest takes the pointer and
 the keyboard while it runs, and the first run asks for Automation Mode (an administrator's password).
 
 ```sh
 xcodebuild -project Servera.xcodeproj -scheme ServeraMac -derivedDataPath build/mac-test test
 ```
+
+The tests run in the `DebugHost` build, under names of its own, never as the installed app.
+`ServeraMacTests` (words, numbers, addresses, and a walk through every page of the demo inside the
+app) needs neither the pointer nor a window in front: add `-only-testing:ServeraMacTests`. `-macMenu YES` shows the menu bar's menu alone in a window.
 
 `-macDrive "<steps>"` drives the window with events without XCUITest: `wait:2`, `click:x,y` and `drag:x1,y1,x2,y2` (in the
 main window's content, top left origin, delivered to whichever of the app's windows is on top
