@@ -34,7 +34,7 @@ struct ServerMenuItems: View {
                 if several || !node.schedulable {
                     Button(node.schedulable ? "Stop Taking New Services" : "Take New Services") { Task { await take(!node.schedulable) } }
                 }
-                if canMove { Button("Move Services Away…") { ask(.move) } }
+                if canMove { Button("Move Services…") { ask(.move) } }
                 if !node.leads { Button("New Join Command…", action: command) }
             }
         } else if !node.leads {
@@ -71,7 +71,7 @@ struct ServerDetails: View {
         add("Private address", node.meshAddress, copies: true)
         add("System", together([c?.os, c?.arch]))
         if let cpus = c?.cpus, cpus > 0 { add("Size", together([Format.cores(cpus), c?.memoryBytes.map { Format.bytes($0) }, c?.diskBytes.map { Format.bytes($0) }])) }
-        add("Servera", together([node.version, node.leads ? "runs this Servera" : nil]))
+        add("Servera", together([node.version, node.leads ? "runs this dashboard" : nil]))
         add("Docker", c?.docker)
         add("Joined", node.createdAt.map { Format.dateTime($0, seconds: false) })
         for fact in c?.storage?.facts() ?? [] { add(fact.name, fact.says, wrong: fact.wrong) }
@@ -126,7 +126,7 @@ struct ServerMove: View {
                 Button("Done") { dismiss() }.dialogDone()
             }
         } else {
-            QuestionFrame("Move Services Away From \(node.name)?",
+            QuestionFrame("Move Services From \(node.name)?",
                           text: "They are deployed on your other servers, and it takes no new ones. Services with a volume stay: \(node.online ? "you move those one by one, with their data." : "their data is on it.")",
                           action: "Move", danger: false) {
                 let done = try await servers.moveAway(from: node)
@@ -172,8 +172,8 @@ struct ServerRemove: View {
         } else if services + volumes > 0 {
             inUse(services, volumes)
         } else {
-            QuestionFrame("Remove \(node.name)?", text: node.joining ? "Its join command stops working." : "It leaves this Servera. To have it back, add it again.",
-                          action: "Remove") {
+            QuestionFrame("Remove \(node.name)?", text: node.joining ? "Its join command stops working." : "It leaves this Servera. \(contents?.lost ?? "To have it back, add it again.")",
+                          action: "Remove", ready: node.joining || contents != nil) {
                 try await servers.remove(node) {
                     dismiss()
                     removed()
@@ -191,7 +191,7 @@ struct ServerRemove: View {
         let first = stuck ? "Data is moved only while the server is online: bring it back, or delete what keeps data on it."
             : movable ? "Move \(one ? "it" : "them") to another server first."
             : "No other server can take \(one ? "it" : "them") now."
-        return DialogFrame("\(node.name) is still in use", text: "\(holds) \(one ? "is" : "are") on it. \(first)") {} footer: {
+        return DialogFrame("\(node.name) Is Still in Use", text: "\(holds) \(one ? "is" : "are") on it. \(first)") {} footer: {
             Button(movable ? "Cancel" : "Close") { dismiss() }.dialogButton()
             if movable { Button("Move Services…") { withAnimation(.panel) { moving = true } }.dialogDone() }
         }
@@ -235,7 +235,7 @@ struct ServerJoinFrame: View {
         let joined = servers.list?.contains { $0.id == join.id && $0.online } == true
         Group {
             if joined {
-                DialogFrame("\(join.node.name) has joined") {} footer: {
+                DialogFrame("\(join.node.name) Joined") {} footer: {
                     Button("Close") { dismiss() }.dialogButton()
                     if !here {
                         Button("Open") {
@@ -294,13 +294,13 @@ struct ServerCommand: View {
 /// says so. A Mac needs no command: the one this runs on is taken here, another from its own app.
 struct AddServerDialog: View {
     let servers: ServersModel
+    @Environment(Session.self) private var session
     @Environment(\.isWide) private var wide
     @Environment(\.dismiss) private var dismiss
     @State private var kind = Kind.server
     @State private var name = ""
     @State private var wrong: String?
     @State private var join: ServerJoin?
-    @State private var door: String?
 
     private enum Kind: CaseIterable, Identifiable {
         case server, computer, mac
@@ -331,10 +331,10 @@ struct AddServerDialog: View {
 
     /// Installations nothing can join: the server refuses it as well (ADR 0086, 0099).
     private var alone: String? {
-        if door == "cloudflare" || servers.list?.contains(where: { $0.tunnel == true }) == true {
+        if session.door == "cloudflare" || servers.list?.contains(where: { $0.tunnel == true }) == true {
             return "This Servera is reached through a Cloudflare Tunnel, and runs on one server for now."
         }
-        return door == "none" ? "This Servera is private, on this computer only. Other servers can join once it is published." : nil
+        return session.isPrivate ? "This Servera is private, on this computer only. Other servers can join once it is published." : nil
     }
 
     var body: some View {
@@ -348,9 +348,7 @@ struct AddServerDialog: View {
             }
         }
         .task {
-            struct Me: Decodable, Sendable { let door: String? }
             name = ServerNode.nextName((servers.list ?? []).map(\.name))
-            door = (try? await servers.client.get("/me") as Me)?.door
         }
     }
 
@@ -372,7 +370,7 @@ struct AddServerDialog: View {
                     // It ends with buttons of its own: the room for the dialog's is not needed.
                     ThisMacForm(servers: servers).padding(.bottom, -24)
                     #else
-                    Text("Open **Servera for Mac** on it, choose **Add Server** in Servers, then **This Mac**.")
+                    Text("Open **Servera for Mac** on it, go to **Servers** and press **Use This Mac**.")
                         .type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                     #endif
                 }
