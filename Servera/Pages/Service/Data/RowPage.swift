@@ -129,12 +129,14 @@ private struct RowField: View {
     private var choices: [String]? { edit?.choices(col) }
     /// A value of several lines keeps ↩ for its lines.
     private var lines: Bool { column.kind == .json || start.contains("\n") }
+    /// Beside its name, the first line of a value stands on the name's.
+    private var above: CGFloat { wide ? (Size.target - 16) / 2 + (Size.target > 40 ? 1 : 0) : 6 }
 
     var body: some View {
         Group {
             if wide {
                 HStack(alignment: .top, spacing: 24) {
-                    name.frame(width: 240, alignment: .leading).padding(.top, 7)
+                    name.frame(width: 240, height: Size.target, alignment: .leading)
                     HStack(alignment: .top, spacing: 4) {
                         content
                         actions.opacity(hovered || Size.target > 40 ? 1 : 0)
@@ -149,7 +151,7 @@ private struct RowField: View {
         }
         .padding(.leading, 20)
         .padding(.trailing, 12)
-        .padding(.vertical, 10)
+        .padding(.vertical, wide ? (Size.row - Size.target) / 2 : 10)
         .frame(minHeight: Size.row)
         .contentShape(.rect)
         .onHover { hovered = $0 }
@@ -176,7 +178,8 @@ private struct RowField: View {
                 return true
             })
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.top, above)
+            .padding(.bottom, wide ? above - 4 : 6)
             .background(.bg, in: .rect(cornerRadius: Corner.xs, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: Corner.xs, style: .continuous).strokeBorder(.change, lineWidth: 1.5) }
             .padding(.leading, -12)
@@ -236,7 +239,8 @@ private struct RowField: View {
                 }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.top, above)
+        .padding(.bottom, 6)
         .frame(minHeight: 32, alignment: .topLeading)
     }
 

@@ -639,6 +639,11 @@ final class GridStage: GridBase {
         return GridMenu.make(menuEntries(row, col))
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        MacEscape.add(self)
+    }
+
     override func keyDown(with event: NSEvent) {
         guard act(event) else { return super.keyDown(with: event) }
     }
@@ -817,6 +822,10 @@ final class GridStage: GridBase {
 }
 
 #if os(macOS)
+extension GridStage: MacEscapeKeeper {
+    var keepsEscape: Bool { spot != nil && window?.firstResponder === self }
+}
+
 /// Holds the rows; the names lie over it.
 final class GridRowsBase: NSView {
     override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true; clipsToBounds = true }

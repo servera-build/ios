@@ -34,7 +34,8 @@ private struct TreeDocument: View {
     @Environment(\.isWide) private var wide
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        // An ObjectId, the first line of nearly every document, just fits a phone.
+        HStack(alignment: .top, spacing: wide ? 8 : -10) {
             VStack(alignment: .leading, spacing: 8) {
                 JSONTree(doc.tooLarge == nil ? doc : .object((doc.fields ?? []).filter { $0.key == "_id" }), expand: expand).id(expand).padding(.leading, -18)
                 if let size = doc.tooLarge {
@@ -134,7 +135,9 @@ struct DocumentAnswer: View {
     var body: some View {
         let query = scene.desk.query
         let menu: (Int, [MenuEntry]) -> [MenuEntry] = { [.item("Open Document") { [at = $0] in query.reading = at }] + $1 + DocumentWork.copies(docs[$0], toasts) }
-        Group {
+        // Never empty: the columns are made by a task of what stands here.
+        ZStack {
+            Color.clear
             if DocumentShape.shared.isTable(scene.desk) {
                 if !made.0.isEmpty { DocumentGrid(docs: docs, look: made.0, rows: made.1, handle: handle, open: { query.reading = $0 }) { menu($0, []) } }
             } else { DocumentTree(docs: docs, open: { query.reading = $0 }, menu: menu) }
