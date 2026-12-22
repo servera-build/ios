@@ -116,6 +116,7 @@ struct ProjChangeSets: Decodable, Sendable {
             let id: UUID
             let serviceId: UUID
             let status: String
+            let statusDetail: String?
         }
         struct Service: Decodable, Sendable {
             struct Setting: Decodable, Sendable {

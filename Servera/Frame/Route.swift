@@ -128,7 +128,7 @@ final class Route {
 
     /// The project's Logs, showing what `query` asks for.
     func open(logs query: String?) {
-        go { $0.leaveService(); $0.projectPlace = .logs; $0.logs = query }
+        go { $0.leaveService(); $0.projectPlace = .logs; $0.asked.q = query ?? "" }
     }
 
     func open(deployment id: UUID) { go { $0.servicePlace = .deployments; $0.deployment = id } }

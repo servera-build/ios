@@ -137,8 +137,19 @@ struct Place: Hashable, Codable, Sendable {
     var deployment: UUID?
     /// A shell in the service, over its page.
     var terminal = false
-    /// What the project's Logs were asked to show.
-    var logs: String?
+    /// What a page of lines or charts was asked to show; it is that page's alone.
+    var look: Look?
+
+    struct Look: Hashable, Codable, Sendable {
+        fileprivate var page: String?
+        /// A search, the span it covers, and the line that is open.
+        var q = ""
+        var from: String?
+        var until: String?
+        var line: Int?
+        /// A service's requests instead of its output: all of them ("http") or some ("5xx").
+        var requests: String?
+    }
 
     /// How close it is: 0 everything, 1 a project, 2 one of its services or volumes.
     var distance: Int { project == nil ? 0 : service == nil && volume == nil ? 1 : 2 }
@@ -187,7 +198,22 @@ extension Place {
         project = nil
         environment = nil
         projectPane = nil
-        logs = nil
+    }
+
+    private var here: String { "\((service ?? project)?.uuidString ?? "")/\(service == nil ? projectPlace.rawValue : servicePlace.rawValue)" }
+
+    /// What the page in view was asked to show.
+    var asked: Look {
+        get {
+            guard var look, look.page == here else { return Look() }
+            look.page = nil
+            return look
+        }
+        set {
+            var next = newValue
+            next.page = here
+            look = newValue == Look() ? nil : next
+        }
     }
 }
 
@@ -213,7 +239,6 @@ extension Place {
             switch parts.count > 2 ? parts[2] : nil {
             case "logs":
                 projectPlace = .logs
-                logs = value("q")
             case "health", "observability": projectPlace = .health
             case "settings":
                 projectPlace = .settings
@@ -228,6 +253,7 @@ extension Place {
                 let asked = value("tab").flatMap(ServicePlace.init(address:))
                 servicePlace = asked ?? (deployment != nil ? .deployments : section != nil ? .settings : .overview)
             }
+            self.asked = Look(q: value("q") ?? "", from: value("from"), until: value("until"), line: value("log").flatMap(Int.init), requests: value("target"))
         case "servers", "nodes":
             home = .servers
             server = parts.count > 1 ? UUID(uuidString: parts[1]) : nil

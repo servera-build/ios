@@ -181,7 +181,7 @@ struct TimeChart: View {
                 context.fill(Path(CGRect(x: plot.left, y: y.rounded() - 0.5, width: plot.width, height: 1)), with: .style(tick.at == 0 ? Ink.borderStrong : Ink.border))
                 if measured { context.draw(Text(tick.label).font(.step(.micro)).monospacedDigit().foregroundStyle(.fgSubtle), at: CGPoint(x: 0, y: y), anchor: .leading) }
             }
-            let ticks = TimeTicks(from: plot.from, until: plot.until, most: max(2, Int(plot.width / (gutter * 1.5))))
+            let ticks = TimeTicks(from: plot.from, until: plot.until, most: max(min(4, Int(plot.width / 56)), Int(plot.width / 80)))
             for date in ticks.at {
                 let text = context.resolve(Text(ticks.name(date)).font(.step(.micro)).monospacedDigit().foregroundStyle(.fgSubtle))
                 let half = text.measure(in: CGSize(width: 200, height: 40)).width / 2
