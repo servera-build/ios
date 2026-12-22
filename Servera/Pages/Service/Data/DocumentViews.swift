@@ -187,6 +187,7 @@ struct DocumentPage: View {
     @State private var wrong: Refusal?
     @State private var asking = false
     @State private var closing = false
+    @State private var saved = 0
     @Environment(\.isWide) private var wide
 
     private var writing: Bool { text != nil }
@@ -259,9 +260,10 @@ struct DocumentPage: View {
     private var controls: some View {
         HStack(spacing: writing ? 8 : 0) {
             if writing {
-                Button("Cancel") { leave(closes: false) }.buttonStyle(.pill())
+                Button("Cancel") { end(closes: false) }.buttonStyle(.pill())
                 WorkButton(start == nil ? "Save" : "Add", .primary) { try await submit() }.keyboardShortcut("s")
             } else {
+                Answered(text: "Saved", count: saved).padding(.trailing, 4)
                 if save != nil, let doc {
                     Button("Edit") { text = doc.shell(); was = text }.buttonStyle(.pill()).padding(.trailing, 4)
                 }
@@ -295,6 +297,7 @@ struct DocumentPage: View {
         case .success(let json):
             do {
                 try await save?(json)
+                saved += 1
                 end(closes: false)
             } catch where !(error is CancellationError) { wrong = Refusal(error.localizedDescription) }
         }

@@ -49,8 +49,10 @@ struct GridEditing {
     let nullable: (Int) -> Bool
     /// The values there are to choose from: an enum's, or true and false.
     let choices: (Int) -> [String]?
-    /// Takes rows out, or keeps them after all.
+    /// Takes rows out, or puts them back when all of them were to go.
     let remove: (ClosedRange<Int>) -> Void
+    /// Takes the cells of a sheet, from the spot on.
+    let paste: (GridSpot?, [[String]]) -> Void
 }
 
 /// A menu said once, for a click on the Mac, a long press on a phone and the ⋯ of a page.
@@ -85,6 +87,27 @@ final class GridHandle {
     func select(_ spot: GridSpot, edit: Bool = false) {
         self.spot = spot
         stage?.go(to: spot, edit: edit)
+    }
+
+    /// The new rows at the top went to their places: what was chosen stays chosen.
+    func lost(_ rows: Int) {
+        guard rows > 0, let spot else { return }
+        let next = Self.after(rows, spot.row).map { GridSpot(row: $0, col: spot.col) }
+        self.spot = next
+        stage?.set(next)
+    }
+
+    /// Where a row stands once so many above it are gone; nil when it is one of them.
+    static func after(_ gone: Int, _ row: Int) -> Int? { row < gone ? nil : row - gone }
+
+    /// A value still being typed counts too: whoever writes it takes it first.
+    static func letGo() {
+        #if os(macOS)
+        guard let window = NSApp.keyWindow, let text = window.firstResponder as? NSTextView else { return }
+        if let editor = text.delegate as? GridFieldEditor { editor.end(keep: true, .stay) } else if text is CodeView { window.makeFirstResponder(nil) }
+        #else
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
     }
 
     func focus() { stage?.takeFocus() }

@@ -15,7 +15,7 @@ struct LogDetailFrame<Actions: View, Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 2) {
                 if wide, !beside { IconButton(.chevronLeft, "Back", action: close).padding(.leading, -10).padding(.trailing, 4) }
-                Text(title).type(.body, .semibold).monospacedDigit().foregroundStyle(.fg).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).type(.body, .semibold).monospacedDigit().foregroundStyle(.fg).lineLimit(1).minimumScaleFactor(0.5)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
                 actions
@@ -60,9 +60,10 @@ struct LogFact: View {
     var more: (label: String, act: () -> Void)?
     @State private var hovered = false
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// On a phone a stack or a query has the whole width, under its name.
-    private var tall: Bool { !wide && (value.contains("\n") || value.count > 60) }
+    private var tall: Bool { typeSize.isAccessibilitySize || !wide && (value.contains("\n") || value.count > 60) }
 
     var body: some View {
         Menu {
@@ -75,7 +76,7 @@ struct LogFact: View {
         } label: {
             let layout = tall ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
             layout {
-                Text(name).foregroundStyle(.fgMuted).frame(width: 112, alignment: .leading)
+                Text(name).foregroundStyle(.fgMuted).frame(width: tall ? nil : 112, alignment: .leading)
                 Text(value).foregroundStyle(.fg).frame(maxWidth: .infinity, alignment: .leading)
             }
             .type(.caption, mono: mono)
@@ -213,9 +214,12 @@ struct LineDetail: View {
                 .accessibilityElement().accessibilityLabel("Loading")
             }
         }
+        // Each line begins at its top; what is known of its neighbours and deployment stays.
+        .id(id)
         .task(id: [id, turn]) { await look() }
-        .task(id: line?.service) {
-            guard let service = line?.service, line?.deployment.isEmpty == false else { return }
+        .task(id: line?.deployment) {
+            guard let service = line?.service, let deployment = line?.deployment, !deployment.isEmpty,
+                  !deployments.contains(where: { $0.id.uuidString.lowercased() == deployment.lowercased() }) else { return }
             deployments = (try? await project.client.get("/services/\(service.uuidString.lowercased())/deployments", query: project.query)) ?? []
         }
     }
@@ -257,7 +261,6 @@ struct LineDetail: View {
                            close()
                            route.go { p in
                                if p.service != service { p.leaveService(); p.service = service }
-                               p.projectPlace = .services
                                p.servicePlace = .deployments
                                p.deployment = found.id
                            }

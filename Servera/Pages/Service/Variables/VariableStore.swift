@@ -22,11 +22,21 @@ final class VariableStore {
     /// What runs can give a value back.
     private(set) var restorable = false
 
-    private struct Flying { let id: Int; let patch: VariablePatch; var taken = false }
+    private struct Flying { let id: Int; let edit: VariableList.Edit; var taken = false }
     private var flying: [Flying] = []
     @ObservationIgnored private var last = 0
     @ObservationIgnored private var asked = 0
     @ObservationIgnored private var heard = 0
+    /// What is sent for a name waits for what was sent for it before, or two edits could arrive the
+    /// wrong way round.
+    @ObservationIgnored private var turns: [String: Task<Void, Never>] = [:]
+    /// Being given back by the server.
+    private var returning: Set<String> = []
+    /// The rows of names that were renamed: a variable keeps its row under a new name.
+    @ObservationIgnored private var ids: [String: String] = [:]
+    @ObservationIgnored private var made = 0
+    /// Nobody looks at it any more: what goes wrong is said wherever they are now.
+    @ObservationIgnored private var left = false
 
     /// Marked for a moment: rows that are new, or were just saved.
     private(set) var fresh: Set<String> = []
@@ -66,10 +76,10 @@ final class VariableStore {
 
     private func settle() {
         guard let answer else { return }
-        let now = flying.reduce(answer) { $0.patched($1.patch, deployed: deployed) }
+        let now = flying.reduce(answer) { $0.with($1.edit, deployed: deployed) }
         list = now
-        rows = now.rows(withDeleted: restorable)
-        busy = Set(flying.filter { !$0.taken }.flatMap { Array(($0.patch.set ?? [:]).keys) + ($0.patch.seal ?? []) })
+        rows = now.rows(withDeleted: restorable, ids: ids)
+        busy = Set(flying.filter { !$0.taken }.flatMap { $0.edit.patch.touched.subtracting($0.edit.patch.remove ?? []) }).union(returning)
         refs = references?.with(now.variables.map(\.key), of: own)
         if let refs {
             problems = VariableProblem.of(now, refs, in: own).rows
@@ -79,13 +89,13 @@ final class VariableStore {
         cell?.typed.references = refs
         adding?.value.references = refs
         text?.typed.references = refs
-        Self.counts[count] = rows.count + 1 + (now.provided.isEmpty ? 0 : 1)
+        Self.counts[count] = rows.count
     }
 
     /// How many rows a list had when it was last shown, so that waiting for it has the same height.
     private static var counts: [String: Int] = [:]
     private var count: String { "\(service ?? project.id).\(environment?.uuidString ?? "")" }
-    var lastCount: Int { min(Self.counts[count] ?? 4, 12) }
+    var lastCount: Int { Self.counts[count] ?? 3 }
 
     // MARK: Reading
 
@@ -173,13 +183,14 @@ final class VariableStore {
     // MARK: Changing
 
     private func edit(_ patch: VariablePatch) async throws {
+        guard let list else { return }
         last += 1
         let id = last
-        flying.append(Flying(id: id, patch: patch))
+        flying.append(Flying(id: id, edit: list.edit(patch, deployed: deployed)))
         withAnimation(.panel) { settle() }
         do {
             let path = own.map { "/services/\($0)/variables" } ?? "/projects/\(home)/shared-variables"
-            try await client.send("PATCH", path, query: query, body: patch)
+            try await inTurn(patch.touched) { [client, query] in try await client.send("PATCH", path, query: query, body: patch) }
         } catch {
             flying.removeAll { $0.id == id }
             withAnimation(.panel) { settle() }
@@ -196,6 +207,20 @@ final class VariableStore {
         }
     }
 
+    /// Goes on when the page is left meanwhile.
+    private func inTurn(_ names: Set<String>, _ send: @escaping @MainActor () async throws -> Void) async throws {
+        let before = names.compactMap { turns[$0] }
+        let mine = Task {
+            try await Saving.hold {
+                for one in before { await one.value }
+                try await send()
+            }
+        }
+        let over = Task { _ = await mine.result }
+        for name in names { turns[name] = over }
+        try await mine.value
+    }
+
     private func mark(_ path: ReferenceWritableKeyPath<VariableStore, Set<String>>, _ names: [String], for seconds: Double) {
         withAnimation(.surface) { self[keyPath: path].formUnion(names) }
         Task {
@@ -205,6 +230,14 @@ final class VariableStore {
     }
 
     private func fail(_ error: Error) { toasts?.fail(error) }
+
+    /// A refusal is said where it was typed, with what was typed; or in a toast, once someone types
+    /// elsewhere or has left.
+    private func notSaved(_ what: String, _ why: String, there: () -> Void, again: @escaping () -> Void) {
+        let typing = cell != nil || adding.map { !$0.name.text.isEmpty || !$0.value.text.isEmpty } == true
+        if !left, !typing { return there() }
+        toasts?.show("\(what): \(why)", tone: .danger, action: "Try Again", perform: again)
+    }
 
     /// What runs still has it, so the server can give it back; deleted, it stays in the list until the
     /// next deploy.
@@ -273,8 +306,18 @@ final class VariableStore {
         guard let list else { return }
         var patch = list.renamed(from, to: to, refs, of: own)
         if let value { patch.set?[to] = value }
+        // What a deployment has stays in the list as deleted, beside a new row.
+        let moves = !stays(from)
+        func move(_ a: String, _ b: String) {
+            made += 1
+            (ids[b], ids[a]) = (ids[a] ?? a, "\(a) \(made)")
+        }
+        if moves { move(from, to) }
         mark(\.fresh, [to], for: 1.8)
-        try await edit(patch)
+        do { try await edit(patch) } catch {
+            if moves { move(to, from); settle() }
+            throw error
+        }
     }
 
     /// Deletes one, with a question first where nobody could put it back.
@@ -302,7 +345,7 @@ final class VariableStore {
 
     func sealing(_ v: ListedVariable) -> Question {
         Question(title: "Seal \(v.key)?",
-                 text: "Deployments still get it, but nobody can read it again, and copies of the environment leave it out. This cannot be undone.",
+                 text: "Nobody can read it again. Deployments still get it.",
                  action: "Seal") { [weak self] in try await self?.edit(VariablePatch(seal: [v.key])) }
     }
 
@@ -314,7 +357,10 @@ final class VariableStore {
             guard let value = before.removeValue(forKey: key) else { return }
             try await edit(VariablePatch(set: [key: value]))
         } else if let own {
-            try await client.send("POST", "/services/\(own)/changes/discard", query: query, body: ["keys": [key]])
+            returning.insert(key)
+            settle()
+            defer { returning.remove(key); settle() }
+            try await inTurn([key]) { [client, query] in try await client.send("POST", "/services/\(own)/changes/discard", query: query, body: ["keys": [key]]) }
             await load()
             SvcEvents.post()
             await project.loadServices()
@@ -345,6 +391,7 @@ final class VariableStore {
     /// Opens a row's value or its name, and first ends what was open: it is saved, as whatever is left.
     func open(_ key: String, _ part: OpenCell.Part = .value, draft: String? = nil, error: String? = nil, replacing: NSRange? = nil) {
         leave()
+        sayUnsaved()
         guard let v = list?[key] else { return }
         let start: TypedText.Start = replacing.map { .range($0) } ?? (draft == nil ? .all : .end)
         let next = OpenCell(key: key, part: part, typed: TypedText(
@@ -375,29 +422,68 @@ final class VariableStore {
             close()
             // A sealed value left empty was not replaced.
             guard v.isSealed ? !text.isEmpty : !VariableList.same(text, v.value) else { return }
-            Task {
-                do { try await set(open.key, text) } catch { self.open(open.key, draft: text, error: error.localizedDescription) }
-            }
+            save(open.key, text)
         case .name:
             if text == open.key || (leaving && text.isEmpty) { return close() }
             if let why = VariableList.refusal(text, "") ?? (list?[text] != nil ? "\(text) exists already" : nil) { return open.error = why }
             close()
-            Task {
-                do { try await rename(open.key, to: text) } catch { self.open(open.key, .name, draft: text, error: error.localizedDescription) }
+            renameTyped(open.key, text)
+        }
+    }
+
+    private func save(_ key: String, _ value: String) {
+        Task {
+            do { try await set(key, value) } catch {
+                let why = error.localizedDescription
+                notSaved("\(key) was not saved", why, there: { open(key, draft: value, error: why) }, again: { self.save(key, value) })
             }
         }
+    }
+
+    private func renameTyped(_ key: String, _ name: String) {
+        Task {
+            do { try await rename(key, to: name) } catch {
+                let why = error.localizedDescription
+                notSaved("\(key) was not renamed", why, there: { open(key, .name, draft: name, error: why) }, again: { self.renameTyped(key, name) })
+            }
+        }
+    }
+
+    /// What was typed and cannot be saved is not lost without a word when something else is opened, or
+    /// the page is left.
+    private func sayUnsaved() {
+        guard let old = cell, let why = old.error else { return }
+        cell = nil
+        let what = "\(old.key) was not \(old.part == .name ? "renamed" : "saved"): \(why)"
+        if left { toasts?.show(what, tone: .danger) } else {
+            toasts?.show(what, tone: .danger, action: "Try Again") { [weak self] in self?.open(old.key, old.part, draft: old.typed.text, error: why) }
+        }
+    }
+
+    // MARK: Coming and going
+
+    func came() { left = false }
+
+    /// The page is left with what is typed: that is done, as any field that is left.
+    func went() {
+        left = true
+        leave()
+        sayUnsaved()
+        if let adding, !adding.name.text.isEmpty, let why = refusal(adding) { toasts?.show("\(adding.name.text) was not saved: \(why)", tone: .danger) }
+        adding = nil
     }
 
     /// Takes what a problem offers to mend it.
     func mend(_ key: String, _ value: String) {
         leave()
-        Task { do { try await set(key, value) } catch { self.open(key, draft: value, error: error.localizedDescription) } }
+        save(key, value)
     }
 
     // MARK: A new one
 
     func add(_ name: String = "", _ value: String = "", error: String? = nil) {
         leave()
+        sayUnsaved()
         let next = Adding(name: TypedText(name, isName: true, start: name.isEmpty ? .end : nil),
                           value: TypedText(value, start: name.isEmpty ? nil : .end, references: refs, service: own, name: name))
         next.error = error
@@ -495,8 +581,8 @@ final class VariableStore {
     private func send(_ name: String, _ value: String) {
         Task {
             do { try await addNow(name, value) } catch {
-                // What was typed comes back, unless the next one is being typed there already.
-                if let adding, !adding.name.text.isEmpty || !adding.value.text.isEmpty { fail(error) } else { add(name, value, error: error.localizedDescription) }
+                let why = error.localizedDescription
+                notSaved("\(name) was not saved", why, there: { add(name, value, error: why) }, again: { self.send(name, value) })
             }
         }
     }

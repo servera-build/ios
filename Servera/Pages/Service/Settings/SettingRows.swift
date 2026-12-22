@@ -22,14 +22,19 @@ struct SettingRow<Lead: View, Control: View>: View {
     var value: String?
     var mono: Bool
     var stacks: Bool
+    /// What it holds can take several lines: its name stands beside the first.
+    var tall: Bool
+    /// Its name is something a machine reads, as a path.
+    var monoTitle: Bool
     var action: (() -> Void)?
     let lead: Lead
     let control: Control
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var type
     @Environment(\.settingColumn) private var column
 
     init(_ title: String, hint: String? = nil, waiting: String? = nil, problem: String? = nil, note: String? = nil, tone: Tone? = nil,
-         value: String? = nil, mono: Bool = false, stacks: Bool = false, action: (() -> Void)? = nil,
+         value: String? = nil, mono: Bool = false, stacks: Bool = false, tall: Bool = false, monoTitle: Bool = false, action: (() -> Void)? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder control: () -> Control) {
         self.title = title
         self.hint = hint
@@ -40,6 +45,8 @@ struct SettingRow<Lead: View, Control: View>: View {
         self.value = value
         self.mono = mono
         self.stacks = stacks
+        self.tall = tall
+        self.monoTitle = monoTitle
         self.action = action
         self.lead = lead()
         self.control = control()
@@ -76,8 +83,8 @@ struct SettingRow<Lead: View, Control: View>: View {
     private var name: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Text(title).type(.body, .medium).foregroundStyle(.fg)
-                    .lineLimit(stacks ? 1 : 2)
+                Text(title).type(monoTitle ? .caption : .body, .medium, mono: monoTitle).foregroundStyle(.fg)
+                    .lineLimit(type.isAccessibilitySize ? nil : stacks ? 1 : 2)
                     .fixedSize(horizontal: stacks && wide, vertical: true)
                     .help(hint ?? "")
                 if let waiting { Dot(.change, label: waiting).help(waiting).transition(.scale.combined(with: .opacity)) }
@@ -92,13 +99,18 @@ struct SettingRow<Lead: View, Control: View>: View {
     }
 
     private var line: some View {
-        HStack(spacing: 16) {
+        HStack(alignment: tall ? .top : .center, spacing: 16) {
             if Lead.self != EmptyView.self { lead }
-            name
-            Spacer(minLength: 0)
-            if let value {
-                Text(value).type(mono ? .caption : .body, mono: mono).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
-                    .textSelection(.disabled)
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    name
+                    if let value { shown(value).multilineTextAlignment(.leading) }
+                }
+                Spacer(minLength: 0)
+            } else {
+                name.frame(minHeight: tall ? Size.field : nil)
+                Spacer(minLength: 0)
+                if let value { shown(value).lineLimit(1).truncationMode(.middle) }
             }
             if stacks { control.frame(width: column) } else { control }
             if action != nil { Chevron() }
@@ -107,12 +119,16 @@ struct SettingRow<Lead: View, Control: View>: View {
         .padding(.vertical, stacks ? 6 : 10)
         .frame(minHeight: Size.row)
     }
+
+    private func shown(_ value: String) -> some View {
+        Text(value).type(mono ? .caption : .body, mono: mono).foregroundStyle(.fgMuted).monospacedDigit().textSelection(.disabled)
+    }
 }
 
 extension SettingRow where Lead == EmptyView {
     init(_ title: String, hint: String? = nil, waiting: String? = nil, problem: String? = nil, note: String? = nil, tone: Tone? = nil,
-         value: String? = nil, mono: Bool = false, stacks: Bool = false, action: (() -> Void)? = nil, @ViewBuilder control: () -> Control) {
-        self.init(title, hint: hint, waiting: waiting, problem: problem, note: note, tone: tone, value: value, mono: mono, stacks: stacks,
+         value: String? = nil, mono: Bool = false, stacks: Bool = false, tall: Bool = false, action: (() -> Void)? = nil, @ViewBuilder control: () -> Control) {
+        self.init(title, hint: hint, waiting: waiting, problem: problem, note: note, tone: tone, value: value, mono: mono, stacks: stacks, tall: tall,
                   action: action, lead: { EmptyView() }, control: control)
     }
 }
@@ -190,6 +206,7 @@ struct SettingField: View {
 
     @Environment(ServiceSettings.self) private var settings
     @Environment(Toasts.self) private var toasts
+    @Environment(\.isWide) private var wide
     @State private var draft: String?
     @State private var problem: String?
     @State private var saving: String?
@@ -203,17 +220,30 @@ struct SettingField: View {
 
     var body: some View {
         if !settings.canEdit || locked {
-            SettingRow(title, hint: hint, waiting: waiting, value: value.isEmpty ? prompt : unit.map { "\(value) \($0)" } ?? value, mono: mono && !value.isEmpty) {
-                if let mark { mark }
-            }
+            shown
         } else {
-            SettingRow(title, hint: hint, waiting: waiting, problem: problem, stacks: true) { field }
+            SettingRow(title, hint: hint, waiting: waiting, problem: problem, stacks: true, tall: long) { field }
                 .onChange(of: focused) { _, now in if !now { commit() } }
                 .onAppear { presence.here = true }
                 .onDisappear {
                     presence.here = false
                     commit()
                 }
+        }
+    }
+
+    /// Only to be read: a long one is there whole, on a phone under its name.
+    private var shown: some View {
+        let long = value.count > 18, text = value.isEmpty ? prompt : unit.map { "\(value) \($0)" } ?? value
+        return SettingRow(title, hint: hint, waiting: waiting, stacks: long, tall: long) {
+            HStack(spacing: 8) {
+                if let mark { mark }
+                Text(text).type(mono && !value.isEmpty ? .caption : .body, mono: mono && !value.isEmpty).foregroundStyle(.fgMuted).monospacedDigit()
+                    .multilineTextAlignment(wide ? .trailing : .leading).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(minHeight: wide && long ? Size.field : nil)
+            .frame(maxWidth: long ? .infinity : nil, alignment: wide ? .trailing : .leading)
         }
     }
 
@@ -237,7 +267,7 @@ struct SettingField: View {
             TextField(title, text: text, prompt: Text(prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: long ? .vertical : .horizontal)
                 .textFieldStyle(.plain)
                 .labelsHidden()
-                .lineLimit(long ? 1...8 : 1...1)
+                .lineLimit(long ? 1...18 : 1...1)
                 // An empty field is as high as the word that stands for it.
                 .type(mono && !text.wrappedValue.isEmpty ? .caption : .body, mono: mono && !text.wrappedValue.isEmpty)
                 .foregroundStyle(.fg)
@@ -640,28 +670,32 @@ struct Advanced<Content: View>: View {
 
 // MARK: - In a dialog
 
-/// A dialog that sets something: its fields, why it could not be saved, and its two buttons.
-struct SettingForm<Fields: View, Extra: View>: View {
+/// A dialog that sets something: its fields, why it could not be saved, and its two buttons. Who may
+/// only look reads what is set.
+struct SettingForm<Fields: View>: View {
     let title: String
     var text: String?
     var submit = "Save"
     var ready = true
+    /// Takes away what the dialog sets, at the other end: "Remove Schedule".
+    var removal: (label: String, run: () async throws -> Void)?
     let save: () async throws -> Void
     @ViewBuilder var fields: Fields
-    /// Another way out, before the two: "Remove Schedule".
-    @ViewBuilder var extra: Extra
     @State private var problem: String?
+    @State private var busy = false
+    @Environment(ServiceSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isWide) private var wide
 
-    init(_ title: String, text: String? = nil, submit: String = "Save", ready: Bool = true, save: @escaping () async throws -> Void,
-         @ViewBuilder fields: () -> Fields, @ViewBuilder extra: () -> Extra) {
+    init(_ title: String, text: String? = nil, submit: String = "Save", ready: Bool = true, removal: (label: String, run: () async throws -> Void)? = nil,
+         save: @escaping () async throws -> Void, @ViewBuilder fields: () -> Fields) {
         self.title = title
         self.text = text
         self.submit = submit
         self.ready = ready
+        self.removal = removal
         self.save = save
         self.fields = fields()
-        self.extra = extra()
     }
 
     var body: some View {
@@ -673,21 +707,34 @@ struct SettingForm<Fields: View, Extra: View>: View {
                 }
             }
         } footer: {
-            extra
-            Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton(submit, .primary) {
-                do { try await save() } catch { problem = error.localizedDescription }
+            if settings.canEdit {
+                if let removal {
+                    WorkButton(removal.label, .destructive) { await attempt(removal.run) }
+                        .frame(maxWidth: wide ? .infinity : nil, alignment: .leading)
+                        .layoutPriority(1)
+                        // The buttons stand behind a space of their own.
+                        .padding(.leading, wide ? -8 : 0)
+                        .disabled(busy)
+                }
+                Button("Cancel") { dismiss() }.dialogButton()
+                WorkButton(submit, .primary) { await attempt(save) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!ready || busy)
+            } else {
+                Button("Done") { dismiss() }.dialogButton().keyboardShortcut(.defaultAction)
             }
-            .keyboardShortcut(.defaultAction)
-            .disabled(!ready)
         }
     }
-}
 
-extension SettingForm where Extra == EmptyView {
-    init(_ title: String, text: String? = nil, submit: String = "Save", ready: Bool = true, save: @escaping () async throws -> Void,
-         @ViewBuilder fields: () -> Fields) {
-        self.init(title, text: text, submit: submit, ready: ready, save: save, fields: fields, extra: { EmptyView() })
+    private func attempt(_ work: () async throws -> Void) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await work()
+            problem = nil
+        } catch is CancellationError {
+        } catch { withAnimation(.panel) { problem = error.localizedDescription } }
     }
 }
 
@@ -703,14 +750,38 @@ struct FormInput: View {
     var keys = SettingField.Keys.code
     var focusesFirst = false
     var check: SettingCheck.Check?
-    /// What is wrong is said once it was left, not while it is typed.
+    /// What is wrong is said once it was left or Return was pressed, not while it is typed.
     var patient = false
     @State private var left = false
     @FocusState private var focused: Bool
+    @Environment(\.returns) private var returns
+    @Environment(ServiceSettings.self) private var settings
 
     var body: some View {
         let wrong = patient && !left ? nil : check?(text)
         FormField(label, hint: hint, error: wrong) {
+            if settings.canEdit { field(wrong: wrong != nil) } else { read }
+        }
+        .onChange(of: focused) { _, now in left = !now && !text.isEmpty }
+        .onChange(of: returns) { left = !text.isEmpty }
+        .onChange(of: text) { if focused { left = false } }
+        .onAppear { if focusesFirst { focused = true } }
+    }
+
+    private var read: some View {
+        let set = !text.isEmpty
+        return Text(set ? unit.map { "\(text) \($0)" } ?? text : prompt)
+            .type(mono && set ? .caption : .body, mono: mono && set).foregroundStyle(set ? .fg : .fgMuted).textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: Size.field, alignment: .leading)
+            .background(.field, in: .rect(cornerRadius: Corner.control, style: .continuous))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(label)
+    }
+
+    private func field(wrong: Bool) -> some View {
             HStack(spacing: 8) {
                 TextField(label, text: $text, prompt: Text(prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: long ? .vertical : .horizontal)
                     .textFieldStyle(.plain)
@@ -727,10 +798,7 @@ struct FormInput: View {
             .frame(minHeight: Size.field)
             .contentShape(.rect)
             .onTapGesture { focused = true }
-            .modifier(FieldGround(focused: focused, wrong: wrong != nil))
-        }
-        .onChange(of: focused) { _, now in left = !now && !text.isEmpty }
-        .onAppear { if focusesFirst { focused = true } }
+            .modifier(FieldGround(focused: focused, wrong: wrong))
     }
 }
 
@@ -739,6 +807,7 @@ struct FormSwitch: View {
     let label: String
     var hint: String?
     @Binding var isOn: Bool
+    @Environment(ServiceSettings.self) private var settings
 
     var body: some View {
         HStack(alignment: .top, spacing: 24) {
@@ -747,7 +816,12 @@ struct FormSwitch: View {
                 if let hint { Text(hint).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 0)
-            Toggle(label, isOn: $isOn).labelsHidden().toggleStyle(.design)
+            if settings.canEdit {
+                Toggle(label, isOn: $isOn).labelsHidden().toggleStyle(.design)
+            } else {
+                Text(isOn ? "On" : "Off").type(.body).foregroundStyle(.fgMuted)
+            }
         }
+        .accessibilityElement(children: settings.canEdit ? .contain : .combine)
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The changes that wait, where the map says the same of its own: how many, and to apply or drop
-/// them. Each table's are one transaction: all of them, or none.
+/// them. Each table's are one transaction: all of them, or none. It answers where Apply was pressed.
 struct HeldPill: View {
     let desk: DataDesk
     @Environment(Toasts.self) private var toasts
@@ -28,7 +28,7 @@ struct HeldPill: View {
                 }
                 HStack(spacing: 2) {
                     (Text(Format.plural(count, "change")).foregroundStyle(.fg).fontWeight(.semibold)
-                        + Text(tables > 1 ? " in \(tables) tables" : "").foregroundStyle(.fgMuted))
+                        + Text(tables > 1 ? " in \(tables) \(desk.sql ? "tables" : "keys")" : "").foregroundStyle(.fgMuted))
                         .type(.body).monospacedDigit().contentTransition(.numericText()).fixedSize().padding(.trailing, 8)
                     Button("Discard") {
                         desk.discard()
@@ -36,7 +36,7 @@ struct HeldPill: View {
                     }
                     .buttonStyle(.pill(.ghost, .small))
                     .disabled(desk.applying)
-                    Button(action: apply) {
+                    Button { Task { await desk.apply() } } label: {
                         HStack(spacing: 6) {
                             if desk.applying { Spinner(size: 14) }
                             Text("Apply")
@@ -59,13 +59,21 @@ struct HeldPill: View {
                 .padding(.vertical, Size.target > 40 ? 0 : 6)
                 .glass()
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let applied = desk.applied {
+                HStack(spacing: 10) {
+                    DrawnCheck(size: 16).foregroundStyle(.success)
+                    Text("\(Format.plural(applied, "change")) applied").type(.body, .semibold).foregroundStyle(.fg).monospacedDigit().fixedSize()
+                }
+                .padding(.horizontal, 20)
+                .frame(height: Size.target > 40 ? Size.target : Size.target + 12)
+                .glass()
+                .transition(.opacity)
+                .accessibilityElement(children: .combine)
             }
         }
         .animation(.panel, value: count)
         .animation(.surface, value: desk.refused)
-    }
-
-    private func apply() {
-        Task { if let done = await desk.apply() { toasts.show("\(Format.plural(done, "change")) applied") } }
+        .animation(.surface, value: desk.applied)
+        .sensoryFeedback(.success, trigger: desk.applied) { $1 != nil }
     }
 }

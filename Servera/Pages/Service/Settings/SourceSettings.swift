@@ -28,7 +28,7 @@ private struct NoSource: View {
     var body: some View {
         let uploaded = !((settings.item.next ?? settings.item.deployment)?.source?.upload ?? "").isEmpty
         Pane {
-            SettingRow("Source", value: uploaded ? "Deployed from a computer" : "None")
+            if uploaded || !settings.canEdit { SettingRow("Source", value: uploaded ? "Deployed from a computer" : "None") }
             if settings.canEdit {
                 Row("Use a Repository…", lead: GitMark(repo: "").frame(width: 20)) { asking = .repository }
                 Row("Use an Image…", lead: Image("logo-docker").resizable().scaledToFit().frame(width: 20, height: 20)) { asking = .image }
@@ -211,9 +211,15 @@ private struct RootDirectorySetting: View {
     @Environment(ServiceSettings.self) private var settings
     @State private var tree = RepositoryTree()
 
+    /// The one it has is no choice.
+    private var folders: [String] {
+        let now = settings["source.rootDir"].string
+        return tree.folders(under: now).filter { RepositoryTree.root($0) != RepositoryTree.root(now) }
+    }
+
     var body: some View {
         TextSetting("source.rootDir", hint: "The folder it is built from, for a repository with several apps.", prompt: "/", check: SettingCheck.inside, mono: true,
-                    offers: tree.folders(under: settings["source.rootDir"].string), offersNote: tree.note)
+                    offers: folders, offersNote: tree.note)
             .task(id: "\(settings["source.repo"].string ?? "")@\(settings["source.branch"].string ?? "")") { tree = await RepositoryTree.read(settings) }
     }
 }
