@@ -19,6 +19,8 @@ final class ProjectModel {
     private(set) var gone = false
     /// The environment `services` belongs to.
     private var read: UUID?
+    /// Counts what was laid over the services: a reading from before that would take it back.
+    @ObservationIgnored private var laid = 0
 
     init(_ installation: Installation, id: UUID, environment: UUID? = nil) {
         self.installation = installation
@@ -47,7 +49,13 @@ final class ProjectModel {
     func run(_ live: LiveChanges?) async {
         while !Task.isCancelled {
             await load()
-            await LiveChanges.wait(live, seconds: moving ? 3 : 10, project: id)
+            // Where nothing tells of changes, a quiet project is read every 9 seconds, and work that starts
+            // meanwhile is followed right away.
+            let quiet = !moving && live?.connected != true
+            for _ in 0..<(quiet ? 3 : 1) {
+                await LiveChanges.wait(live, seconds: 3, project: id)
+                if moving { break }
+            }
         }
     }
 
@@ -73,9 +81,10 @@ final class ProjectModel {
 
     func loadServices() async {
         guard let environment = environmentID else { return }
+        let before = laid
         do {
             let canvas: Canvas = try await client.get("/projects/\(id.uuidString)/canvas", query: ["environment": environment.uuidString])
-            guard environment == environmentID else { return }
+            guard environment == environmentID, before == laid else { return }
             read = environment
             services = canvas.services
             connections = canvas.connections ?? []
@@ -95,6 +104,13 @@ final class ProjectModel {
     }
 
     // MARK: Changing
+
+    /// Shows a deployment the moment the server has answered with it, not after the next reading.
+    func show(started deployment: Deployment, of service: UUID) {
+        guard let at = services?.firstIndex(where: { $0.id == service }), let item = services?[at] else { return }
+        laid += 1
+        services?[at] = item.with(started: deployment)
+    }
 
     /// A card let go somewhere new: its place is the service's, in every environment and every window.
     func move(_ service: UUID, to point: CGPoint) async throws {

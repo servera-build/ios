@@ -14,8 +14,10 @@ struct ChangesPill: View {
     @State private var problems: [String] = []
     /// It was edited here, and has no deployment to tell what is different.
     @State private var edited = false
+    @State private var id = UUID()
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
+    @Environment(Toasts.self) private var toasts
 
     /// Something lies over what the pill is about.
     private var hidden: Bool {
@@ -47,6 +49,8 @@ struct ChangesPill: View {
             }
         }
         .animation(.panel, value: says == nil)
+        .onChange(of: says == nil, initial: true) { toasts.pill(id, shows: says != nil) }
+        .onDisappear { toasts.pill(id, shows: false) }
         .task(id: waiting.map { Told(id: $0.id, changes: $0.pending) }) { await read(waiting) }
         // The forms of a service say when they saved something.
         .onReceive(NotificationCenter.default.publisher(for: SvcEvents.changed)) { _ in
@@ -154,7 +158,16 @@ extension ProjectModel {
     func deployChanges(of services: [UUID], note: String?) async -> (started: Bool, problems: [String]) {
         struct Body: Encodable, Sendable { let services: [UUID]; let message: String? }
         struct Answer: Decodable, Sendable {
-            struct Started: Decodable, Sendable { let id: UUID }
+            struct Started: Decodable, Sendable {
+                enum Key: CodingKey { case serviceId }
+                let service: UUID
+                let deployment: Deployment
+
+                init(from decoder: Decoder) throws {
+                    service = try decoder.container(keyedBy: Key.self).decode(UUID.self, forKey: .serviceId)
+                    deployment = try Deployment(from: decoder)
+                }
+            }
             struct Failure: Decodable, Sendable { let name: String; let error: String }
             let deployments: [Started]?
             let failed: [Failure]?
@@ -165,7 +178,8 @@ extension ProjectModel {
         #endif
         do {
             let answer: Answer = try await client.call("POST", "/projects/\(id.uuidString)/changes/deploy", query: query, body: Body(services: services, message: note))
-            await loadServices()
+            for started in answer.deployments ?? [] { show(started: started.deployment, of: started.service) }
+            Task { await loadServices() }
             return (!(answer.deployments ?? []).isEmpty, (answer.failed ?? []).map { "\($0.name): \($0.error)" })
         } catch {
             return (false, [error.localizedDescription])

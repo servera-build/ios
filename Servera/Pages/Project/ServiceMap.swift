@@ -51,7 +51,7 @@ struct ServiceMap: View {
         .modifier(MapHandling(hands: hands))
         #if os(macOS)
         .overlay(alignment: .bottomLeading) { if !services.isEmpty { MapZoom(zoom: look) } }
-        .background { if watched { MapKeys(walk: walk, step: step, open: openFocused, leave: { cards.focus(nil, loud: false) }) } }
+        .background { if watched { MapKeys(cards: cards, walk: walk, step: step, open: openFocused, leave: { cards.focus(nil, loud: false) }) } }
         #endif
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             read(over: 0)
@@ -59,7 +59,7 @@ struct ServiceMap: View {
         }
         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named(CardFrames.space)).origin } action: { origin = $0 }
         .onChange(of: room) { eye.see(eye.size, clear: room) }
-        .onChange(of: refit) { eye.showAll(over: 0.44) }
+        .onChange(of: refit) { read(over: 0.52); eye.showAll(over: 0.44) }
         .onChange(of: services.map(MapLayout.Item.init)) { was, now in changed(from: was, to: now) }
         .onChange(of: services.map { DeployKey($0) }, initial: true) { moments.read(services, seen: phase == .active) }
         .onChange(of: phase) { moments.read(services, seen: phase == .active) }
@@ -68,7 +68,7 @@ struct ServiceMap: View {
         .onChange(of: mayChange, initial: true) { hands.mayMove = mayChange }
         .onChange(of: route.place.near) { was, now in crossed(from: was, to: now) }
         .onAppear(perform: connect)
-        .onDisappear { frames?.find = nil }
+        .onDisappear { frames?.stopFinding(for: cards) }
         // Behind an open page the map moves to its card, so going back always ends at one that is
         // seen whole.
         .task(id: route.place.near) {
@@ -87,7 +87,8 @@ struct ServiceMap: View {
     }
 
     private var faces: [CardFace] {
-        services.map { CardFace($0, installation: project.installation, phase: moments.phase($0.id), pulse: pulses[$0.id]) }
+        // The project's own: what is asked for a card later was handed over when the map appeared.
+        (project.services ?? services).map { CardFace($0, installation: project.installation, phase: moments.phase($0, seen: phase == .active), pulse: pulses[$0.id]) }
     }
 
     // MARK: What the hands do
@@ -98,10 +99,10 @@ struct ServiceMap: View {
             route.open(service: id)
         }
         hands.openDisk = { id in
-            if let disk = services.first(where: { $0.id == id })?.volumes?.first?.id { route.open(volume: disk) }
+            if let disk = project.item(id)?.volumes?.first?.id { route.open(volume: disk) }
         }
         hands.put = put
-        frames?.find = place
+        frames?.find(for: cards, place)
     }
 
     /// Where a card is, for the page that grows out of it.
@@ -468,6 +469,7 @@ private extension ShapeStyle where Self == Ink {
 /// Arrows go from card to card by where they stand, Tab as they are read; Return or Space comes
 /// closer to the one the keys are on. Escape is the window's own (MacWindowParts).
 private struct MapKeys: View {
+    let cards: MapCards
     let walk: (MapLayout.Way) -> Void
     let step: (Bool) -> Void
     /// Opens the card the keys are on, if they are on one.
@@ -480,8 +482,9 @@ private struct MapKeys: View {
             key(124, []) { walk(.right) }
             key(126, []) { walk(.up) }
             key(125, []) { walk(.down) }
-            key(48, []) { step(false) }
-            key(48, .shift) { step(true) }
+            // From the last card, or back from the first, Tab goes on through the window.
+            if cards.step(back: false) != nil { key(48, []) { step(false) } }
+            if cards.step(back: true) != nil { key(48, .shift) { step(true) } }
             key(36, []) { _ = open() }
             key(76, []) { _ = open() }
             key(49, []) { _ = open() }
@@ -507,7 +510,8 @@ private struct MapZoom: View {
         }
         .padding(4)
         .glass()
-        .padding(16)
+        // As high as the pill of what waits for a deploy, and on its line.
+        .padding(24)
         .opacity(near ? 1 : 0)
         .allowsHitTesting(near)
         .animation(.surface, value: near)

@@ -375,7 +375,8 @@ private struct ReviewRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 24) { name.lineLimit(1); Spacer(minLength: 0); says.lineLimit(1) }
-                    VStack(alignment: .leading, spacing: 3) { name; says }
+                    VStack(alignment: .leading, spacing: 3) { name; says.lineLimit(1) }
+                    VStack(alignment: .leading, spacing: 3) { name; long }
                 }
                 if signed, let by = change.by {
                     Text(Review.Author(by: by, at: change.at).words).type(.caption).foregroundStyle(.fgMuted)
@@ -399,14 +400,31 @@ private struct ReviewRow: View {
         Text(change.name).type(change.variable ? .caption : .body, mono: change.variable).foregroundStyle(.fg).multilineTextAlignment(.leading)
     }
 
+    /// What runs now and what will, each on lines of its own.
+    @ViewBuilder
+    private var long: some View {
+        if case .values(let now, let next, let code) = change.say {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(value(now, code: code, .fgMuted))\(arrow)")
+                value(next, code: code, .fg)
+            }
+            .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken(now, next))
+        } else { says }
+    }
+
+    private var arrow: Text { Text(verbatim: "\u{a0}→ ").foregroundStyle(.fgSubtle) }
+    private func spoken(_ now: String?, _ next: String?) -> String { "\(now ?? "Not set") to \(next ?? "Not set")" }
+
     @ViewBuilder
     private var says: some View {
         switch change.say {
         case .word(let word): Text(word).type(.body).foregroundStyle(.fgMuted)
         case .values(let now, let next, let code):
-            Text("\(value(now, code: code, .fgMuted))\(Text(verbatim: "\u{a0}→ ").foregroundStyle(.fgSubtle))\(value(next, code: code, .fg))")
+            Text("\(value(now, code: code, .fgMuted))\(arrow)\(value(next, code: code, .fg))")
                 .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel("\(now ?? "Not set") to \(next ?? "Not set")")
+                .accessibilityLabel(spoken(now, next))
         }
     }
 
