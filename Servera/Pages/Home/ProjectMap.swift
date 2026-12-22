@@ -67,6 +67,7 @@ struct ProjectMap: View {
                 var line = MapLine(from: from, to: to, gap: 0)
                 line.from = CGPoint(x: x(line.from.x) + 0.5, y: y(line.from.y) + 0.5)
                 line.to = CGPoint(x: x(line.to.x) + 0.5, y: y(line.to.y) + 0.5)
+                line.bend = (line.across ? x(line.bend) : y(line.bend)) + 0.5
                 return line
             }
         }
