@@ -213,6 +213,7 @@ final class BackupKeeper {
     /// A server that is not waited for says that it runs; an older one answers when it is done, with
     /// what it made.
     private struct Begun: Decodable, Sendable { let status: String?; let id: UUID? }
+    private struct BegunImport: Decodable, Sendable { let status: String?; let counts: [ImportResult.Count]?; let warnings: [String]? }
     private static let unwaited = ["wait": "false"]
 
     func restore(_ backup: KeptBackup, of subject: BackupSubject, toasts: Toasts) {
@@ -241,9 +242,11 @@ final class BackupKeeper {
 
     func load(from address: String, into subject: BackupSubject, toasts: Toasts) {
         bring("import", to: nil, subject, toasts) { [project, path] in
-            let result: ImportResult = try await project.client.call("POST", "\(path)/import-data", query: project.query, body: Source(sourceUrl: address))
-            let (held, doubt) = result.words(engine: subject.service.database?.engine)
-            return Work { _ in
+            let begun: BegunImport = try await project.client.call("POST", "\(path)/import-data", query: project.query.merging(Self.unwaited) { _, b in b },
+                                                                   body: Source(sourceUrl: address))
+            return Work(runs: begun.status == "pending") { ended in
+                let result = ended?.imported ?? ImportResult(counts: begun.counts, warnings: begun.warnings)
+                let (held, doubt) = result.words(engine: subject.service.database?.engine)
                 if let doubt { toasts.show("The data is in \(subject.name), but not all as it was. \(doubt)", tone: .warning, stays: true, action: "Close") {} } else {
                     toasts.show("The data is in \(subject.name)" + (held.map { ": \($0)" } ?? ""))
                 }

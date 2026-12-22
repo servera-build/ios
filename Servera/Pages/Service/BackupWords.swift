@@ -58,6 +58,8 @@ struct RecoveryState: Decodable, Sendable, Equatable {
         var reached: Date?
         /// The new database, once a restore to a moment has made it.
         var serviceId: UUID?
+        /// What an import has copied, once it is done.
+        var imported: ImportResult?
     }
     struct Log: Decodable, Sendable, Equatable {
         let enabled: Bool?
@@ -529,8 +531,8 @@ extension ServiceConfig.Backup {
 // MARK: - What an import brought
 
 /// The answer of an import: what was counted on both sides.
-struct ImportResult: Decodable, Sendable {
-    struct Count: Decodable, Sendable {
+struct ImportResult: Decodable, Sendable, Equatable {
+    struct Count: Decodable, Sendable, Equatable {
         let name: String
         let source: Int
         let target: Int
