@@ -56,7 +56,7 @@ struct BarPath: View {
         if place.deployment != nil { return "Deployment" }
         if place.distance == 2 {
             if place.servicePlace == .data { return place.open.map { DataPlace.title($0, in: place.section, of: place.project.flatMap { model.open($0).services }?.first { $0.id == place.service }?.service.template) } }
-            return place.servicePlace == .settings ? place.section?.capitalized : nil
+            return place.servicePlace == .settings ? place.section.map(SettingPane.title) : nil
         }
         if place.distance == 1 { return place.projectPlace == .settings ? place.projectPane?.label : nil }
         if let server = place.server { return route.names[server] ?? "Server" }
@@ -218,11 +218,11 @@ struct Places {
         if place.distance == 2, let id = place.project {
             let project = model.open(id), places: [ServicePlace]
             if let item = project.item(place.service) {
-                places = ServicePlace.of(item)
+                places = ServicePlace.of(item, reads: session.reads)
             } else if let item = project.item(volume: place.volume) {
                 places = ServicePlace.ofVolume(database: item.service.kind == "database")
             } else if let preview = model.preview(place.service, in: id) {
-                places = ServicePlace.of(preview)
+                places = ServicePlace.of(preview, reads: session.reads)
             } else {
                 return nil
             }

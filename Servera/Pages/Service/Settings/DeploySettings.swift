@@ -63,12 +63,13 @@ struct DeploySettings: View {
     }
 }
 
-/// What happens when it stops by itself, and how often.
+/// What happens when it stops by itself, and how often. A database starts again whenever it stops,
+/// unless it was told otherwise.
 struct RestartSetting: View {
     @Environment(ServiceSettings.self) private var settings
 
     var body: some View {
-        let policy = settings["deploy.restartPolicy"].string.flatMap { $0.isEmpty ? nil : $0 } ?? "on-failure"
+        let policy = settings["deploy.restartPolicy"].string.flatMap { $0.isEmpty ? nil : $0 } ?? (settings.isDatabase ? "always" : "on-failure")
         SavedChoiceRow(path: "deploy.restartPolicy", title: "Restart policy", value: policy, options: [
             SettingChoice(id: "on-failure", label: "On failure", hint: "Starts again when it exits with an error."),
             SettingChoice(id: "always", label: "Always", hint: "Starts again whenever it stops."),
@@ -92,6 +93,7 @@ private struct HealthCheckSetting: View {
         let time = settings["deploy.healthcheckTimeout"].double.flatMap { $0 > 0 ? " · \(SettingCheck.plain($0)) s" : nil } ?? ""
         SettingRow("Health check", waiting: settings.waiting("deploy.healthcheckPath", "deploy.healthcheckCommand", "deploy.healthcheckTimeout", "deploy.liveness"),
                    value: (check ?? "Automatic") + time, mono: check != nil, action: settings.canEdit || check != nil ? { open = true } : nil)
+            .anchored("deploy.healthcheckPath")
             .dialog(isPresented: $open) { HealthCheckDialog(deploy: settings["deploy"]).environment(settings) }
     }
 }
@@ -166,6 +168,7 @@ private struct ScheduleSetting: View {
         let schedule = settings["deploy.cronSchedule"].string ?? "", preset = Schedule.preset(schedule)
         SettingRow("Cron schedule", waiting: settings.waiting("deploy.cronSchedule"), value: schedule.isEmpty ? "None" : preset ?? schedule,
                    mono: !schedule.isEmpty && preset == nil, action: settings.canEdit ? { open = true } : nil)
+            .anchored("deploy.cronSchedule")
             .dialog(isPresented: $open) { CronDialog(stored: schedule).environment(settings) }
     }
 }

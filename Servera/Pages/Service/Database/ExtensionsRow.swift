@@ -4,6 +4,10 @@ import SwiftUI
 struct ExtensionsRow: View {
     let settings: DatabaseSettings
     @State private var open = false
+    #if os(macOS)
+    /// No higher than the page it lies over.
+    @State private var tall: CGFloat = 640
+    #endif
     @Environment(\.isWide) private var wide
 
     var body: some View {
@@ -17,7 +21,8 @@ struct ExtensionsRow: View {
             Row("Extensions", note: waiting.isEmpty ? nil : "\(DBExtension.inShort(waiting, wide: true)) \(waiting.count == 1 ? "waits" : "wait") for a deploy", tone: .change, value: DBExtension.inShort(mine, wide: wide), action: { open = true })
                 .accessibilityIdentifier("extensions")
                 #if os(macOS)
-                .dialog(isPresented: $open, size: .large) { ExtensionsDialog(settings: settings, all: all).frame(height: 640) }
+                .dialog(isPresented: $open, size: .large) { [tall] in ExtensionsDialog(settings: settings, all: all).frame(height: tall) }
+                .onGeometryChange(for: CGFloat.self) { min(640, ($0.bounds(of: .scrollView)?.height ?? 664) - 24) } action: { tall = $0 }
                 #else
                 .sheet(isPresented: $open) { ExtensionsDialog(settings: settings, all: all).modifier(TallSheet()) }
                 #endif
@@ -40,7 +45,7 @@ private struct ExtensionsDialog: View {
         let shelves = DBExtension.shelves(all, first: first ?? Set(all.filter(\.chosen).map(\.name)), text)
         DialogFrame("Extensions") {
             VStack(spacing: 0) {
-                FindField("Find an extension", text: $text).padding(.bottom, 8)
+                FindField("Search extensions", text: $text).padding(.bottom, 8)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(shelves, id: \.title) { shelf in

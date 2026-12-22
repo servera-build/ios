@@ -2,27 +2,40 @@ import SwiftUI
 
 /// What a service is called and how it looks, and its end.
 struct GeneralSettings: View {
+    var body: some View {
+        Groups {
+            Pane {
+                NameSetting()
+                IconSetting().anchored("icon")
+            }
+            DeleteSetting()
+        }
+    }
+}
+
+struct NameSetting: View {
+    @Environment(ServiceSettings.self) private var settings
+
+    var body: some View {
+        SettingField(title: "Name", value: settings.name, check: { $0.isEmpty ? "It needs a name." : $0.count > 64 ? "Use at most 64 letters." : nil }, keys: .name) { name in
+            try await settings.client.patch(settings.path, body: ["name": name])
+            await settings.project.loadServices()
+        }
+        .anchored("name")
+    }
+}
+
+struct DeleteSetting: View {
     @Environment(ServiceSettings.self) private var settings
     @Environment(Route.self) private var route
 
     var body: some View {
-        let service = settings.item.service
-        Groups {
+        if settings.isAdmin {
             Pane {
-                SettingField(title: "Name", value: service.name, check: { $0.isEmpty ? "It needs a name." : $0.count > 64 ? "Use at most 64 letters." : nil },
-                             keys: .name) { name in
-                    try await settings.client.patch(settings.path, body: ["name": name])
-                    await settings.project.loadServices()
+                ActionRow("Delete Service…", danger: true) {
+                    route.asking = ServiceQuestion(kind: .delete, project: settings.project.id, service: settings.service)
                 }
-                // A database is known by its engine's.
-                if service.kind == "app" { IconSetting() }
-            }
-            if settings.isAdmin {
-                Pane {
-                    ActionRow("Delete Service…", danger: true) {
-                        route.asking = ServiceQuestion(kind: .delete, project: settings.project.id, service: service.id)
-                    }
-                }
+                .anchored("delete")
             }
         }
     }

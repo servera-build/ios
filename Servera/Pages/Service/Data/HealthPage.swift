@@ -75,7 +75,7 @@ struct HealthPage: View {
         let query = f.action?.hasPrefix("cancel:") == true
         let to = leads(f)
         return FindingRow(tone: tone, word: f.level == "critical" ? "Urgent" : f.level == "warning" ? "Warning" : nil, title: f.title,
-                          detail: waits ? "Waiting for a deploy" : f.detail, mono: query && !waits, waits: waits, pane: f.place.flatMap { Self.panes[$0] }, open: to) {
+                          detail: waits ? "Waiting for a deploy" : f.detail, mono: query && !waits, waits: waits, setting: f.place.flatMap { Self.settings[$0]?.0 }, open: to) {
             if let action = f.action, scene.admin, scene.desk.engine != "redis", !waits {
                 WorkButton(action == "vacuum" ? "Vacuum" : action == "enable-statements" ? "Turn On" : query ? "Cancel Query" : action, .secondary, .small) {
                     let done = try await desk.act(action)
@@ -85,15 +85,15 @@ struct HealthPage: View {
         }
     }
 
-    /// The panes of the service's settings a finding leads to.
-    private static let panes = ["scale": "Scale", "storage": "Storage", "database": "Settings"]
+    /// The settings of the database a finding leads to, and how an address names each.
+    private static let settings = ["scale": ("Memory", "deploy.resources.memoryMB"), "storage": ("Volume", "volume"), "database": ("Pooling", "pooling")]
 
     private func leads(_ f: DBFinding) -> (() -> Void)? {
         switch f.place {
         case nil: nil
         case "indexes": { open(.indexes) }
         case "slow-log": { scene.ask("SLOWLOG GET 20", run: true, route) }
-        case let pane?: { route.go { $0.servicePlace = .settings; $0.section = pane; $0.open = nil } }
+        case let pane?: { route.go { $0.servicePlace = .settings; $0.section = pane; $0.open = nil; $0.asked.requests = Self.settings[pane]?.1 } }
         }
     }
 }
@@ -106,7 +106,7 @@ private struct FindingRow<Action: View>: View {
     let detail: String?
     let mono: Bool
     let waits: Bool
-    let pane: String?
+    let setting: String?
     let open: (() -> Void)?
     @ViewBuilder var action: Action
     @Environment(\.isWide) private var wide
@@ -134,7 +134,7 @@ private struct FindingRow<Action: View>: View {
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if let pane, wide { Text(pane).type(.body).foregroundStyle(.fgMuted) }
+            if let setting, wide { Text(setting).type(.caption).foregroundStyle(.fgMuted) }
             if chevron { Chevron() }
         }
         .padding(.leading, 20)

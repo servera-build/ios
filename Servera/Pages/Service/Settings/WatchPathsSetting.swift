@@ -12,6 +12,7 @@ struct WatchPathsSetting: View {
         SettingRow("Watch paths", waiting: settings.waiting("source.watchPaths"),
                    value: only ?? (paths.isEmpty ? "Everything" : "\(paths.count) patterns"), mono: only != nil,
                    action: settings.canEdit || paths.count > 1 ? { open = true } : nil)
+            .anchored("source.watchPaths")
             .dialog(isPresented: $open) { WatchPathsDialog(paths: paths, root: root).environment(settings) }
     }
 }

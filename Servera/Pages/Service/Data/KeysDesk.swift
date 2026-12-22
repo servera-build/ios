@@ -152,7 +152,7 @@ final class KeysDesk {
             write.changes = try KeyChange.of(type, edits)
         }
         try await send(write)
-        await reload()
+        Task { await reload() }
     }
 
     func write(_ op: String, _ hex: String, value: String? = nil, ttl: Int64? = nil) async throws {

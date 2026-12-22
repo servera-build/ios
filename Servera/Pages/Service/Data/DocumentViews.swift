@@ -253,7 +253,7 @@ struct DocumentPage: View {
             text = start ?? (edit ? doc?.shell() : nil)
             was = text
         }
-        .confirm("Discard what you wrote?", isPresented: $asking, action: "Discard") { end(closes: closing) }
+        .confirm("Discard What You Wrote?", isPresented: $asking, action: "Discard") { end(closes: closing) }
     }
 
     @ViewBuilder

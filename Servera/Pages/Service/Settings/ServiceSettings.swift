@@ -1,29 +1,37 @@
 import SwiftUI
 
-/// The panes of a service's settings, by the names their addresses have.
+/// The panes of a service's settings, by the names their addresses have. A database has so few
+/// settings that they are one page: the first.
 enum SettingPane: String, CaseIterable, Identifiable {
-    case general, source, database, networking, deploy, scale, storage, alerts
+    case general, source, networking, deploy, scale, alerts
     var id: Self { self }
-    var label: String { rawValue.capitalized }
+    /// Not Deploy: that is what the button beside it does.
+    var label: String { self == .deploy ? "Running" : rawValue.capitalized }
 
-    /// Only those that mean something for what the service is.
-    static func of(_ kind: String) -> [SettingPane] {
-        switch kind {
-        // How Servera starts and restarts a database is in the pane of the database itself.
-        case "database": [.general, .database, .networking, .scale, .storage, .alerts]
-        default: [.general, .source, .networking, .deploy, .scale, .storage, .alerts]
-        }
-    }
+    /// The name of the pane an address asks for, for the bar.
+    static func title(_ section: String) -> String { of("app", section).pane.label }
 
-    /// The pane a link names, and what is folded away in it that it asks for. The names are those of
-    /// the sections Settings had while it was one long page, too.
-    static func named(_ section: String?, kind: String) -> (pane: SettingPane?, unfolds: String?) {
-        guard let section else { return (nil, nil) }
-        if section == "danger" { return (.general, nil) }
-        if kind == "database", ["source", "build", "deploy"].contains(section) { return (.database, nil) }
-        if section == "build" { return (.source, "build.builder") }
-        let pane = of(kind).first { $0.rawValue == section }
-        return (pane ?? .general, nil)
+    /// Where a database's one page has what is a pane of its own for an app.
+    private static let inDatabase = ["database": "version", "networking": "public", "scale": "server", "storage": "volume", "alerts": "alerts"]
+
+    /// Settings that are changed together, in a dialog behind one row or as one choice.
+    private static let together = [
+        "deploy.healthcheckCommand": "deploy.healthcheckPath", "deploy.healthcheckTimeout": "deploy.healthcheckPath", "deploy.liveness": "deploy.healthcheckPath",
+        "deploy.scale.minInstances": "deploy.scale", "deploy.scale.maxInstances": "deploy.scale", "deploy.scale.concurrency": "deploy.scale",
+        "deploy.scale.timeoutSeconds": "deploy.scale", "deploy.scale.pauseAfterSeconds": "deploy.scale", "deploy.scale.stopAfterSeconds": "deploy.scale",
+        "deploy.maxRestarts": "deploy.restartPolicy", "build.dockerfilePath": "build.builder", "build.buildCommand": "build.builder",
+        "build.staticDir": "build.builder", "build.spaFallback": "build.builder",
+    ]
+
+    /// Where an address leads (?section=networking&target=private): the pane, and the row in it to show.
+    /// The names Settings had for its sections while it was one long page work too.
+    static func of(_ kind: String, _ section: String?, target: String? = nil) -> (pane: SettingPane, row: String?) {
+        let row = target.map { together[$0] ?? $0 }
+        if section == "danger" { return (.general, row ?? "delete") }
+        if kind == "database" { return (.general, row ?? section.flatMap { inDatabase[$0] }) }
+        if section == "storage" { return (.scale, row ?? "volume") }
+        if section == "build" { return (.source, row ?? "build.builder") }
+        return (section.flatMap(SettingPane.init) ?? .general, row)
     }
 }
 
@@ -38,8 +46,10 @@ final class ServiceSettings {
     let service: UUID
     /// The environment these are of: a save goes there, wherever the window is by then.
     let query: [String: String]
-    /// A setting that is folded away and was asked for.
-    var unfolds: String?
+    /// The row an address led to, until it was shown.
+    private(set) var target: String?
+    /// Brings a row into view.
+    @ObservationIgnored var scroll: (String) -> Void = { _ in }
     private(set) var failure: String?
     private var saved: JSONValue?
     private var edits: [Edit] = []
@@ -56,6 +66,9 @@ final class ServiceSettings {
         held = item
         query = project.query
     }
+
+    func show(_ row: String) { target = row }
+    func shown() { target = nil }
 
     var client: APIClient { project.client }
     var item: CanvasService { project.item(service) ?? held }
@@ -116,7 +129,7 @@ final class ServiceSettings {
             saved = try await client.call("PUT", "\(path)/config", query: query, body: config)
         }
         last = task
-        try await task.value
+        try await Saving.hold { try await task.value }
         Task { await project.loadServices() }
     }
 

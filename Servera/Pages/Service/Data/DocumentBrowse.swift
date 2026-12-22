@@ -44,7 +44,7 @@ struct DocumentBrowse: View {
         } else {
             let table = scene.table(wide: wide)
             DataSplit(pushed: scene.pushed) {
-                NamesList(label: "Collections", find: "Find a collection", tables: desk.tables, open: wide ? table?.id : nil, reload: desk.loadTables) { next in
+                NamesList(label: "Collections", find: "Search collections", tables: desk.tables, open: wide ? table?.id : nil, reload: desk.loadTables) { next in
                     if wide { route.settle { $0.section = DataPlace.browse.rawValue; $0.open = next.id } } else { route.go { $0.section = DataPlace.browse.rawValue; $0.open = next.id } }
                 }
             } content: {
@@ -108,7 +108,7 @@ private struct DocumentsView: View {
             scene.desk.last = docs.table.id
             if docs.docs == nil || docs.busy { await docs.reload() }
         }
-        .confirm("Delete this document?", isPresented: $asking, text: "Only a backup brings it back.", action: "Delete") {
+        .confirm("Delete This Document?", isPresented: $asking, text: "Only a backup brings it back.", action: "Delete") {
             guard let deleting else { return }
             let closes = docs.opened != nil
             try await docs.remove(deleting)
@@ -158,7 +158,7 @@ struct DocumentOver: View {
                 }
             }
             .animation(.surface, value: docs.opened == nil)
-            .confirm("Delete this document?", isPresented: $asking, text: "Only a backup brings it back.", action: "Delete") {
+            .confirm("Delete This Document?", isPresented: $asking, text: "Only a backup brings it back.", action: "Delete") {
                 guard let deleting else { return }
                 try await docs.remove(deleting)
                 toasts.show("Document deleted")

@@ -129,7 +129,7 @@ struct CodeField: View {
     var heights: ClosedRange<CGFloat> = 20...400
     /// It takes all the room it is given, and scrolls in it.
     var fills = false
-    /// It takes the keyboard when it appears, the caret at its end or, in braces that hold nothing, between them.
+    /// It takes the keyboard when it appears, the caret at its end; in a text to read first, at the start of that.
     var focusesFirst = false
     var completions: ((String, String) -> [String])?
     var onSelect: (Bool) -> Void = { _ in }
@@ -138,7 +138,7 @@ struct CodeField: View {
     var onKey: (Key) -> Bool = { _ in false }
 
     fileprivate var font: CodeFont { CodeInk.font(small) }
-    fileprivate var start: Int { (text as NSString).length - (text == "{\n  \n}" ? 2 : 0) }
+    fileprivate var start: Int { !fills || !text.contains("\n") ? (text as NSString).length : text.hasPrefix("{\n  ") ? 4 : 0 }
 
     var body: some View {
         CodeHost(field: self)
@@ -251,6 +251,27 @@ final class CodeView: UITextView {
         run.wantsPriorityOverSystemBehavior = true
         leave.wantsPriorityOverSystemBehavior = true
         return [run, leave]
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification] {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+            if window != nil { NotificationCenter.default.addObserver(self, selector: #selector(keyboardCame), name: name, object: nil) }
+        }
+    }
+
+    @objc private func keyboardCame() { DispatchQueue.main.async { self.showCaret() } }
+
+    /// SwiftUI keeps only fields of its own clear of the keyboard, and of what floats over it.
+    func showCaret() {
+        guard isFirstResponder, !isScrollEnabled || contentSize.height <= bounds.height + 1, let at = selectedTextRange?.end else { return }
+        var page = superview
+        while page != nil, !(page is UIScrollView) { page = page?.superview }
+        guard let page = page as? UIScrollView else { return }
+        var rect = convert(caretRect(for: at), to: page).insetBy(dx: 0, dy: -20)
+        rect.size.height += 64
+        page.scrollRectToVisible(rect, animated: true)
     }
 
     @objc private func runKey() { _ = onKey(.run) }
@@ -403,7 +424,11 @@ extension CodeHost.Coordinator: NSTextViewDelegate {
 }
 #else
 extension CodeHost.Coordinator: UITextViewDelegate {
-    func textViewDidChange(_ view: UITextView) { typed() }
+    func textViewDidChange(_ view: UITextView) {
+        typed()
+        // Once the page has made room for a line that was added.
+        DispatchQueue.main.async { self.view?.showCaret() }
+    }
     func textViewDidChangeSelection(_ view: UITextView) { selected(view.selectedRange) }
     func textViewDidEndEditing(_ view: UITextView) { field.onLeave() }
 

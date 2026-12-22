@@ -24,7 +24,7 @@ struct ServerChoice: Decodable, Sendable, Identifiable {
     }
 }
 
-/// Where it runs, how many of it, and how much of the server each may take.
+/// Where it runs, how many of it, how much of the server each may take, and the volume it has there.
 struct ScaleSettings: View {
     @Environment(ServiceSettings.self) private var settings
     @State private var servers: [ServerChoice]?
@@ -34,17 +34,18 @@ struct ScaleSettings: View {
         let cron = settings.isSet("deploy.cronSchedule")
         let answers = settings["source.type"].string == "code" && settings["source.mode"].string != "worker" && !cron
         Pane {
-            ServerSetting(servers: servers, failure: failure, reload: load)
+            ServerSetting(servers: servers, failure: failure, reload: load).anchored("server")
             if answers { ScaleToZeroSetting() }
             // A database has standbys instead, a schedule runs one at a time, and a function that scales by itself needs no number.
             if settings.item.service.kind == "app", !cron || settings.isSet("deploy.replicas"), !answers || settings["deploy.scale"].isNull {
                 if settings.item.volumes?.isEmpty == false {
-                    SettingRow("Replicas", hint: "A volume belongs to one replica at a time.", value: "1, because of its volume")
+                    SettingRow("Replicas", hint: "A volume belongs to one replica at a time.", value: "1, because of its volume").anchored("deploy.replicas")
                 } else {
                     NumberSetting(path: "deploy.replicas", prompt: "1", check: SettingCheck.whole(1...50), steps: 1...50)
                 }
             }
             limits
+            VolumeSetting()
         }
         .task(id: settings.item.deployment?.nodeId) { await load() }
     }
@@ -210,6 +211,7 @@ private struct ScaleToZeroSetting: View {
                          waiting: waits && turned ? ServiceSettings.notDeployed(before.isNull ? "off" : "on") : nil, isOn: !scale.isNull) { on in
             try await settings.save("deploy.scale", on ? .object(["minInstances": .number(0)]) : .null)
         }
+        .anchored("deploy.scale")
         if !scale.isNull {
             SettingRow("Instances", waiting: waits && !turned ? ServiceSettings.notDeployed(words(before) == words(scale) ? nil : words(before).lowercased()) : nil,
                        value: words(scale), action: { open = true })
@@ -234,12 +236,16 @@ private struct InstancesDialog: View {
     ]
 
     @State private var text: [String: String]
+    /// Only how many of them is asked at once.
+    @State private var more: Bool
     @Environment(ServiceSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
 
     init(scale: JSONValue) {
         // −1 is never.
-        _text = State(initialValue: (scale.object ?? [:]).compactMapValues(\.double).mapValues { $0 == -1 ? "Never" : $0 == 0 ? "" : SettingCheck.plain($0) })
+        let text = (scale.object ?? [:]).compactMapValues(\.double).mapValues { $0 == -1 ? "Never" : $0 == 0 ? "" : SettingCheck.plain($0) }
+        _text = State(initialValue: text)
+        _more = State(initialValue: Self.entries.dropFirst().joined().contains { text[$0.key]?.isEmpty == false })
     }
 
     var body: some View {
@@ -251,7 +257,7 @@ private struct InstancesDialog: View {
             }.merging(["minInstances": .number(Double(text["minInstances"] ?? "") ?? 0)]) { $1 }))
             dismiss()
         } fields: {
-            ForEach(Self.entries.indices, id: \.self) { i in
+            ForEach(more ? Self.entries.indices : 0..<1, id: \.self) { i in
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(Self.entries[i], id: \.key) { entry in
                         FormInput(label: entry.label, text: Binding(get: { text[entry.key] ?? "" }, set: { text[entry.key] = $0 }), prompt: entry.prompt,
@@ -259,8 +265,19 @@ private struct InstancesDialog: View {
                     }
                 }
             }
-            Text("A paused instance keeps its memory and answers at once, a stopped one starts anew. “Never” keeps one from pausing.")
-                .type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+            if more {
+                Text("A paused instance keeps its memory and answers at once, a stopped one starts anew. “Never” keeps one from pausing.")
+                    .type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Button { withAnimation(.panel) { more = true } } label: {
+                    HStack(spacing: 6) {
+                        Text("Advanced").type(.body, .medium).foregroundStyle(.fgMuted)
+                        Icon(.chevronDown, size: 16).foregroundStyle(.fgSubtle)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -269,7 +286,7 @@ private struct InstancesDialog: View {
         return switch entry.key {
         case "pauseAfterSeconds": { $0.lowercased() == "never" ? nil : whole($0) }
         case "maxInstances":
-            { typed in whole(typed) ?? (!typed.isEmpty && (Int(typed) ?? 0) < (Int(text["minInstances"] ?? "") ?? 0) ? "Fewer than always run." : nil) }
+            { typed in whole(typed) ?? (Int(typed).map { $0 < Int(text["minInstances"] ?? "") ?? 0 } == true ? "Fewer than always run." : nil) }
         default: whole
         }
     }
