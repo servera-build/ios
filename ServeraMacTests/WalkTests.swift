@@ -160,7 +160,7 @@ struct WalkTests {
         for name in ["storefront", "analytics", "docs"] {
             let project = try demo(name)
             for place in ProjectPlace.allCases { try await look { route.open(project: project.id, at: place) } }
-            for pane in ["general", "variables", "environments", "access", "webhooks"] { try await look { route.go { $0.section = pane } } }
+            for pane in ProjectPane.allCases { try await look { route.open(project: project.id, at: .settings); route.go { $0.projectPane = pane } } }
             for service in project.preview {
                 for place in ServicePlace.allCases { try await look { route.open(project: project.id); route.open(service: service.id, at: place) } }
             }
