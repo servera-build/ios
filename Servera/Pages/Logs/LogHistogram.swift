@@ -40,6 +40,7 @@ struct LogHistogram: View {
             }
         }
         .frame(height: 60)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement()
         .accessibilityLabel("Lines over time")
         .accessibilityValue(bars.map { bars in "\(Format.plural(bars.reduce(0) { $0 + $1.total }, "line")), \(Format.plural(bars.reduce(0) { $0 + $1.errors }, "error"))" } ?? "")

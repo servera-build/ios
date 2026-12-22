@@ -94,7 +94,8 @@ struct HealthBlockView<Actions: View>: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                actions.padding(.vertical, -8)
+                // It is easy to hit and takes no more room than the name.
+                actions.padding(.vertical, (20 - Size.target) / 2)
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
