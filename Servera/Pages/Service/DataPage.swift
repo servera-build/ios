@@ -163,6 +163,9 @@ struct OverLine<Controls: View>: View {
         }
         .padding(.horizontal, 20)
         .frame(height: 60)
+        #if os(macOS)
+        .background(MacEscapeKept())
+        #endif
     }
 }
 
