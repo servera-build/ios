@@ -296,6 +296,10 @@ struct ServiceConfig: Decodable, Sendable {
         /// Set when a function scales with its requests (serverless): its instances come and go.
         let scale: JSONValue?
     }
+    struct Bucket: Decodable, Sendable {
+        /// Whether pages in a browser may use it.
+        var cors: Bool?
+    }
     struct Networking: Decodable, Sendable {
         let port: Int?
         let aliases: [String]?
@@ -320,6 +324,7 @@ struct ServiceConfig: Decodable, Sendable {
     let source: Source?
     let deploy: Deploy?
     let networking: Networking?
+    var bucket: Bucket?
     let backup: Backup?
     let database: Database?
 }
