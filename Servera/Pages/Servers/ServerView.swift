@@ -106,7 +106,7 @@ struct ServerView: View {
     @ScaledMetric(relativeTo: .title) private var rise = 10.0
 
     private func head(_ now: ServerStanding) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 14) {
                 if wide, pushed, !others.isEmpty {
                     IconButton(.chevronLeft, "All Servers") { route.farther() }.padding(.leading, -10).padding(.trailing, -6)
@@ -120,7 +120,6 @@ struct ServerView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .frame(minHeight: Size.button)
             Menu { ServerMenuItems(node: node, several: !others.isEmpty, canMove: canMove, behind: servers.behind(node), ask: { asking = $0 }, command: { commanding = true },
                                    add: others.isEmpty ? { adding = true } : nil, free: free) { new in
                 do { try await servers.take(node, new: new) } catch { toasts.fail(error) }
@@ -131,6 +130,7 @@ struct ServerView: View {
             .menuStyle(.button)
             .buttonStyle(QuietRound(filled: true))
             .fixedSize()
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + rise }
             .accessibilityLabel("More for \(node.name)")
             .accessibilityIdentifier("server-menu")
         }
