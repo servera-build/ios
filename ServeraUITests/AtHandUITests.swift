@@ -90,7 +90,7 @@ final class AtHandUITests: XCTestCase {
                 new.tap()
                 sleep(2)
                 shot(app, "new-workspace")
-                app.buttons["Close"].firstMatch.tap()
+                app.buttons["Cancel"].firstMatch.tap()
                 sleep(1)
             } else { dismissMenu(app) }
         }

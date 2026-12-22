@@ -55,6 +55,10 @@ hand. It has no ground of its own; what scrolls under it fades out.
   service's name.
 - What is short of room gives it up in this order: a menu's arrow, the end of a name's middle, the
   places. Search, **+**, the state and the person always stay. A viewer has no **+**.
+- Where Servera itself does not answer, the state says so in words at every width, "Cannot check"; where it
+  is tight **+** makes room for them. What is on the page stops claiming anything (`isAway`): dots are grey
+  and still, clocks stand (`Ticking`), a card has no coloured edge, and a service says when Servera last
+  answered. Every unanswered question is asked about at once (`Silence`), then again every three seconds.
 - Menus are the system's own, with words and no icons.
 - The list behind the state, and Search, lie over the page on a wide window
   (`FloatLayer`) and are sheets on a phone. Behind Search and Add the page steps back (`dims`); a Mac's
@@ -87,7 +91,7 @@ stand side by side (the dashboard's 720 and 1,120 less their margins), the whole
 | `LogView` | Lines of a log: it follows the newest, stays where someone reads, and scrolls thousands |
 
 **A dialog has one way out.** A footer with Cancel has no X (`.dialogButton(leaves: true)` says that a
-button closes it); one without has the X. Escape closes both. What went wrong is a line over its buttons
+button closes it), nor has one with Done; one without has the X. Escape closes both. What went wrong is a line over its buttons
 (`DialogNotes`), never a note over its fields, and it is gone with the next try.
 
 **The largest text.** On a phone buttons as wide as the dialog grow with it, up to three lines. The bar
@@ -190,7 +194,8 @@ its steps in place; on a phone they are a sheet.
 What was saved and not deployed is one pill at the foot, on the map and in a service: "2 changes",
 **Review**, **Deploy** (⇧↵). On a phone it stands over the places. Review lists every change by
 service: what runs now and what will, who made it, and a way to put it back. A service can be left out
-of the deploy, and the deploy given a note.
+of the deploy, and the deploy given a note. Where the same changes have just failed there is no Deploy
+until one of them is edited: Review has it still.
 
 There is one pill at a time. A page with changes of its own at the foot (rows of a table) says so with
 `OwnFoot`, and the deploy waits until they are saved. Services that Sync copied and that never ran are a
