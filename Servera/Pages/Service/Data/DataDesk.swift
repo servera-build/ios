@@ -98,6 +98,11 @@ final class DataDesk {
     /// How many changes wait in all databases: they are lost when the app ends.
     static var waiting: Int { all.values.reduce(0) { $0 + $1.changes } }
 
+    /// A service, environment, project or installation is gone, and what waited to be applied there with it.
+    static func drop(_ gone: UUID) {
+        all = all.filter { key, desk in desk.project != gone && !key.localizedCaseInsensitiveContains(gone.uuidString) }
+    }
+
     var path: String { "/services/\(service.uuidString.lowercased())" }
     var sql: Bool { engine == "postgres" || engine == "mysql" }
 

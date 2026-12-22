@@ -198,6 +198,7 @@ final class AppModel {
     /// Forgets an installation whose token stopped working (unpaired from its dashboard).
     func forget(_ id: UUID) {
         Keychain.delete(for: id)
+        DataDesk.drop(id)
         // Its notifications stop: the installation dropped the grant when it revoked the phone.
         Task { await push.dropGrant(id) }
         installations.removeAll { $0.id == id }
