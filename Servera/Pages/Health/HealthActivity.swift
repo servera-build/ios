@@ -156,7 +156,7 @@ final class HealthActivity {
     }
 
     /// How it went: what went wrong comes first, then what is still under way, then that nothing came of it.
-    private static func outcome(_ h: inout Happening, _ all: [(status: String, detail: String?, service: String?)]) {
+    static func outcome(_ h: inout Happening, _ all: [(status: String, detail: String?, service: String?)]) {
         let failures = all.filter { $0.status == "failed" || $0.status == "crashed" }
         if let failed = failures.first(where: { Words.held($0.detail) == nil }) ?? failures.first {
             if let held = Words.held(failed.detail) {

@@ -85,6 +85,40 @@ struct HeldBackTests {
         #expect(try CardFace.line(of: item(["is": "online", "doing": "deploying"], ["next": next]), installation: nil) == .init(text: "Waiting for prices", tone: .work))
     }
 
+    @Test func inTheActivity() {
+        func outcome(_ all: [(status: String, detail: String?, service: String?)]) -> Happening {
+            var h = Happening(id: UUID(), at: .now, title: "", services: [])
+            HealthActivity.outcome(&h, all)
+            return h
+        }
+        let alone = outcome([("failed", Self.ended, nil)])
+        #expect(alone.problem == "Held back: /checkout answers 500 on the new version" && alone.held)
+        let one = outcome([("active", "", "api"), ("failed", Self.ended, "web")])
+        #expect(one.problem == "web was held back: /checkout answers 500 on the new version" && one.held)
+        // What really failed comes before what was only held back.
+        let both = outcome([("failed", Self.ended, "web"), ("failed", "out of memory", "api")])
+        #expect(both.problem?.hasPrefix("api: ") == true && !both.held)
+    }
+
+    /// The Mac's own notifications, from two looks at a service.
+    @Test(arguments: [
+        (["deploying", 5], ["active", 5], .live), (["deploying", 5], ["active", 5, "lastHeld"], .held), (["deploying", 5], ["active", 5, "lastFailed"], .failed),
+        // Cancelled: the one that was held back before it, or the live one, is no news.
+        (["deploying", 9], ["active", 5, "lastHeld"], nil), (["building", 9], ["active", 5], nil), (["building", 9], ["failed", 5], nil),
+        (["building", 5], ["failed", 5], .failed), (["building", 5], ["deploying", 5], nil), (["active", 5], ["active", 5, "lastHeld"], nil),
+        (["active", 5], ["failed", 5], .down), (["active", 5], ["crashed", 5], .down), (["active", 5], ["removed", 5], nil),
+    ] as [([any Sendable], [any Sendable], ServiceNews?)])
+    func whatTheMacSays(before: [any Sendable], after: [any Sendable], says: ServiceNews?) throws {
+        func look(_ v: [any Sendable]) throws -> ServicePreview {
+            var state: [String: Any] = ["is": "online"]
+            if v.count > 2 { state["lastFailed"] = true; state["lastHeld"] = v[2] as? String == "lastHeld" }
+            let fields: [String: Any] = ["id": UUID().uuidString, "name": "web", "kind": "app", "template": "", "icon": "", "sourceType": "image",
+                                         "status": v[0], "at": "2026-12-22T10:0\(v[1]):00Z", "state": state]
+            return try APIClient.decode(ServicePreview.self, from: Self.json(fields))
+        }
+        #expect(try look(after).news(since: look(before)) == says)
+    }
+
     @Test func aSwitchThatIsOnByItself() {
         let path = "deploy.pageCheck"
         func config(_ on: JSONValue) -> JSONValue { .object(["deploy": .object(["pageCheck": on])]) }

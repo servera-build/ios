@@ -19,7 +19,8 @@ final class LiveNotifier {
 
     private(set) var authorization: UNAuthorizationStatus = .notDetermined
 
-    @ObservationIgnored private var statuses: [UUID: String] = [:]
+    /// How each service was at the last look.
+    @ObservationIgnored private var seen: [UUID: ServicePreview] = [:]
     /// Services with a deploy that was started here.
     @ObservationIgnored private var followed: Set<UUID> = []
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -117,41 +118,26 @@ final class LiveNotifier {
             projects[installation.id] = list
             for project in list {
                 for service in project.preview ?? [] {
-                    let now = service.status ?? ""
-                    let before = statuses[service.id]
-                    statuses[service.id] = now
-                    guard !first, let before, before != now, !installation.isDemo else { continue }
-                    changed(service, in: project, installation: installation, from: before, to: now)
+                    guard let before = seen.updateValue(service, forKey: service.id), !first, before.status != service.status, !installation.isDemo else { continue }
+                    changed(service, in: project, installation: installation, since: before)
                 }
             }
         }
     }
 
-    private static let moving: Set<String> = ["waiting", "moving", "queued", "building", "deploying"]
-
-    private func changed(_ service: ServicePreview, in project: ProjectSummary, installation: Installation, from before: String, to now: String) {
+    private func changed(_ service: ServicePreview, in project: ProjectSummary, installation: Installation, since before: ServicePreview) {
         // With notifications through the relay on (ADR 0082), the installation says it itself,
         // with every kind of event chosen in Settings: this guess would say it twice.
         if PushBox.grant(for: installation.id) != nil { return }
-        let ended = Self.moving.contains(before) && !Self.moving.contains(now)
-        let asked = ended && followed.remove(service.id) != nil
+        let asked = before.moves && !service.moves && followed.remove(service.id) != nil
         guard asked || !Self.isQuiet(installation.id) else { return }
         let destination = Destination(installationID: installation.id, projectID: project.id, serviceID: service.id, tab: .deployments)
-        guard let title = Self.said(of: service, ended: ended, now: now) else { return }
+        guard let news = service.news(since: before) else { return }
         // The list of what needs someone says why, once it has it.
-        let why = title == "\(service.name) is live" ? nil : needs[installation.id]?.rows.first {
+        let why = news == .live ? nil : needs[installation.id]?.rows.first {
             ($0.rank == "broken" || $0.id.hasPrefix("deploy-failed:")) && $0.action.url.localizedCaseInsensitiveContains(service.id.uuidString)
         }?.detail
-        post(title: title, body: [why.map(Words.brief), project.name].compactMap { $0 }.joined(separator: " · "), destination: destination)
-    }
-
-    /// What became of a service. One whose new version failed or was held back is online all the same, with
-    /// the version before it.
-    private static func said(of service: ServicePreview, ended: Bool, now: String) -> String? {
-        let name = service.name
-        if ended, service.state?.lastFailed == true { return service.state?.lastHeld == true ? "\(name) was held back" : "\(name) failed" }
-        if ended, now == "active" { return "\(name) is live" }
-        return now == "crashed" ? "\(name) is down" : now == "failed" ? "\(name) failed" : nil
+        post(title: "\(service.name) \(news.rawValue)", body: [why.map(Words.brief), project.name].compactMap { $0 }.joined(separator: " · "), destination: destination)
     }
 
     private func post(title: String, body: String, destination: Destination) {
