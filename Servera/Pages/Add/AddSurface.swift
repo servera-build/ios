@@ -17,8 +17,8 @@ struct AddSurface: View {
     @Environment(Toasts.self) private var toasts
     @State private var add: AddModel?
 
-    /// The header, and eleven rows.
-    static let height: CGFloat = 64 + 492
+    /// The header, and twelve rows.
+    static let height: CGFloat = 64 + 536
 
     var body: some View {
         ZStack {
