@@ -213,8 +213,8 @@ private struct KeyView: View {
         .lineLimit(1)
         .padding(.leading, wide ? 48 : 20)
         .padding(.trailing, wide ? 20 : 12)
-        .frame(minHeight: 40)
-        .padding(.bottom, 4)
+        .frame(minHeight: wide ? 40 : 60)
+        .padding(.bottom, wide ? 4 : 0)
     }
 
     private func save() async throws {

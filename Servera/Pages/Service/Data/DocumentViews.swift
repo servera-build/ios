@@ -34,7 +34,8 @@ private struct TreeDocument: View {
     @Environment(\.isWide) private var wide
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        // An ObjectId, the first line of nearly every document, just fits a phone.
+        HStack(alignment: .top, spacing: wide ? 8 : -10) {
             VStack(alignment: .leading, spacing: 8) {
                 JSONTree(doc.tooLarge == nil ? doc : .object((doc.fields ?? []).filter { $0.key == "_id" }), expand: expand).id(expand).padding(.leading, -18)
                 if let size = doc.tooLarge {
