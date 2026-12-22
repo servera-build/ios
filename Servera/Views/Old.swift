@@ -403,23 +403,6 @@ struct HomeNewWorkspaceSheet: View {
     }
 }
 
-/// How many changes a canvas node says wait: each setting and variable, at least one when any.
-func svcPendingCount(_ node: SvcPendingCanvas.Node) -> Int {
-    guard let d = node.deployment, d.status != .removed, node.service.kind != "bucket" else { return 0 }
-    let settings = node.settingsChanged == true
-    let variables = node.variablesChanged == true
-    guard settings || variables else { return 0 }
-    return max(node.changes ?? 0, (settings ? 1 : 0) + (variables ? 1 : 0))
-}
-
-/// What a deploy of changes says: each failure by name, or what started.
-func svcDeployToast(_ res: SvcDeployChangesResponse, names: [String]) -> Toast? {
-    if let failure = res.failed?.first { return Toast(text: "\(failure.name): \(failure.error)", failed: true) }
-    let started = res.deployments?.count ?? 0
-    guard started > 0 else { return nil }
-    return Toast(text: started == 1 ? "Deploying \(names.first ?? "")" : "Deploying \(started) services")
-}
-
 /// A small button with a mark and a word, as the dashboard's size="sm" buttons.
 struct SmallButton: View {
     let title: String

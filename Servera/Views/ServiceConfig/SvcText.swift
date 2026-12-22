@@ -226,63 +226,6 @@ enum SvcRefs {
     }
 }
 
-// MARK: Changes in words
-
-enum SvcChangeWords {
-    /// Settings sections as the change bar names them.
-    static let sections = [
-        "source": "Source", "build": "Build", "deploy": "Deploy", "networking": "Networking",
-        "database": "Extensions loaded at start", "backup": "Point-in-time recovery",
-    ]
-
-    private static let labels = [
-        "source.type": "Source", "source.repo": "Repository", "source.branch": "Branch", "source.rootDir": "Root directory",
-        "source.watchPaths": "Watch paths", "source.autoDeploy": "Deploy on push", "source.waitForCI": "Wait for CI",
-        "source.image": "Image", "build.builder": "Builder", "build.dockerfilePath": "Dockerfile path",
-        "build.buildCommand": "Build command", "build.staticDir": "Static directory", "build.spaFallback": "Single-page app fallback",
-        "deploy.startCommand": "Start command", "deploy.preDeployCommand": "Pre-deploy command",
-        "deploy.healthcheckPath": "Healthcheck path", "deploy.healthcheckTimeout": "Healthcheck timeout",
-        "deploy.healthcheckCommand": "Healthcheck command", "deploy.liveness": "Keep checking",
-        "deploy.restartPolicy": "Restart policy", "deploy.maxRestarts": "Maximum restarts", "deploy.replicas": "Replicas",
-        "deploy.cronSchedule": "Cron schedule", "deploy.resources.cpus": "CPU limit", "deploy.resources.memoryMB": "Memory limit",
-        "deploy.drainSeconds": "Draining", "deploy.overlapSeconds": "Overlap", "networking.port": "Port",
-        "networking.aliases": "Private names",
-    ]
-
-    private static let units = [
-        "deploy.healthcheckTimeout": "s", "deploy.drainSeconds": "s", "deploy.overlapSeconds": "s",
-        "deploy.resources.memoryMB": " MB", "deploy.resources.cpus": " vCPU",
-    ]
-
-    private static let switches: Set<String> = ["source.autoDeploy", "source.waitForCI", "build.spaFallback", "deploy.liveness"]
-
-    static func label(_ path: String) -> String { labels[path] ?? path }
-
-    /// A setting's value in words; nil when it is not set.
-    static func value(_ path: String, _ v: JSONValue?) -> String? {
-        if switches.contains(path) { return v == .bool(true) ? "on" : "off" }
-        switch v ?? .null {
-        case .null: return nil
-        case .string(let s): return s.isEmpty ? nil : s
-        case .bool(let b): return b ? "on" : "off"
-        case .number(let n):
-            let text = n == n.rounded() ? String(Int(n)) : String(n)
-            return text + (units[path] ?? "")
-        case .array(let a): return a.map { $0.string ?? "\($0)" }.joined(separator: ", ")
-        case .object:
-            let data = (try? JSONEncoder().encode(v)) ?? Data()
-            return String(data: data, encoding: .utf8)
-        }
-    }
-
-    /// How many changes, each setting and variable once (sections without fields count once).
-    static func count(_ c: SvcServiceChanges) -> Int {
-        c.fieldList.count + c.sections.filter { $0 == "database" || $0 == "backup" }.count + c.ownList.count + c.sharedList.count
-    }
-
-    static func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
-}
-
 // MARK: Settings
 
 /// Drops empty or inactive form fields and keeps the rest of a config (normalize.ts).

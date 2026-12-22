@@ -80,51 +80,6 @@ struct SvcServiceChanges: Decodable, Sendable {
     var restorable: Bool { variablesRestorable == true }
 }
 
-/// GET /projects/{id}/changes: every service with changes waiting in the environment.
-struct SvcEnvironmentChanges: Decodable, Sendable {
-    struct Entry: Decodable, Sendable, Identifiable {
-        struct Named: Decodable, Sendable { let id: UUID; let name: String }
-        let service: Named
-        let changes: SvcServiceChanges
-        var id: UUID { service.id }
-    }
-    let services: [Entry]?
-}
-
-/// POST /projects/{id}/changes/deploy.
-struct SvcDeployChangesRequest: Encodable, Sendable {
-    let services: [UUID]
-    var message: String?
-}
-
-struct SvcDeployChangesResponse: Decodable, Sendable {
-    struct Started: Decodable, Sendable { let id: UUID }
-    struct Failure: Decodable, Sendable { let name: String; let error: String }
-    let deployments: [Started]?
-    let failed: [Failure]?
-}
-
-/// POST /services/{id}/changes/discard: some changes by key or path, or all with an empty body.
-struct SvcDiscardRequest: Encodable, Sendable {
-    var keys: [String]?
-    var paths: [String]?
-}
-
-/// What the canvas says waits for a deploy, per service (the fields the app's own canvas model leaves out).
-struct SvcPendingCanvas: Decodable, Sendable {
-    struct Node: Decodable, Sendable, Identifiable {
-        struct Named: Decodable, Sendable { let id: UUID; let name: String; let kind: String }
-        struct Latest: Decodable, Sendable { let id: UUID; let status: DeploymentStatus }
-        let service: Named
-        let deployment: Latest?
-        let settingsChanged: Bool?
-        let variablesChanged: Bool?
-        let changes: Int?
-        var id: UUID { service.id }
-    }
-    let services: [Node]
-}
-
 // MARK: Networking
 
 struct SvcRateLimit: Codable, Sendable, Hashable {
