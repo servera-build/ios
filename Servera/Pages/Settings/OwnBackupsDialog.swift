@@ -31,14 +31,16 @@ struct OwnBackupsDialog: View {
         let list = model.own ?? [], shown = all ? list.count : 5
         DialogFrame("Servera’s Own Backup", text: "Projects, settings and variables, daily. 14 are kept.") {
             if model.making != nil || !list.isEmpty {
-                Pane {
-                    if let since = model.making { BackupLine(at: since, now: .now, value: "Backing up…", tone: .warning) { EmptyView() } }
-                    ForEach(list.prefix(shown)) { b in
-                        BackupLine(at: b.createdAt, now: .now, note: note(b), noteTone: (b.error ?? "").isEmpty ? nil : .danger,
-                                   value: !b.good ? "Failed" : b.offsite == "failed" ? "Not copied" : Format.bytes(b.sizeBytes),
-                                   tone: !b.good || b.offsite == "failed" ? .danger : nil) { EmptyView() }
+                DialogScroll {
+                    Pane {
+                        if let since = model.making { BackupLine(at: since, now: .now, value: "Backing up…", tone: .warning) { EmptyView() } }
+                        ForEach(list.prefix(shown)) { b in
+                            BackupLine(at: b.createdAt, now: .now, note: note(b), noteTone: (b.error ?? "").isEmpty ? nil : .danger,
+                                       value: !b.good ? "Failed" : b.offsite == "failed" ? "Not copied" : Format.bytes(b.sizeBytes),
+                                       tone: !b.good || b.offsite == "failed" ? .danger : nil) { EmptyView() }
+                        }
+                        if list.count > shown { ActionRow("Show \(list.count - shown) More") { withAnimation(.surface) { all = true } } }
                     }
-                    if list.count > shown { ActionRow("Show \(list.count - shown) More") { withAnimation(.surface) { all = true } } }
                 }
             }
         } footer: {

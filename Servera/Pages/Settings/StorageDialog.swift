@@ -403,17 +403,10 @@ struct RemoveStorageQuestion: View {
 
 /// The fields scroll in a window that cannot show them all; a phone's sheet scrolls as a whole.
 private struct ScrollsWhenTall: ViewModifier {
-    @State private var height: CGFloat = 0
-
     func body(content: Content) -> some View {
         #if os(macOS)
-        ScrollView {
-            // Room for the ring of the field in use, which the scroll view would cut.
-            content.padding(4).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(height: height > 0 ? min(height, 560) : nil)
-        .padding(-4)
+        // Room for the ring of the field in use, which the scroll view would cut.
+        DialogScroll { content.padding(.vertical, 4) }.padding(.vertical, -4)
         #else
         content
         #endif

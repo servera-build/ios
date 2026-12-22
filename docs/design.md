@@ -71,7 +71,7 @@ stand side by side, the whole window for lines and tables. It has no title: the 
 | `.dialog`, `.confirm` | A question or a form over the page: a sheet with the dashboard's inside |
 | `Field`, `SwitchRow`, `Segmented`, `Choice`, `PickerButton` | Controls |
 | `Trend` | One figure and its line |
-| `TimeChart` | One or several figures over time, with a reading under the pointer or a held finger |
+| `TimeChart` | One or several figures over time, with a reading under the pointer or a held finger. `bare`: one line from edge to edge of its pane, with only its height and its ends named, as a volume has it |
 | `LogView` | Lines of a log: it follows the newest, stays where someone reads, and scrolls thousands |
 
 Never a pane in a pane, a border around a pane, an icon on a tinted tile, or a sentence that explains
