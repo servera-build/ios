@@ -26,6 +26,16 @@ struct PushWordsTests {
         #expect(words.body == under)
     }
 
+    /// The installation says a time of day in UTC; a phone shows its own.
+    @Test(arguments: [("at 12:02", "At", "2026-12-22T12:04:10Z", "2026-12-22T12:02:00Z"), ("around 23:58", "Around", "2026-12-22T00:01:00Z", "2026-12-21T23:58:00Z")])
+    func lostTables(said: String, word: String, sent: String, at: String) throws {
+        let sent = try Date(sent, strategy: .iso8601), at = try Date(at, strategy: .iso8601)
+        let words = PushWords(type: "database.tables_gone", title: "Tables disappeared · postgres",
+                              body: "14 tables disappeared from postgres \(said) UTC. users, orders, payments and 11 more, about 104,000 rows. A deploy of api was running. Servera can open them again.", sent: sent)
+        #expect(words.title == "14 tables disappeared from postgres")
+        #expect(words.body == "\(word) \(Format.time(at, seconds: false)). users, orders, payments and 11 more, about 104,000 rows. A deploy of api was running. Servera can open them again.")
+    }
+
     /// A tap opens where it is mended: the server, or the service's deployments.
     @Test func link() throws {
         let installation = UUID(), one = UUID(), two = UUID()

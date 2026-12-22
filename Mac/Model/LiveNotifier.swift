@@ -114,7 +114,9 @@ final class LiveNotifier {
                 continue
             }
             do {
-                needs[installation.id] = try await client.get("/needs") as NeedsList
+                let list: NeedsList = try await client.get("/needs")
+                if let before = needs[installation.id], !installation.isDemo { lost(list.lost(since: before), installation: installation) }
+                needs[installation.id] = list
                 silent[installation.id] = nil
             } catch let error as APIError where error.status == 404 {
                 // An installation from before it kept the list: what its projects say of themselves.
@@ -153,6 +155,16 @@ final class LiveNotifier {
             ($0.rank == "broken" || $0.id.hasPrefix("deploy-failed:")) && $0.action.url.localizedCaseInsensitiveContains(service.id.uuidString)
         }?.detail
         post(title: "\(service.name) \(news.rawValue)", body: [why.map(Words.brief), project.name].compactMap { $0 }.joined(separator: " · "), destination: destination)
+    }
+
+    /// Tables disappeared: said by the list of what needs someone alone, no service changed with it.
+    private func lost(_ rows: [NeedsList.Need], installation: Installation) {
+        guard PushBox.grant(for: installation.id) == nil, !Self.isQuiet(installation.id) else { return }
+        for need in rows {
+            var destination = Destination(installationID: installation.id, projectID: need.projectId)
+            destination.address = need.action.url
+            post(title: need.says, body: [need.detail.map(Words.brief), need.where].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), destination: destination)
+        }
     }
 
     private func post(title: String, body: String, destination: Destination) {
