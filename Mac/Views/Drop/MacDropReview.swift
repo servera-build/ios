@@ -54,6 +54,10 @@ struct MacDropReview: View {
                     Pane {
                         ForEach(plan.services) { thing($0) }
                         ForEach(images, id: \.name) { image($0) }
+                        // A file of images only has nothing to show until the server has read it.
+                        if plan.services.isEmpty, images.isEmpty {
+                            Row("Compose File", lead: mark(.file)) { if unread == nil { Spinner(size: 16).foregroundStyle(.fgMuted) } }
+                        }
                         ForEach(plan.databases) { database($0) }
                         if run == nil { source }
                     }
