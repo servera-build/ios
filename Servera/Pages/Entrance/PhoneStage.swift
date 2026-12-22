@@ -56,7 +56,7 @@ final class PhoneStage: EntranceScene {
         }
         // The words have quiet ground of their own.
         p.set(calm: .init(rect: words.insetBy(dx: -20, dy: 6), amount: 1, far: 90),
-              .init(rect: CGRect(x: 0, y: h - 30, width: w, height: 60), amount: 0.8, far: 60))
+              .init(rect: CGRect(x: 0, y: h - 40, width: w, height: 80), amount: 1, far: 60))
 
         if t > 0.9 {
             let load = Ease.smooth(seg(t, 0.95, 2.5)), wake = Ease.inOut(seg(t, 2.3, 3.5)), settle = Ease.inOut(seg(t, 3.0, 4.2)), cut = Ease.inOut(seg(t, 3.3, 4.6))

@@ -298,6 +298,7 @@ private struct MacDropLayer: View {
                 Button { if let url { openURL(url) } } label: {
                     Image(decorative: page, scale: 2).resizable().interpolation(.high)
                         .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.border, lineWidth: 1) }
                 }
                 .buttonStyle(.plain)
                 .disabled(url == nil)
