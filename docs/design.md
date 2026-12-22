@@ -54,6 +54,11 @@ hand. It has no ground of its own; what scrolls under it fades out.
 - The list behind the state, and Search, lie over the page on a wide window
   (`FloatLayer`) and are sheets on a phone. Behind Search and Add the page steps back (`dims`); a Mac's
   toolbar lies over the window's content and is darkened by itself (`UnderSearch`).
+- A note (`Toasts`) shows once, in the layer that is in front. News nobody waits for (`news`) stays on the
+  page: a dialog's buttons are never covered by it.
+- A project on the list is told in a word beside its dot, and only when something is wrong or under way
+  (`ProjectNote`, as in the dashboard's `projectNote.ts`); the edge of a service on its card says which one.
+  The projects keep their order while someone looks at them.
 
 ## Pages
 
