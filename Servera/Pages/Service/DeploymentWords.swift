@@ -384,6 +384,7 @@ extension Deployment {
 
     /// The sentences a deployment ends with (the server's internal/server/deployer.go and internal/agent), and what each means to a person.
     private static let rules: [Rule] = [
+        (#"^the server's disk is full"#, { _ in DeployProblem(title: "The server's disk is full", detail: "Make room on it, then deploy again.", fix: .servers) }),
         (#"^build failed: .*process "(?:/bin/(?:ba)?sh (?:-o pipefail )?-c )?([\s\S]+?)" did not complete successfully: exit code: (\d+)"#, { m in
             let run = m[1] ?? "", code = m[2] ?? ""
             return DeployProblem(title: "The build failed", detail: code == "137" ? "“\(run)” was killed, usually for lack of memory." : "“\(run)” ended with exit code \(code).", fix: build)

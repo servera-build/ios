@@ -28,6 +28,7 @@ struct ServiceTests {
         ("deployment failed: not healthy before timeout: port 8080 is not accepting connections; it listens on 9000; it last printed: Ready", "Nothing answers on port 8080", "Nothing answers on port 8080. It listens on 9000.", "Use Port 9000"),
         ("deployment failed: container exited with code 127; it last printed: exec: \"/bin/sh\": stat /bin/sh: no such file or directory", "This image has no shell, so it cannot run a start command", nil, "Change Start Command"),
         ("pre-deploy command exited with code 127; it last printed: exec: \"sh\": executable file not found in $PATH", "This image has no shell, so it cannot run a pre-deploy command", nil, "Change Pre-Deploy Command"),
+        ("the server's disk is full. Make room on it, then deploy again", "The server's disk is full", "The server's disk is full. Make room on it, then deploy again.", "Servers"),
         ("deployment failed: container exited with code 0; it last printed: done", "It finished at once", "It finished at once. Nothing in it keeps running.", "Set Start Command"),
     ] as [(String, String, String?, String?)])
     func reasons(_ detail: String, _ title: String, _ row: String?, _ fix: String?) throws {
