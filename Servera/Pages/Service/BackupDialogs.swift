@@ -161,7 +161,6 @@ struct ImportDataDialog: View {
                 dismiss()
                 load(written)
             }
-            .keyboardShortcut(.defaultAction)
         }
     }
 }

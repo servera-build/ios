@@ -104,8 +104,34 @@ struct TextArea: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
             .modifier(FieldGround(focused: focused))
+            #if os(macOS)
+            .modifier(ReturnBeginsLine(on: focused))
+            #endif
     }
 }
+
+#if os(macOS)
+/// Return begins a line, as in every field of several; the Mac would send the form.
+private struct ReturnBeginsLine: ViewModifier {
+    let on: Bool
+    @State private var monitor: Any?
+
+    func body(content: Content) -> some View {
+        content.onChange(of: on, initial: true) { listen(on) }.onDisappear { listen(false) }
+    }
+
+    private func listen(_ on: Bool) {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = !on ? nil : NSEvent.addLocalMonitorForEvents(matching: .keyDown) { press in
+            // What is being composed takes its own Return.
+            guard press.keyCode == 36, press.modifierFlags.isDisjoint(with: [.command, .option, .control]),
+                  let text = (press.window?.attachedSheet ?? press.window)?.firstResponder as? NSTextView, !text.hasMarkedText() else { return press }
+            text.insertNewlineIgnoringFieldEditor(nil)
+            return nil
+        }
+    }
+}
+#endif
 
 /// A field with its name over it, and under it what is wrong or, rarely, a word of help.
 struct FormField<Content: View>: View {

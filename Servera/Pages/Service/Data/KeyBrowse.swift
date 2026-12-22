@@ -427,7 +427,6 @@ private struct AddKey: View {
                 dismiss()
                 added(name)
             }
-            .keyboardShortcut(.defaultAction)
         }
     }
 }
@@ -468,7 +467,6 @@ private struct SetExpiry: View {
                 await key.load()
                 dismiss()
             }
-            .keyboardShortcut(.defaultAction)
         }
     }
 }
