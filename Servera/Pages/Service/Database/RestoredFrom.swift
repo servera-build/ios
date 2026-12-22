@@ -24,7 +24,8 @@ struct RestoredUsers {
 
 /// On a database restored beside another one: that its data is still coming, then the tables the other
 /// misses, on their way back into it, and who uses the other, with the way to have them use this one.
-/// Their variables change, which a deployment brings to them.
+/// Their variables change, which a deployment brings to them. Once the tables are back this one has done
+/// its work: using it now would lose what was written since.
 struct RestoredFrom: View {
     let project: ProjectModel
     let item: CanvasService
@@ -33,13 +34,18 @@ struct RestoredFrom: View {
     /// Deployed from here: until that is live they still use the other.
     @State private var deployed: Set<UUID> = []
     @State private var deploying = false
+    @Environment(\.dynamicTypeSize) private var size
     @Environment(Session.self) private var session
+    @Environment(Route.self) private var route
     @Environment(Toasts.self) private var toasts
 
     var body: some View {
         if let to = item.service.restoringTo {
             Pane { Row("Its data is still being restored", lead: Dot(.warning), value: "to \(BackupTime.sinceThen(to))") }
-        } else if item.condition.serves, let from = item.service.restoredFrom { users(from) }
+        } else if item.condition.serves, let from = item.service.restoredFrom, item.service.database?.engine != "postgres" || project.losses.known {
+            // What it is for is not known without the lost tables; `LostTables` says when they cannot be read.
+            users(from)
+        }
     }
 
     private func users(_ from: UUID) -> some View {
@@ -47,10 +53,19 @@ struct RestoredFrom: View {
         let all = RestoredUsers(services, project.connections, id: item.id, from: from, changes: Self.edited(project, item).isEmpty ? [] : changes)
         let going = services.filter { deployed.contains($0.id) && $0.condition.doing != nil }.map(\.service)
         let next = all.waiting.isEmpty ? going : all.waiting
-        let loss = project.losses.all.missing(besides: item.id), still = all.other != nil && !all.using.isEmpty
+        let loss = project.losses.all.missing(besides: item.id), back = project.losses.all.broughtBack(from: item.id)
+        let done = loss == nil && !project.connections.contains { $0.to == item.id } ? back : nil
+        let still = back == nil && all.other != nil && !all.using.isEmpty
         return Group {
-            if loss != nil || still || !next.isEmpty { Pane {
+            if loss != nil || done != nil || still || !next.isEmpty { Pane {
                 if let loss { LossRow(project: project, loss: loss, onCopy: true) }
+                if let done {
+                    Row(done.backIn, stacks: size.isAccessibilitySize, trail: {
+                        if session.isWorkspaceAdmin {
+                            Button("Delete…") { route.asking = ServiceQuestion(kind: .delete, project: project.id, service: item.id) }.buttonStyle(.pill(.destructive, .small))
+                        }
+                    })
+                }
                 if let other = all.other, still {
                     Row("\(says(all.using)) \(other.name)", trail: {
                         if session.canDeploy { WorkButton("Use This One", .secondary, .small) { try await point(all.using) } }

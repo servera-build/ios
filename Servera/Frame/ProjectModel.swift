@@ -19,7 +19,7 @@ final class ProjectModel {
     private(set) var gone = false
     /// The cron jobs that run at this moment, as far as a list of runs has seen.
     private(set) var jobs: Set<UUID> = []
-    /// Tables that disappeared from its databases, once the page of one was opened.
+    /// Tables that disappeared from its databases.
     let losses = Losses()
     /// Counts the runs that were started or stopped here: a list of them looks again.
     private(set) var runsAsked = 0
@@ -97,6 +97,7 @@ final class ProjectModel {
 
     func loadServices() async {
         guard let environment = environmentID else { return }
+        losses.begin(self)
         let before = laid
         do {
             let canvas: Canvas = try await client.get("/projects/\(id.uuidString)/canvas", query: ["environment": environment.uuidString])

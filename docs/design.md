@@ -218,7 +218,9 @@ A Postgres database whose tables disappeared (ADR 0107) says so in one line unde
 when, what else ran then, and the one thing to do next. `LossWords` has every state of it, as the
 dashboard's `losses.ts` does. **Open Them Again** makes a copy beside the database; **Bring Them Back…**
 says what would happen first, read from both databases, and on a phone asks for Face ID. The copy's page
-has the same way back, over who uses which of the two. The server does the work: the line is as far as it is
+has the same way back, over who uses which of the two; once the tables are back it only offers its own end,
+since using it then would lose what was written since. A row says when it cannot be read whether tables are
+missing, and until it is known a copy's page offers nothing. The server does the work: the line is as far as it is
 when the app is opened again, and says once how it ended while it is watched. What it says of who may do
 what, and why something cannot be done, is the server's answer. An installation from before it looked
 shows none of it.

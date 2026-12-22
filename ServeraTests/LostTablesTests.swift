@@ -75,7 +75,11 @@ struct LostTablesTests {
         let all = [mine, try Self.loss(["quiet": true]), try Self.loss(["state": "dismissed"]), looked]
         #expect(all.open(in: Self.db) == [mine])
         #expect(all.missing(besides: Self.copy) == looked)
-        #expect([try Self.loss(["copy": Self.copied(), "endedWhy": "back"])].missing(besides: Self.copy) == nil)
+        let back = [try Self.loss(["copy": Self.copied(), "endedWhy": "back"])]
+        #expect(back.missing(besides: Self.copy) == nil && back.broughtBack(from: Self.copy) == back[0] && back.broughtBack(from: Self.db) == nil)
+        #expect(all.broughtBack(from: Self.copy) == nil)
+        #expect(try ["14 tables disappeared from postgres", "The table users in postgres lost its rows", "The database shop disappeared from postgres"].map { try Self.loss(["title": $0]).backIn }
+            == ["The lost tables are back in postgres", "The lost table is back in postgres", "The lost database is back in postgres"])
         #expect([try Self.loss(["copy": Self.copied("preparing")])].missing(besides: Self.copy) == nil)
     }
 
