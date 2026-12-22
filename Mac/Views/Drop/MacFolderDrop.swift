@@ -25,7 +25,7 @@ extension View {
     /// Lets a folder or an archive be dragged onto the page: the liquid shows where it can go. `projects`
     /// names the cards' projects (the projects page); `otherFile` takes a single file that is neither (a
     /// Compose file). Without a place nothing is taken. `any` takes everything the server's plan takes: several things, a page, a .tar.gz.
-    func macFolderDrop(place: MacDropPlace?, projects: [ProjectSummary] = [], any: Bool, otherFile: ((URL) -> Bool)? = nil,
+    func macFolderDrop(place: MacDropPlace?, projects: @escaping () -> [ProjectSummary] = { [] }, any: Bool, otherFile: ((URL) -> Bool)? = nil,
                        dropped: @escaping ([URL], FolderPlace) -> Void) -> some View {
         modifier(MacFolderDrop(place: place, projects: projects, any: any, otherFile: otherFile, opened: dropped))
     }
@@ -33,7 +33,7 @@ extension View {
 
 private struct MacFolderDrop: ViewModifier {
     let place: MacDropPlace?
-    let projects: [ProjectSummary]
+    let projects: () -> [ProjectSummary]
     let any: Bool
     let otherFile: ((URL) -> Bool)?
     let opened: ([URL], FolderPlace) -> Void
@@ -117,6 +117,7 @@ private struct MacFolderDrop: ViewModifier {
                     at = next
                     try? await Task.sleep(for: .milliseconds(600))
                 }
+                sim.aim()
                 let card = sim.snappedCard, landed = sim.lands
                 sim.end(landed: landed)
                 if landed, let url = try? MacDropFixtures.write(UserDefaults.standard.string(forKey: "macDropWhat") ?? "my-site") { dropped([url], cardID: card) }
@@ -169,7 +170,7 @@ private struct MacFolderDrop: ViewModifier {
 
     @ViewBuilder
     private var cardLabel: some View {
-        if let id = sim.snappedCard, let rect = sim.cards[id], let project = projects.first(where: { $0.id == id }) {
+        if let id = sim.snappedCard, let rect = sim.cards[id], let project = projects().first(where: { $0.id == id }) {
             let k = max(0, min(1, sim.cardSnapValue(id)))
             Text("Add to \(project.name)")
                 .type(.body, .semibold).lineLimit(1)
@@ -203,14 +204,14 @@ private struct MacFolderDrop: ViewModifier {
     // MARK: Drop
 
     private func dropped(_ urls: [URL], cardID: UUID?) {
-        if let otherFile, sim.otherFile, let url = urls.first {
+        if let otherFile, urls.count == 1, let url = urls.first, ["yml", "yaml"].contains(url.pathExtension.lowercased()) {
             _ = otherFile(url)
             return
         }
         switch place {
         case .projects(let workspace):
-            guard let id = cardID, let project = projects.first(where: { $0.id == id }) else { return opened(urls, FolderPlace(workspace: workspace)) }
-            guard let env = (project.environments ?? []).first(where: { $0.name == "production" }) ?? project.environments?.first else {
+            guard let id = cardID else { return opened(urls, FolderPlace(workspace: workspace)) }
+            guard let project = projects().first(where: { $0.id == id }), let env = (project.environments ?? []).first(where: { $0.name == "production" }) ?? project.environments?.first else {
                 return toasts.fail("That project has no environment to add to")
             }
             opened(urls, FolderPlace(project: project.id, environment: env.id))
@@ -267,6 +268,7 @@ private struct MacDropCatcher: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         sim.cursor = info.location
+        sim.aim()
         let card = sim.snappedCard
         let landed = sim.lands
         sim.end(landed: landed)
@@ -399,30 +401,9 @@ final class DropSim {
         last = now
         time += dt
         let ok = dragging && rejection == nil
-        let full = Self.dockFull
-        let dockTarget = CGRect(x: size.width / 2 - full.width / 2, y: size.height - 32 - full.height, width: full.width, height: full.height)
-        let toDock = dragging ? Self.distance(cursor, to: dockTarget) : 1e4
+        let (dockTarget, toDock, nearest) = aim()
         // Within 300 points the dock gathers itself; over it, it snaps.
         let near = max(0, min(1, 1 - toDock / 300))
-        snappedDock = ok && (snappedDock ? toDock < 26 : toDock < 4)
-
-        var nearest: UUID?
-        var nearestDistance = 1e4
-        // The dock comes first: under it, and in a band above it, the cards behind it do not count.
-        let overDock = toDock < 36
-        if ok, !otherFile, !overDock {
-            for (id, r) in cards where r.intersects(CGRect(origin: .zero, size: size)) {
-                let d = Self.distance(cursor, to: r)
-                if d < nearestDistance { nearestDistance = d; nearest = id }
-            }
-        }
-        if snappedDock || overDock {
-            snappedCard = nil
-        } else if let s = snappedCard, ok, let r = cards[s], Self.distance(cursor, to: r) < 10 {
-            nearest = s
-        } else {
-            snappedCard = (nearestDistance < 0 && !snappedDock) ? nearest : nil
-        }
 
         // It makes room while a card behind it holds the drop: one target at a time.
         let covered = snappedCard.flatMap { cards[$0] }.map { $0.intersects(dockTarget) } ?? false
@@ -451,6 +432,36 @@ final class DropSim {
         for p in [\DropSim.rise, \DropSim.assemble, \DropSim.snap, \DropSim.reject, \DropSim.dropX, \DropSim.dropY, \DropSim.dropR] {
             self[keyPath: p].step(dt)
         }
+    }
+
+    /// Settles what takes the drop where the pointer is. It is asked once more when the folder is let go:
+    /// the last frame may be older than that.
+    @discardableResult
+    func aim() -> (dock: CGRect, distance: Double, nearest: UUID?) {
+        let ok = dragging && rejection == nil
+        let full = Self.dockFull
+        let dockTarget = CGRect(x: size.width / 2 - full.width / 2, y: size.height - 32 - full.height, width: full.width, height: full.height)
+        let toDock = dragging ? Self.distance(cursor, to: dockTarget) : 1e4
+        snappedDock = ok && (snappedDock ? toDock < 26 : toDock < 4)
+
+        var nearest: UUID?
+        var nearestDistance = 1e4
+        // The dock comes first: under it, and in a band above it, the cards behind it do not count.
+        let overDock = toDock < 36
+        if ok, !otherFile, !overDock {
+            for (id, r) in cards where r.intersects(CGRect(origin: .zero, size: size)) {
+                let d = Self.distance(cursor, to: r)
+                if d < nearestDistance { nearestDistance = d; nearest = id }
+            }
+        }
+        if snappedDock || overDock {
+            snappedCard = nil
+        } else if let s = snappedCard, ok, let r = cards[s], Self.distance(cursor, to: r) < 10 {
+            nearest = s
+        } else {
+            snappedCard = (nearestDistance < 0 && !snappedDock) ? nearest : nil
+        }
+        return (dockTarget, toDock, nearest)
     }
 }
 

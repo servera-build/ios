@@ -47,7 +47,7 @@ private struct TakesFolders: ViewModifier {
     @Environment(Toasts.self) private var toasts
 
     func body(content: Content) -> some View {
-        content.macFolderDrop(place: place, projects: project == nil && route.place.home == .projects ? model.projects(in: session.workspace?.id) ?? [] : [], any: model.plansFolders == true,
+        content.macFolderDrop(place: place, projects: { model.projects(in: session.workspace?.id) ?? [] }, any: model.plansFolders == true,
                               otherFile: compose) { route.folder = FolderAsk(urls: $0, place: $1) }
     }
 
