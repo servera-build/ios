@@ -191,11 +191,27 @@ struct Row<Trail: View, Lead: View>: View {
         }
     }
 
+    /// On a phone a note takes the width of title and value, not what the value leaves of it.
+    private var noteUnderBoth: Bool { !wide && note != nil && value != nil && !size.isAccessibilitySize }
+
+    @ViewBuilder
+    private var worth: some View {
+        if let value, !size.isAccessibilitySize {
+            Text(value).type(.body).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
+        }
+    }
+
     private func line(words: CGFloat? = nil, @ViewBuilder end: () -> some View) -> some View {
         HStack(spacing: 16) {
             if Lead.self != EmptyView.self { lead }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(size.isAccessibilitySize ? 4 : note == nil && wide ? 1 : 2).truncationMode(.tail)
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(size.isAccessibilitySize ? 4 : note == nil && wide ? 1 : 2).truncationMode(.tail)
+                    if noteUnderBoth {
+                        Spacer(minLength: 0).layoutPriority(-1)
+                        worth
+                    }
+                }
                 if let value, size.isAccessibilitySize { Text(value).type(.body).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(3) }
                 if let note {
                     Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted)
@@ -204,9 +220,9 @@ struct Row<Trail: View, Lead: View>: View {
             }
             .multilineTextAlignment(.leading)
             .frame(minWidth: words, idealWidth: words, alignment: .leading)
-            Spacer(minLength: 0).layoutPriority(-1)
-            if let value, !size.isAccessibilitySize {
-                Text(value).type(.body).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
+            if !noteUnderBoth {
+                Spacer(minLength: 0).layoutPriority(-1)
+                worth
             }
             end()
         }

@@ -55,14 +55,32 @@ struct NamedRow<Lead: View, Trail: View>: View {
         return name[..<at].replacing(".", with: ".\u{200B}") + "@\u{200B}" + name[name.index(after: at)...]
     }
 
+    /// On a phone what the row has to add takes the width of both, not what the value leaves of it.
+    private var noteUnderBoth: Bool { !wide && note != nil && value != nil && !type.isAccessibilitySize }
+
+    @ViewBuilder
+    private var worth: some View {
+        if let value, !type.isAccessibilitySize {
+            Text(value).type(.body).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
+                .layoutPriority(wide ? 0 : 1)
+                .help(at.map { Format.dateTime($0) } ?? "")
+        }
+    }
+
     private var line: some View {
         HStack(spacing: 16) {
             lead
             VStack(alignment: .leading, spacing: 2) {
-                (Text(wide ? name : Self.breaking(name)).font(.step(.body, .medium)).foregroundStyle(.fg)
-                    + Text(aside.map { "  \($0)" } ?? "").font(.step(.body)).foregroundStyle(.fgMuted))
-                    .lineLimit(wide ? 1 : 3)
-                    .help(name)
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    (Text(wide ? name : Self.breaking(name)).font(.step(.body, .medium)).foregroundStyle(.fg)
+                        + Text(aside.map { "  \($0)" } ?? "").font(.step(.body)).foregroundStyle(.fgMuted))
+                        .lineLimit(wide ? 1 : 3)
+                        .help(name)
+                    if noteUnderBoth {
+                        Spacer(minLength: 0)
+                        worth
+                    }
+                }
                 if let note {
                     Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted).lineLimit(wide ? 1 : 3)
                 }
@@ -72,11 +90,9 @@ struct NamedRow<Lead: View, Trail: View>: View {
             }
             .multilineTextAlignment(.leading)
             .layoutPriority(isLabel ? 2 : 0)
-            Spacer(minLength: 0)
-            if let value, !type.isAccessibilitySize {
-                Text(value).type(.body).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
-                    .layoutPriority(wide ? 0 : 1)
-                    .help(at.map { Format.dateTime($0) } ?? "")
+            if !noteUnderBoth {
+                Spacer(minLength: 0)
+                worth
             }
         }
         .padding(.leading, 20)
