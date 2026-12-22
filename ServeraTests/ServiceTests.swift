@@ -172,7 +172,7 @@ struct ServiceTests {
 struct SettingsSaveTests {
     /// An installation of one service's settings, which another person changes once while they are read.
     final class Installation: URLProtocol {
-        struct State { var config: JSONValue = .object([:]); var turn = 0; var names = true; var others = 0; var saves = 0; var sent: [String?] = [] }
+        struct State { var refuses: String?; var bodies: [String] = []; var config: JSONValue = .object([:]); var turn = 0; var names = true; var others = 0; var saves = 0; var sent: [String?] = [] }
         nonisolated(unsafe) static var now = State()
 
         override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "settings.test" }
@@ -181,7 +181,13 @@ struct SettingsSaveTests {
         override func startLoading() {
             var status = 200, body = Data()
             let state = "\"\(Self.now.turn)\""
-            if request.httpMethod == "PUT" {
+            if request.url?.path().hasSuffix("/code") == true {
+                let sent = String(decoding: read(), as: UTF8.self)
+                Self.now.bodies.append(sent)
+                let refused = Self.now.refuses.map { sent.contains("\"\($0)\"") } == true
+                status = refused ? 422 : 200
+                body = Data((refused ? #"{"error": "invalid request body: json: unknown field \"base\""}"# : #"{"runtime": "bun", "files": []}"#).utf8)
+            } else if request.httpMethod == "PUT" {
                 let from = request.value(forHTTPHeaderField: "X-Servera-Settings")
                 Self.now.sent.append(from)
                 if Self.now.names, from != state {
@@ -239,5 +245,17 @@ struct SettingsSaveTests {
     @Test func olderInstallation() async throws {
         let saved = try await save(others: 0, names: false)
         #expect(saved["deploy.replicas"].double == 3 && Installation.now.sent == [nil])
+    }
+
+    /// It has a bundle for its code, and does not know the word for the one that new code was made from.
+    @Test(arguments: [(nil, 1), ("base", 2)] as [(String?, Int)])
+    func codeOfAnOlderInstallation(_ refuses: String?, _ sent: Int) async throws {
+        URLProtocol.registerClass(Installation.self)
+        defer { URLProtocol.unregisterClass(Installation.self) }
+        Installation.now = .init(refuses: refuses)
+        let client = APIClient(server: URL(string: "https://settings.test")!, token: nil)
+        _ = try await client.save(code: [FnFile(path: "index.ts", content: "a")], base: "b1", of: UUID(), query: [:])
+        #expect(Installation.now.bodies.count == sent && Installation.now.bodies.first?.contains(#""base":"b1""#) == true)
+        #expect(Installation.now.bodies.last?.contains("base") == (refuses == nil))
     }
 }

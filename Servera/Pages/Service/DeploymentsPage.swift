@@ -118,7 +118,9 @@ struct DeploymentsPage: View {
                                                                   query: project.query.merging(["limit": String(Self.page), "before": last.id.uuidString]) { $1 })
             guard service == item.id else { return }
             olderFailure = nil
-            hasOlder = more.count == Self.page
+            // An installation that knows no "before" gives the newest again.
+            let known = Set(rows?.map(\.id) ?? [])
+            hasOlder = more.count == Self.page && more.contains { !known.contains($0.id) }
             keep(more)
             await people.load(for: more, project: project, session: session)
         } catch is CancellationError {

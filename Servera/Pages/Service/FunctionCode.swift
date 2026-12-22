@@ -29,6 +29,17 @@ struct FnPutCode: Encodable, Sendable {
     let base: String?
 }
 
+extension APIClient {
+    /// Saves a function's files, made from `base`. An older installation knows no base and refuses to be told one.
+    func save(code files: [FnFile], base: String?, of service: UUID, query: [String: String]) async throws -> FnCode {
+        let path = "/services/\(service.uuidString)/code", base = base.flatMap { $0.isEmpty ? nil : $0 }
+        do { return try await call("PUT", path, query: query, body: FnPutCode(files: files, base: base)) } catch let error as APIError
+            where base != nil && error.message?.contains(#"unknown field "base""#) == true {
+            return try await call("PUT", path, query: query, body: FnPutCode(files: files, base: nil))
+        }
+    }
+}
+
 /// POST /services/{id}/invoke: one request to the running function.
 struct FnInvoke: Encodable, Sendable {
     let method: String

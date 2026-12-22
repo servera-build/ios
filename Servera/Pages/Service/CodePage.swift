@@ -312,8 +312,7 @@ private struct CodeDesk: View {
         var now = code
         while !desk.changed(now.files).isEmpty {
             do {
-                let body = FnPutCode(files: desk.files(now.files), base: now.bundle.flatMap { $0.isEmpty ? nil : $0 })
-                now = try await project.client.call("PUT", path, query: project.query, body: body)
+                now = try await project.client.save(code: desk.files(now.files), base: now.bundle, of: item.id, query: project.query)
                 desk.base = now
                 saved(now)
                 // What was typed in the meantime is not in it, and waits for the next.

@@ -92,7 +92,9 @@ extension ProjectModel {
             if route.place.service != item.id { toasts.show("A run of \(name) started") }
             await wait(forRuns: true, of: item)
         case .stopRun:
-            try await client.post("\(path)/cron/stop", query: query)
+            do { try await client.post("\(path)/cron/stop", query: query) } catch let error as APIError where error.status == 404 && error.message == nil {
+                throw APIError(status: 404, message: "This installation cannot stop a run yet. Update Servera first.")
+            }
             await wait(forRuns: false, of: item)
         case .deploy:
             guard await owner("Deploy \(name)") else { return }
