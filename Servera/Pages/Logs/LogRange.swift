@@ -148,10 +148,14 @@ struct LogSpanForm: View {
         .disabled(day > now)
         .opacity(day > now ? 0.3 : 1)
         .background {
+            // The band runs from the middle of the first day to the middle of the last, under their discs.
             if inside, start != last {
-                UnevenRoundedRectangle(cornerRadii: .init(topLeading: isFirst || i % 7 == 0 ? tall / 2 : 0, bottomLeading: isFirst || i % 7 == 0 ? tall / 2 : 0,
-                                                          bottomTrailing: isLast || i % 7 == 6 ? tall / 2 : 0, topTrailing: isLast || i % 7 == 6 ? tall / 2 : 0))
-                    .fill(.surface3)
+                let opens = i % 7 == 0 ? tall / 2 : 0, closes = i % 7 == 6 ? tall / 2 : 0
+                HStack(spacing: 0) {
+                    Rectangle().fill(.surface3).opacity(isFirst ? 0 : 1)
+                    Rectangle().fill(.surface3).opacity(isLast ? 0 : 1)
+                }
+                .clipShape(.rect(topLeadingRadius: opens, bottomLeadingRadius: opens, bottomTrailingRadius: closes, topTrailingRadius: closes))
             }
         }
         .accessibilityLabel(Format.date(day))
