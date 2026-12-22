@@ -14,6 +14,8 @@ struct TextRow<Lead: View, Trail: View>: View {
     var action: (() -> Void)?
     @ViewBuilder var lead: Lead
     @ViewBuilder var trail: Trail
+    /// Very large type has no room for a value beside its title: it stands under it.
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         if let action {
@@ -30,7 +32,8 @@ struct TextRow<Lead: View, Trail: View>: View {
         HStack(spacing: 16) {
             if Lead.self != EmptyView.self { lead }
             VStack(alignment: .leading, spacing: 2) {
-                title.type(.body, .medium).foregroundStyle(.fg).lineLimit(lines)
+                title.type(.body, .medium).foregroundStyle(.fg).lineLimit(size.isAccessibilitySize ? 4 : lines)
+                if let value, size.isAccessibilitySize { Text(value).type(.body).foregroundStyle(.fgMuted).monospacedDigit() }
                 if let note {
                     Text(note).type(.caption).foregroundStyle(tone.map { $0 == .neutral ? .fgMuted : $0.ink } ?? .fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -38,7 +41,7 @@ struct TextRow<Lead: View, Trail: View>: View {
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0).layoutPriority(-1)
-            if let value { Text(value).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).layoutPriority(1) }
+            if let value, !size.isAccessibilitySize { Text(value).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).layoutPriority(1) }
             if Trail.self == EmptyView.self {
                 if action != nil { Chevron() } else if inLine { Color.clear.frame(width: 12, height: 1) }
             } else if action == nil {
@@ -70,6 +73,14 @@ extension Text {
 }
 
 extension View {
+    /// A name that machines read as well: a keyboard neither corrects it nor begins it with a capital.
+    func asIdentifier() -> some View {
+        autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+    }
+
     /// Shows for a moment which row of a list is the new one, or the one that changed.
     func fresh(_ on: Bool) -> some View {
         background { Rectangle().fill(.surface2).opacity(on ? 1 : 0).animation(on ? .press : .easeOut(duration: 1), value: on) }
