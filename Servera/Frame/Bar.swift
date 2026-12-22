@@ -313,14 +313,19 @@ struct BarButton: View {
     }
 }
 
-/// The page fades out under the bar.
+/// The page fades out under the bar, whatever the system has above it.
 struct BarFade: View {
+    /// The bar lies over the page here, below what the system keeps clear.
+    var over: CGFloat = 0
+
     var body: some View {
-        LinearGradient(stops: [.init(color: Ink.bg.color(), location: 0.65), .init(color: Ink.bg.color().opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-            .frame(height: 80)
-            .frame(maxHeight: .infinity, alignment: .top)
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        GeometryReader { geo in
+            let bar = geo.safeAreaInsets.top + over, height = bar + (over > 0 ? 16 : 28)
+            LinearGradient(stops: [.init(color: Ink.bg.color(), location: max(0, bar - 4) / height), .init(color: Ink.bg.color().opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: height)
+                .ignoresSafeArea()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
