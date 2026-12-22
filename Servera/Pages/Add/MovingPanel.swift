@@ -485,13 +485,16 @@ private struct MoveSteps: View {
     @ViewBuilder
     private var data: some View {
         let failed = move.databases.filter { $0.state == "failed" }
+        // Of many, those that are here already need one line together.
+        let here = move.databases.count { $0.state == "done" }, together = move.databases.count > 5 && here > 1
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(move.databases) { d in
+            ForEach(move.databases.filter { !together || $0.state != "done" }) { d in
                 Button { open(d.id) } label: {
                     StepPart(state: d.state, name: d.name, note: d.state == "failed" ? d.error ?? "It could not be copied" : nil, since: d.state == "running" ? d.since : nil)
                 }
                 .buttonStyle(PartPress())
             }
+            if together { StepPart(state: "done", name: "\(here) copied") }
             if rights.manages, !move.databases.contains(where: { $0.state == "running" }) {
                 actions {
                     // Nothing of it is here yet, so there is nothing to warn of; only a missing token is asked for.
