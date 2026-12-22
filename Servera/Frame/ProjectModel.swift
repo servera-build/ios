@@ -75,7 +75,7 @@ final class ProjectModel {
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
-            if services == nil { failure = error.localizedDescription }
+            if services == nil { failure = Unread.why(error) }
         }
     }
 
@@ -92,7 +92,7 @@ final class ProjectModel {
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
-            if services == nil { failure = error.localizedDescription }
+            if services == nil { failure = Unread.why(error) }
         }
     }
 

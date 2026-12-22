@@ -21,12 +21,12 @@ struct LogDetailFrame<Actions: View, Content: View>: View {
                 actions
                 if beside || !wide { IconButton(.x, "Close", action: close) }
             }
-            .padding(.leading, beside || !wide ? 20 : 32)
-            .padding(.trailing, beside || !wide ? 10 : 24)
+            .padding(.leading, 20)
+            .padding(.trailing, 10)
             .frame(height: 56)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) { content }
-                    .padding(.horizontal, beside || !wide ? 20 : 32)
+                    .padding(.horizontal, 20)
                     .padding(.bottom, 32)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -289,7 +289,7 @@ struct LineDetail: View {
                 guard let lines, let at = lines.firstIndex(where: { $0.id == id }), lines.count - at <= Self.each else { return }
             } catch {
                 if Task.isCancelled { return }
-                if near.isEmpty { failure = error.localizedDescription }
+                if near.isEmpty { failure = Unread.why(error) }
                 return
             }
             // Of the newest line more is still to come.

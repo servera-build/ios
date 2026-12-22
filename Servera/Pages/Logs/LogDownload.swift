@@ -116,7 +116,7 @@ struct LogDownloadDialog: View {
                     try HandedFile.give(text, name: file)
                 }
             } catch is CancellationError {
-            } catch { failure = error.localizedDescription }
+            } catch { failure = Unread.why(error) }
         }
         .disabled(read != nil || total == 0)
     }

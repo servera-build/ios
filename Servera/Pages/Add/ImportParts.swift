@@ -137,8 +137,7 @@ final class ImportRun {
 
 /// Why something failed that may have nothing wrong with it.
 enum ImportFailure {
-    /// Nobody answered, or only what stands in front of Servera did.
-    static func isAway(_ error: Error) -> Bool { error is URLError || [0, 502, 503, 504].contains((error as? APIError)?.status) }
+    static func isAway(_ error: Error) -> Bool { Unread.isAway(error) }
     /// The project it goes into was deleted meanwhile.
     static func isGone(_ error: Error) -> Bool { (error as? APIError)?.status == 404 }
     static func says(_ error: Error) -> String { isAway(error) ? "Cannot reach Servera." : isGone(error) ? "This project no longer exists." : error.localizedDescription }

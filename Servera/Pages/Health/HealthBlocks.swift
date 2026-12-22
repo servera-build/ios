@@ -133,9 +133,9 @@ struct HealthBlockView<Actions: View>: View {
         let ask = view.ask(block)
         let shown = model.shown[ask]
         Group {
-            if shown == nil, model.unread.contains(ask) {
+            if shown == nil, let why = model.unread[ask] {
                 VStack(spacing: 12) {
-                    Text("Servera did not answer").type(.caption).foregroundStyle(.fgMuted)
+                    Text(why).multilineTextAlignment(.center).type(.caption).foregroundStyle(.fgMuted)
                     WorkButton("Try Again", .secondary, .small) { await model.read(ask, hours: view.hours) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

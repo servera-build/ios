@@ -253,7 +253,7 @@ final class LogFeed {
         } catch {
             guard turn == self.turn, !Self.isCancelled(error) else { return }
             let refused = (error as? APIError).map { (400..<500).contains($0.status) } ?? false
-            status = .failed(error.localizedDescription, unreadable: refused && !q.isEmpty)
+            status = .failed(Unread.why(error), unreadable: refused && !q.isEmpty)
         }
     }
 

@@ -74,7 +74,7 @@ final class InstallationModel {
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
-            if projects == nil { failure = error.localizedDescription }
+            if projects == nil { failure = Unread.why(error) }
         }
     }
 
