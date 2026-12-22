@@ -95,7 +95,6 @@ struct PathLabel: View {
     /// Something new waits in its menu.
     var news = false
     var image: AnyView?
-    @Environment(\.isWide) private var wide
     @Environment(\.pathRoom) private var room
 
     init(_ text: String, leads: Bool = false, menu: Bool = false, news: Bool = false, image: AnyView? = nil) {
@@ -107,16 +106,17 @@ struct PathLabel: View {
     }
 
     var body: some View {
-        if wide {
-            label.frame(maxWidth: room, alignment: .leading).fixedSize(horizontal: true, vertical: false).contentShape(.capsule)
-        } else {
-            // A phone's bar has no room to spare: a long name gives way to what stands beside it.
-            ViewThatFits(in: .horizontal) {
-                label.fixedSize(horizontal: true, vertical: false)
-                label
-            }
-            .contentShape(.capsule)
+        #if os(macOS)
+        // The window's bar takes an item as wide as it is and drops what does not fit.
+        label.frame(maxWidth: room, alignment: .leading).fixedSize(horizontal: true, vertical: false).contentShape(.capsule)
+        #else
+        // A long name gives way to what stands beside it.
+        ViewThatFits(in: .horizontal) {
+            label.fixedSize(horizontal: true, vertical: false)
+            label
         }
+        .contentShape(.capsule)
+        #endif
     }
 
     private var label: some View {
