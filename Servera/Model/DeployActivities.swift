@@ -21,7 +21,7 @@ enum DeployActivities {
                                           deploymentID: deployment.id, service: context.service.name,
                                           installation: installation.title,
                                           started: deployment.createdAt, begun: .now)
-        let state = DeployAttributes.ContentState(phase: deployment.status.rawValue, since: Date().timeIntervalSince1970)
+        let state = DeployAttributes.ContentState(phase: deployment.phase, since: Date().timeIntervalSince1970)
         guard let activity = try? Activity.request(attributes: attributes, content: .init(state: state, staleDate: nil),
                                                    pushType: .token)
         else { return }
