@@ -163,8 +163,7 @@ private struct DialogSurface: ViewModifier {
         content
             .modifier(ReturnPresses())
             .frame(width: size.rawValue)
-            .frame(maxHeight: 760)
-            .fixedSize(horizontal: false, vertical: true)
+            .modifier(FitsWindow())
             .modifier(OverGround())
             .interactiveDismissDisabled(locked)
             .environment(\.interactiveDismissOff, locked)
@@ -196,6 +195,35 @@ private struct DialogSurface: ViewModifier {
     }
     #endif
 }
+
+#if os(macOS)
+/// A dialog is as high as what it says, and no higher than its window: then the part of it that scrolls gives way
+/// (DialogScroll), never its title or its buttons.
+private struct FitsWindow: ViewModifier {
+    @State private var most: CGFloat = 760
+
+    func body(content: Content) -> some View {
+        Fit(most: most) { content }.onAppear {
+            guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && !$0.isSheet }) else { return }
+            most = min(760, (window.sheetParent ?? window).frame.height - 40)
+        }
+    }
+
+    private struct Fit: Layout {
+        let most: CGFloat
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            guard let content = subviews.first else { return .zero }
+            let whole = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+            return whole.height <= most ? whole : content.sizeThatFits(ProposedViewSize(width: proposal.width, height: most))
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
+    }
+}
+#endif
 
 #if os(iOS)
 /// The system keeps the words that are typed over the keyboard, but not the field round them.
