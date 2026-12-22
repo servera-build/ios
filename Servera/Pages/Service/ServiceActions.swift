@@ -7,9 +7,11 @@ enum ServiceAction: Identifiable, Hashable {
     var id: Self { self }
     var danger: Bool { self == .delete }
 
-    /// `admin`: a shell in a database is its superuser's, so it is for the project's admins only.
-    static func of(_ item: CanvasService, admin: Bool) -> [ServiceAction] {
-        guard item.service.kind != "bucket" else { return [.delete] }
+    /// Only what the person may do. `admin`: of the project. They alone delete a service, and have a
+    /// shell in a database, which is its superuser's. A `viewer` only looks.
+    static func of(_ item: CanvasService, admin: Bool, viewer: Bool = false) -> [ServiceAction] {
+        guard !viewer else { return [] }
+        guard item.service.kind != "bucket" else { return admin ? [.delete] : [] }
         let state = item.condition, deployment = item.deployment
         var actions: [ServiceAction] = []
         if state.is == "asleep" { actions.append(.wake) }
@@ -18,7 +20,7 @@ enum ServiceAction: Identifiable, Hashable {
         if let deployment, item.next == nil, !deployment.inProgress { actions.append(deployment.status == .removed ? .start : .redeploy) }
         if state.serves, item.service.kind != "database" || admin { actions.append(.terminal) }
         if deployment?.status == .active { actions.append(.stop) }
-        return actions + [.delete]
+        return admin ? actions + [.delete] : actions
     }
 
     func label(_ item: CanvasService) -> String {
@@ -115,7 +117,7 @@ struct ServiceActionItems: View {
     @Environment(Toasts.self) private var toasts
 
     var body: some View {
-        let actions = ServiceAction.of(item, admin: session.isWorkspaceAdmin).filter { $0 != lead }
+        let actions = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: session.workspace?.role == "viewer").filter { $0 != lead }
         ForEach(actions) { action in
             if action.danger, actions.first != action { Divider() }
             Button(action.label(item), role: action.danger ? .destructive : nil) {
@@ -176,8 +178,8 @@ struct ServiceQuestionDialog: View {
     }
 
     private func deleteAnyway(_ item: CanvasService, _ reason: String) -> some View {
-        QuestionFrame("Delete \(item.service.name) without a backup?", warning: true,
-                      text: "Backing it up failed, so nothing was deleted. \(way == .none ? "Deleted now, every change since its last backup is lost." : way.words)",
+        QuestionFrame("Delete \(item.service.name) Without a Backup?", warning: true,
+                      text: "Backing it up failed, so nothing was deleted yet. \(way == .none ? "Deleted now, every change since its last backup is lost." : way.words)",
                       details: reason, action: "Delete Without Backup") { try await remove(item, unsaved: true) }
     }
 
