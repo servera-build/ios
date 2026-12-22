@@ -249,6 +249,8 @@ struct DBRebuild: Decodable, Sendable {
         let sizeBytes: Int64
         let tables: Int
         let rows: Int64
+        /// Why it failed, while the old data takes no writes all the same.
+        var readOnly: String?
     }
     let id: String?
     let status: String

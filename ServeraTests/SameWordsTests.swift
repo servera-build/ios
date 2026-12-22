@@ -56,6 +56,19 @@ struct SameWordsTests {
         #expect(after(-0.1) == 7)
     }
 
+    /// A rebuild that was broken off leaves the database without writes until it can be reached.
+    @Test func doesNotSayThatADatabaseWithoutWritesRunsAsBefore() throws {
+        func text(_ detail: String, readOnly: String? = nil) throws -> String? {
+            var doc: [String: Any] = ["fromMajor": "16", "toMajor": "17", "sizeBytes": 1, "tables": 1, "rows": 1]
+            doc["readOnly"] = readOnly
+            let rebuild = try Self.json(DBRebuild.self, ["status": "failed", "step": "", "detail": detail, "doc": doc, "finishedAt": Date.now.addingTimeInterval(-7200).formatted(.iso8601)])
+            guard case .failed(let text, _, _) = rebuild.state else { return nil }
+            return text
+        }
+        #expect(try text("agent disconnected; the database takes no writes until it can be reached", readOnly: "agent disconnected")?.hasSuffix("takes no writes until it can be reached.") == true)
+        #expect(try text("agent disconnected")?.hasSuffix("agent disconnected. The database runs as before.") == true)
+    }
+
     @Test func namesWhatAServiceReceives() {
         let own = [ListedVariable(key: "PORT", value: "3000"), ListedVariable(key: "KEY", value: "", sealed: true)]
         let shared = VariableList.shared(variables: own, resolved: ["PORT": "3000", "STRIPE_KEY": "x", "SERVERA_PROJECT": "shop"], unreadable: ["KEY", "SMTP_PASSWORD"], provided: ["SERVERA_PROJECT"])

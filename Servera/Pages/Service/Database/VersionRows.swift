@@ -155,8 +155,8 @@ extension DBRebuild {
         }
         if status == "failed", let finishedAt, finishedAt.timeIntervalSinceNow > -3 * 86_400 {
             let why = detail.hasSuffix(".") ? String(detail.dropLast()) : detail
-            // Only where going back failed too does it not run as before, and then it says what to do.
-            let after = why.contains("runs as before") || why.contains("going back failed") ? nil : "The database runs as before."
+            // Where it takes no writes yet, or going back failed too, it does not run as before, and the reason says so.
+            let after = doc.readOnly?.isEmpty == false || why.contains("runs as before") || why.contains("going back failed") ? nil : "The database runs as before."
             let text = "The \(upgrades ? "upgrade" : "rebuild") failed \(Format.ago(finishedAt)): \(why)."
             return .failed(text: [text, after].compactMap { $0 }.joined(separator: " "), why: "\(why.sentence).", after: after)
         }
