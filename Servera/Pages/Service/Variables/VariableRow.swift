@@ -282,7 +282,10 @@ struct VariableFates: View {
         }
         // Said on a deployment that was held back for it; here it is seen, and taken back.
         if store.list?.isPublic.contains(v.key) == true {
-            Toggle("Meant to Be Public", isOn: Binding(get: { true }, set: { _ in store.noLongerPublic(v.key) }))
+            Toggle("Meant to Be Public", isOn: Binding(get: { true }, set: { _ in
+                store.noLongerPublic(v.key)
+                done()
+            }))
         }
         Divider()
         if store.irreplaceable(v) {
