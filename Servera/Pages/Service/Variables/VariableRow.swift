@@ -131,7 +131,7 @@ private struct GivesWay: ViewModifier {
 private struct InColumn: ViewModifier {
     @Environment(\.isWide) private var wide
     func body(content: Content) -> some View {
-        content.lineSpacing(TypedMetrics.spacing).padding(.vertical, wide ? (36 - TypedMetrics.line) / 2 : 3).frame(maxWidth: .infinity, alignment: .leading)
+        content.lineSpacing(TypedMetrics.spacing).padding(.vertical, wide ? TypedMetrics.room : 3).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

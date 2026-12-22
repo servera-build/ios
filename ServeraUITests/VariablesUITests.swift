@@ -117,7 +117,7 @@ final class VariablesUITests: XCTestCase {
         XCTAssertTrue(value.waitForNonExistence(timeout: 5))
 
         // All of it as text.
-        app.buttons["More"].firstMatch.tap()
+        app.buttons["More for All Variables"].tap()
         app.buttons["Edit as Text…"].tap()
         sleep(2)
         shot(app, "13-text")

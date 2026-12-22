@@ -78,6 +78,10 @@ final class TypedText {
 
     func focus() { editor?.focus() }
 
+    #if os(iOS)
+    func reveal(below: CGFloat) { editor?.reveal(below: below) }
+    #endif
+
     /// Opens the list where the caret is, for a keyboard that hides its `$`.
     func offer() {
         focus()
@@ -201,6 +205,9 @@ private protocol TypingView: AnyObject {
     func write(_ text: String)
     func replace(_ range: NSRange, with text: String)
     func focus()
+    #if os(iOS)
+    func reveal(below: CGFloat)
+    #endif
 }
 
 // MARK: - The field
@@ -219,7 +226,7 @@ struct TypedField: View {
     var tall = false
     @Environment(\.ground) private var ground
 
-    private var inset: CGSize { tall ? CGSize(width: 14, height: (Size.field - TypedMetrics.line) / 2) : CGSize(width: 12, height: (36 - TypedMetrics.line) / 2) }
+    private var inset: CGSize { tall ? CGSize(width: 14, height: max(10, (Size.field - TypedMetrics.line) / 2)) : CGSize(width: 12, height: TypedMetrics.room) }
 
     var body: some View {
         TextEditorView(typed: typed, text: typed.text, references: typed.references, label: label, inset: inset, weight: weight, fixed: height, ground: ground)
@@ -241,6 +248,8 @@ struct TypedField: View {
 enum TypedMetrics {
     /// Between two lines of a value, in a field as in the list.
     static let spacing: CGFloat = 4
+    /// Over and under a value in a row, which the largest text makes higher than 36.
+    static var room: CGFloat { max(6, (36 - line) / 2) }
 
     #if os(macOS)
     static func font(_ weight: Font.Weight) -> NSFont { .monospacedSystemFont(ofSize: TypeStep.caption.points, weight: weight == .medium ? .medium : .regular) }
@@ -660,10 +669,16 @@ private struct TextEditorView: UIViewRepresentable {
                 }
                 // Out from under the keyboard, once that is up.
                 try? await Task.sleep(for: .milliseconds(400))
-                var above = superview
-                while let view = above, !(view is UIScrollView) { above = view.superview }
-                if let page = above as? UIScrollView { page.scrollRectToVisible(convert(bounds.insetBy(dx: 0, dy: -24), to: page), animated: true) }
+                reveal(below: 24)
             }
+        }
+
+        /// Scrolls the sheet or the page it is in until it is seen, and this much under it.
+        func reveal(below: CGFloat) {
+            var above = superview
+            while let view = above, !(view is UIScrollView) { above = view.superview }
+            guard let page = above as? UIScrollView else { return }
+            page.scrollRectToVisible(convert(CGRect(x: 0, y: -24, width: bounds.width, height: bounds.height + 24 + below), to: page), animated: true)
         }
 
         override func paste(_ sender: Any?) {

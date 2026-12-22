@@ -92,6 +92,13 @@ struct VariableSheet: View {
             }
         }
         .animation(.surface, value: value.offers)
+        #if os(iOS)
+        // In large text the list would open behind the keyboard.
+        .task(id: value.offers) {
+            guard value.offers, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+            value.reveal(below: 170)
+        }
+        #endif
         .onAppear(perform: wire)
         // Looked at and left: it is not in the open when the app comes back.
         .onChange(of: phase) { _, now in if now == .background, of.key != nil, !changed { dismiss() } }
