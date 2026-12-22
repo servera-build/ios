@@ -28,13 +28,23 @@ struct DomainDetails: View {
         let make = domain.toMake || domain.state == "unchecked" && domain.kind == "custom"
         let byServera = make && domain.cloudflare != nil
         let byCloudflare = make && domain.cloudflare == nil && !(domain.cloudflareZone ?? "").isEmpty && settings.isAdmin
-        return DialogFrame(domain.shown) {
+        return DialogFrame(HostName.breaking(domain.shown)) {
             VStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 10) {
+                let word = HStack(spacing: 10) {
                     Dot(state.tone, busy: state.busy)
                     Text(state.label).type(.body, .medium).foregroundStyle(.fg)
-                    Spacer(minLength: 0)
-                    if let at = domain.dns?.checkedAt { Text("Checked \(Format.ago(at))").type(.caption).foregroundStyle(.fgSubtle) }
+                }
+                let checked = domain.dns?.checkedAt.map { Text("Checked \(Format.ago($0))").type(.caption).foregroundStyle(.fgSubtle) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        word
+                        Spacer(minLength: 0)
+                        checked
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        word
+                        checked
+                    }
                 }
                 let words = words(domain, make: make, byServera: byServera)
                 if !words.characters.isEmpty {
@@ -75,7 +85,7 @@ struct DomainDetails: View {
             words.append("Its record was set up through Cloudflare \(Format.ago(cloudflare.appliedAt))\(cloudflare.isProxied ? ", proxied" : "").")
         }
         words.removeAll(where: \.isEmpty)
-        var text = AttributedString(words.joined(separator: " "))
+        var text = AttributedString(words.joined(separator: " ").replacing(domain.shown, with: HostName.breaking(domain.shown)))
         if unknown, settings.session.isAdmin {
             var link = AttributedString("Tell It")
             link.link = URL(string: "https://github.com/servera-build/servera/blob/main/docs/guides/domains.md#the-record-to-create")

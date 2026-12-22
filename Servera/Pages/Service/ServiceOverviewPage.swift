@@ -275,6 +275,8 @@ struct ServiceReach: View {
     @Environment(\.isWide) private var wide
     @Environment(\.dynamicTypeSize) private var size
     private var large: Bool { size.isAccessibilitySize }
+    /// What is said of an address stands under it, where it would leave the address no room.
+    private var under: Bool { large || !wide }
 
     var body: some View {
         let domains = (item.domains ?? []).ordered
@@ -283,13 +285,19 @@ struct ServiceReach: View {
         if open || (item.schedule == nil && item.condition.is != "none") {
             Pane {
                 ForEach(all ? domains : Array(domains.prefix(3)), id: \.identity) { domain in
-                    let word = domain.word
+                    let state = domain.word.map { word in
+                        Button { route.open(service: item.id, at: .settings, section: "networking", target: domain.hostname) } label: {
+                            Text(word.label).type(under ? .caption : .body).foregroundStyle(word.tone.ink).lineLimit(large ? 3 : 1).fixedSize(horizontal: !large, vertical: true)
+                                .frame(minHeight: under ? nil : Size.target).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     HStack(spacing: 16) {
-                        Group {
+                        VStack(alignment: .leading, spacing: 2) {
                             if domain.openable, let url = domain.url(project.installation) {
                                 Button { openURL(url) } label: {
                                     HStack(spacing: 4) {
-                                        Text(domain.shown)
+                                        HostName(domain.shown)
                                         Icon(.arrowUpRight, size: 16).foregroundStyle(.fgSubtle)
                                     }
                                 }
@@ -297,24 +305,21 @@ struct ServiceReach: View {
                                 .accessibilityLabel(domain.shown)
                                 .accessibilityHint("Opens it")
                             } else {
-                                Text(domain.hostname).type(.body, .medium).foregroundStyle(.fg)
+                                HostName(domain.hostname).type(.body, .medium).foregroundStyle(.fg)
                             }
+                            if under { state }
                         }
                         .multilineTextAlignment(.leading)
                         .lineLimit(large ? 4 : 1)
                         .truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        if let word {
-                            Button { route.open(service: item.id, at: .settings, section: "networking", target: domain.hostname) } label: {
-                                Text(word.label).type(.body).foregroundStyle(word.tone.ink).lineLimit(1).fixedSize().frame(minHeight: Size.target).contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        if !under { state }
                         CopyButton(domain.localHostname == nil ? domain.hostname : domain.url(project.installation)?.absoluteString ?? domain.shown,
                                    label: "Copy \(domain.shown)")
                             .padding(.trailing, -10)
                     }
                     .padding(.horizontal, 20)
+                    .padding(.vertical, under ? 10 : 0)
                     .frame(minHeight: Size.row)
                 }
                 if domains.count > 3, !all { ActionRow("Show \(domains.count - 3) More") { withAnimation(.surface) { all = true } } }
@@ -334,14 +339,18 @@ struct ServiceReach: View {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 16) {
                             // An address is one word: its middle can go, its port cannot.
-                            Text(host).type(.body, .medium).foregroundStyle(.fg).lineLimit(large ? 4 : 1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-                            if !large { Text("Private").type(.body).foregroundStyle(.fgMuted).fixedSize() }
+                            VStack(alignment: .leading, spacing: 2) {
+                                HostName(host).type(.body, .medium).foregroundStyle(.fg).lineLimit(large ? 4 : 1).truncationMode(.middle)
+                                if under { Text("Private").type(.caption).foregroundStyle(.fgMuted) }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            if !under { Text("Private").type(.body).foregroundStyle(.fgMuted).fixedSize() }
                             HStack(spacing: 8) {
                                 if wide, generates { WorkButton("Generate Domain", .secondary, .small) { try await generate() } }
                                 CopyButton(host).padding(.trailing, -10)
                             }
                         }
-                        .padding(.vertical, large ? 10 : 0)
+                        .padding(.vertical, under ? 10 : 0)
                         .frame(minHeight: Size.row)
                         if !wide, generates { WorkButton("Generate Domain", .secondary, .small) { try await generate() }.padding(.bottom, 16) }
                     }

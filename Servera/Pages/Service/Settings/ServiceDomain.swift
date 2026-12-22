@@ -195,7 +195,10 @@ struct HostName: View {
     let name: String
     init(_ name: String) { self.name = name }
 
+    /// Without a place to break it gets a hyphen, which reads as part of the name.
+    static func breaking(_ name: String) -> String { name.replacing(/[.:]/) { "\u{200B}\($0.output)" } }
+
     var body: some View {
-        Text(name.replacing(/[.:]/) { "\u{200B}\($0.output)" }).accessibilityLabel(name)
+        Text(Self.breaking(name)).accessibilityLabel(name)
     }
 }

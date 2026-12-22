@@ -238,30 +238,34 @@ private struct AddressLine<Trail: View>: View {
     var body: some View {
         // They stand at the end of the row, unless it has a second line anyway or its name needs the room.
         let under = !facts.isEmpty && (state != nil || !wide || name.count > 40), alone = facts.prefix(1).uppercased() + facts.dropFirst()
-        HStack(spacing: 16) {
-            dot.frame(width: 20).help(dot.label ?? "")
-            VStack(alignment: .leading, spacing: 2) {
-                Group {
-                    if let open {
-                        Button(action: open) { HostName(name) }.buttonStyle(AddressLinkStyle()).accessibilityHint("Opens it")
-                    } else {
-                        HostName(name).type(.body, .medium).foregroundStyle(.fg)
+        // Its name would be left a few letters wide beside a button.
+        let stacks = type.isAccessibilitySize && state != nil
+        (stacks ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 16))) {
+            HStack(spacing: 16) {
+                dot.frame(width: 20).help(dot.label ?? "")
+                VStack(alignment: .leading, spacing: 2) {
+                    Group {
+                        if let open {
+                            Button(action: open) { HostName(name) }.buttonStyle(AddressLinkStyle()).accessibilityHint("Opens it")
+                        } else {
+                            HostName(name).type(.body, .medium).foregroundStyle(.fg)
+                        }
+                    }
+                    // Its dialog has all of a very long one.
+                    .lineLimit(type.isAccessibilitySize ? nil : 3)
+                    .truncationMode(.middle)
+                    if let state {
+                        (Text(state.label).foregroundStyle(state.tone == .neutral ? .fgMuted : state.tone.ink) + Text(under ? " · \(facts)" : "").foregroundStyle(.fgMuted)).type(.caption)
+                    } else if under {
+                        Text(alone).type(.caption).foregroundStyle(.fgMuted)
                     }
                 }
-                // Its dialog has all of a very long one.
-                .lineLimit(type.isAccessibilitySize ? nil : 3)
-                .truncationMode(.middle)
-                if let state {
-                    (Text(state.label).foregroundStyle(state.tone == .neutral ? .fgMuted : state.tone.ink) + Text(under ? " · \(facts)" : "").foregroundStyle(.fgMuted)).type(.caption)
-                } else if under {
-                    Text(alone).type(.caption).foregroundStyle(.fgMuted)
-                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+            if !stacks { Spacer(minLength: 0) }
             if !under, !facts.isEmpty { Text(alone).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).fixedSize() }
-            HStack(spacing: 4) { trail }
+            HStack(spacing: 4) { trail }.padding(.leading, stacks ? 36 : 0)
         }
         .padding(.leading, 20)
         .padding(.trailing, 20)
