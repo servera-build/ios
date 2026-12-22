@@ -136,6 +136,8 @@ struct ReviewChanges: View {
     /// Changes on their way back: a row leaves when it is pressed, and returns if that fails.
     @State private var leaving: Set<String> = []
     @State private var problems: [String] = []
+    /// When one was put back last: the next row slides under the end of a double click.
+    @State private var pressed = Date.distantPast
     @State private var discarding = false
     @State private var working = false
     @Environment(Route.self) private var route
@@ -166,7 +168,7 @@ struct ReviewChanges: View {
             }
             .animation(.surface, value: note == nil)
             .animation(.surface, value: problems)
-            .confirm("Discard \(Format.plural(review.undos.reduce(0) { $0 + $1.undo.count }, "change"))?", isPresented: $discarding, text: review.discarding, action: "Discard") { await discardAll(review) }
+            .confirm("Discard \(Format.plural(review.undos.reduce(0) { $0 + $1.undo.count }, "Change"))?", isPresented: $discarding, text: review.discarding, action: "Discard") { await discardAll(review) }
         } else {
             DialogFrame(title) {
                 if let failure { PageError(failure) { await load() } } else { ReviewWaiting() }
@@ -237,7 +239,8 @@ struct ReviewChanges: View {
     }
 
     private func putBack(_ change: Review.Change, of service: UUID) {
-        guard let undo = change.undo else { return }
+        guard let undo = change.undo, Date.now.timeIntervalSince(pressed) > Motion.doubleClick else { return }
+        pressed = .now
         let id = "\(service)|\(change.id)"
         problems = []
         withAnimation(.surface) { _ = leaving.insert(id) }
@@ -316,7 +319,7 @@ private struct ReviewPart: View {
                 let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
                 row {
                     head(title)
-                    if let author { Text(author.words).type(.caption).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.tail).help(author.at.map { Format.dateTime($0) } ?? "")
+                    if let author { Text(author.words).type(.caption).foregroundStyle(.fgMuted).lineLimit(type.isAccessibilitySize ? 2 : 1).truncationMode(.tail).help(author.at.map { Format.dateTime($0) } ?? "")
                         .padding(.leading, type.isAccessibilitySize && choice != nil ? 30 : 0) }
                 }
                 .frame(minHeight: 36)

@@ -188,6 +188,8 @@ private struct CrossingView<ID: Hashable, Page: View>: View {
     @State private var grown: Bool
     @State private var pageShows: Bool
     @State private var faceShows: Bool
+    /// It takes presses: not yet the second half of the double click that opened it.
+    @State private var takes: Bool
     /// Counts the turns: the end of a way that was not gone to its end says nothing.
     @State private var turn = 0
 
@@ -203,6 +205,7 @@ private struct CrossingView<ID: Hashable, Page: View>: View {
         _grown = State(initialValue: crossing.landed)
         _pageShows = State(initialValue: crossing.landed)
         _faceShows = State(initialValue: !crossing.landed)
+        _takes = State(initialValue: crossing.landed)
     }
 
     var body: some View {
@@ -231,7 +234,7 @@ private struct CrossingView<ID: Hashable, Page: View>: View {
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .opacity(card == nil && !pageShows ? 0 : 1)
-        .allowsHitTesting(open)
+        .allowsHitTesting(open && takes)
         .accessibilityHidden(!open)
         .onAppear {
             guard !grown else { return }
@@ -248,6 +251,11 @@ private struct CrossingView<ID: Hashable, Page: View>: View {
     private func come() {
         turn += 1
         let now = turn, arrive = { if turn == now { landed() } }
+        takes = false
+        Task {
+            try? await Task.sleep(for: .seconds(Motion.doubleClick))
+            if turn == now { takes = true }
+        }
         guard crossing.place != nil else {
             grown = true
             faceShows = false
