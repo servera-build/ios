@@ -15,6 +15,8 @@ final class Upgrades {
     private(set) var greets = false
     /// Said while it goes on, when it was asked for or nothing is known yet.
     private(set) var checking = false
+    /// Why Servera did not answer the last check.
+    private(set) var unanswered: String?
 
     private var decided = false
     private var checked = false
@@ -50,7 +52,7 @@ final class Upgrades {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
             misses += 1
-            if underWay { if misses > 1 { withAnimation(.surface) { away = true } } } else if version == nil { failure = error.localizedDescription }
+            if underWay { if misses > 1 { withAnimation(.surface) { away = true } } } else if version == nil { failure = Unread.why(error) }
         }
     }
 
@@ -83,9 +85,11 @@ final class Upgrades {
             _ = await seen
             let other = now.latest?.version != version?.latest?.version
             version = now
+            unanswered = nil
             // Whether Servera can go to a release is asked again once the release is known.
             if other { await read(session) }
         } catch {
+            withAnimation(.surface) { unanswered = error.localizedDescription }
             if byHand { throw error }
         }
     }

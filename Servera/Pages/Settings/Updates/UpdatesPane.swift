@@ -10,6 +10,9 @@ struct UpdatesPane: View {
     @Environment(\.openURL) private var openURL
     @State private var upgrades = Upgrades()
     @State private var asking: Ask?
+    @State private var turningOff = false
+    /// Why it could not be turned off.
+    @State private var refused: String?
     /// A press starts the watching anew, at the pace of what it started.
     @State private var round = 0
 
@@ -42,9 +45,9 @@ struct UpdatesPane: View {
     }
 
     @ViewBuilder private func content(_ v: SetVersion, _ u: SetUpgrade) -> some View {
-        let at = UpgradeStanding(v, u)
+        let at = standing(v, u)
         UpdatesHead(says: upgrades.checking ? Says(tone: .neutral, busy: true, title: "Checking for updates", aside: Version.plain(v.current)) : says(at, v, u)) {
-            action(at, u)
+            action(at, v, u)
         } menu: {
             if hasMenu(at, v, u) { RoundMenu { menu(at, v, u) } }
         }
@@ -69,9 +72,43 @@ struct UpdatesPane: View {
         if case .new(let release) = at { NewsPanes(releases: v.behind.isEmpty ? [release] : v.behind) }
         if case .current = at, upgrades.greets, let installed = v.installed { NewsPanes(releases: [installed], before: false) }
         if Version.isRelease(v.current), !u.underWay, v.checkEnabled || u.auto != nil {
-            let line = AutoLine(v, u)
-            Pane { AutoRow(line: line) { asking = .auto } }
+            Pane { auto(v, u) }
         }
+    }
+
+    /// Turning it on, or moving the window, takes the password; turning it off does not.
+    @ViewBuilder private func auto(_ v: SetVersion, _ u: SetUpgrade) -> some View {
+        let line = AutoLine(v, u), on = u.auto != nil && !turningOff
+        Row("Update automatically", note: refused ?? line.note, tone: refused != nil ? .danger : line.tone, value: line.next) {
+            Toggle(isOn: Binding { on } set: { on in
+                refused = nil
+                if on { asking = .auto } else { Task { await turnOff() } }
+            }) { EmptyView() }.toggleStyle(.design).accessibilityLabel("Update automatically")
+        }
+        if on, let window = u.auto?.window { Row("Update window", value: window.words) { asking = .auto } }
+    }
+
+    /// Servera itself did not answer the check: what stood there before is not news of now.
+    private func standing(_ v: SetVersion, _ u: SetUpgrade) -> UpgradeStanding {
+        let at = UpgradeStanding(v, u)
+        guard let why = upgrades.unanswered, at.isQuiet else { return at }
+        return .unreachable(why)
+    }
+
+    private func checkNow(_ v: SetVersion, _ u: SetUpgrade) async {
+        do { try await upgrades.check(session) } catch {
+            // Something more important stands in the head, so a failure is said beside it.
+            if !UpgradeStanding(v, u).isQuiet { toasts.show("Could not check for updates: \(error.localizedDescription)", tone: .danger) }
+        }
+    }
+
+    private func turnOff() async {
+        turningOff = true
+        defer { turningOff = false }
+        do {
+            try await session.client.send("PUT", "/system/upgrade/auto", body: AutoUpdateDialog.Request())
+            await upgrades.read(session)
+        } catch { withAnimation(.surface) { refused = error.localizedDescription } }
     }
 
     // MARK: The head
@@ -81,19 +118,19 @@ struct UpdatesPane: View {
         switch at {
         case .upgrading(let to, let serversOnly):
             let own = serversOnly ? u.ownServers(v) : []
-            return Says(tone: .warning, busy: true, title: serversOnly ? "Upgrading \(own.count == 1 ? own[0] : "the servers")" : "Upgrading to \(Version.plain(to))",
+            return Says(tone: .warning, busy: true, title: serversOnly ? "Updating \(own.count == 1 ? own[0] : "the servers")" : "Updating to \(Version.plain(to))",
                         since: serversOnly ? nil : u.plan?.startedAt ?? u.status.flatMap { Version.date($0.startedAt) },
                         why: upgrades.away ? "Servera is restarting. This page comes back by itself." : "Apps keep running, and you can leave this page.")
-        case .failed(let to, let why, _): return Says(tone: .danger, title: "The upgrade to \(Version.plain(to)) failed", aside: "still on \(version)", why: why)
+        case .failed(let to, let why, _): return Says(tone: .danger, title: "The update to \(Version.plain(to)) failed", aside: "still on \(version)", why: why)
         case .new(let release):
-            let why = !u.available ? u.reason : v.mustUpdate ? v.urgency : nil
+            let why = !u.available ? u.reason?.asSentence : v.mustUpdate ? v.urgency : nil
             return Says(tone: v.mustUpdate ? .warning : .success, title: "\(Version.plain(release.version)) is available", aside: "you run \(version)", why: why)
         case .behind(let servers):
             let why = servers.lazy.compactMap { $0.online ? u.why($0.name) : nil }.first
             let tone: Tone = why == nil ? .warning : .danger
             guard servers.count == 1 else { return Says(tone: tone, title: "\(servers.count) servers run an older Servera") }
             return Says(tone: tone, title: "\(servers[0].name) runs an older Servera", aside: "\(Version.plain(servers[0].version)) → \(version)",
-                        why: servers[0].online ? why : "It is offline. Upgrade it once it is back.")
+                        why: servers[0].online ? why : "It is offline. Update it once it is back.")
         case .source: return Says(tone: .neutral, title: "Development build", aside: version == "dev" ? nil : version)
         case .off: return Says(tone: .neutral, title: "Checks for updates are off", aside: version, why: "SERVERA_UPDATE_CHECK is off on the server.")
         case .unreachable(let why): return Says(tone: .neutral, title: "Could not check for updates", aside: version, why: Version.unreachable(why))
@@ -102,13 +139,13 @@ struct UpdatesPane: View {
         }
     }
 
-    @ViewBuilder private func action(_ at: UpgradeStanding, _ u: SetUpgrade) -> some View {
+    @ViewBuilder private func action(_ at: UpgradeStanding, _ v: SetVersion, _ u: SetUpgrade) -> some View {
         switch at {
-        case .new where u.available: Button("Upgrade") { asking = .upgrade }.buttonStyle(.pill(.primary))
+        case .new where u.available: Button("Update") { asking = .upgrade }.buttonStyle(.pill(.primary))
         case .failed where u.available: Button("Try Again") { asking = .upgrade }.buttonStyle(.pill(.primary))
         case .behind(let servers) where servers.contains(where: \.online):
-            Button(servers.count == 1 ? "Upgrade Server" : "Upgrade Servers") { asking = .servers }.buttonStyle(.pill(.primary))
-        case .unreachable: WorkButton("Try Again") { try await upgrades.check(session) }
+            Button(servers.count == 1 ? "Update Server" : "Update Servers") { asking = .servers }.buttonStyle(.pill(.primary))
+        case .unreachable: WorkButton("Try Again") { await checkNow(v, u) }
         default: EmptyView()
         }
     }
@@ -137,10 +174,10 @@ struct UpdatesPane: View {
         if hasNews(at, v) { Button("What’s New") { asking = .news } }
         if case .new(let release) = at { Button("Open on GitHub") { if let url = URL(string: release.url) { openURL(url) } } }
         if checks(at, v) {
-            Button("Check Now") { Task { do { try await upgrades.check(session) } catch { toasts.fail(error) } } }
+            Button("Check Now") { Task { await checkNow(v, u) } }
         }
-        if byTerminal(at, v, u) { Button("Upgrade from a Terminal…") { asking = .terminal } }
-        if hasLast(at, u) { Button("Last Upgrade…") { asking = .last } }
+        if byTerminal(at, v, u) { Button("Update from a Terminal…") { asking = .terminal } }
+        if hasLast(at, u) { Button("Last Update…") { asking = .last } }
     }
 
     // MARK: The dialogs
@@ -150,14 +187,14 @@ struct UpdatesPane: View {
         switch ask {
         case .upgrade:
             if let release = v.latest {
-                UpgradeQuestion(title: "Upgrade to \(Version.plain(release.version))?", text: scope(u)) { proof in
+                UpgradeQuestion(title: "Update to \(Version.plain(release.version))?", text: scope(u)) { proof in
                     try await session.client.send("POST", "/system/upgrade", body: Start(version: release.version, password: proof.password, code: proof.code))
                     await started()
                 }
             }
         case .servers:
             let one: String? = if case .behind(let servers) = at, servers.count == 1 { servers[0].name } else { nil }
-            UpgradeQuestion(title: "Upgrade \(one ?? "the servers") to \(Version.plain(v.current))?", text: "Apps keep running.") { proof in
+            UpgradeQuestion(title: "Update \(one ?? "the servers") to \(Version.plain(v.current))?", text: "Apps keep running.") { proof in
                 try await session.client.send("POST", "/system/upgrade/nodes", body: proof)
                 await started()
             }
@@ -166,11 +203,11 @@ struct UpdatesPane: View {
                 NewsDialog(version: v.current, releases: [v.installed].compactMap(\.self))
             }
         case .terminal:
-            DialogFrame("Upgrade from a terminal", text: "It does the same as the button, with the backup first.") {
+            DialogFrame("Update from a Terminal", text: "It does the same as the button, with the backup first.") {
                 let own: Bool = if case .behind = at { false } else { true }
                 UpgradeCommands(v: v, own: own, others: u.others.count)
             }
-        case .last: DialogFrame("Last upgrade", text: u.last) { if let log = u.status?.log, !log.isEmpty { UpgradeLog(text: log) } }
+        case .last: DialogFrame("Last Update", text: u.last) { if let log = u.status?.log, !log.isEmpty { UpgradeLog(text: log) } }
         case .auto: AutoUpdateDialog(version: v.current, auto: u.auto) { await upgrades.read(session) }
         }
     }
@@ -276,16 +313,6 @@ private struct RoundMenu<Content: View>: View {
     }
 }
 
-private struct AutoRow: View {
-    let line: AutoLine
-    let open: () -> Void
-    @Environment(\.isWide) private var wide
-
-    var body: some View {
-        Row("Update automatically", note: line.note, tone: line.tone, value: line.value + (wide ? line.hours ?? "" : ""), action: open)
-    }
-}
-
 /// An upgrade from the click until every server runs the new version, one row a step.
 private struct UpgradeSteps: View {
     let u: SetUpgrade
@@ -296,25 +323,24 @@ private struct UpgradeSteps: View {
         let order = others > 0 ? UpgradeStep.allCases : [.download, .backup, .restart]
         // Without another server, Servera answering on the new version ends the last step.
         let at = order.firstIndex(of: step) ?? order.count
+        let left = u.leftBehind
         Pane {
             ForEach(Array(order.enumerated()), id: \.offset) { i, step in
                 StepRow(title: step.label, state: i < at ? .done : i == at ? .now : .later,
-                        value: step == .servers && i == at ? "\(min(others, u.nodesDone.count + 1)) of \(others)" : nil)
+                        value: step == .servers && i == at ? "\(min(others, u.nodesDone.count + 1)) of \(others)" : nil,
+                        why: step == .servers && i == at ? left?.why : nil, tone: left?.tone ?? .danger)
             }
         }
     }
 }
 
-/// The other servers by themselves, one after the other. One that is offline is passed over.
 private struct ServerSteps: View {
     let v: SetVersion
     let u: SetUpgrade
 
     var body: some View {
-        let done = u.nodesDone.map { ($0.node, $0.ok ? StepRow.Stage.done : .failed) }
-        let left = u.lagging(v).filter { n in !done.contains { $0.0 == n.name } }.map { ($0.name, $0.online && $0.name == u.nodesCurrent ? StepRow.Stage.now : .later) }
         Pane {
-            ForEach(done + left, id: \.0) { name, stage in
+            ForEach(u.ownSteps(v), id: \.name) { name, stage in
                 StepRow(title: name, state: stage, value: u.nodes.contains { $0.name == name && !$0.online } ? "Offline" : nil, why: stage == .failed ? u.why(name) : nil)
             }
         }
@@ -322,14 +348,14 @@ private struct ServerSteps: View {
 }
 
 private struct StepRow: View {
-    enum Stage: String { case done = "Done", now = "Under way", later = "Not started", failed = "Failed" }
     let title: String
-    let state: Stage
+    let state: UpgradeStage
     var value: String?
     var why: String?
+    var tone = Tone.danger
 
     var body: some View {
-        Row(title, lead: mark, note: why, tone: .danger, value: value).opacity(state == .later ? 0.6 : 1).accessibilityValue(state.rawValue)
+        Row(title, lead: mark, note: why, tone: tone, value: value).opacity(state == .later ? 0.6 : 1).accessibilityValue(state.rawValue)
     }
 
     private var mark: some View {

@@ -18,7 +18,7 @@ struct UpgradeQuestion: View {
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Upgrade", .primary) {
+            WorkButton("Update", .primary) {
                 failure = nil
                 do { try await run(proof) } catch { withAnimation(.surface) { failure = error.localizedDescription.asSentence } }
             }
@@ -60,7 +60,7 @@ struct UpgradeLog: View {
             .defaultScrollAnchor(.bottom)
             .scrollBounceBehavior(.basedOnSize)
             .frame(maxHeight: 320)
-            CopyButton(text, label: "Copy the Log", worded: true).padding(.leading, -10)
+            CopyButton(text, label: "Copy the log", worded: true).padding(.leading, -10)
         }
     }
 }
@@ -68,46 +68,46 @@ struct UpgradeLog: View {
 /// When Servera may update itself (ADR 0104).
 struct AutoUpdateDialog: View {
     let version: String
-    let auto: SetUpgrade.Auto?
     let changed: () async -> Void
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
+    /// What it was opened for stays, also while the answer comes in and the dialog goes.
+    @State private var on: Bool
     @State private var hours: AutoHours
     @State private var proof = OwnerProof()
     @State private var failure: String?
 
     init(version: String, auto: SetUpgrade.Auto?, changed: @escaping () async -> Void) {
         self.version = version
-        self.auto = auto
         self.changed = changed
+        _on = State(initialValue: auto != nil)
         _hours = State(initialValue: auto?.window ?? AutoHours())
     }
 
     var body: some View {
         let parts = Version.plain(version).split(separator: ".").prefix(2).compactMap { Int($0) }
-        DialogFrame("Update automatically", text: parts.count == 2 ? "Servera installs \(parts[0]).\(parts[1]).x by itself, with a backup first. \(parts[0]).\(parts[1] + 1) waits for you." : nil) {
+        DialogFrame(on ? "Update Window" : "Update Automatically", text: parts.count == 2 ? "Servera installs \(parts[0]).\(parts[1]).x by itself, with a backup first. \(parts[0]).\(parts[1] + 1) waits for you." : nil) {
             VStack(alignment: .leading, spacing: 20) {
                 HoursFields(hours: $hours)
                 OwnerFields(proof: $proof, focuses: false)
                 RedLine(failure)
             }
         } footer: {
-            // Turning it off is no risk: it asks for nothing.
-            if auto != nil { WorkButton("Turn Off", .ghost) { await save(nil) }.modifier(AsideButton()) }
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton(auto == nil ? "Turn On" : "Save", .primary) { await save(hours) }
+            WorkButton(on ? "Save" : "Turn On", .primary) { await save() }
                 .disabled(proof.password.isEmpty)
                 .keyboardShortcut(.defaultAction)
         }
         .onChange(of: proof) { failure = nil }
     }
 
-    private struct Request: Encodable, Sendable { let window: AutoHours?; let password: String?; let code: String? }
+    /// Without a window it is turned off, which is no risk: it asks for nothing.
+    struct Request: Encodable, Sendable { var window: AutoHours?, password: String?, code: String? }
 
-    private func save(_ window: AutoHours?) async {
+    private func save() async {
         failure = nil
         do {
-            try await session.client.send("PUT", "/system/upgrade/auto", body: Request(window: window, password: window == nil ? nil : proof.password, code: window == nil ? nil : proof.code))
+            try await session.client.send("PUT", "/system/upgrade/auto", body: Request(window: hours, password: proof.password, code: proof.code))
             await changed()
             dismiss()
         } catch { withAnimation(.surface) { failure = error.localizedDescription.asSentence } }

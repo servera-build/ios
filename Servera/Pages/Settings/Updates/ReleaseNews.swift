@@ -119,14 +119,14 @@ struct NewsPanes: View {
         let news = ReleaseNews(releases)
         let items = all || news.items.count <= Self.many + 2 ? news.items : Array(news.items.prefix(Self.many))
         if before, !news.before.isEmpty {
-            Pane("Before you upgrade") {
+            Pane("Before you update") {
                 ForEach(news.before, id: \.self) { NewsText($0).padding(.horizontal, 20).padding(.vertical, 16) }
             }
         }
         if !items.isEmpty || !news.text.isEmpty {
             Pane("What’s new") {
                 ForEach(items) { NewsRow(item: $0) }
-                if items.count < news.items.count { ActionRow("Show \(news.items.count - items.count) More") { withAnimation(.panel) { all = true } } }
+                if items.count < news.items.count { ActionRow("Show \(news.items.count - items.count) More", icon: .chevronDown) { withAnimation(.panel) { all = true } } }
                 if !news.text.isEmpty { NewsText(news.text).padding(.horizontal, 20).padding(.vertical, 16) }
             }
         }
@@ -156,7 +156,7 @@ struct NewsDialog: View {
 
     var body: some View {
         let news = ReleaseNews(releases)
-        DialogFrame("What’s new in \(Version.plain(version))") {
+        DialogFrame("What’s New in \(Version.plain(version))") {
             if news.items.isEmpty {
                 NewsText(news.text.isEmpty ? "Its release has no notes." : news.text)
             } else {
