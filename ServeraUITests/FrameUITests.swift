@@ -161,6 +161,20 @@ final class FrameUITests: Walk {
         XCTAssertTrue(app.staticTexts["All fine"].firstMatch.waitForExistence(timeout: 10), "the state did not open")
     }
 
+    /// A phone without a passcode asks before it changes what runs, and does nothing on Cancel.
+    func testAsksWithoutPasscode() {
+        open("/projects/storefront?service=api", ["-noPasscode", "YES"])
+        let more = app.buttons["More"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 15), "the service has no menu")
+        more.tap()
+        app.buttons["Redeploy"].firstMatch.tap()
+        let question = app.alerts["Redeploy api?"]
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "nothing was asked")
+        question.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Redeploying api"].exists)
+    }
+
     /// With the largest text there is, everything in the frame can still be pressed.
     func testLargestText() {
         for start in ["/", "/projects/storefront", "/projects/storefront?service=api"] {
