@@ -130,6 +130,3 @@ struct ProjectLogo: View {
         }
     }
 }
-
-/// How long ago something happened, in the dashboard's words: "32 min ago", "9 hr ago".
-func relativeTime(_ date: Date, now: Date = .now) -> String { Format.ago(date, now: now) }

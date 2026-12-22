@@ -15,12 +15,3 @@ struct MacWindowRoot: ViewModifier {
 extension View {
     func macWindowRoot() -> some View { modifier(MacWindowRoot()) }
 }
-
-extension View {
-    /// The window toolbar on every page: clear, over the page's own colour, which runs up under it.
-    /// The sidebar keeps its colour to the top of the window, under the window's buttons.
-    func macToolbarGround() -> some View {
-        toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-            .background(DS.bg.ignoresSafeArea())
-    }
-}

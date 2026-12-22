@@ -89,20 +89,4 @@ private struct MacKeyCatcher: NSViewRepresentable {
 #endif
 
 #if os(macOS)
-/// 1 to 7 switch the service panel's sections, as on the dashboard (not while typing).
-struct MacPanelDigits: ViewModifier {
-    let tabs: [PanelTab]
-    let select: (PanelTab) -> Void
-    private static let codes: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
-
-    func body(content: Content) -> some View {
-        content.background {
-            ZStack {
-                ForEach(Array(tabs.prefix(9).enumerated()), id: \.offset) { index, tab in
-                    Color.clear.macKey(Self.codes[index], modifiers: []) { select(tab) }
-                }
-            }
-        }
-    }
-}
 #endif
