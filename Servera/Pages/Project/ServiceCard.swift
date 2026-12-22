@@ -89,17 +89,47 @@ struct CardFace: Equatable {
     /// asked for.
     private static func began(_ d: Deployment) -> Date { d.buildStartedAt ?? d.createdAt }
 
-    /// Why a deployment failed, short enough for a card: up to its first full stop.
+    /// What a failed deployment ends with, as the server puts it, in the words of its page.
+    private static let meanings: [(server: String, says: String)] = [
+        ("^.*\\bout of memory$", "It ran out of memory"),
+        ("^railpack could not determine .*", "Servera cannot tell how to build this app"),
+        ("^(build failed|railpack)\\b.*", "The build failed"),
+        ("^pull image: .*", "The image cannot be pulled"),
+        ("^pre-deploy command .*", "The pre-deploy command failed"),
+        ("^resolve variables: .*", "A variable cannot be resolved"),
+        ("^server offline: .*", "No server could take it"),
+        ("^container exited .*", "It stopped while starting"),
+        ("^the container crashed .*", "It keeps stopping while it starts"),
+        ("^(?:not healthy before timeout: )?port (\\d+) .*", "Nothing answers on port $1"),
+        ("^not healthy before timeout: health .*", "It never passed its health check"),
+        ("^(not healthy before timeout|deployment did not become healthy)\\b.*", "It was not ready in time"),
+        ("^exited with code .*", "It stopped by itself"),
+        ("^not responding\\b.*", "It stopped answering its health check"),
+    ]
+
+    /// Why a deployment failed, short enough for a card: the app's own last words, else what happened
+    /// (web/src/features/project/cardLine.ts).
     static func reason(_ deployment: Deployment?) -> String? {
-        let line = (deployment?.statusDetail ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix { $0 != "\n" }
+        var detail = (deployment?.statusDetail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if detail.hasPrefix("deployment failed: ") { detail.removeFirst("deployment failed: ".count) }
+        if let printed = detail.range(of: "; it last printed: ") {
+            let words = firstSentence(detail[printed.upperBound...])
+            if !words.isEmpty { return words }
+            detail = String(detail[..<printed.lowerBound])
+        }
+        let said = firstSentence(detail)
+        for (server, says) in meanings where said.range(of: server, options: [.regularExpression, .caseInsensitive]) != nil {
+            return said.replacingOccurrences(of: server, with: says, options: [.regularExpression, .caseInsensitive])
+        }
+        return said.isEmpty ? nil : said.prefix(1).uppercased() + said.dropFirst()
+    }
+
+    /// Up to the first full stop, as the server cuts it.
+    private static func firstSentence(_ text: some StringProtocol) -> String {
+        let line = text.trimmingCharacters(in: .whitespacesAndNewlines).prefix { $0 != "\n" }
         var said = (line.range(of: ". ").map { String(line[..<$0.lowerBound]) } ?? String(line)).trimmingCharacters(in: .whitespaces)
         if said.hasSuffix(".") { said.removeLast() }
-        while let start = ["deployment failed: ", "container was killed: "].first(where: said.hasPrefix) { said.removeFirst(start.count) }
-        if said.isEmpty { return nil }
-        let low = said.lowercased()
-        if low.hasSuffix("out of memory") { return "It ran out of memory" }
-        if low.hasPrefix("build failed") { return "The build failed" }
-        return said.prefix(1).uppercased() + said.dropFirst()
+        return said
     }
 }
 
@@ -250,6 +280,8 @@ struct CardWords: View {
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: distance == .names ? .center : .leading)
+                // Only two lines of words need to keep that far from the dot: a single one has room for an address.
+                .padding(.trailing, distance >= .far && !face.trouble ? -10 * s : 0)
                 .animation(.surface, value: face.line == nil || distance < .middle)
             }
             if distance >= .middle || (distance == .far && (face.phase != nil || face.word.tone != .success)) {
@@ -294,10 +326,10 @@ private struct StateMark: View {
     var body: some View {
         let checks = !still && (face.phase == .live || face.phase == .gone && face.word.tone == .success)
         ZStack {
-            Circle().fill(face.word.busy ? .workLight : face.word.tone.dot)
+            Circle().fill(face.word.busy ? .workLight : face.phase == .live && !still ? .liveLight : face.word.tone.dot)
                 .frame(width: 8 * size, height: 8 * size)
-                .scaleEffect(face.phase == .live && !still ? 0 : 1)
-                .animation(face.phase == .live ? .easeIn(duration: 0.12).delay(0.56) : .surface, value: face.phase)
+                // Only its size takes time: its colour is what is so now.
+                .animation(face.phase == .live ? .easeIn(duration: 0.12).delay(0.56) : .surface) { $0.scaleEffect(face.phase == .live && !still ? 0 : 1) }
             if checks {
                 MapCheck(size: 16 * size)
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
