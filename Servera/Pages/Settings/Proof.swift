@@ -77,7 +77,7 @@ private struct ProofDialog: View {
                 if let failure { Problem(failure) }
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Confirm", .primary) { await confirm() }
                 .keyboardShortcut(.defaultAction)
                 .disabled((ask.password == nil && identity.password.isEmpty) || (session.user?.twoStep == true && identity.code.isEmpty))

@@ -42,6 +42,7 @@ struct PhoneFrame: View {
             BarPlaces(place: place, floats: true)
                 .dynamicTypeSize(...DynamicTypeSize.large)
                 .glass()
+                .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.panel, value: place.distance)
         }

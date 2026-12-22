@@ -40,7 +40,7 @@ struct AddChannelDialog: View {
                             text: "\(arrived ? "The test arrived. " : "")Each request’s X-Servera-Signature is made with this secret, which is not shown again.") {
                     CopyField(secret, secret: false)
                 } footer: {
-                    Button("Done") { dismiss() }.modifier(MainDialogButton())
+                    Button("Done") { dismiss() }.modifier(MainDialogButton(leaves: true))
                 }
             }
         }
@@ -362,7 +362,7 @@ struct EmailServerForm: View {
                 tried.note
             }
         } footer: {
-            Button(back == nil ? "Cancel" : "Back") { if let back { back() } else { dismiss() } }.dialogButton()
+            Button(back == nil ? "Cancel" : "Back") { if let back { back() } else { dismiss() } }.dialogButton(leaves: back == nil)
             if tried.problem != nil, !tried.answer.isEmpty { WorkButton("Save Anyway") { try await run(test: false) } }
             WorkButton("Test and Save", .primary, done: "Sent") { try await run(test: true) }.disabled(!ready).keyboardShortcut(.defaultAction)
         }

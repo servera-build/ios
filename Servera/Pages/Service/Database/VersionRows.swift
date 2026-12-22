@@ -260,20 +260,20 @@ private struct RebuildDialog: View {
             case .running(_, _, let done):
                 DialogFrame("\(rebuild.upgrades ? "Upgrading" : "Rebuilding") \(name)") {
                     NumberedSteps(steps: Self.steps(rebuild.doc.sizeBytes), done: done, busy: true)
-                } footer: { Button("Close") { dismiss() }.dialogButton() }
+                } footer: { Button("Close") { dismiss() }.dialogButton(leaves: true) }
             case .switched:
                 DialogFrame("\(name) runs PostgreSQL \(rebuild.doc.toMajor)") {
                     NumberedSteps(steps: Self.steps(rebuild.doc.sizeBytes, counted: "\(Format.plural(rebuild.doc.tables, "table")) and \(Format.plural(Int(rebuild.doc.rows), "row")), the same on both sides."), done: 4)
-                } footer: { Button("Done") { dismiss() }.dialogButton() }
+                } footer: { Button("Done") { dismiss() }.dialogButton(leaves: true) }
             case .failed(_, let why, let after):
                 DialogFrame("The \(what) failed", text: after) { Trouble(why) } footer: {
-                    Button("Close") { dismiss() }.dialogButton()
+                    Button("Close") { dismiss() }.dialogButton(leaves: true)
                     Button("Try Again") { started = nil }.buttonStyle(.pill(.primary)).dialogButton()
                 }
             }
         } else if let held = version.heldBack(settings) {
             DialogFrame("\(version.goesUp ? "Upgrade" : "Rebuild") \(name)", text: held.why) { EmptyView() } footer: {
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
                 Button("Show \(held.show)") {
                     dismiss()
                     route.settle { $0.servicePlace = .settings; $0.section = nil; $0.asked.requests = held.show.lowercased() }
@@ -336,7 +336,7 @@ private struct RebuildAsk: View {
                 if let failure { Trouble(failure) }
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton(upgrade ? "Upgrade" : "Rebuild", .primary) {
                 failure = nil
                 try await owner("\(upgrade ? "Upgrade" : "Rebuild") \(name)")
@@ -397,7 +397,7 @@ private struct MySQLUpgrade: View {
                 if let failure { Trouble(failure) }
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Upgrade", .primary) {
                 failure = nil
                 try await owner("Upgrade \(settings.service.name)")

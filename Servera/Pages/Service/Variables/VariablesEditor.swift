@@ -176,7 +176,7 @@ private struct AsTextDialog: View {
         } footer: {
             if wide {
                 says.frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
-                Button("Cancel") { store.text = nil }.dialogButton()
+                Button("Cancel") { store.text = nil }.dialogButton(leaves: true)
             }
             WorkButton("Save", .primary) {
                 do {

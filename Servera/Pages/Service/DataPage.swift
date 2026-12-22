@@ -68,8 +68,10 @@ struct DataPage: View {
         }
         .overlay { DataOver(scene: scene, view: now, engine: engine) }
         .overlay(alignment: .bottom) {
-            HeldPill(desk: desk).padding(.bottom, (wide ? 24 : 12) + (item.pending > 0 ? 56 : 0))
+            HeldPill(desk: desk).padding(.bottom, wide ? 24 : 12)
         }
+        // The rows held here come first: the service's own changes wait until these are applied or dropped.
+        .preference(key: OwnFoot.self, value: desk.changes > 0)
         .onChange(of: now, initial: true) { desk.view = now }
     }
 

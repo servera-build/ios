@@ -60,7 +60,7 @@ struct NamePictureDialog: View {
             }
             .imagePicker(isPresented: $choosing) { read($0) }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Save", .primary) { await go() }.disabled(typed.isEmpty || same).keyboardShortcut(.defaultAction)
         }
         #if os(macOS)

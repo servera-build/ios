@@ -98,7 +98,7 @@ struct StorageDialog: View {
                 Button("Back") { failure = nil; withAnimation(.panel) { step = .pick } }.dialogButton().disabled(busy)
             } else {
                 Button("Remove…", action: remove).modifier(StartsRow()).disabled(busy)
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             }
             WorkButton(works ? "It Works" : current == nil ? "Connect" : same ? "Test" : "Save", icon: works ? .check : nil, .primary) { await submit() }
                 .disabled(!draft.ready(current))

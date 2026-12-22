@@ -195,6 +195,7 @@ struct ServiceCard: View, Equatable {
     var watched = true
     /// What VoiceOver does instead of a press: opens the service, or its disk.
     var open: (_ disk: Bool) -> Void = { _ in }
+    @Environment(\.isAway) private var unanswered
 
     nonisolated static func == (a: ServiceCard, b: ServiceCard) -> Bool {
         a.face == b.face && a.scale == b.scale && a.hovered == b.hovered && a.pressed == b.pressed && a.held == b.held && a.ringed == b.ringed
@@ -241,7 +242,7 @@ struct ServiceCard: View, Equatable {
     }
 
     private func ground(_ sizes: CardSizes) -> some View {
-        let loud = sizes.distance <= .far && face.trouble
+        let loud = sizes.distance <= .far && face.trouble && !unanswered
         return MapGround(sizes: sizes, lift: held ? 2 : hovered ? 1 : 0,
                          rim: loud ? (face.line?.tone == .danger ? .failedLight : .workLight) : held || hovered ? .borderStrong : .border)
             .animation(.surface, value: hovered)
@@ -253,9 +254,10 @@ struct ServiceCard: View, Equatable {
         let scale: CGFloat
         let many: Bool
         @Environment(\.accessibilityReduceMotion) private var still
+        @Environment(\.isAway) private var away
 
         var body: some View {
-            if !still { DeployRing(phase: phase, scale: scale, many: many).allowsHitTesting(false).accessibilityHidden(true) }
+            if !still, !away { DeployRing(phase: phase, scale: scale, many: many).allowsHitTesting(false).accessibilityHidden(true) }
         }
     }
 }
@@ -366,11 +368,12 @@ private struct StateMark: View {
     let face: CardFace
     let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.isAway) private var away
 
     var body: some View {
-        let checks = !still && (face.phase == .live || face.phase == .gone && face.word.tone == .success)
+        let checks = !still && !away && (face.phase == .live || face.phase == .gone && face.word.tone == .success)
         ZStack {
-            Circle().fill(face.word.busy ? .workLight : face.phase == .live && !still ? .liveLight : face.word.tone.dot)
+            Circle().fill(away ? Tone.neutral.dot : face.word.busy ? .workLight : face.phase == .live && !still ? .liveLight : face.word.tone.dot)
                 .frame(width: 8 * size, height: 8 * size)
                 // Only its size takes time: its colour is what is so now.
                 .animation(face.phase == .live ? .easeIn(duration: 0.12).delay(0.56) : .surface) { $0.scaleEffect(face.phase == .live && !still ? 0 : 1) }
@@ -461,8 +464,8 @@ struct Elapsed: View {
     let since: Date
 
     var body: some View {
-        TimelineView(.periodic(from: since, by: 1)) { time in
-            let s = max(0, Int(time.date.timeIntervalSince(since)))
+        Ticking(from: since, every: 1) { now in
+            let s = max(0, Int(now.timeIntervalSince(since)))
             Text(s < 3600 ? String(format: "%d:%02d", s / 60, s % 60) : String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)).monospacedDigit()
         }
     }

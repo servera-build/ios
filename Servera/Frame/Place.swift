@@ -50,8 +50,8 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
     static func of(_ item: CanvasService, reads: Bool) -> [ServicePlace] { of(item).filter { reads || !$0.holdsSecrets } }
     static func of(_ preview: ServicePreview, reads: Bool) -> [ServicePlace] { of(preview).filter { reads || !$0.holdsSecrets } }
 
-    /// A volume's. A database's is backed up as the database, in its own Backups.
-    static func ofVolume(database: Bool) -> [ServicePlace] { database ? [.overview, .settings] : [.overview, .backups, .settings] }
+    /// A volume's. A database's is backed up, moved and deleted as the database, in its own places.
+    static func ofVolume(database: Bool) -> [ServicePlace] { database ? [.overview] : [.overview, .backups, .settings] }
 
     /// By the name an address has for it, today's or an earlier version's.
     init?(address name: String) {

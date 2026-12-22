@@ -282,10 +282,4 @@ struct SetToken: Decodable, Sendable, Identifiable, Equatable {
     let createdAt: Date
     let lastUsedAt: Date?
     let expiresAt: Date?
-
-    /// `servera login` makes one per sign-in, named "CLI on <host>": a machine, not a token made on
-    /// purpose.
-    var loginHost: String? {
-        name.hasPrefix("CLI on ") && role == nil && projects == nil ? String(name.dropFirst(7)) : nil
-    }
 }

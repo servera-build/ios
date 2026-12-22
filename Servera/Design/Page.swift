@@ -47,10 +47,11 @@ struct Closer<Content: View>: View {
             // On a phone the bar has the name and the way back.
             if wide {
                 HStack(spacing: 6) {
-                    IconButton(.chevronLeft, "Back", action: back)
+                    IconButton(.chevronLeft, "Back", size: 20, action: back)
                     Text(title).type(.subtitle, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                 }
-                .padding(.leading, -8)
+                // The mark stands where the text under it starts.
+                .padding(.leading, (20 - max(Size.button, Size.target)) / 2)
             }
             content
         }
@@ -69,6 +70,7 @@ struct SettingsFrame<ID: Hashable, Content: View>: View {
     @Binding var selection: ID?
     @ViewBuilder var content: (ID) -> Content
     @Environment(\.isWide) private var wide
+    @Environment(\.isTight) private var tight
     @Namespace private var space
 
     init(_ items: [(id: ID, label: String)], selection: Binding<ID?>, @ViewBuilder content: @escaping (ID) -> Content) {
@@ -78,10 +80,13 @@ struct SettingsFrame<ID: Hashable, Content: View>: View {
     }
 
     var body: some View {
-        if wide {
+        if wide, items.count == 1, let only = items.first {
+            // The one pane there is needs no word.
+            Page { content(only.id) }
+        } else if wide {
             let current = selection ?? items.first?.id
             Page(.frame) {
-                HStack(alignment: .top, spacing: 56) {
+                HStack(alignment: .top, spacing: tight ? 40 : 56) {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(items) { item in
                             Button { withAnimation(.panel) { selection = item.id } } label: {

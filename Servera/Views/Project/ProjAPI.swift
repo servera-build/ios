@@ -38,60 +38,6 @@ struct ProjEnvironment: Decodable, Sendable, Identifiable, Hashable {
     var label: String { preview.map { "#\($0.number) \($0.title)" } ?? name }
 }
 
-/// The parts of the canvas the bar reads: each service with its deployment and what needs a person.
-struct ProjCanvas: Decodable, Sendable {
-    struct Item: Decodable, Sendable, Identifiable {
-        struct Service: Decodable, Sendable {
-            let id: UUID
-            let name: String
-            let kind: String
-            let template: String?
-            let icon: String?
-            let canvasX: Double?
-            let canvasY: Double?
-        }
-        struct Source: Decodable, Sendable {
-            let type: String?
-            let repo: String?
-            let image: String?
-        }
-        struct Config: Decodable, Sendable { let source: Source? }
-        struct Deployment: Decodable, Sendable {
-            let id: UUID
-            let status: String
-            let trigger: String?
-            let createdAt: Date
-            let changeSetId: UUID?
-        }
-        struct Domain: Decodable, Sendable {
-            struct DNS: Decodable, Sendable {
-                let state: String?
-                let provider: String?
-            }
-            let id: UUID
-            let hostname: String
-            let kind: String?
-            let dns: DNS?
-        }
-        struct Volume: Decodable, Sendable { let id: UUID }
-        let service: Service
-        let config: Config?
-        let deployment: Deployment?
-        let domains: [Domain]?
-        let volumes: [Volume]?
-        let attention: [ProjAttention]?
-        let asleep: Bool?
-        let idle: Bool?
-        var id: UUID { service.id }
-
-        var icon: ServiceIcon {
-            ServiceIcon(kind: service.kind, template: service.template, icon: service.icon, sourceType: config?.source?.type,
-                        repo: config?.source?.repo, image: config?.source?.image, size: 24)
-        }
-    }
-    let services: [Item]
-}
-
 /// Something in a service that works but needs a person (experience.md, "Attention").
 struct ProjAttention: Decodable, Sendable, Hashable {
     let kind: String
@@ -157,10 +103,6 @@ extension APIClient {
     /// The project's environments as they are now, previews included.
     func projDetail(_ projectID: UUID) async throws -> ProjDetail {
         try await get("/projects/\(projectID.uuidString)")
-    }
-
-    func projCanvas(_ context: ProjectContext) async throws -> ProjCanvas {
-        try await get("/projects/\(context.project.id.uuidString)/canvas", query: context.query)
     }
 }
 

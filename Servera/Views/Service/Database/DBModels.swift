@@ -49,9 +49,6 @@ struct DBRowsPage: Decodable, Sendable {
     let cut: [[Int]]?
     let total: Int64
     let exact: Bool
-
-    /// The cells shortened to 2,000 characters, as "row:column".
-    var cutCells: Set<String> { Set((cut ?? []).compactMap { $0.count == 2 ? "\($0[0]):\($0[1])" : nil }) }
 }
 
 /// A condition on a column, as the rows endpoint reads it.
@@ -66,7 +63,6 @@ struct DBFilter: Codable, Sendable, Hashable {
     ]
 
     var label: String { Self.ops.first { $0.op == op }?.label ?? op }
-    var takesValue: Bool { Self.ops.first { $0.op == op }?.value ?? true }
 }
 
 /// A staged change to a row: an update or delete by its key, or a new row.

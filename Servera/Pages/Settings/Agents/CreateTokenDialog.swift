@@ -53,7 +53,7 @@ struct CreateTokenDialog: View {
                 if let failure { Problem(failure, pane: "agents") }
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Create", .primary) { await create() }.disabled(typed.isEmpty || only?.isEmpty == true).keyboardShortcut(.defaultAction)
         }
     }

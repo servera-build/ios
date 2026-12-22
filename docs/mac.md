@@ -1,26 +1,27 @@
 # Servera for Mac
 
-A native macOS app (SwiftUI on macOS, not Mac Catalyst) built from the iPhone app's code: the
-`ServeraMac` target in `project.yml`. It does what the iPhone app does, in a Mac window; what the
-web dashboard has beyond that is listed in [mac-parity.md](mac-parity.md).
+A native macOS app (SwiftUI on macOS, not Mac Catalyst): the `ServeraMac` target in `project.yml`. It
+is the same product as the dashboard and the iPhone app, from the same pages ([design.md](design.md));
+this page holds what only a Mac has.
 
 Requires macOS 26 or later. Bundle identifier `build.servera.mac`, distributed outside the App Store
 as a Developer ID–signed, notarized disk image.
 
 ## How it is put together
 
-- **Shared code.** The target compiles `Servera/` and `Shared/` as the iPhone app does, minus the
-  iPhone's entry (`App/ServeraApp.swift`) and Live Activities (`Model/DeployActivities.swift`). Every
-  page, the bar and the kit are in there, once for both ([design.md](design.md)); they adapt to the
-  width of the window, and `#if os(macOS)` is only for what is the system's own.
-- **`Mac/App/`** is the app: its scenes (the main window, a window for one place, the menu bar item),
-  links and notifications, updates. **`Mac/Frame/`** is its windows, menus and keys.
-- **`Mac/Entrance/`** is the first minute and a first run on this Mac.
-- **`Mac/Views/`** holds the menu bar's menu and what is seen while a folder is dragged and dropped.
-- **`Mac/Compat/`** says in AppKit's words the UIKit names the shared code uses, and holds the key and
-  scroll monitors.
-- **`Mac/Design/`** is what is left of the design before: controls and overlays some of the Mac's own
-  views still draw with. Nothing new uses it.
+- **Shared code.** The target compiles `Servera/` and `Shared/` whole, but for the iPhone's app entry
+  (`App/ServeraApp.swift`) and Live Activities (`Model/DeployActivities.swift`). Every page is written
+  once; `#if os(macOS)` and `#if os(iOS)` stand only round what the system itself does differently.
+- **`Mac/App/`** is the app: its scenes, what a launch, a link and a notification do, updates, and the
+  arguments of a development build.
+- **`Mac/Frame/`** is what a window adds to the shared frame (`Servera/Frame/`): which window is in
+  front, the menu bar and its keys, Open Link.
+- **`Mac/Shell/`** and **`Mac/Screens/`** choose what a window shows: the entrance, an installation, or
+  why the one on this Mac does not answer.
+- **`Mac/Entrance/`** is the first run ([design.md](design.md#the-entrance)).
+- **`Mac/Views/`** holds the menu bar's item and the folder that is dropped on a window.
+- **`Mac/Design/`** and **`Mac/Compat/`** are what those are drawn with, and the few UIKit names the
+  shared code uses, in AppKit's words.
 - **`Mac/Model/LiveNotifier.swift`** asks each paired installation every 20 seconds what needs someone
   and how its projects are. It feeds the menu bar, and for an installation whose notifications are not
   on (below) it posts a local notification when a deploy goes live, fails or is held back, or a service is
@@ -30,7 +31,21 @@ as a Developer ID–signed, notarized disk image.
 - **Notifications** come as the iPhone's do (ADR 0077, and 0082 in the main repository): through
   the relay, sealed to a key only this Mac holds, delivered by Apple even while the app is closed.
   `ServeraMacNotifications` (`build.servera.mac.notifications`) opens them and puts them in the app's
-  words (`Shared/PushWords.swift`).
+  words (`Shared/PushWords.swift`). Settings → Notifications has the switch for this Mac first; **What
+  it gets** lists the installation's catalog with a switch for each kind and a test. macOS is asked for
+  permission when the switch goes on.
+
+Four Mac rules worth knowing before changing the frame:
+
+- **Menus read the window in front when they run.** SwiftUI keeps a menu item's action from the
+  render that made it. Each window tells `MacWindows` (`Mac/Frame/MacWindows.swift`) its route, session
+  and models, and the commands ask it for the key window's. Focused values only make the words change.
+- **Nothing is presented from a toolbar item.** A sheet attached to one never shows. The bar's parts set
+  what is asked on the `Route`, and the frame shows it over the page (`FrameDialogs`).
+- **A toolbar drops what does not fit,** and it is always the last item: how everything is, and the
+  person. So the names on the left take only what the others leave, worked out before the bar is laid
+  out (`BarRoom`), and the bar is made anew where a window passes one of its widths: a toolbar item
+  keeps the size it was made with.
 - **Links go to the main window in front.** The scenes take no external events
   (`handlesExternalEvents(matching: [])`); the app delegate hands every URL to `MacLinks`, which
   opens a main window when none is open, and only the front one follows it.
@@ -122,7 +137,7 @@ The Mac pairs with an installation as a phone does (ADR 0075), in one step: the 
 email and password (and the two-step code) start a session; the session asks for a pairing code, as
 the dashboard's Account → Phones → Connect does; the code becomes the Mac's device token, kept in
 the Keychain; the session ends. The password is never stored. A pasted `servera://pair` link works
-too, as does Try the Demo. Unpair from the account menu at the foot of the sidebar or from Settings → This Mac.
+too, as does Try the Demo. Sign Out is in the menu of the person, at the end of the bar.
 
 ## Building and running
 
@@ -136,14 +151,10 @@ Every configuration signs with the team's Developer ID certificate, so a develop
 release read the same Keychain items. A development installation answers on
 `http://servera.localhost`, which the app allows without TLS.
 
-A Debug build takes launch arguments to open a place without a pointer, for screenshots and checks
-(`Mac/App/MacDebug.swift`): `-macSignIn "url|email|password"`, `-macNav projects|servers|agents|project:<name>`,
-`-macSection`, `-openLink servera://open?…`, `-macAppearance dark|light`, `-macSize 900x600`,
-`-macSettings <pane>|thisMac`, `-macPalette add|all`, `-macNewProject YES|compose`, `-macEnvSheet new|sync`,
-`-macCompose "<yaml with \n>"`, `-demo YES`. For side-by-side checks with the dashboard,
-`-macStore <name>` keeps the run's installations apart from other development builds and
-`-macIgnoreMouse YES` lets the real pointer pass, so captures show no hover; `-openLink` also takes a
-dashboard address of a paired installation (`http://localhost:8080/projects/<id>?service=<id>`).
+A Debug build takes launch arguments to open a place without a pointer, for screenshots and checks:
+the shared ones are in [design.md](design.md#looking-at-it), the Mac's own at the top of
+`Mac/App/MacDebug.swift`. `-macStore <name>` keeps the run's installations apart from other development
+builds.
 
 ### UI tests
 

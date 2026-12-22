@@ -31,7 +31,7 @@ struct NewEnvironmentDialog: View {
             }
             .onChange(of: name) { problem = nil }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Create", .primary) { await create() }.disabled(trimmed.isEmpty)
         }
     }
@@ -65,7 +65,7 @@ struct RenameEnvironmentDialog: View {
             .onChange(of: name) { problem = nil }
             .onAppear { name = environment.name }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Rename", .primary) { await rename() }.disabled(trimmed.isEmpty)
         }
     }

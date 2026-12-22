@@ -15,7 +15,7 @@ struct OpenLinkDialog: View {
                 Field("Address", text: $text, prompt: "https://servera.example.com/projects/…", mono: true, wrong: failure != nil, focusesFirst: true, submit: open)
             }
         } footer: {
-            Button("Cancel") { dismiss() }.buttonStyle(.pill(.secondary)).keyboardShortcut(.cancelAction)
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             Button("Open", action: open).buttonStyle(.pill(.primary)).keyboardShortcut(.defaultAction).disabled(address?.scheme == nil)
         }
         .onAppear {

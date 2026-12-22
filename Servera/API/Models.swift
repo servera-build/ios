@@ -146,6 +146,8 @@ struct CanvasService: Decodable, Sendable, Identifiable {
     private(set) var settingsChanged: Bool?
     private(set) var variablesChanged: Bool?
     private(set) var changes: Int?
+    /// The newest deployment failed with just what waits: as it is, it would fail again.
+    private(set) var justFailed: Bool?
     /// What works but needs a person (a domain not pointing here, a reference that resolves to nothing).
     let attention: [ProjAttention]?
     /// Who to sign in as the first time, where the template made an account.
@@ -186,7 +188,7 @@ struct CanvasService: Decodable, Sendable, Identifiable {
         if let deployment, deployment.status != .removed { item.next = d } else { item.deployment = d }
         item.state?.doing = d.status.rawValue
         // An older one deployed again takes only some of the changes; which, the server says.
-        if d.trigger != "redeploy", d.trigger != "rollback" { (item.settingsChanged, item.variablesChanged, item.changes) = (false, false, 0) }
+        if d.trigger != "redeploy", d.trigger != "rollback" { (item.settingsChanged, item.variablesChanged, item.changes, item.justFailed) = (false, false, 0, false) }
         return item
     }
 }

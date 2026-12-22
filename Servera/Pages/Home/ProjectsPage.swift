@@ -146,7 +146,7 @@ private struct ProjectTile: View {
                 .overlay(alignment: .trailing) { if hovered, project.favorite != true { star.background(.bg, in: .circle).offset(x: 28).transition(.opacity) } }
             if project.favorite == true { star }
             Spacer(minLength: 0)
-            if says, let text = note.text { Text(text).type(.caption).foregroundStyle(note.tone.ink).lineLimit(1) }
+            if says, let text = note.text { Text(text).type(.caption).foregroundStyle(note.tone.ink).lineLimit(1).opacity(model.away ? 0 : 1) }
             Dot(note.tone, busy: note.busy)
         }
     }

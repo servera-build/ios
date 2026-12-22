@@ -60,7 +60,7 @@ struct DomainDetails: View {
             if byCloudflare {
                 WorkButton("Set Up with Cloudflare", .primary) { await readPlan() }
             } else {
-                WorkButton("Done", .primary) { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.modifier(MainDialogButton(leaves: true))
             }
         }
     }

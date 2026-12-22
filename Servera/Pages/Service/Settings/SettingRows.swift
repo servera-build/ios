@@ -752,12 +752,12 @@ struct SettingForm<Fields: View>: View {
                         .padding(.leading, wide ? -8 : 0)
                         .disabled(busy)
                 }
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
                 WorkButton(submit, .primary) { await attempt(save) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!ready || busy)
             } else {
-                Button("Done") { dismiss() }.dialogButton().keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.dialogButton(leaves: true).keyboardShortcut(.defaultAction)
             }
         }
     }

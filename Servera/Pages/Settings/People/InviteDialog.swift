@@ -31,7 +31,7 @@ struct InviteDialog: View {
                 }
             } footer: {
                 ShareLink(item: address) { Text("Share…") }.dialogButton()
-                Button("Done") { dismiss() }.modifier(MainDialogButton())
+                Button("Done") { dismiss() }.modifier(MainDialogButton(leaves: true))
             }
             .dialogStep()
         } else {
@@ -62,7 +62,7 @@ struct InviteDialog: View {
                 if let failure { Problem(failure, pane: "people") }
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Invite", .primary) { await invite() }.disabled(typed.isEmpty).keyboardShortcut(.defaultAction)
         }
     }

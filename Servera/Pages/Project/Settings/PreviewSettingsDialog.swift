@@ -63,7 +63,7 @@ struct PreviewSettingsDialog: View {
             }
             .scrollsInDialog()
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Save", .primary) { try await save() }
         }
         .task(id: base) { await readDatabases() }

@@ -23,6 +23,9 @@ struct StateControl: View {
                 } else if trouble, let count = model.needs?.count {
                     // Where there is little room the dot says that all is well; a number says how many need someone.
                     Text(verbatim: "\(count)").contentTransition(.numericText())
+                } else if model.needsUnanswered {
+                    // That nobody can say has its words everywhere.
+                    Text(word.label)
                 }
             }
             .type(.body, .medium)

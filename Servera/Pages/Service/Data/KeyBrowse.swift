@@ -405,7 +405,7 @@ private struct AddKey: View {
             .textInputAutocapitalization(.never)
             #endif
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Add", .primary) {
                 failure = nil
                 do { try await keys.create(name, type, first, ttl: Expiry.ms(amount, unit)) } catch { return failure = Refusal(error.localizedDescription).text }
@@ -439,7 +439,7 @@ private struct SetExpiry: View {
             Expiry(amount: $amount, unit: $unit)
             if let failure { Trouble(failure).padding(.top, 16) }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Set", .primary) {
                 failure = nil
                 do { try await keys.write("expire", key.hex, ttl: Expiry.ms(amount, unit)) } catch { return failure = Refusal(error.localizedDescription).text }

@@ -12,9 +12,24 @@ struct BarPath: View {
     @Environment(InstallationModel.self) private var model
     @Environment(\.isWide) private var wide
     @Environment(\.isTight) private var tight
+    #if os(macOS)
+    @Environment(Session.self) private var session
+    @Environment(\.barWidth) private var barWidth
+    #endif
 
     var body: some View {
-        HStack(spacing: 2) {
+        #if os(macOS)
+        let room = BarRoom.path(in: barWidth, words: Places(place, route: route, session: session, model: model)?.words.map(\.label) ?? [], saysMore: model.needsUnanswered)
+        // Three names in less than this would each be a letter or two.
+        let short = tight || room < 340 && place.distance == 2 && place.project.map { model.open($0).environments.count > 1 } == true
+        AtMost(width: room) { names(short: short) }.environment(\.isTight, short)
+        #else
+        names(short: tight)
+        #endif
+    }
+
+    private func names(short tight: Bool) -> some View {
+        PathRow {
             // In a small window the arrow stands for the names that have no room, as on a phone.
             if tight, place.page == nil, place.distance == 2 { backButton } else if wide { markButton } else if place.fartherOnPhone != nil { backButton } else { mark }
             if place.page != nil {
@@ -39,21 +54,6 @@ struct BarPath: View {
             }
         }
         .lineLimit(1)
-        .environment(\.pathRoom, room)
-    }
-
-    /// How wide a name may be, beside the places and what is always at hand.
-    private var room: CGFloat {
-        if !tight { return 220 }
-        // A function has a place more than anything else.
-        if place.distance == 2 { return isFunction ? 88 : 104 }
-        guard let project = place.project else { return 200 }
-        return model.open(project).environments.count > 1 ? 116 : 180
-    }
-
-    private var isFunction: Bool {
-        guard let project = place.project, let item = model.open(project).item(place.service) else { return false }
-        return ServicePlace.of(item).contains(.code)
     }
 
     /// A phone's page of its own inside a place says what it is; the arrow before it leads back.
@@ -83,7 +83,7 @@ struct BarPath: View {
     }
 
     private var backButton: some View {
-        Button { if tight { route.farther() } else if let place = place.fartherOnPhone { route.go(to: place) } } label: {
+        Button { if wide { route.farther() } else if let place = place.fartherOnPhone { route.go(to: place) } } label: {
             Icon(.chevronLeft, size: 22).foregroundStyle(.fg).frame(width: 36, height: Size.target)
         }
         .buttonStyle(QuietRound())
@@ -101,9 +101,12 @@ struct PathLabel: View {
     /// Something new waits in its menu.
     var news = false
     var image: AnyView?
-    @Environment(\.pathRoom) private var room
+    /// In small words under the name: the environment, where the path has no room for it.
+    var under: String?
+    @Environment(\.isTight) private var tight
 
-    init(_ text: String, leads: Bool = false, menu: Bool = false, news: Bool = false, image: AnyView? = nil) {
+    init(_ text: String, leads: Bool = false, menu: Bool = false, news: Bool = false, image: AnyView? = nil, under: String? = nil) {
+        self.under = under
         self.text = text
         self.leads = leads
         self.menu = menu
@@ -112,37 +115,149 @@ struct PathLabel: View {
     }
 
     var body: some View {
-        #if os(macOS)
-        // The window's bar takes an item as wide as it is and drops what does not fit.
-        label.frame(maxWidth: room, alignment: .leading).fixedSize(horizontal: true, vertical: false).contentShape(.capsule)
-        #else
-        // A long name gives way to what stands beside it.
-        ViewThatFits(in: .horizontal) {
-            label.fixedSize(horizontal: true, vertical: false)
-            label
+        AtMost(width: 220) {
+            // With little room the arrow goes before the name does.
+            if menu, tight {
+                ViewThatFits(in: .horizontal) {
+                    label(arrow: true)
+                    label(arrow: false)
+                }
+            } else { label(arrow: menu) }
         }
         .contentShape(.capsule)
-        #endif
     }
 
-    private var label: some View {
+    private func label(arrow: Bool) -> some View {
         HStack(spacing: 6) {
             image
-            Text(text).type(.lead, leads ? .regular : .semibold).lineLimit(1).truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(text).type(.lead, leads ? .regular : .semibold).truncationMode(.middle)
+                if let under { Text(under).type(.micro).foregroundStyle(.fgMuted) }
+            }
+            .lineLimit(1)
             if news { Circle().fill(.fg).frame(width: 6, height: 6).accessibilityLabel("Invitation") }
-            if menu { Icon(.chevronDown, size: 14).foregroundStyle(.fgSubtle) }
+            if arrow { Icon(.chevronDown, size: 14).foregroundStyle(.fgSubtle) }
         }
         .foregroundStyle(leads ? .fgMuted : .fg)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, tight ? 6 : 10)
         .frame(height: 36)
     }
 }
 
+/// As wide as its words are, up to a width; with less room than that, they give way.
+private struct AtMost: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(most(proposal)) ?? .zero
+    }
+
+    private func most(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: min(proposal.width ?? .infinity, width), height: proposal.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        // What it was measured with: a row that is offered just what it took shares it out otherwise and cuts a name.
+        subviews.first?.place(at: bounds.origin, proposal: most(proposal))
+    }
+}
+
+/// The names of the path beside each other. Where they have less room than they want, the long ones give
+/// way and the short ones stay whole.
+struct PathRow: Layout {
+    private static let gap: CGFloat = 2
+
+    static func share(_ room: CGFloat, among wanted: [CGFloat]) -> [CGFloat] {
+        var left = room, open = wanted.count, most = CGFloat.infinity
+        for width in wanted.sorted() {
+            if width * CGFloat(open) > left { most = max(0, left / CGFloat(open)); break }
+            left -= width
+            open -= 1
+        }
+        return wanted.map { min($0, most) }
+    }
+
+    private func widths(_ proposal: ProposedViewSize, _ subviews: Subviews) -> [CGFloat] {
+        let room = (proposal.width ?? .infinity) - Self.gap * CGFloat(max(0, subviews.count - 1))
+        return Self.share(room, among: subviews.map { $0.sizeThatFits(.unspecified).width })
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let widths = widths(proposal, subviews)
+        let height = zip(subviews, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: proposal.height)).height }.max() ?? 0
+        return CGSize(width: widths.reduce(0, +) + Self.gap * CGFloat(max(0, widths.count - 1)), height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (view, width) in zip(subviews, widths(proposal, subviews)) {
+            view.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + Self.gap
+        }
+    }
+}
+
+/// The path, the places and the actions on one line that is never wider than its room: the places stand
+/// in the middle for as long as the path has room beside them, then the path gives way, then they scroll.
+struct BarLayout: Layout {
+    var gap: CGFloat = 8
+    /// The least the path keeps.
+    static let leastPath: CGFloat = 140
+
+    /// Where the places start, how wide they are, and how wide the path is.
+    static func fit(_ width: CGFloat, path: CGFloat, places: CGFloat, actions: CGFloat, gap: CGFloat) -> (path: CGFloat, places: ClosedRange<CGFloat>) {
+        let end = max(0, width - actions - gap)
+        let places = min(places, max(0, end - gap - min(path, leastPath)))
+        let path = min(path, max(0, end - gap - places))
+        let start = max(path + gap, min((width - places) / 2, end - places))
+        return (path, start...(start + places))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let ideal = sizes.reduce(0) { $0 + $1.width } + gap * CGFloat(max(0, sizes.count - 1))
+        return CGSize(width: proposal.replacingUnspecifiedDimensions(by: CGSize(width: ideal, height: 0)).width, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let fit = Self.fit(bounds.width, path: ideal[0], places: ideal[1], actions: ideal[2], gap: gap)
+        let place = { (view: LayoutSubview, x: CGFloat, width: CGFloat) in
+            view.place(at: CGPoint(x: bounds.minX + x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: bounds.height))
+        }
+        place(subviews[0], 0, fit.path)
+        place(subviews[1], fit.places.lowerBound, fit.places.upperBound - fit.places.lowerBound)
+        place(subviews[2], bounds.width - ideal[2], ideal[2])
+    }
+}
+
+#if os(macOS)
+/// A Mac's toolbar drops an item for which there is no room: Search, how everything is, the person. So
+/// the path takes only what the others leave, worked out before anything is laid out.
+enum BarRoom {
+    /// The widths at which the bar is made anew. Between them it keeps what fits the narrower one.
+    static let steps: [CGFloat] = [800, 950, Size.roomy, 1300, 1500]
+
+    static func step(_ width: CGFloat) -> CGFloat { steps.last { $0 <= width } ?? steps[0] }
+
+    static func path(in width: CGFloat, words: [String], saysMore: Bool = false) -> CGFloat {
+        let tight = width < Size.roomy, air = PlaceWords.air(words.count, tight: tight)
+        let font = NSFont.systemFont(ofSize: TypeStep.body.points, weight: .medium)
+        let places = words.reduce(0) { $0 + ceil(($1 as NSString).size(withAttributes: [.font: font]).width) + 2 * air }
+        // The window's own buttons, the actions with the longest the state may say, and what the toolbar keeps between them.
+        return width - 92 - places - (!tight ? 242 : saysMore ? 214 : 174) - 10
+    }
+}
+#endif
+
 extension EnvironmentValues {
     /// A laptop's page in a small window: the bar says less, so that all of it stays there.
     @Entry var isTight = false
-    /// The most a name of the path may take.
-    @Entry var pathRoom: CGFloat = 220
+    #if os(macOS)
+    /// The least the window's bar is wide until it is measured again.
+    @Entry var barWidth = BarRoom.steps[0]
+    #endif
 }
 
 /// Between two names of the path.
@@ -168,8 +283,56 @@ struct PlaceWords: View {
     let choose: (String) -> Void
     @Namespace private var space
     @Environment(\.isTight) private var tight
+    /// There are more words past an end of the row.
+    @State private var more = (before: false, after: false)
 
     var body: some View {
+        rows
+            .padding(floats ? 4 : 0)
+            .id(level)
+            .transition(.opacity.animation(.surface))
+            .sensoryFeedback(.selection, trigger: current)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Places")
+    }
+
+    /// Where there is little room the words give up air, and then they scroll.
+    @ViewBuilder
+    private var rows: some View {
+        #if os(macOS)
+        row(air: Self.air(words.count, tight: tight))
+        #else
+        ViewThatFits(in: .horizontal) {
+            row(air: floats ? 10 : tight ? 8 : 12)
+            row(air: floats ? 7 : 6)
+            row(air: 5)
+            scrolling
+        }
+        #endif
+    }
+
+    static func air(_ words: Int, tight: Bool) -> CGFloat { !tight ? 12 : words > 5 ? 5 : 8 }
+
+    private var scrolling: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) { row(air: 9) }
+                .scrollIndicators(.never)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .onScrollGeometryChange(for: [Bool].self) { [$0.visibleRect.minX > 1, $0.visibleRect.maxX < $0.contentSize.width - 1] } action: { more = ($1[0], $1[1]) }
+                .mask {
+                    HStack(spacing: 0) {
+                        LinearGradient(colors: [.black.opacity(more.before ? 0 : 1), .black], startPoint: .leading, endPoint: .trailing).frame(width: 24)
+                        Rectangle()
+                        LinearGradient(colors: [.black, .black.opacity(more.after ? 0 : 1)], startPoint: .leading, endPoint: .trailing).frame(width: 24)
+                    }
+                }
+                .clipShape(.capsule)
+                .fixedSize(horizontal: false, vertical: true)
+                .onChange(of: current, initial: true) { withAnimation(.panel) { reader.scrollTo(current, anchor: .center) } }
+        }
+    }
+
+    private func row(air: CGFloat) -> some View {
         HStack(spacing: 0) {
             ForEach(words) { word in
                 let on = word.id == current
@@ -179,7 +342,7 @@ struct PlaceWords: View {
                         .foregroundStyle(on ? .fg : .fgMuted)
                         .lineLimit(1)
                         .fixedSize()
-                        .padding(.horizontal, floats ? (words.count > 5 ? 5 : words.count > 4 ? 8 : 10) : !tight ? 12 : words.count > 5 ? 5 : 8)
+                        .padding(.horizontal, air)
                         .frame(height: floats ? 40 : 36)
                         .background {
                             if on {
@@ -198,13 +361,7 @@ struct PlaceWords: View {
                 #endif
             }
         }
-        .padding(floats ? 4 : 0)
         .animation(.panel, value: current)
-        .id(level)
-        .transition(.opacity.animation(.surface))
-        .sensoryFeedback(.selection, trigger: current)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Places")
     }
 }
 
@@ -233,6 +390,8 @@ struct Places {
             } else {
                 return nil
             }
+            // The one place there is needs no word.
+            guard places.count > 1 else { return nil }
             words = places.map { .init(id: $0.rawValue, label: place.volume != nil && $0 == .overview ? "Usage" : $0.label) }
             current = (places.contains(place.servicePlace) ? place.servicePlace : .overview).rawValue
             level = place.near
@@ -283,11 +442,22 @@ struct BarPlaces: View {
 struct BarActions: View {
     let place: Place
     @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
+    @Environment(InstallationModel.self) private var model
+    @Environment(\.isWide) private var wide
+    @Environment(\.isTight) private var tight
+    /// While nobody answers there is nothing to add to, and its room goes to the words that say so.
+    private var waits: Bool { (tight || !wide) && model.needsUnanswered }
 
     var body: some View {
         HStack(spacing: Size.target > 40 ? 0 : 2) {
             BarButton(.search, "Search", keys: "⌘K") { route.searching = true }
-            BarButton(.plus, place.project == nil ? "New Project" : "Add", keys: place.project == nil ? "⇧⌘N" : "⌘N") { route.add() }
+            if !waits, AddSurface.mayAdd(place.project.map(model.open), session, model) {
+                BarButton(.plus, place.project == nil ? "New Project" : "Add", keys: place.project == nil ? "⇧⌘N" : "⌘N") { route.add() }
+                    // Until it is known who is here, only its room.
+                    .opacity(session.user == nil ? 0 : 1)
+                    .disabled(session.user == nil)
+            }
             StateControl()
             AccountMenu()
         }
@@ -303,6 +473,7 @@ struct BarButton: View {
     let label: String
     var keys: String?
     let action: () -> Void
+    @State private var hovered = false
 
     init(_ icon: Icons, _ label: String, keys: String? = nil, action: @escaping () -> Void) {
         self.icon = icon
@@ -313,10 +484,12 @@ struct BarButton: View {
 
     var body: some View {
         Button(action: action) {
-            Icon(icon, size: Size.target > 40 ? 20 : 18).foregroundStyle(.fg).frame(width: 36, height: 36)
+            Icon(icon, size: Size.target > 40 ? 20 : 18).foregroundStyle(hovered ? .fg : .fgMuted).frame(width: 36, height: 36)
                 .padding(.vertical, (Size.target - 36) / 2)
         }
         .buttonStyle(QuietRound())
+        .onHover { hovered = $0 }
+        .animation(.press, value: hovered)
         .accessibilityLabel(label)
         .accessibilityIdentifier("bar-\(label.lowercased().replacing(" ", with: "-"))")
         #if os(macOS)

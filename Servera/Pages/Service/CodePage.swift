@@ -428,7 +428,7 @@ private struct CodeName: View {
                     .accessibilityIdentifier("file-name")
             }
         } footer: {
-            Button("Cancel") { dismiss() }.buttonStyle(.pill(.ghost)).dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             Button(from == nil ? "Add File" : "Rename", action: go).buttonStyle(.pill(.primary)).dialogButton().disabled(!ready)
         }
     }

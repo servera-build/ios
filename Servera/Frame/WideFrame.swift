@@ -4,7 +4,10 @@ import SwiftUI
 struct WideFrame: View {
     @Environment(Route.self) private var route
     @Environment(InstallationModel.self) private var model
+    #if os(macOS)
+    @Environment(\.barWidth) private var barWidth
     @Environment(\.isTight) private var tight
+    #endif
 
     var body: some View {
         let place = route.place
@@ -28,15 +31,17 @@ struct WideFrame: View {
         #if os(macOS)
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        // The window measures an item when it comes: with other room, other items.
-        .toolbar { if tight { bar(place) } else { bar(place) } }
+        // The window measures an item when it comes: with other room, or more to say, other items.
+        .toolbar { if tight, model.needsUnanswered { bars(place) } else { bars(place) } }
         #else
         .safeAreaInset(edge: .top, spacing: 0) {
-            HStack(spacing: 8) {
-                BarPath(place: place).frame(maxWidth: .infinity, alignment: .leading)
+            BarLayout {
+                BarPath(place: place)
                 BarPlaces(place: place)
-                BarActions(place: place).frame(maxWidth: .infinity, alignment: .trailing)
+                BarActions(place: place)
             }
+            // The bar has one height, so its words stop growing where they would leave it.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .padding(.horizontal, 12)
             .frame(height: Size.bar)
             .modifier(WindowControlsRoom())
@@ -45,6 +50,12 @@ struct WideFrame: View {
     }
 
     #if os(macOS)
+    @ToolbarContentBuilder
+    private func bars(_ place: Place) -> some ToolbarContent {
+        if barWidth == BarRoom.steps[0] { bar(place) } else if barWidth == BarRoom.steps[1] { bar(place) } else if barWidth == BarRoom.steps[2] { bar(place) }
+        else if barWidth == BarRoom.steps[3] { bar(place) } else { bar(place) }
+    }
+
     @ToolbarContentBuilder
     private func bar(_ place: Place) -> some ToolbarContent {
         ToolbarItem(placement: .navigation) { BarPath(place: place).fixedSize().modifier(UnderSearch()) }.sharedBackgroundVisibility(.hidden)
@@ -86,15 +97,17 @@ struct HomeStage: View {
     var body: some View {
         let place = route.place
         ZStack {
-            switch place.home {
-            case .projects: ProjectsPage()
-            // On a phone a server is a page above the list, which a swipe uncovers.
-            case .servers: if wide, let server = place.server { ServerPage(server: server) } else { ServersPage() }
-            case .settings: SettingsPage()
+            ZStack {
+                switch place.home {
+                case .projects: ProjectsPage()
+                // On a phone a server is a page above the list, which a swipe uncovers.
+                case .servers: if wide, let server = place.server { ServerPage(server: server) } else { ServersPage() }
+                case .settings: SettingsPage()
+                }
             }
+            .id(place.home)
+            .transition(.opacity)
         }
-        .transition(.opacity)
-        .id(place.home)
         .animation(.surface, value: place.home)
     }
 }
@@ -141,16 +154,18 @@ struct ProjectPlaces: View {
             if project.gone {
                 GoneProject()
             } else {
-                switch place.projectPlace {
-                case .services: MapPage(project: project)
-                case .logs: ProjectLogsPage(project: project)
-                case .health: ProjectHealthPage(project: project)
-                case .settings: ProjectSettingsPage(project: project, pane: place.projectPane)
+                ZStack {
+                    switch place.projectPlace {
+                    case .services: MapPage(project: project)
+                    case .logs: ProjectLogsPage(project: project)
+                    case .health: ProjectHealthPage(project: project)
+                    case .settings: ProjectSettingsPage(project: project, pane: place.projectPane)
+                    }
                 }
+                .id(place.projectPlace)
+                .transition(.opacity)
             }
         }
-        .transition(.opacity)
-        .id(place.projectPlace)
         .animation(.surface, value: place.projectPlace)
     }
 }

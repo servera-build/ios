@@ -270,8 +270,8 @@ struct DeploymentPage: View {
 
     private func state(_ d: Deployment, _ problem: DeployProblem?, _ layout: some Layout) -> some View {
         let word = d.word
-        return TimelineView(.periodic(from: .now, by: word.busy ? 1 : 30)) { time in
-            let aside = word.busy ? Format.stopwatch(time.date.timeIntervalSince(d.runningSince)) : problem == nil || d.status == .crashed ? d.aside : nil
+        return Ticking(every: word.busy ? 1 : 30) { now in
+            let aside = word.busy ? Format.stopwatch(now.timeIntervalSince(d.runningSince)) : problem == nil || d.status == .crashed ? d.aside : nil
             layout {
                 Text(problem?.title ?? word.label).type(.heading, .semibold).foregroundStyle(.fg).contentTransition(.opacity)
                     .fixedSize(horizontal: false, vertical: true)

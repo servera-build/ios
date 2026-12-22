@@ -95,6 +95,7 @@ struct ServiceHead: View {
     let item: CanvasService
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
+    @Environment(InstallationModel.self) private var model
     @Environment(Toasts.self) private var toasts
     /// How many of a serverless function run now, from its gateway (ADR 0067).
     @State private var activity: FnActivity?
@@ -109,11 +110,11 @@ struct ServiceHead: View {
     }
 
     var body: some View {
-        let word = item.condition.word
+        let word = model.away ? Words.service("unknown") : item.condition.word
         StateHead(tone: word.tone, busy: word.busy) {
             Text(word.label).type(.heading, .semibold).foregroundStyle(.fg).contentTransition(.opacity)
         } aside: {
-            TimelineView(.periodic(from: .now, by: word.busy ? 1 : 30)) { time in
+            TimelineView(.periodic(from: .now, by: word.busy ? 1 : model.away ? 5 : 30)) { time in
                 if let aside = aside(word, now: time.date) {
                     let says = Text(aside.says).type(.lead).monospacedDigit().foregroundStyle(.fgMuted)
                     if let open = aside.open { Button(action: open) { says }.buttonStyle(.plain) } else { says.help(aside.exactly ?? "") }
@@ -142,6 +143,7 @@ struct ServiceHead: View {
 
     /// Beside the state: how long it has been so, or what there is to know instead. `open` leads to where it is seen to.
     private func aside(_ word: Word, now: Date) -> (says: String, exactly: String?, open: (() -> Void)?)? {
+        if model.away { return ("Servera last answered \(Format.ago(model.answeredAt, now: now))", nil, nil) }
         let state = item.condition, d = item.deployment
         func held(_ since: Date?) -> (String, String?, (() -> Void)?)? {
             since.map { (Format.ago($0, now: now).replacing(#/ ago$/#, with: ""), "Since \(Format.dateTime($0))", nil) }

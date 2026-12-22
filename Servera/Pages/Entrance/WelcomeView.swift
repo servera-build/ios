@@ -64,7 +64,7 @@ struct WelcomeView: View {
                 DialogFrame("The camera is off", text: "Turn it on for Servera in Settings, or paste the link instead.") {
                     EmptyView()
                 } footer: {
-                    Button("Cancel") { asking = nil }.dialogButton()
+                    Button("Cancel") { asking = nil }.dialogButton(leaves: true)
                     Button("Open Settings") {
                         asking = nil
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }

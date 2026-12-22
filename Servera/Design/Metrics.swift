@@ -33,9 +33,9 @@ enum PageWidth {
 
     var points: CGFloat? {
         switch self {
-        case .column: 720
+        case .column: 656
         case .frame: 912
-        case .wide: 1120
+        case .wide: 1056
         case .full: nil
         }
     }

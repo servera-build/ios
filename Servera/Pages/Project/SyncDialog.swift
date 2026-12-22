@@ -26,7 +26,7 @@ struct SyncDialog: View {
     }
 
     private var source: ProjEnvironment? { sources.first { $0.id == picked } ?? sources.first }
-    private var may: Bool { session.role != "viewer" }
+    private var may: Bool { session.reads(project) }
 
     var body: some View {
         let all = parts ?? [], chosen = source.flatMap { chosenBy[$0.id] } ?? SyncPart.suggested(all)
@@ -36,7 +36,8 @@ struct SyncDialog: View {
             HStack(alignment: .top, spacing: 12) {
                 title.frame(minHeight: 28)
                 Spacer(minLength: 0)
-                IconButton(.x, "Close", size: 20) { dismiss() }.keyboardShortcut(.cancelAction).padding(.top, -6).padding(.trailing, -8)
+                // Where there is something to copy, Cancel closes it.
+                if !may || all.isEmpty { IconButton(.x, "Close", size: 20) { dismiss() }.keyboardShortcut(.cancelAction).padding(.top, -6).padding(.trailing, -8) }
             }
             .padding(.bottom, 20)
             DialogScroll { content(all, chosen: chosen, reading: reading) }
@@ -44,7 +45,7 @@ struct SyncDialog: View {
                 if let refused { Text(refused).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).padding(.top, 16) }
                 DialogActions {
                     Text("Nothing is deployed yet").type(.caption).foregroundStyle(.fgMuted).frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
-                    Button("Cancel") { dismiss() }.dialogButton()
+                    Button("Cancel") { dismiss() }.dialogButton().keyboardShortcut(.cancelAction)
                     WorkButton("Copy \(count == 0 ? "Changes" : Format.plural(count, "Change"))", .primary) { await copy(all, chosen) }
                         .dialogButton()
                         .keyboardShortcut(.defaultAction)
@@ -164,6 +165,7 @@ struct SyncDialog: View {
         do {
             let answer: Answer = try await project.client.call("POST", "/projects/\(project.id.uuidString.lowercased())/environments/sync", body: body)
             dismiss()
+            project.edited.formUnion(taken.compactMap(\.part.service))
             await project.loadServices()
             // On the map the copies show by themselves, as what waits for a deploy; anywhere else it is said.
             if route.place.projectPlace != .services || route.place.service != nil {
@@ -179,7 +181,7 @@ struct SyncDialog: View {
     }
 }
 
-private extension ProjEnvironment {
+extension ProjEnvironment {
     /// In a sentence: a preview by its pull request's number.
     var short: String { preview.map { "#\($0.number)" } ?? name }
 }

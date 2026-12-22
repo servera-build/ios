@@ -17,7 +17,7 @@ struct UpgradeQuestion: View {
                 RedLine(failure)
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Upgrade", .primary) {
                 failure = nil
                 do { try await run(proof) } catch { withAnimation(.surface) { failure = error.localizedDescription.asSentence } }
@@ -94,7 +94,7 @@ struct AutoUpdateDialog: View {
         } footer: {
             // Turning it off is no risk: it asks for nothing.
             if auto != nil { WorkButton("Turn Off", .ghost) { await save(nil) }.modifier(AsideButton()) }
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton(auto == nil ? "Turn On" : "Save", .primary) { await save(hours) }
                 .disabled(proof.password.isEmpty)
                 .keyboardShortcut(.defaultAction)

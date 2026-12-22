@@ -55,7 +55,6 @@ extension APIClient {
 }
 
 extension ServiceContext {
-    var dbPath: String { "/services/\(service.id.uuidString)" }
 }
 
 /// A request left behind (the screen closed, a newer one replaced it): not worth a word.
@@ -77,15 +76,6 @@ enum DBFormat {
     static func count(_ n: Int64) -> String { grouping.string(from: NSNumber(value: n)) ?? "\(n)" }
     static func count(_ n: Int) -> String { count(Int64(n)) }
 
-    /// A compact count: 36.0M, 6.3K.
-    static func compact(_ n: Int64) -> String {
-        let v = Double(n)
-        if abs(v) >= 1e9 { return String(format: "%.1fB", v / 1e9) }
-        if abs(v) >= 1e6 { return String(format: "%.1fM", v / 1e6) }
-        if abs(v) >= 1e4 { return String(format: "%.1fK", v / 1e3) }
-        return count(n)
-    }
-
     /// As lib/format.ts writes bytes: one decimal past bytes ("8.0 KB").
     static func bytes(_ n: Int64) -> String {
         let units = ["B", "KB", "MB", "GB", "TB"]
@@ -105,20 +95,6 @@ enum DBFormat {
         let h = Int((Double(m) / 60).rounded())
         if h < 48 { return "\(h) h" }
         return "\(Int((Double(h) / 24).rounded())) days"
-    }
-
-    /// A value's JSON, indented, when the text is a JSON object or array.
-    static func prettyJSON(_ text: String) -> String? {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (t.hasPrefix("{") && t.hasSuffix("}")) || (t.hasPrefix("[") && t.hasSuffix("]")) else { return nil }
-        return (try? DBJSON.parse(t))?.text(pretty: true)
-    }
-
-    /// Postgres's numeric types and MySQL's.
-    static func isNumeric(_ type: String?) -> Bool {
-        guard let type else { return false }
-        return type.range(of: #"^(smallint|integer|bigint|numeric|real|double precision|decimal|money|int|tinyint|mediumint|float|double)\b"#,
-                          options: .regularExpression) != nil
     }
 
     /// "30 Apr 2034" from "2034-04-30", the same day wherever it is read.

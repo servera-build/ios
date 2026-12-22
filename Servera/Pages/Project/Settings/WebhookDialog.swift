@@ -52,7 +52,7 @@ struct WebhookDialog: View {
             DialogFrame("Copy the Signing Secret", text: "Each request's X-Servera-Signature is made with it. It is not shown again.") {
                 CopyField(secret)
             } footer: {
-                WorkButton("Done", .primary) { dismiss() }
+                Button("Done") { dismiss() }.modifier(MainDialogButton(leaves: true))
             }
             .interactiveDismissDisabled()
         } else {
@@ -72,7 +72,7 @@ struct WebhookDialog: View {
                     Button("Add Header", action: addHeader).buttonStyle(.pill(.ghost)).padding(.leading, -24)
                         .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
                 }
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
                 WorkButton(webhook == nil ? "Add" : "Save", .primary) { await save() }.disabled(webhook == nil && trimmed.isEmpty)
             }
         }

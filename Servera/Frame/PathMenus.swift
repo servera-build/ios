@@ -96,10 +96,14 @@ struct ProjectMenu: View {
     @Environment(InstallationModel.self) private var model
     @Environment(Session.self) private var session
     @Environment(Route.self) private var route
+    @Environment(\.isWide) private var wide
+    @Environment(\.isTight) private var tight
+    private var roomy: Bool { wide && !tight }
 
     var body: some View {
         let this = model.project(project.id)
-        PathMenu(label: PathLabel(name, menu: true, image: (this?.logo).flatMap { $0.isEmpty ? nil : $0 }.map {
+        // Beside an environment, both names give up their arrow where there is little room.
+        PathMenu(label: PathLabel(name, menu: roomy || project.environments.count < 2, image: (this?.logo).flatMap { $0.isEmpty ? nil : $0 }.map {
             AnyView(ProjectLogo(address: $0, installation: model.installation, size: 20))
         }), hint: "Project") {
             Section {
@@ -126,10 +130,13 @@ struct EnvironmentMenu: View {
     @Environment(Session.self) private var session
     @State private var adding = false
     @State private var syncing = false
+    @Environment(\.isWide) private var wide
+    @Environment(\.isTight) private var tight
 
     var body: some View {
+        let roomy = wide && !tight
         let own = project.environments.filter { $0.preview == nil }, previews = project.environments.filter { $0.preview != nil }
-        PathMenu(label: PathLabel(project.environment?.label ?? "", menu: true), hint: "Environment") {
+        PathMenu(label: PathLabel((roomy ? project.environment?.label : project.environment?.short) ?? "", menu: roomy), hint: "Environment") {
             Section { ForEach(own) { row($0) } }
             if !previews.isEmpty { Section("Pull Requests") { ForEach(previews) { row($0) } } }
             Section {
@@ -153,20 +160,26 @@ struct ServiceMenu: View {
     let place: Place
     @Environment(Route.self) private var route
     @Environment(InstallationModel.self) private var model
+    @Environment(\.isWide) private var wide
     @Environment(\.isTight) private var tight
+
+    /// Where the path has no room for the environment, one that is not the usual one stands under the name.
+    private var under: String? {
+        guard !wide || tight, let here = project.environment, here.id != project.opening?.id else { return nil }
+        return here.short
+    }
 
     var body: some View {
         let volume = project.item(volume: place.volume), item = project.item(place.service)
         let preview = model.preview(place.service, in: project.id)
         let name = volume.flatMap { v in v.volumes?.first { $0.id == place.volume }?.name } ?? item?.service.name ?? preview?.name ?? ""
-        // In a small window its room goes to the name.
-        let image = tight ? nil : volume != nil ? AnyView(Icon(.hardDrive, size: 18)) : item.map { AnyView(ServiceIcon($0, size: 20)) } ?? preview.map { AnyView(ServiceIcon($0, size: 20)) }
+        let image = volume != nil ? AnyView(Icon(.hardDrive, size: 18)) : item.map { AnyView(ServiceIcon($0, size: 20)) } ?? preview.map { AnyView(ServiceIcon($0, size: 20)) }
         let others = project.services ?? []
         // Alone in its project, it is only its name.
         if others.count < 2 {
-            PathLabel(name, image: image)
+            PathLabel(name, image: image, under: under)
         } else {
-            PathMenu(label: PathLabel(name, menu: true, image: image), hint: volume == nil ? "Service" : "Volume") {
+            PathMenu(label: PathLabel(name, menu: true, image: image, under: under), hint: volume == nil ? "Service" : "Volume") {
                 ForEach(others.sorted { $0.service.name.localizedStandardCompare($1.service.name) == .orderedAscending }) { other in
                     Toggle(isOn: chosen(volume == nil && other.id == place.service) { route.open(service: other.id, at: route.place.servicePlace) }) {
                         Text(other.service.name)

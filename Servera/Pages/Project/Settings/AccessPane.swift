@@ -156,7 +156,7 @@ private struct TokenDialog: View {
                     if let end = token.expiresAt { Text("Works until \(Format.shortDate(end))").type(.caption).foregroundStyle(.fgMuted) }
                 }
             } footer: {
-                WorkButton("Done", .primary) { dismiss() }
+                Button("Done") { dismiss() }.modifier(MainDialogButton(leaves: true))
             }
             .interactiveDismissDisabled()
         } else {
@@ -177,7 +177,7 @@ private struct TokenDialog: View {
                 }
                 .onChange(of: name) { problem = nil }
             } footer: {
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
                 WorkButton("Create", .primary) { await create() }.disabled(trimmed.isEmpty)
             }
         }

@@ -163,7 +163,7 @@ struct BlockGrid: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width.map { $0.isFinite ? $0 : 1120 } ?? 1120
+        let width = proposal.width.map { $0.isFinite ? $0 : 1056 } ?? 1056
         let all = rows(width, subviews)
         return CGSize(width: width, height: all.reduce(0) { $0 + tall($1, width, subviews) } + CGFloat(max(0, all.count - 1)) * spacing)
     }
@@ -221,7 +221,7 @@ private struct HealthBlockForm: View {
                 FormField("Description") { Field("Description", text: $block.description.limited(500), prompt: "Optional", submit: finish) }
             }
         } footer: {
-            Button("Cancel") { dismiss() }.dialogButton()
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             Button("Save", action: finish).buttonStyle(.pill(.primary)).dialogButton().keyboardShortcut(.defaultAction)
         }
     }

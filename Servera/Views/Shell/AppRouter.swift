@@ -5,5 +5,4 @@ import Observation
 @Observable
 final class AppRouter {
     var asked: SetPane?
-    func openSettings(_ pane: SetPane? = nil) { asked = pane ?? .account }
 }

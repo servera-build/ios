@@ -47,7 +47,7 @@ struct Identified<Content: View>: View {
     var body: some View {
         if gate.closed {
             DialogFrame("Only in the Dashboard", text: "This installation lets nobody but a person signed in to its dashboard change this.") { EmptyView() } footer: {
-                Button("Close") { dismiss() }.dialogButton()
+                Button("Close") { dismiss() }.dialogButton(leaves: true)
                 WorkButton("Open Dashboard", .primary) {
                     openURL(setDashboardURL(session.installation, pane: "backups"))
                     dismiss()
@@ -87,7 +87,7 @@ private struct IdentityQuestion: View {
             }
             .onChange(of: password + code) { failure = nil }
         } footer: {
-            Button("Cancel") { gate.answer(CancellationError()) }.dialogButton().disabled(confirmed)
+            Button("Cancel") { gate.answer(CancellationError()) }.dialogButton(leaves: true).disabled(confirmed)
             WorkButton("Confirm", .primary) {
                 do { try await client.send("POST", "/me/confirm", body: Answer(password: password, code: code.trimmingCharacters(in: .whitespaces))) } catch {
                     failure = error.localizedDescription

@@ -123,7 +123,7 @@ struct ServerMove: View {
                             : "These keep data here. Bring it back, or restore their latest backup on another server.") {
                 if stays { Pane { staying(moved.needsVolumeMove) } }
             } footer: {
-                Button("Done") { dismiss() }.dialogDone()
+                Button("Done") { dismiss() }.modifier(MainDialogButton(leaves: true))
             }
         } else {
             QuestionFrame("Move Services Away From \(node.name)?",
@@ -192,7 +192,7 @@ struct ServerRemove: View {
             : movable ? "Move \(one ? "it" : "them") to another server first."
             : "No other server can take \(one ? "it" : "them") now."
         return DialogFrame("\(node.name) is still in use", text: "\(holds) \(one ? "is" : "are") on it. \(first)") {} footer: {
-            Button(movable ? "Cancel" : "Close") { dismiss() }.dialogButton()
+            Button(movable ? "Cancel" : "Close") { dismiss() }.dialogButton(leaves: true)
             if movable { Button("Move Services…") { withAnimation(.panel) { moving = true } }.dialogDone() }
         }
     }
@@ -236,7 +236,7 @@ struct ServerJoinFrame: View {
         Group {
             if joined {
                 DialogFrame("\(join.node.name) has joined") {} footer: {
-                    Button("Close") { dismiss() }.dialogButton()
+                    Button("Close") { dismiss() }.dialogButton(leaves: true)
                     if !here {
                         Button("Open") {
                             dismiss()
@@ -260,7 +260,7 @@ struct ServerJoinFrame: View {
                     #if os(iOS)
                     ShareLink(item: join.joinCommand) { Text("Share Command") }.dialogButton()
                     #endif
-                    Button("Done") { dismiss() }.dialogButton()
+                    Button("Done") { dismiss() }.dialogButton(leaves: true)
                 }
             }
         }
@@ -342,7 +342,7 @@ struct AddServerDialog: View {
             if let join {
                 ServerJoinFrame(join: join, servers: servers)
             } else if let alone {
-                DialogFrame("Add Server", text: alone) {} footer: { Button("Close") { dismiss() }.dialogButton() }
+                DialogFrame("Add Server", text: alone) {} footer: { Button("Close") { dismiss() }.dialogButton(leaves: true) }
             } else {
                 form
             }
@@ -380,14 +380,14 @@ struct AddServerDialog: View {
             .onChange(of: name) { wrong = nil }
         } footer: {
             if kind != .mac {
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
                 WorkButton("Add", .primary) { try await add() }
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             } else {
                 #if os(macOS)
                 EmptyView()
                 #else
-                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
                 ShareLink(item: URL(string: "https://github.com/servera-build/ios/releases/latest/download/Servera.dmg")!) { Text("Share the Download") }
                     .dialogDone()
                 #endif
