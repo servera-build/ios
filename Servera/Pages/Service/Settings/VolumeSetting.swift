@@ -5,6 +5,7 @@ import SwiftUI
 struct VolumeSetting: View {
     @Environment(ServiceSettings.self) private var settings
     @Environment(Route.self) private var route
+    @Environment(\.dynamicTypeSize) private var type
     @State private var adding = false
 
     var body: some View {
@@ -23,9 +24,12 @@ struct VolumeSetting: View {
         let used = Double(volume.usedBytes ?? 0)
         // The server it is on is known once something was deployed with it.
         let waits = settings.item.deployment != nil && volume.nodeId == nil
-        return SettingRow("Volume", waiting: waits ? "Not deployed yet" : nil, action: volume.id.map { id in { route.open(volume: id) } }) {
-            (Text(volume.mountPath ?? volume.name ?? "").font(.step(.caption, mono: true)) + Text(used > 0 ? " · \(Format.bytes(used))" : "").font(.step(.body)))
-                .foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
+        let path = volume.mountPath ?? volume.name ?? "", size = used > 0 ? " · \(Format.bytes(used))" : "", large = type.isAccessibilitySize
+        return SettingRow("Volume", waiting: waits ? "Not deployed yet" : nil, value: large ? path + size : nil, action: volume.id.map { id in { route.open(volume: id) } }) {
+            if !large {
+                (Text(path).font(.step(.caption, mono: true)) + Text(size).font(.step(.body)))
+                    .foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
+            }
         }
     }
 }

@@ -224,6 +224,7 @@ private struct AddressLine<Trail: View>: View {
     var open: (() -> Void)?
     @ViewBuilder var trail: Trail
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         // They stand at the end of the row, unless it has a second line anyway or its name needs the room.
@@ -239,7 +240,7 @@ private struct AddressLine<Trail: View>: View {
                     }
                 }
                 // Its dialog has all of a very long one.
-                .lineLimit(3)
+                .lineLimit(type.isAccessibilitySize ? nil : 3)
                 .truncationMode(.middle)
                 if let state {
                     (Text(state.label).foregroundStyle(state.tone == .neutral ? .fgMuted : state.tone.ink) + Text(under ? " · \(facts)" : "").foregroundStyle(.fgMuted)).type(.caption)

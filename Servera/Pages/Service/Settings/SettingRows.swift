@@ -290,14 +290,16 @@ struct SettingField: View {
     }
 
     private var field: some View {
-        HStack(alignment: .center, spacing: 0) {
+        // A phone keeps the letters a field began with until it is left.
+        let machine = mono && (focused || !text.wrappedValue.isEmpty)
+        return HStack(alignment: .center, spacing: 0) {
             if let mark { mark.padding(.trailing, 10) }
             TextField(title, text: text, prompt: Text(prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: long ? .vertical : .horizontal)
                 .textFieldStyle(.plain)
                 .labelsHidden()
                 .lineLimit(long ? 1...18 : 1...1)
                 // An empty field is as high as the word that stands for it.
-                .type(mono && !text.wrappedValue.isEmpty ? .caption : .body, mono: mono && !text.wrappedValue.isEmpty)
+                .type(machine ? .caption : .body, mono: machine)
                 .foregroundStyle(.fg)
                 .focused($focused)
                 .onSubmit { focused = false; commit() }
@@ -442,7 +444,8 @@ struct Typing: ViewModifier {
         content
             .autocorrectionDisabled(keys != .name)
             .textInputAutocapitalization(keys == .name ? .sentences : .never)
-            .keyboardType(keys == .number ? .numbersAndPunctuation : .default)
+            // This keyboard leaves two hyphens and straight quotes as they are typed: a command needs them.
+            .keyboardType(keys == .number ? .numbersAndPunctuation : keys == .name ? .default : .asciiCapable)
             .submitLabel(.done)
         #else
         content.autocorrectionDisabled()
