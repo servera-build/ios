@@ -1,0 +1,119 @@
+import Foundation
+
+// What Add reads from the API, named as the OpenAPI document names it.
+
+/// A database the installation runs (GET /templates).
+struct AddDatabase: Decodable, Sendable, Hashable {
+    let key: String
+    let name: String
+    var icon: String?
+    var image: String?
+    var license: String?
+    var versions: [String]?
+}
+
+/// A ready-made app with its databases (GET /stacks).
+struct AddTemplate: Decodable, Sendable, Hashable {
+    let key: String
+    let name: String
+    var description: String
+    var category: String
+    var icon: String?
+    var license: String?
+    var website: String?
+}
+
+/// A repository the workspace's Git accounts can deploy (GET /git/repos).
+struct AddRepo: Decodable, Sendable, Hashable {
+    let fullName: String
+    var defaultBranch: String?
+    var cloneUrl: String?
+    var pushedAt: Date?
+    var provider: String?
+    var connection: String?
+
+    var host: AddProvider { provider.flatMap(AddProvider.init) ?? .github }
+    /// What it becomes in a service's source: GitHub's owner/name, or the address.
+    var source: String { host == .github ? fullName : cloneUrl ?? fullName }
+}
+
+/// A language functions are written in (GET /functions/runtimes).
+struct AddRuntime: Decodable, Sendable, Hashable {
+    let key: String
+    let name: String
+    var version: String?
+    var entry: String?
+}
+
+/// Everything there is to add by name.
+struct AddCatalogue: Sendable {
+    var databases: [AddDatabase] = []
+    var templates: [AddTemplate] = []
+    var repos: [AddRepo] = []
+    var runtimes: [AddRuntime] = []
+}
+
+/// The installation's GitHub App, for its administrator (GET /github).
+struct AddGitHub: Decodable, Sendable {
+    struct App: Decodable, Sendable { var `public`: Bool?; var advancedUrl: String? }
+    struct Account: Decodable, Sendable { let account: String }
+    struct Shared: Decodable, Sendable { let id: UUID; var accounts: [String]? }
+    var configured: Bool?
+    var app: App?
+    var installations: [Account]?
+    var workspaces: [Shared]?
+}
+
+/// What is in a repository (GET /git/tree); an older installation does not say its apps.
+struct AddTree: Decodable, Sendable {
+    struct Folder: Decodable, Sendable { let path: String; let extensions: [String]? }
+    var folders: [Folder]?
+    var apps: [String]?
+}
+
+/// A Compose file as the server reads it (POST /compose/preview).
+struct AddComposePreview: Decodable, Sendable {
+    struct Plan: Decodable, Sendable {
+        struct Service: Decodable, Sendable { let name: String; var managed: Bool?; var database: String? }
+        struct Variable: Decodable, Sendable { let name: String; var required: Bool? }
+        var services: [Service]
+        var variables: [Variable]?
+        /// How many values the file leaves for a person to fill in.
+        var toFill: Int { (variables ?? []).filter { $0.required == true }.count }
+    }
+    let content: String
+    let plan: Plan
+}
+
+struct AddComposeFile: Codable, Sendable, Hashable {
+    var content: String?
+    var url: String?
+    var projectId: UUID?
+}
+
+/// One service to make (POST /projects/{id}/services).
+struct AddNewService: Encodable, Sendable {
+    struct Source: Encodable, Sendable {
+        let type: String
+        var repo: String?
+        var branch: String?
+        var rootDir: String?
+        var image: String?
+        var runtime: String?
+        let autoDeploy: Bool
+    }
+    var name: String
+    var source: Source?
+    var template: String?
+    var version: String?
+    var starter: String?
+    var canvasX: Double?
+    var canvasY: Double?
+}
+
+/// Something that is read elsewhere: there, on its way, or why it is not.
+struct AddReading<T: Sendable>: Sendable {
+    var data: T?
+    var error: String?
+    var pending: Bool { data == nil && error == nil }
+}
