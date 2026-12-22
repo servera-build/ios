@@ -115,6 +115,9 @@ enum MacQuiet {
         swap(NSWindow.self, #selector(getter: NSWindow.isMainWindow), #selector(getter: NSWindow.quietIsMain))
         swap(NSWindow.self, #selector(NSWindow.makeKeyAndOrderFront(_:)), #selector(NSWindow.quietFront(_:)))
         swap(NSApplication.self, #selector(getter: NSApplication.isActive), #selector(getter: NSApplication.quietIsActive))
+        if let one = class_getClassMethod(NSPasteboard.self, #selector(getter: NSPasteboard.general)), let other = class_getClassMethod(NSPasteboard.self, #selector(NSPasteboard.ownBoard)) {
+            method_exchangeImplementations(one, other)
+        }
         Task {
             while true {
                 for window in NSApp.windows where window.isVisible && window.frame.width > 300 && window.sheetParent == nil && window.parent == nil {
@@ -136,6 +139,11 @@ private extension NSWindow {
     @objc dynamic var quietIsKey: Bool { frame.width > 300 && attachedSheet == nil }
     @objc dynamic var quietIsMain: Bool { frame.width > 300 }
     @objc func quietFront(_ sender: Any?) { orderBack(sender) }
+}
+
+nonisolated(unsafe) private let ownPasteboard = NSPasteboard(name: .init("build.servera.look.variables.board"))
+private extension NSPasteboard {
+    @objc class func ownBoard() -> NSPasteboard { ownPasteboard }
 }
 
 private extension NSApplication {
@@ -187,6 +195,9 @@ enum MacDriver {
                 await drag(from: CGPoint(x: numbers[0], y: numbers[1]), to: CGPoint(x: numbers[2], y: numbers[3]))
             case "scroll" where numbers.count >= 4:
                 scroll(at: CGPoint(x: numbers[0], y: numbers[1]), dx: numbers[2], dy: numbers[3], command: numbers.count > 4 && numbers[4] == 1)
+            case "board":
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(args.replacingOccurrences(of: "\\n", with: "\n"), forType: .string)
             case "key": key(args)
             case "hidscroll" where numbers.count >= 3:
                 // A real scroll at a point: the pointer goes there, then the wheel turns.
