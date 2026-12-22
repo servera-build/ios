@@ -131,8 +131,8 @@ private struct TokenField: View {
 
     var body: some View {
         let problem = bot.problem(asked: asked)
-        FormField("Bot Token", error: problem) {
-            Field("Bot Token", text: $bot.token, prompt: saved ? "Unchanged" : "123456789:AAH…", secure: true, wrong: problem != nil, focusesFirst: first)
+        FormField("Bot token", error: problem) {
+            Field("Bot token", text: $bot.token, prompt: saved ? "Unchanged" : "123456789:AAH…", secure: true, wrong: problem != nil, focusesFirst: first)
         }
         // A pasted one is whole: what is wrong with it can be said at once.
         .onChange(of: bot.token) { old, new in if new.count > old.count + 8 { asked = true } }
@@ -182,10 +182,10 @@ struct TelegramForm: View {
                     Text(bot.found?.problem?.line ?? "Another program reads this bot’s messages, so its chats cannot be listed.").type(.body).foregroundStyle(.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                FormField("Chat ID", hint: "A number such as -1001234567890, or a public channel’s @name") {
+                FormField("Chat ID", hint: "A number such as -1001234567890, or a public channel’s @name.") {
                     Field("Chat ID", text: Binding(get: { bot.typed ?? bot.current?.id ?? "" }, set: { bot.typed = $0 }), mono: true, focusesFirst: channel == nil).plainWords()
                 }
-                if !bot.unlisted { TextLink("Choose from the List") { withAnimation(.surface) { bot.typed = nil } } }
+                if !bot.unlisted { TextLink("Choose from List") { withAnimation(.surface) { bot.typed = nil } } }
             }
         } else {
             VStack(alignment: .leading, spacing: 12) {

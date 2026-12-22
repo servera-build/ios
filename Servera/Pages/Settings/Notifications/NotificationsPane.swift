@@ -38,11 +38,11 @@ struct NotificationsPane: View {
         .dialog(item: $editing) { channel in if let found { EditChannelDialog(channel: channel, settings: found, saved: saved) } }
         .dialog(isPresented: $settingUpEmail) {
             if let smtp = found?.smtp {
-                EmailServerForm(smtp: smtp, title: "Email server", back: nil, saved: load)
+                EmailServerForm(smtp: smtp, title: "Email Server", back: nil, channels: found?.channels ?? [], saved: load)
             }
         }
         .dialog(item: $deleting, size: .small) { channel in
-            QuestionFrame("Delete \(channel.name)?", text: "Servera stops sending alerts there. To stop only for a while, pause it instead.", action: "Delete Channel") {
+            QuestionFrame("Delete \(channel.name)?", text: "Servera stops sending alerts there. To stop only for a while, pause it instead.", action: "Delete") {
                 try await session.client.delete("/settings/notifications/\(channel.id)")
                 deleting = nil
                 await load()
@@ -56,13 +56,8 @@ struct NotificationsPane: View {
                 ChannelRow(channel: channel, scope: ChannelScope(channel.events, in: d), reload: load, edit: { editing = channel }, delete: { deleting = channel })
                     .background { Rectangle().fill(.surface3).opacity(fresh == channel.id ? 1 : 0) }
             }
-            if d.channels.isEmpty {
-                EmptyRow("No one is told about problems yet") {
-                    Button("Add Channel") { adding = true }.buttonStyle(.pill(.primary, .small))
-                }
-            } else {
-                ActionRow("Add Channel", icon: .plus) { adding = true }
-            }
+            if d.channels.isEmpty { EmptyRow("Nobody is told about problems") {} }
+            ActionRow("Add Channel", icon: .plus) { adding = true }
         }
         .animation(.panel, value: d.channels.map(\.id))
     }
@@ -73,7 +68,7 @@ struct NotificationsPane: View {
             failure = nil
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
-        } catch { failure = error.localizedDescription }
+        } catch { failure = Unread.why(error) }
     }
 
     /// The dialog has gone: the row is seen to change.
@@ -141,13 +136,14 @@ private struct ChannelRow: View {
         }
     }
 
-    private var problem: String? { channel.lastError.isEmpty ? nil : channel.lastProblem?.line ?? channel.lastError.asSentence }
+    private var problem: String? { channel.lastError.isEmpty ? nil : channel.lastProblem?.line ?? setPlainError(channel.lastError) }
 
     private func test() async {
         testing = true
         do {
             let result: SetCheckResult = try await session.client.call("POST", "/settings/notifications/\(channel.id)/test")
-            if result.error.isEmpty { delivered = true } else { toasts.fail("\(channel.name): \(result.problem?.line ?? result.error)") }
+            // The list knows by then why it failed, and the row says it.
+            delivered = result.error.isEmpty
         } catch { toasts.fail(error) }
         testing = false
         await reload()

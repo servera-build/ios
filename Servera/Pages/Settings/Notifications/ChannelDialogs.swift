@@ -15,7 +15,7 @@ struct AddChannelDialog: View {
         Group {
             switch step {
             case .pick:
-                DialogFrame("Add a channel") {
+                DialogFrame("Add Channel") {
                     PickList {
                         ForEach(ChannelKind.allCases) { kind in
                             PickLine(kind.label) { step = kind == .email && !settings.smtp.configured ? .server : .kind(kind) } mark: { BrandLogo(kind.rawValue) }
@@ -24,19 +24,19 @@ struct AddChannelDialog: View {
                     .padding(.bottom, -8)
                 }
             case .server:
-                EmailServerForm(smtp: settings.smtp, title: "Set up the email server", text: "Servera needs one to send emails.", back: back) {
+                EmailServerForm(smtp: settings.smtp, title: "Set Up Email Server", text: "Servera needs one to send emails.", back: back) {
                     await reload()
                     step = .kind(.email)
                 }
             case .kind(.telegram): TelegramTokenForm(bot: bot, back: back) { step = .chat }
             case .chat:
-                TelegramForm(title: "Where should @\(bot.found?.bot?.username ?? "your bot") write?", bot: bot, channel: nil, settings: settings,
+                TelegramForm(title: "Where Should @\(bot.found?.bot?.username ?? "your bot") Write?", bot: bot, channel: nil, settings: settings,
                              back: ("Back", { step = .kind(.telegram) }), saved: done)
-            case .kind(.email): EmailForm(title: "Add an email address", channel: nil, settings: settings, back: ("Back", back), saved: done)
+            case .kind(.email): EmailForm(title: "Add Email Address", channel: nil, settings: settings, back: ("Back", back), saved: done)
             case .kind(let kind):
-                AddressForm(title: kind == .webhook ? "Add a webhook" : "Connect \(kind.label)", kind: kind, channel: nil, settings: settings, back: ("Back", back), saved: done)
+                AddressForm(title: kind == .webhook ? "Add Webhook" : "Connect \(kind.label)", kind: kind, channel: nil, settings: settings, back: ("Back", back), saved: done)
             case .secret(let secret, let arrived):
-                DialogFrame("Copy the signing secret",
+                DialogFrame("Copy the Signing Secret",
                             text: "\(arrived ? "The test arrived. " : "")Each request’s X-Servera-Signature is made with this secret, which is not shown again.") {
                     CopyField(secret, secret: false)
                 } footer: {
@@ -46,6 +46,7 @@ struct AddChannelDialog: View {
         }
         .transition(.opacity)
         .animation(.surface, value: step)
+        .takesOnePress(step)
     }
 
     private func back() { step = .pick }
@@ -72,7 +73,7 @@ struct EditChannelDialog: View {
     }
 
     var body: some View {
-        let title = "Edit channel"
+        let title = "Edit \(channel.name)"
         let back = ("Cancel", { dismiss() })
         switch ChannelKind(rawValue: channel.kind) ?? .webhook {
         case .telegram: TelegramForm(title: title, bot: bot, channel: channel, settings: settings, back: back, saved: done)
@@ -233,7 +234,7 @@ private struct AddressForm: View {
             if channel == nil, kind == .discord {
                 NumberedSteps(["Open the channel’s settings in Discord, then Integrations", "Make a webhook there and copy its URL"])
             }
-            FormField(label, hint: channel != nil && kind == .webhook ? "Leave empty to keep it" : nil) {
+            FormField(label, hint: channel != nil && kind == .webhook ? "Leave it empty to keep this one." : nil) {
                 Field(label, text: $url, prompt: prompt, focusesFirst: channel == nil).addressWords()
             }
         }
@@ -265,8 +266,8 @@ private struct EmailForm: View {
         let email = (typed ?? start).trimmingCharacters(in: .whitespacesAndNewlines)
         ChannelForm(title, kind: .email, channel: channel, settings: settings, target: ChannelTarget(email: email == channel?.target ? nil : email),
                     ready: email.contains("@"), back: back, saved: saved) {
-            FormField("Email Address") {
-                Field("Email Address", text: Binding(get: { typed ?? start }, set: { typed = $0 }), focusesFirst: channel == nil).mailWords()
+            FormField("Email address") {
+                Field("Email address", text: Binding(get: { typed ?? start }, set: { typed = $0 }), focusesFirst: channel == nil).mailWords()
             }
         }
     }
@@ -291,6 +292,8 @@ struct EmailServerForm: View {
     var text: String?
     /// Set when it is a step on the way to something else.
     let back: (() -> Void)?
+    /// Those that write through it: it is not removed while there are any.
+    let channels: [SetChannel]
     let saved: () async -> Void
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -302,12 +305,16 @@ struct EmailServerForm: View {
     @State private var from: String?
     @State private var tls: String?
     @State private var tried = Tried()
+    @State private var removing = false
+    /// Why it cannot be removed, said once that was asked.
+    @State private var refused: String?
 
-    init(smtp: SetSMTP, title: String, text: String? = nil, back: (() -> Void)?, saved: @escaping () async -> Void) {
+    init(smtp: SetSMTP, title: String, text: String? = nil, back: (() -> Void)?, channels: [SetChannel] = [], saved: @escaping () async -> Void) {
         self.smtp = smtp
         self.title = title
         self.text = text
         self.back = back
+        self.channels = channels
         self.saved = saved
         _host = State(initialValue: smtp.host ?? "")
         _port = State(initialValue: String(smtp.port ?? 587))
@@ -339,6 +346,24 @@ struct EmailServerForm: View {
     }
 
     var body: some View {
+        Group {
+            if removing {
+                QuestionFrame("Remove \(smtp.host.flatMap { $0.isEmpty ? nil : $0 } ?? "Email Server")?",
+                              text: "Servera forgets it and its password. Invitations are then links that you send yourself.", action: "Remove", perform: remove)
+            } else { form }
+        }
+        .takesOnePress(removing)
+    }
+
+    private func remove() async throws {
+        do { try await session.client.delete("/settings/smtp") } catch let error as APIError where [404, 405].contains(error.status) {
+            throw APIError(status: error.status, message: "This Servera cannot remove it yet. Update it first.")
+        }
+        dismiss()
+        await saved()
+    }
+
+    private var form: some View {
         DialogFrame(title, text: text) {
             VStack(alignment: .leading, spacing: 20) {
                 FormField("Host") { Field("Host", text: $host, prompt: "smtp.example.com", focusesFirst: !smtp.configured).addressWords() }
@@ -360,8 +385,16 @@ struct EmailServerForm: View {
                     Field("From", text: Binding(get: { input.from }, set: { from = $0 }), prompt: "servera@example.com").mailWords()
                 }
                 tried.note
+                RedLine(refused)
             }
         } footer: {
+            if smtp.configured, back == nil {
+                Button("Remove…") {
+                    let why = channels.stillSending
+                    withAnimation(.surface) { if why == nil { removing = true } else { refused = why } }
+                }
+                .modifier(RemoveAside())
+            }
             Button(back == nil ? "Cancel" : "Back") { if let back { back() } else { dismiss() } }.dialogButton()
             if tried.problem != nil, !tried.answer.isEmpty { WorkButton("Save Anyway") { try await run(test: false) } }
             WorkButton("Test and Save", .primary, done: "Sent") { try await run(test: true) }.disabled(!ready).keyboardShortcut(.defaultAction)
