@@ -16,6 +16,8 @@ struct EmptyProject: View {
                     .clipShape(.rect(cornerRadius: Corner.dialog, style: .continuous))
                     .background { RoundedRectangle(cornerRadius: Corner.dialog, style: .continuous).fill(.surface).depth(.raised, radius: Corner.dialog) }
                     .onOver()
+                    // It leaves as one: its shadow does not show through it.
+                    .compositingGroup()
                     .frame(maxWidth: 640)
                     .padding(.horizontal, wide ? 32 : 12)
                     .padding(.top, max(wide ? 16 : 8, (height - AddSurface.height) * 0.38))
