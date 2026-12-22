@@ -87,7 +87,7 @@ private struct DeletedRow: View {
     }
 
     /// What is cut is at the end, so what tells it apart goes first.
-    private var place: String { [twin ? Format.dayTime(item.deletedAt) : nil, named && item.kind != "project" ? item.project : nil].compactMap(\.self).joined(separator: ", ") }
+    private var place: String { [twin ? Format.dayTime(item.deletedAt).replacing(" ", with: "\u{A0}") : nil, named && item.kind != "project" ? item.project : nil].compactMap(\.self).joined(separator: ", ") }
 
     private var icon: (Icons, String) {
         switch item.kind {
