@@ -57,8 +57,9 @@ struct LossRow: View {
     }
 
     private func line(_ words: LossWords, @ViewBuilder end: () -> some View) -> some View {
-        HStack(spacing: 16) {
-            if !onCopy { Dot(words.busy ? .warning : .danger) }
+        // Very large type makes a tall row: the dot stays at its first line.
+        HStack(alignment: size.isAccessibilitySize ? .firstTextBaseline : .center, spacing: 16) {
+            if !onCopy { Dot(words.busy ? .warning : .danger).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 13 } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(words.title).type(.body, .medium).foregroundStyle(.fg)
                 // On the copy, what is so is plain.
@@ -103,7 +104,7 @@ struct LossRow: View {
             do {
                 try await act("dismiss")
                 let undo = session.isWorkspaceAdmin && loss.copy == nil
-                toasts.show("Not a loss", tone: .neutral, action: undo ? "Open \(loss.them) Again" : nil) {
+                toasts.show("Not a loss. \(loss.title)", tone: .neutral, action: undo ? "Open \(loss.them) Again" : nil) {
                     Task { do { try await act("reopen") } catch { toasts.fail(error) } }
                 }
             } catch { toasts.fail(error) }
