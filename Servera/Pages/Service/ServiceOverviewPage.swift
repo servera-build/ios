@@ -9,6 +9,8 @@ struct ServiceOverviewPage: View {
     @Environment(Session.self) private var session
     @Environment(InstallationModel.self) private var model
     @Environment(Toasts.self) private var toasts
+    /// What waits for a deployment, for a restored database alone.
+    @State private var changes: [WaitingList.Entry] = []
 
     var body: some View {
         // What is only worth doing is in the one list; but without a source this row is the only way on.
@@ -20,7 +22,7 @@ struct ServiceOverviewPage: View {
                 ServiceHead(project: project, item: item)
                 ServiceFailure(project: project, item: item)
                 if !attention.isEmpty { Pane { ForEach(attention, id: \.self) { needs($0) } } }
-                if item.service.restoredFrom != nil, serves { RestoredFrom(project: project, item: item) }
+                if item.service.restoredFrom != nil || item.service.restoringTo != nil { RestoredFrom(project: project, item: item, changes: $changes) }
                 if item.service.kind == "database" {
                     ConnectionString(project: project, item: item) { ServiceReach(project: project, item: item) }
                 } else { ServiceReach(project: project, item: item) }
@@ -30,6 +32,10 @@ struct ServiceOverviewPage: View {
                 if item.serverless, serves { FunctionRequests(project: project, item: item) }
                 UnwellReplicas(item: item)
             }
+        }
+        .task(id: RestoredFrom.edited(project, item)) {
+            guard !RestoredFrom.edited(project, item).isEmpty, let list = try? await WaitingList.of(project) else { return }
+            withAnimation(.surface) { changes = list.services ?? [] }
         }
     }
 
@@ -57,42 +63,6 @@ struct ServiceOverviewPage: View {
             Row(a.title, note: a.detail, value: a.place, action: open)
         } else {
             Row(a.title, lead: Dot(.warning), note: a.detail, value: a.place, action: open)
-        }
-    }
-}
-
-/// On a database restored beside another one: who still uses the other, and the way to have them use
-/// this one. Their variables change, and wait for a deployment as any change does.
-private struct RestoredFrom: View {
-    let project: ProjectModel
-    let item: CanvasService
-    @Environment(Route.self) private var route
-    @Environment(Session.self) private var session
-    @Environment(Toasts.self) private var toasts
-
-    var body: some View {
-        let from = item.service.restoredFrom, services = project.services ?? []
-        let users = services.filter { user in
-            user.service.standbyOf == nil && user.service.restoredFrom == nil && project.connections.contains { $0.from == user.id && $0.to == from }
-        }
-        if let from = services.first(where: { $0.id == from }), !users.isEmpty {
-            let names = users.count > 3 ? Format.plural(users.count, "service") : listed(users.map(\.service.name)), use = users.count == 1 ? "uses" : "use"
-            Pane {
-                Row("\(names) \(use) \(from.service.name)", trail: {
-                    if session.canDeploy {
-                        WorkButton("Use This One", .secondary, .small) {
-                            #if os(iOS)
-                            guard await OwnerCheck.confirm("Have \(names) use \(item.service.name)") else { return }
-                            #endif
-                            try await project.client.post("/services/\(item.id.uuidString)/use-instead", query: project.query)
-                            toasts.show("\(names) \(use) this database from the next deployment", action: "Show Changes") { [route, id = project.id, environment = project.environmentID] in
-                                route.open(project: id, environment: environment)
-                            }
-                            await project.loadServices()
-                        }
-                    }
-                })
-            }
         }
     }
 }

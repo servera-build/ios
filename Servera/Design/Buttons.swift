@@ -61,7 +61,7 @@ private struct Pill<Label: View>: View {
         case .primary: hovered ? .accentHover : .accent
         case .secondary: hovered ? .surface3 : .surface2
         case .ghost: hovered ? .surface2 : nil
-        case .danger: .dangerStrong
+        case .danger: .dangerFill
         case .destructive: hovered ? .dangerSoft : .surface2
         }
     }

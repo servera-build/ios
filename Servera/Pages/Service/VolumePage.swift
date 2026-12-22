@@ -10,16 +10,7 @@ struct VolumePage: View {
     var body: some View {
         switch place.servicePlace {
         case .backups:
-            // Of a service with several, the first is the one that is backed up and restored.
-            if let first = item.volumes?.first, first.id != volume.id {
-                Page {
-                    BackupHead(says: BackupHeadline(tone: .neutral, title: "Not backed up", facts: [
-                        BackupFact(id: .where, text: "Servera backs up one volume of each service. For \(item.service.name), it is \(first.name ?? "the first")."),
-                    ])) { EmptyView() }
-                }
-            } else {
-                BackupsOf(subject: BackupSubject(project, item, volume: volume)).id(volume.id)
-            }
+            BackupsOf(subject: BackupSubject(project, item, volume: volume)).id(volume.id)
         case .settings: VolumeSettings(project: project, item: item, volume: volume)
         default: VolumeUsagePage(project: project, item: item, volume: volume).id(volume.id)
         }
@@ -39,6 +30,7 @@ struct VolumeServer: Decodable, Sendable, Identifiable, Equatable {
     /// Reached from the internet; a server at home is not.
     let `public`: Bool?
     let capacity: Capacity?
+    var lastSeenAt: Date?
 }
 
 // MARK: - Settings
@@ -51,13 +43,15 @@ private struct VolumeSettings: View {
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var type
     @State private var servers: [VolumeServer]?
     @State private var moving = false
     @State private var deleting = false
 
     var body: some View {
         let list = servers ?? [], here = list.first { $0.id == volume.nodeId }
-        let others = list.filter { $0.id != volume.nodeId && $0.online == true && $0.schedulable != false }
+        // The server moves a service with one volume only.
+        let others = (item.volumes ?? []).count > 1 ? [] : list.filter { $0.id != volume.nodeId && $0.online == true && $0.schedulable != false }
         // A move copies the data: its deployment is on the new server already, and says each step.
         let move = item.deployment.flatMap { $0.status == .moving ? $0 : nil }
         let running = item.deployment?.status == .active || move != nil
@@ -67,13 +61,13 @@ private struct VolumeSettings: View {
                 Pane {
                     Row("Mounted at") { Text(volume.mountPath ?? "").type(.body, mono: true).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle).textSelection(.enabled) }
                     Row("Service", value: item.service.name) { route.open(service: item.id) }
-                    Row("Server", note: move?.statusDetail) {
+                    Row("Server") {
                         HStack(spacing: 16) {
                             if let move {
                                 Text(words(of: move, list)).type(.body).foregroundStyle(.warning).monospacedDigit().contentTransition(.numericText())
                             } else {
-                                Text(here?.name ?? (servers == nil ? "" : "None yet")).type(.body).foregroundStyle(.fgMuted).lineLimit(1)
-                                if admin, !others.isEmpty { Button("Move…") { moving = true }.buttonStyle(.pill(.secondary, .small)) }
+                                Text(here?.name ?? (volume.nodeId == nil ? "None yet" : "")).type(.body).foregroundStyle(.fgMuted).lineLimit(1)
+                                if admin, !others.isEmpty { Button(volume.nodeId == nil ? "Choose…" : "Move…") { moving = true }.buttonStyle(.pill(.secondary, .small)) }
                             }
                         }
                     }
@@ -81,24 +75,28 @@ private struct VolumeSettings: View {
                 // A database keeps its data on it: the two are deleted together, in its own Settings.
                 if admin, item.service.kind != "database" {
                     Pane {
-                        if running {
-                            HStack(spacing: 16) {
-                                Text("Delete Volume…").type(.body, .medium).foregroundStyle(.fgSubtle).lineLimit(1)
-                                Spacer(minLength: 0)
-                                Text("Stop \(item.service.name) first").type(.body).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle)
+                        if running, volume.nodeId != nil {
+                            let large = type.isAccessibilitySize
+                            let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 16))
+                            layout {
+                                Text("Delete Volume…").type(.body, .medium).foregroundStyle(.fgMuted).lineLimit(large ? 2 : 1)
+                                if !large { Spacer(minLength: 0) }
+                                Text("Stop \(item.service.name) first").type(.body).foregroundStyle(.fgMuted).lineLimit(large ? 3 : 1).truncationMode(.middle)
                             }
                             .padding(.horizontal, 20)
+                            .padding(.vertical, large ? 10 : 0)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .frame(minHeight: Size.row)
                             .accessibilityElement(children: .combine)
                         } else {
-                            ActionRow("Delete Volume…", icon: .trash2, danger: true) { deleting = true }
+                            ActionRow("Delete Volume…", danger: true) { deleting = true }
                         }
                     }
                 }
             }
         }
         .task { while !Task.isCancelled { await load(); try? await Task.sleep(for: .seconds(10)) } }
-        .dialog(isPresented: $moving, size: .medium) { MoveVolumeDialog(project: project, item: item, from: here?.name, to: others) }
+        .dialog(isPresented: $moving, size: .medium) { MoveVolumeDialog(project: project, item: item, stored: volume.nodeId != nil, from: here?.name, to: others) }
         .dialog(isPresented: $deleting, size: .small) { DeleteVolumeQuestion(project: project, item: item, volume: volume) }
     }
 
@@ -122,6 +120,8 @@ private struct VolumeSettings: View {
 private struct MoveVolumeDialog: View {
     let project: ProjectModel
     let item: CanvasService
+    /// There is something to copy.
+    let stored: Bool
     let from: String?
     let to: [VolumeServer]
     @State private var chosen: UUID?
@@ -133,18 +133,18 @@ private struct MoveVolumeDialog: View {
 
     var body: some View {
         let target = to.first { $0.id == chosen } ?? to.first, name = item.service.name
-        DialogFrame("Move \(name)") {
+        DialogFrame(stored ? "Move \(name)" : "Choose a Server") {
             VStack(alignment: .leading, spacing: 16) {
-                FormField("To") {
-                    PickerButton("To", selection: Binding(get: { target?.id }, set: { chosen = $0 }), options: to.map { ($0.id, $0.public == false ? "\($0.name) (behind a router)" : $0.name) }, asField: true)
+                FormField(stored ? "To" : "\(name) runs on") {
+                    PickerButton(stored ? "To" : "Server", selection: Binding(get: { target?.id }, set: { chosen = $0 }), options: to.map { ($0.id, $0.public == false ? "\($0.name) (behind a router)" : $0.name) }, asField: true)
                 }
-                Text("\(name) stops while its \(item.service.kind == "database" ? "data is backed up, copied and checked" : "volume is copied and checked"), then starts on \(target?.name ?? "it"). The old copy stays on \(from ?? "its server")."
+                Text((stored ? "\(name) stops while its volume is copied and checked, then starts on \(target?.name ?? "it"). The old copy stays on \(from ?? "its server")." : "It starts there when it is deployed.")
                     + (target?.public == false ? " While \(target!.name) is off, \(name) is down." : ""))
                     .type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
-            WorkButton("Move", .primary) {
+            WorkButton(stored ? "Move" : "Choose", .primary) {
                 guard let target else { return }
                 let moved: Moved = try await project.client.call("POST", "/services/\(item.id.uuidString)/move", query: project.query, body: Target(nodeId: target.id))
                 await project.loadServices()
@@ -169,7 +169,7 @@ private struct DeleteVolumeQuestion: View {
 
     var body: some View {
         let name = volume.name ?? "the volume"
-        QuestionFrame("Delete \(name)?", text: "\(item.service.name) starts without what it stored at \(volume.mountPath ?? "its path"). \(back.words)", action: "Delete", typing: back == .none ? name : nil) {
+        QuestionFrame("Delete \(name)?", text: "\(volume.nodeId == nil ? "Nothing is stored on it yet." : "\(item.service.name) starts without what it stored at \(volume.mountPath ?? "its path").") \(back.words)", action: "Delete", typing: back == .none ? name : nil) {
             guard let id = volume.id else { return }
             try await project.client.send("DELETE", "/services/\(item.id.uuidString)/volumes/\(id.uuidString)", query: project.query)
             dismiss()

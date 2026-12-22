@@ -31,7 +31,8 @@ struct RowKey: Hashable, Sendable {
 struct TableEdits: Equatable, Sendable {
     struct Row: Equatable, Sendable {
         var values: RowValues = [:]
-        /// What the changed columns held, to tell when a change is none any more.
+        /// What the changed columns held: a change to that is none, and is not saved over anything else.
+        /// One that is missing is not known, for only a part of it was read.
         var was: RowValues = [:]
         var removed = false
         var isNone: Bool { values.isEmpty && !removed }
@@ -49,14 +50,15 @@ struct TableEdits: Equatable, Sendable {
 
     var count: Int { added.count + rows.count }
 
-    mutating func set(_ key: RowKey, _ column: String, to value: String?, was: String?) {
+    /// `was` is nil where it is not known, and `.some(nil)` where it was NULL.
+    mutating func set(_ key: RowKey, _ column: String, to value: String?, was: String??) {
         var row = rows[key] ?? Row()
-        let before = row.was[column] ?? was
+        let before: String?? = row.was[column] ?? was
         row.values[column] = nil
         row.was[column] = nil
-        if value != before {
+        if before != .some(value) {
             row.values[column] = .some(value)
-            row.was[column] = .some(before)
+            row.was[column] = before
         }
         rows[key] = row.isNone ? nil : row
     }
@@ -110,8 +112,48 @@ struct TableEdits: Equatable, Sendable {
     /// As the server applies them, in one transaction: what is freed comes before what takes its place.
     var changes: [DBRowChange] {
         rows.filter(\.value.removed).map { DBRowChange(op: "delete", key: $0.key.fields) }
-            + rows.filter { !$0.value.removed }.map { DBRowChange(op: "update", key: $0.key.fields, values: $0.value.values) }
+            + rows.filter { !$0.value.removed }.map { DBRowChange(op: "update", key: $0.key.fields, values: $0.value.values, was: $0.value.was) }
             + added.reversed().map { DBRowChange(op: "insert", values: $0.values) }
+    }
+
+    // MARK: Changed meanwhile
+
+    /// A row whose change was refused, for somebody changed it since: what it holds now, or that it is gone.
+    struct Met: Equatable, Sendable {
+        struct Value: Equatable, Sendable { let column: String; let theirs, mine: String? }
+        let key: RowKey
+        var gone = false
+        /// One for each changed value that is another by now.
+        var values: [Value] = []
+    }
+
+    /// Reads the server's answer to `sent`, the changes these were sent as.
+    func met(_ answer: [DBChangedRow], sent: [DBRowChange]) -> [Met] {
+        answer.compactMap { a in
+            guard sent.indices.contains(a.change), let (key, row) = rows.first(where: { $0.key.fields == sent[a.change].key }) else { return nil }
+            return Met(key: key, gone: a.gone == true, values: (a.values ?? [:]).sorted { $0.key < $1.key }.map { column, theirs in
+                // A boolean is read as true and false, and answered as t and f.
+                let boolean = ["true", "false"].contains((row.was[column] ?? nil) ?? "")
+                return Met.Value(column: column, theirs: boolean ? ["t": "true", "f": "false"][theirs ?? ""] ?? theirs : theirs, mine: row.values[column] ?? nil)
+            })
+        }
+        .sorted { $0.key.values.lexicographicallyPrecedes($1.key.values) { $0.localizedStandardCompare($1) == .orderedAscending } }
+    }
+
+    /// Leaves what others wrote; a change to a row that is gone goes with it.
+    mutating func keepTheirs(_ met: [Met]) {
+        for m in met { if m.gone { rows[m.key] = nil } else { for v in m.values { putBack(m.key, v.column) } } }
+    }
+
+    /// Changes what others wrote: the next try is made over that.
+    mutating func overwrite(_ met: [Met]) {
+        for m in met {
+            if m.gone { rows[m.key] = nil; continue }
+            for v in m.values {
+                putBack(m.key, v.column)
+                set(m.key, v.column, to: v.mine, was: .some(v.theirs))
+            }
+        }
     }
 }
 

@@ -337,12 +337,13 @@ struct KeyOver: View {
 private struct Expiry: View {
     @Binding var amount: String
     @Binding var unit: Int64
+    var wrong = false
     static let units: [(value: Int64, label: String)] = [(0, "Never"), (1000, "Seconds"), (60_000, "Minutes"), (3_600_000, "Hours"), (86_400_000, "Days")]
 
     var body: some View {
         HStack(spacing: 8) {
             if unit > 0 {
-                Field("Amount", text: Binding { amount } set: { amount = $0.filter(\.isNumber) })
+                Field("Amount", text: Binding { amount } set: { amount = $0.filter(\.isNumber) }, wrong: wrong)
                     #if os(iOS)
                     .keyboardType(.numberPad)
                     #endif
@@ -352,6 +353,8 @@ private struct Expiry: View {
     }
 
     static func ms(_ amount: String, _ unit: Int64) -> Int64 { (Int64(amount) ?? 0) * unit }
+    /// What it still wants, before it can be kept.
+    static func wants(_ amount: String, _ unit: Int64) -> String? { unit > 0 && ms(amount, unit) == 0 ? "Enter a number" : nil }
 }
 
 private struct AddKey: View {
@@ -364,6 +367,8 @@ private struct AddKey: View {
     @State private var amount = "1"
     @State private var unit: Int64 = 0
     @State private var failure: String?
+    /// Add was pressed: what is still missing says so at its place, the first of it only.
+    @State private var asked = false
     @Environment(\.dismiss) private var dismiss
 
     private static let types = [("string", "String"), ("hash", "Hash"), ("list", "List"), ("set", "Set"), ("zset", "Sorted Set")]
@@ -379,25 +384,33 @@ private struct AddKey: View {
         }
     }
 
+    private var wants: (at: String, words: String)? {
+        if name.isEmpty { return ("key", "Enter a key") }
+        if let p = parts.first(where: { $0.name != "value" && first[$0.name, default: ""].isEmpty }) { return (p.name, "Enter a \(p.label.lowercased())") }
+        return Expiry.wants(amount, unit).map { ("expiry", $0) }
+    }
+
     var body: some View {
+        let missing = asked ? wants : nil
+        let says = { (at: String) in missing?.at == at ? missing?.words : nil }
         DialogFrame("Add Key") {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
-                    FormField("Key") { Field("Key", text: $name, mono: true, focusesFirst: true) }
+                HStack(alignment: .top, spacing: 12) {
+                    FormField("Key", error: says("key")) { Field("Key", text: $name, mono: true, wrong: says("key") != nil, focusesFirst: true) }
                     FormField("Type") { PickerButton("Type", selection: $type, options: Self.types.map { ($0.0, $0.1) }, asField: true) }.frame(width: 132)
                 }
                 ForEach(parts, id: \.name) { part in
                     let text = Binding { first[part.name] ?? "" } set: { first[part.name] = $0 }
-                    FormField(part.label) {
+                    FormField(part.label, error: says(part.name)) {
                         if part.name == "value" { TextArea(part.label, text: text, mono: true, lines: (parts.count > 1 ? 3 : 4)...10) } else {
-                            Field(part.label, text: text, mono: true)
+                            Field(part.label, text: text, mono: true, wrong: says(part.name) != nil)
                                 #if os(iOS)
                                 .keyboardType(part.name == "score" ? .numbersAndPunctuation : .default)
                                 #endif
                         }
                     }
                 }
-                FormField("Expires after") { Expiry(amount: $amount, unit: $unit) }
+                FormField("Expires after", error: says("expiry")) { Expiry(amount: $amount, unit: $unit, wrong: says("expiry") != nil) }
                 if let failure { Trouble(failure) }
             }
             .autocorrectionDisabled()
@@ -408,11 +421,12 @@ private struct AddKey: View {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Add", .primary) {
                 failure = nil
+                asked = true
+                guard wants == nil else { return }
                 do { try await keys.create(name, type, first, ttl: Expiry.ms(amount, unit)) } catch { return failure = Refusal(error.localizedDescription).text }
                 dismiss()
                 added(name)
             }
-            .disabled(name.isEmpty || parts.contains { $0.name != "value" && first[$0.name, default: ""].isEmpty } || (unit > 0 && Expiry.ms(amount, unit) == 0))
         }
     }
 }
@@ -423,6 +437,7 @@ private struct SetExpiry: View {
     @State private var amount: String
     @State private var unit: Int64
     @State private var failure: String?
+    @State private var asked = false
     @Environment(\.dismiss) private var dismiss
 
     init(keys: KeysDesk, key: KeyDesk) {
@@ -436,17 +451,22 @@ private struct SetExpiry: View {
 
     var body: some View {
         DialogFrame("Set Expiry") {
-            Expiry(amount: $amount, unit: $unit)
+            let wants = asked ? Expiry.wants(amount, unit) : nil
+            VStack(alignment: .leading, spacing: 8) {
+                Expiry(amount: $amount, unit: $unit, wrong: wants != nil)
+                if let wants { Text(wants).type(.caption).foregroundStyle(.danger) }
+            }
             if let failure { Trouble(failure).padding(.top, 16) }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Set", .primary) {
                 failure = nil
+                asked = true
+                guard Expiry.wants(amount, unit) == nil else { return }
                 do { try await keys.write("expire", key.hex, ttl: Expiry.ms(amount, unit)) } catch { return failure = Refusal(error.localizedDescription).text }
                 await key.load()
                 dismiss()
             }
-            .disabled(unit > 0 && Expiry.ms(amount, unit) == 0)
         }
     }
 }

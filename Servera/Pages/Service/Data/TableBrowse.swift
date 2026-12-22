@@ -6,7 +6,7 @@ extension DataScene {
     /// The table that shows: the one asked for, or on a laptop the last one, or the first.
     func table(wide: Bool) -> DBTable? {
         func named(_ id: String?) -> DBTable? { desk.tables?.first { $0.id == id } }
-        return named(open) ?? (wide ? named(desk.last) ?? desk.tables?.first : nil)
+        return named(open) ?? (wide ? named(desk.last) ?? DataDesk.first(of: desk.tables) : nil)
     }
 }
 
@@ -292,7 +292,7 @@ private struct OpenRow: View {
                     return to >= 0 && to < added + rows.count ? { rows.reading = to; rows.show(max(0, to - added)..<max(1, to - added + 1)) } : nil
                 },
                 menu: work.rowMenu(index), edit: scene.admin && rows.takesRows ? RowEditing(
-                    can: { col in rows.can(index, col, admin: true) }, set: { rows.set(index, $0, $1, was: read?.cells?[$0]) }, reset: { rows.reset(index, $0) },
+                    can: { col in rows.can(index, col, admin: true) }, set: { rows.set(index, $0, $1, read: read?.cells) }, reset: { rows.reset(index, $0) },
                     nullable: { rows.columns?[$0].nullable == true }, choices: rows.choices) : nil,
                 refers: { work.reference($0, $1) }) {
             rows.reading = nil

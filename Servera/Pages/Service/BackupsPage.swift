@@ -12,7 +12,7 @@ struct BackupsPage: View {
 /// Backups, of a database or of a volume (docs/design/experience.md in the main repository). Trouble
 /// says itself first.
 struct BackupsOf: View {
-    let subject: BackupSubject
+    private let shown: BackupSubject
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
@@ -20,26 +20,31 @@ struct BackupsOf: View {
     @State private var keeper: BackupKeeper
     @State private var saving = BackupSaving()
     @State private var asking: BackupAsk?
-    @State private var choosingMoment = false
+    @State private var picking: MomentAsk?
     @State private var deleting: KeptBackup?
 
     init(subject: BackupSubject) {
-        self.subject = subject
+        shown = subject
         _keeper = State(initialValue: BackupKeeper(subject))
     }
 
+    private var subject: BackupSubject { keeper.seen(shown) }
     private var admin: Bool { session.isWorkspaceAdmin }
     private var member: Bool { admin || session.role == "member" }
 
     var body: some View {
-        let state = keeper.protection(subject), can = state.reach
+        let subject = subject, state = keeper.protection(subject), can = state.reach
         let says = keeper.known ? state.headline(now: keeper.now) : nil
         // It can go back to any second, into a new database.
         let beside = can.from != nil && subject.goesToMoments
         let idle = keeper.doing == nil
-        let restore: (() -> Void)? = !admin ? nil : beside ? { choosingMoment = true }
-            : subject.restoresInPlace && can.good != nil ? { asking = .choose(can.good!) } : nil
-        let lead = lead(says, state, can, restores: restore != nil)
+        let restore: (() -> Void)? = !admin ? nil : beside ? { picking = MomentAsk() }
+            : subject.restoresInPlace && can.good != nil ? { asking = .backup(can.good!) } : nil
+        // One from before the first moment can only go back over what is there.
+        let reached = { (b: KeptBackup) in beside && b.createdAt >= can.from! }
+        let lead = says.map { says in
+            says.busy || !member ? nil : Protection.firstStep(says.trouble?.id, can, scheduled: state.rules.scheduled, storage: session.isAdmin, restore: restore != nil)
+        } ?? nil
 
         Page {
             if keeper.list == nil, let failure = keeper.failure {
@@ -50,50 +55,49 @@ struct BackupsOf: View {
                         if let lead { button(lead, idle: idle, restore: restore) }
                         if says != nil, member {
                             BackupMore {
-                                if let restore, lead != .restore { Button("Restore…", action: restore).disabled(!idle) }
-                                if lead != .backup { Button { take() } label: { MenuWords("Back Up Now", why: subject.stopped) }.disabled(!subject.running || keeper.backingUp || !idle) }
+                                if let restore, lead != .restore {
+                                    Button(action: restore) { MenuWords("Restore…", why: subject.away == nil ? nil : subject.whyNot) }.disabled(!idle || subject.away != nil)
+                                }
+                                if lead != .backup { Button { take() } label: { MenuWords("Back Up Now", why: subject.whyNot) }.disabled(!subject.running || keeper.backingUp || !idle) }
                                 if !subject.isVolume { Button("Test Restores…") { asking = .tests } }
                                 if admin, subject.service.database?.importFromUrl == true {
-                                    Button { asking = .load } label: { MenuWords("Import Data…", why: subject.stopped) }.disabled(!subject.running || !idle)
+                                    Button { asking = .load } label: { MenuWords("Import Data…", why: subject.whyNot) }.disabled(!subject.running || !idle)
                                 }
                             }
                         }
                     }
                     if let more = says?.more, !more.isEmpty { OtherTroubles(list: more, now: keeper.now) { asking = .tests } }
                     if keeper.list == nil { SkeletonRows(5) } else {
-                        BackupList(subject: subject, keeper: keeper, state: state, told: says?.trouble?.id == .backup, admin: admin,
-                                   restore: subject.restoresInPlace && idle && !keeper.backingUp ? { b in
-                                       subject.isVolume || subject.running || (beside && b.createdAt >= can.from!) ? { asking = .restore(b) } : nil
-                                   } : { _ in nil },
+                        BackupList(subject: subject, keeper: keeper, state: state, leading: says?.trouble?.id == .backup, admin: admin, busy: !idle || keeper.backingUp,
+                                   restore: { if reached($0) { picking = MomentAsk(first: $0) } else { asking = .backup($0) } },
+                                   whyNot: { subject.away == nil && (subject.isVolume || reached($0)) ? nil : subject.whyNot },
                                    delete: { deleting = $0 })
                     }
                     BackupKeeping(subject: subject, saving: saving, keeper: keeper, member: member, ask: { asking = $0 })
                 }
             }
         }
-        .task(id: keeper.pace) { await keeper.run(live) }
+        .task(id: keeper.pace) { await keeper.run(live, shown, toasts: toasts) }
+        .task(id: shown.item.condition.is) { await keeper.loadServer(shown) }
         // Known before Restore is pressed: the moments then stand there at once.
         .task(id: beside && admin) { if beside, admin { await keeper.loadDeployed() } }
         .onAppear { keeper.here = true }
         .onDisappear { keeper.here = false }
-        .dialog(isPresented: $choosingMoment, size: .large) {
-            if can.from != nil { MomentDialog(name: subject.name, reach: can, list: state.list, keeper: keeper) { keeper.restore(to: $0, of: subject, route: route, toasts: toasts) } }
+        .dialog(item: $picking, size: .large) { ask in
+            MomentDialog(subject: subject, reach: can, list: state.list, first: ask.first, keeper: keeper) { keeper.restore(to: $0, of: subject, route: route, toasts: toasts) }
+                over: { keeper.restore($0, of: subject, toasts: toasts) }
         }
         .dialog(item: $deleting, size: .small) { DeleteBackupQuestion(backup: $0, subject: subject, keeper: keeper) }
         .dialog(item: $asking) { ask in
             switch ask {
-            case .tests: RestoreTestsDialog(keeper: keeper, member: member, possible: state.list.contains { $0.own && $0.good })
+            case .tests: RestoreTestsDialog(keeper: keeper, engine: subject.service.database?.engine, member: member, possible: state.list.contains { $0.own && $0.good })
             case .load: ImportDataDialog(subject: subject) { keeper.load(from: $0, into: subject, toasts: toasts) }
-            case .choose(let first): RestoreFromList(subject: subject, list: state.list, first: first) { keeper.restore($0, of: subject, toasts: toasts) }
-            case .restore(let backup):
-                RestoreBackupDialog(subject: subject, backup: backup, beside: beside && backup.createdAt >= can.from!,
-                                    over: { keeper.restore(backup, of: subject, toasts: toasts) },
-                                    apart: { keeper.restore(to: Date(timeIntervalSince1970: backup.createdAt.timeIntervalSince1970.rounded(.up)), of: subject, route: route, toasts: toasts) })
+            case .backup(let first): RestoreFromList(subject: subject, list: state.list, first: first) { keeper.restore($0, of: subject, toasts: toasts) }
             case .schedule: ScheduleDialog(current: saving.rules(subject).schedule ?? "") { cron in
                     Task { await saving.save(.schedule, subject, toasts: toasts) { $0.schedule = cron } }
                 }
             case .recoveryOff:
-                QuestionFrame("Turn off point-in-time recovery?", text: recoveryOffText, action: "Turn Off") {
+                QuestionFrame("Turn Off Point-in-Time Recovery?", text: recoveryOffText, action: "Turn Off") {
                     asking = nil
                     await saving.save(.pitr, subject, toasts: toasts) { $0.pitr = false }
                     await keeper.load()
@@ -109,23 +113,8 @@ struct BackupsOf: View {
 
     // MARK: What leads
 
-    private enum Lead { case daily, backup, base, test, settings, restore }
-
-    /// What mends the page leads; where all is well, bringing something back does.
-    private func lead(_ says: BackupHeadline?, _ state: Protection, _ can: BackupReach, restores: Bool) -> Lead? {
-        guard let says, !says.busy, member else { return nil }
-        if says.trouble?.id == .base { return .base }
-        if can.from == nil, can.good == nil { return state.rules.scheduled ? .backup : .daily }
-        switch says.trouble?.id {
-        case .backup: return .backup
-        case .test: return .test
-        case .copy where session.isAdmin, .log where session.isAdmin: return .settings
-        default: return restores ? .restore : nil
-        }
-    }
-
     @ViewBuilder
-    private func button(_ lead: Lead, idle: Bool, restore: (() -> Void)?) -> some View {
+    private func button(_ lead: BackupStep, idle: Bool, restore: (() -> Void)?) -> some View {
         switch lead {
         case .daily:
             WorkButton("Back Up Every Day", .primary) {
@@ -139,8 +128,9 @@ struct BackupsOf: View {
         case .backup: WorkButton("Back Up Now", .primary) { await keeper.take(toasts: toasts) }.disabled(!subject.running || keeper.backingUp || !idle)
         case .base: WorkButton("Try Again", .primary) { await keeper.take(base: true, toasts: toasts) }.disabled(!subject.running || !idle)
         case .test: WorkButton(keeper.testing ? "Testing…" : "Test Again", .primary) { await keeper.test(toasts: toasts) }.disabled(keeper.testing)
-        case .settings: Button("Backup Settings") { route.open(settings: .backups) }.buttonStyle(.pill(.primary))
-        case .restore: Button("Restore…") { restore?() }.buttonStyle(.pill(.primary)).disabled(!idle).accessibilityIdentifier("restore")
+        case .copy: Button("Backup Settings") { route.open(settings: .backups) }.buttonStyle(.pill(.primary))
+        // Nothing has to be done here, so nothing stands out.
+        case .restore: Button("Restore…") { restore?() }.buttonStyle(.pill()).disabled(!idle || subject.away != nil).accessibilityIdentifier("restore")
         }
     }
 
@@ -297,7 +287,7 @@ private struct OtherTroubles: View {
     var body: some View {
         Pane {
             ForEach(list) { t in
-                Row(t.words, lead: Dot(.danger), note: t.reason, tone: .danger, value: wide ? t.time(now: now) : nil,
+                Row(t.words, lead: Dot(.danger), note: t.reason.isEmpty ? nil : t.reason, tone: .danger, value: wide ? t.time(now: now) : nil,
                     action: t.id == .test ? tests : nil)
             }
         }
@@ -312,10 +302,13 @@ private struct BackupList: View {
     let keeper: BackupKeeper
     let state: Protection
     /// The top of the page tells the newest one's failure already.
-    let told: Bool
+    let leading: Bool
     let admin: Bool
-    /// How one is put back; nil while it cannot be.
-    let restore: (KeptBackup) -> (() -> Void)?
+    /// Something else is going on, which the page says itself.
+    let busy: Bool
+    let restore: (KeptBackup) -> Void
+    /// What keeps a backup from being put back now.
+    let whyNot: (KeptBackup) -> String?
     let delete: (KeptBackup) -> Void
     @State private var shown = 5
     @State private var saver = BackupSaver()
@@ -329,8 +322,10 @@ private struct BackupList: View {
         if !own.isEmpty || keeper.early != nil {
             Pane {
                 if let early = keeper.early { BackupLine(at: early, now: keeper.now, value: "Backing up…", tone: .warning, keepsEnd: menus) { EmptyView() } }
-                ForEach(own.prefix(shown)) { b in
-                    let (note, tone) = note(b, copied: copied, told: told && b == newest)
+                ForEach(Array(own.prefix(shown).enumerated()), id: \.element.id) { i, b in
+                    // Its reason is told once: at the top of the page, or by a row above that failed for the same.
+                    let told = leading && b == newest || b.failed && own.prefix(i).contains { $0.failed && BackupReason.of($0.statusDetail) == BackupReason.of(b.statusDetail) }
+                    let (note, tone) = note(b, copied: copied, told: told)
                     BackupLine(at: b.createdAt, now: keeper.now, word: b.triggerWord, note: note, noteTone: tone,
                                value: b.running ? "Backing up…" : b.failed ? "Failed" : saver.words(b.id) ?? Format.bytes(b.sizeBytes),
                                tone: b.running ? .warning : b.failed ? .danger : nil, keepsEnd: menus && b.running) {
@@ -338,9 +333,8 @@ private struct BackupList: View {
                             RowMenu("More for the backup from \(BackupTime.inSentence(b.createdAt, now: keeper.now))") {
                                 if !b.failed {
                                     if subject.restoresInPlace {
-                                        let put = restore(b)
-                                        // While something else is going on, the page says so itself.
-                                        Button { put?() } label: { MenuWords("Restore…", why: put == nil ? subject.stopped : nil) }.disabled(put == nil)
+                                        let why = whyNot(b)
+                                        Button { restore(b) } label: { MenuWords("Restore…", why: why) }.disabled(busy || why != nil)
                                     }
                                     Button("Download") { Task { await saver.save(b, of: subject, toasts: toasts) } }.disabled(saver.busy)
                                     Divider()
@@ -350,7 +344,7 @@ private struct BackupList: View {
                         }
                     }
                 }
-                if own.count > shown { ActionRow("Show \(min(own.count - shown, 20)) More") { withAnimation(.surface) { shown += 20 } } }
+                if own.count > shown { ActionRow("Show \(min(own.count - shown, 20)) More", icon: .chevronDown) { withAnimation(.surface) { shown += 20 } } }
             }
             .modifier(SharesBackup(saver: saver))
         }
@@ -358,10 +352,9 @@ private struct BackupList: View {
 
     /// What is worth a second line: why it failed, what was not copied whole, and that it is only here.
     private func note(_ b: KeptBackup, copied: Bool, told: Bool) -> (String?, Tone?) {
-        let detail = b.statusDetail.flatMap { $0.isEmpty ? nil : $0 }
-        if b.failed { return told ? (nil, nil) : (detail ?? "The server gave no reason", .danger) }
+        if b.failed { return told ? (nil, nil) : (BackupReason.of(b.statusDetail), .danger) }
         guard b.good else { return (nil, nil) }
-        if let detail { return (detail, .warning) }
+        if let detail = b.statusDetail, !detail.isEmpty { return (detail, .warning) }
         return copied && ["none", "failed"].contains(b.offsiteStatus) ? ("On this server only", nil) : (nil, nil)
     }
 }
@@ -429,7 +422,7 @@ private struct DeleteBackupQuestion: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        QuestionFrame("Delete the backup from \(BackupTime.inSentence(backup.createdAt))?", text: text, action: "Delete") {
+        QuestionFrame("Delete the Backup from \(BackupTime.inSentence(backup.createdAt))?", text: text, action: "Delete") {
             try await keeper.delete(backup)
             dismiss()
         }
@@ -437,8 +430,14 @@ private struct DeleteBackupQuestion: View {
 
     private var text: String {
         if backup.failed { return "It holds nothing: only its failure is forgotten." }
-        let gone = backup.offsiteStatus == "uploaded" ? "It goes from this server and from the storage elsewhere, and cannot be put back." : "It cannot be put back."
-        return ([gone] + loses).joined(separator: " ")
+        return ([whence] + loses).joined(separator: " ")
+    }
+
+    /// Where it goes from; the storage of a copy may not be set any more.
+    private var whence: String {
+        if backup.offsiteStatus != "uploaded" { return "It cannot be put back." }
+        return keeper.recovery?.offsite == false ? "It goes from this server and cannot be put back. Its copy stays in the storage that was removed."
+            : "It goes from this server and from the storage elsewhere, and cannot be put back."
     }
 
     /// What is lost with it, beyond the backup itself.

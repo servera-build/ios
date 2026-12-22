@@ -30,6 +30,13 @@ struct MomentSpan: Equatable {
 }
 
 enum Clocks {
+    /// What a database restored to a moment is called: first what tells it from the one it is of, which a phone cuts last.
+    static func restoredName(_ name: String, at moment: Date, now: Date = .now) -> String {
+        // One restored from a restored one is of the same database.
+        let of = name.replacing(/^(\d{1,2} [A-Z][a-z]{2,3} )?\d{2}:\d{2} (UTC )?/, with: "")
+        return "\(Calendar.current.isDate(moment, inSameDayAs: now) ? "" : "\(Format.shortDate(moment)) ")\(Format.time(moment, seconds: false)) \(of)"
+    }
+
     /// A time as people type it: "14:02", "14:02:11", "1402", "9.05", "2:02 pm". Nil when it is none.
     static func parse(_ text: String) -> (h: Int, m: Int, s: Int)? {
         var rest = text.trimmingCharacters(in: .whitespaces).lowercased()
@@ -78,8 +85,9 @@ struct MomentEvent: Equatable, Identifiable {
     var words: String {
         switch kind {
         case .deploy: "\(service ?? "A service") \(failed ? "failed to deploy" : "deployed")"
-        case .restore: "Restored"
-        case .imported: "Data imported"
+        // Known from the backup made before it, not how it ended.
+        case .restore: "Restore started"
+        case .imported: "Import started"
         case .backup: "Backup"
         }
     }
@@ -89,6 +97,16 @@ struct MomentEvent: Equatable, Identifiable {
         let second = at.timeIntervalSince1970
         return Date(timeIntervalSince1970: kind == .backup ? second.rounded(.up) : second.rounded(.down) - 1)
     }
+}
+
+extension KeptBackup {
+    /// The second it is of.
+    var moment: Date { Date(timeIntervalSince1970: createdAt.timeIntervalSince1970.rounded(.up)) }
+}
+
+extension [KeptBackup] {
+    /// The backup of a moment, which can be put back in place.
+    func at(_ moment: Date) -> KeptBackup? { first { $0.good && $0.own && $0.moment == moment } }
 }
 
 /// A deployment as the timeline reads it.

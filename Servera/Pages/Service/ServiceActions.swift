@@ -202,6 +202,7 @@ struct ServiceQuestionDialog: View {
     @State private var way = WayBack.unknown
     /// Its last backup did not come through: whether to go on is another question.
     @State private var unsaved: String?
+    @State private var reach = WhoLosesIt()
 
     private var project: ProjectModel { model.open(question.project) }
 
@@ -224,6 +225,7 @@ struct ServiceQuestionDialog: View {
             if project.item(question.service) == nil { dismiss() }
         }
         .task { if question.kind == .delete { way = await model.wayBack() } }
+        .task { if question.kind == .delete { reach = await .of(question.service, in: project) } }
     }
 
     private func stop(_ item: CanvasService) -> some View {
@@ -244,7 +246,7 @@ struct ServiceQuestionDialog: View {
 
     private func delete(_ item: CanvasService) -> some View {
         QuestionFrame("Delete \(item.service.name)?",
-                      text: "\(item.service.kind == "database" ? "It is backed up once more, then stops" : "It stops") in every environment. \(way.words)",
+                      text: "\(reach.users.isEmpty ? "" : "\(RestoredUsers.who(reach.users)) \(reach.users.count == 1 ? "uses" : "use") it. ")\(item.service.kind == "database" ? "It is backed up once more, then stops" : "It stops")\(reach.everywhere ? " in every environment" : ""). \(way.words)",
                       action: "Delete", typing: way == .none ? item.service.name : nil) { try await remove(item, unsaved: false) }
     }
 
@@ -270,5 +272,34 @@ struct ServiceQuestionDialog: View {
         if route.place.service == item.id { route.settle { $0.leaveService() } }
         model.sayDeleted(item.id, name: item.service.name, keeps: way != .none, toasts: toasts)
         await project.loadServices()
+    }
+}
+
+/// Who loses a service when it is deleted: those that use it, in any environment, and whether it is in
+/// more than one of them.
+struct WhoLosesIt: Equatable {
+    var users: [String] = []
+    var everywhere = false
+
+    init() {}
+
+    /// `previews`: a pull request's environment has what its base has.
+    init(_ id: UUID, canvases: [Canvas], previews: Int) {
+        for canvas in canvases {
+            let from = Set((canvas.connections ?? []).filter { $0.to == id }.map(\.from))
+            // Its standby follows it, and goes with it.
+            for s in canvas.services where from.contains(s.id) && s.service.standbyOf != id && !users.contains(s.service.name) { users.append(s.service.name) }
+        }
+        everywhere = canvases.count { $0.services.contains { $0.id == id } } + previews > 1
+    }
+
+    @MainActor
+    static func of(_ id: UUID, in project: ProjectModel) async -> WhoLosesIt {
+        let client = project.client, path = "/projects/\(project.id.uuidString)/canvas", lasting = project.environments.filter { $0.preview == nil }
+        var canvases: [Canvas] = []
+        for environment in lasting {
+            if let canvas: Canvas = try? await client.get(path, query: ["environment": environment.id.uuidString]) { canvases.append(canvas) }
+        }
+        return WhoLosesIt(id, canvases: canvases, previews: project.environments.count - lasting.count)
     }
 }

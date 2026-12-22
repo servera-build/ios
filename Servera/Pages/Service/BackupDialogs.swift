@@ -3,15 +3,12 @@ import SwiftUI
 /// What a page of backups asks over itself.
 enum BackupAsk: Identifiable {
     /// Which backup to go back to.
-    case choose(KeptBackup)
-    /// One picked in the list.
-    case restore(KeptBackup)
+    case backup(KeptBackup)
     case tests, load, schedule, recoveryOff
 
     var id: String {
         switch self {
-        case .choose(let b): "choose-\(b.id)"
-        case .restore(let b): "restore-\(b.id)"
+        case .backup(let b): "backup-\(b.id)"
         case .tests: "tests"
         case .load: "load"
         case .schedule: "schedule"
@@ -20,13 +17,23 @@ enum BackupAsk: Identifiable {
     }
 }
 
+/// Which moment to go back to: the last before a change, or that of a backup picked in the list.
+struct MomentAsk: Identifiable {
+    var first: KeptBackup?
+    var id: String { first?.id ?? "" }
+}
+
 extension BackupSubject {
     /// What putting a backup back does to what is there now.
     var consequence: String {
         if isVolume { return "Its files become what they were then, and \(service.name) stops meanwhile. What it holds now is backed up first." }
-        let things = service.database?.engine == "mongo" ? "collections" : "tables"
-        return "Its \(things) become what they were then; \(things) made since stay. What it holds now is backed up first."
+        return "Its \(things) become what they were then. \(outlives)"
     }
+
+    private var things: String { service.database?.engine == "mongo" ? "collections" : "tables" }
+
+    /// What of a database is still there after a backup was put back over it.
+    var outlives: String { "\(things.sentence) made after that are kept. What it holds now is backed up first." }
 }
 
 /// On a phone, its owner says once more that it is them before data is brought back.
@@ -39,52 +46,14 @@ func confirmsRestore(_ name: String) async -> Bool {
     #endif
 }
 
-/// A backup picked in the list: over what is there, or, where point-in-time recovery reaches that far
-/// back, into a new database beside it.
-struct RestoreBackupDialog: View {
-    let subject: BackupSubject
-    let backup: KeptBackup
-    let beside: Bool
-    let over: () -> Void
-    let apart: () -> Void
-    @State private var replaces = false
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        let when = BackupTime.inSentence(backup.createdAt)
-        if beside {
-            DialogFrame("Restore \(subject.name) to \(when)") {
-                VStack(spacing: 8) {
-                    Choice("Into a new database", text: "It stands beside this one. \(subject.name) itself is not changed.", on: !replaces) { replaces = false }
-                    Choice("Over \(subject.name)", text: subject.running ? subject.consequence : "Only while it runs.", on: replaces) { replaces = true }
-                        .disabled(!subject.running)
-                        .opacity(subject.running ? 1 : 0.5)
-                }
-            } footer: {
-                Button("Cancel") { dismiss() }.dialogButton(leaves: true)
-                WorkButton("Restore", replaces ? .danger : .primary) {
-                    guard await confirmsRestore(subject.name) else { return }
-                    dismiss()
-                    if replaces { over() } else { apart() }
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-        } else {
-            QuestionFrame("Restore \(subject.name) to \(when)?", text: subject.consequence, action: "Restore") {
-                guard await confirmsRestore(subject.name) else { return }
-                dismiss()
-                over()
-            }
-        }
-    }
-}
-
-/// For what can only go back to a backup: which one.
+/// Restore, for what can only go back to a backup: which one, over what is there now.
 struct RestoreFromList: View {
     let subject: BackupSubject
     let list: [KeptBackup]
     let restore: (KeptBackup) -> Void
     @State private var chosen: String
+    /// Restore was pressed while nothing can be put back.
+    @State private var refused = false
     @Environment(\.dismiss) private var dismiss
 
     init(subject: BackupSubject, list: [KeptBackup], first: KeptBackup, restore: @escaping (KeptBackup) -> Void) {
@@ -101,17 +70,20 @@ struct RestoreFromList: View {
                 FormField("To the backup from") {
                     PickerButton("To the backup from", selection: $chosen, options: list.map { ($0.id, "\(BackupTime.moment($0.createdAt)) · \(Format.bytes($0.sizeBytes))") }, asField: true)
                 }
-                Text(can ? subject.consequence : "Start \(subject.name) first: a backup is put back into a database that runs.")
-                    .type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+                if can {
+                    Text(subject.consequence).type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+                } else if refused {
+                    Text("Start \(subject.name) first: a backup is put back into a database that runs.").type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                }
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Restore", .danger) {
+                guard can else { return withAnimation(.surface) { refused = true } }
                 guard let backup = list.first(where: { $0.id == chosen }), await confirmsRestore(subject.name) else { return }
                 dismiss()
                 restore(backup)
             }
-            .disabled(!can)
         }
     }
 }
@@ -119,6 +91,7 @@ struct RestoreFromList: View {
 /// What the last test restores found, and one more now.
 struct RestoreTestsDialog: View {
     let keeper: BackupKeeper
+    let engine: String?
     let member: Bool
     /// There is a backup to test.
     let possible: Bool
@@ -134,10 +107,10 @@ struct RestoreTestsDialog: View {
                 DialogScroll {
                     Pane {
                         ForEach(list.prefix(shown)) { t in
-                            BackupLine(at: t.startedAt, now: keeper.now, note: t.failed ? t.detail.flatMap { $0.isEmpty ? nil : $0 } ?? "The server gave no reason" : nil, noteTone: .danger,
+                            BackupLine(at: t.startedAt, now: keeper.now, note: t.failed ? BackupReason.of(t.detail) : nil, noteTone: .danger,
                                        value: t.running ? "Testing…" : t.failed ? "Failed" : found(t), tone: t.running ? .warning : t.failed ? .danger : nil) { EmptyView() }
                         }
-                        if list.count > shown { ActionRow("Show \(min(list.count - shown, 20)) More") { withAnimation(.surface) { shown += 20 } } }
+                        if list.count > shown { ActionRow("Show \(min(list.count - shown, 20)) More", icon: .chevronDown) { withAnimation(.surface) { shown += 20 } } }
                     }
                 }
             }
@@ -148,9 +121,7 @@ struct RestoreTestsDialog: View {
     }
 
     private func found(_ t: RestoreTest) -> String {
-        guard let tables = t.tables, tables > 0 else { return "Passed" }
-        let rows = t.rows.flatMap { $0 > 0 ? ", \(Format.count($0)) rows" : nil } ?? ""
-        return Format.plural(tables, "table") + rows + (wide ? t.durationMs.map { ", \(Format.duration($0 / 1000))" } ?? "" : "")
+        (t.counted(engine: engine) ?? "Passed") + (wide ? t.durationMs.map { ", \(Format.duration($0 / 1000))" } ?? "" : "")
     }
 }
 
@@ -159,7 +130,7 @@ struct ImportDataDialog: View {
     let subject: BackupSubject
     let load: (String) -> Void
     @State private var address = ""
-    @State private var wrong = false
+    @State private var wrong: String?
     @Environment(\.dismiss) private var dismiss
 
     /// Where each engine's data comes from most often, as its address is written.
@@ -177,19 +148,19 @@ struct ImportDataDialog: View {
     var body: some View {
         DialogFrame("Import Data", text: "Copies a database that runs elsewhere into \(subject.name), in place of what it holds now. That is backed up first.") {
             FormField("Its address", hint: subject.service.template == "mariadb" ? "It is used once and not kept." : "On Railway it is the variable \(source.railway). It is used once and not kept.",
-                      error: wrong ? "Write it like \(source.address)" : nil) {
-                Field("Its address", text: $address, prompt: source.address, mono: true, secure: true, wrong: wrong, focusesFirst: true)
-                    .onChange(of: address) { wrong = false }
+                      error: wrong) {
+                Field("Its address", text: $address, prompt: source.address, mono: true, secure: true, wrong: wrong != nil, focusesFirst: true)
+                    .onChange(of: address) { wrong = nil }
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Import", .danger) {
-                guard written.contains(/^[a-z+]+:\/\/\S+$/.ignoresCase()) else { return wrong = true }
+                wrong = written.isEmpty ? "Paste the address" : BackupReason.address(written, engine: subject.service.database?.engine ?? "postgres", railway: subject.service.template == "mariadb" ? nil : source.railway)
+                guard wrong == nil else { return }
                 guard await confirmsRestore(subject.name) else { return }
                 dismiss()
                 load(written)
             }
-            .disabled(written.isEmpty)
         }
     }
 }
@@ -198,6 +169,8 @@ struct ImportDataDialog: View {
 struct ScheduleDialog: View {
     let save: (String) -> Void
     @State private var cron: String
+    /// It was left, or saved, as it cannot be read.
+    @State private var wrong = false
     @Environment(\.dismiss) private var dismiss
 
     init(current: String, save: @escaping (String) -> Void) {
@@ -207,23 +180,26 @@ struct ScheduleDialog: View {
 
     var body: some View {
         let first = BackupSchedule.next(cron, after: .now), second = first.flatMap { BackupSchedule.next(cron, after: $0) }
-        let hint = first.map { "Next \(BackupTime.ahead($0))\(second.map { ", then \(BackupTime.ahead($0))" } ?? ""), in your time" }
-            ?? "Minute, hour, day, month, weekday: 30 2 * * 1 is Mondays at 02:30"
+        let hint = first.map { "In UTC. Next \(BackupTime.ahead($0))\(second.map { ", then \(BackupTime.ahead($0))" } ?? ""), in your time." }
+            ?? "Minute, hour, day, month and weekday, in UTC."
         DialogFrame("Custom Schedule") {
-            FormField("Cron expression, in UTC", hint: hint) {
-                Field("Cron expression", text: $cron, prompt: "30 2 * * *", mono: true, focusesFirst: true) { if first != nil { finish() } }
+            FormField("Cron expression", hint: hint, error: wrong ? "Use five fields for minute, hour, day, month and weekday, like 30 6 * * 1-5." : nil) {
+                Field("Cron expression", text: $cron, prompt: "30 6 * * 1-5", mono: true, wrong: wrong, focusesFirst: true, submit: finish)
+                    .onChange(of: cron) { wrong = false }
                     #if os(iOS)
                     .keyboardType(.numbersAndPunctuation)
                     #endif
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
-            WorkButton("Save", .primary) { finish() }.disabled(first == nil).keyboardShortcut(.defaultAction)
+            WorkButton("Save", .primary) { finish() }.keyboardShortcut(.defaultAction)
         }
     }
 
     private func finish() {
+        let written = cron.trimmingCharacters(in: .whitespaces)
+        guard Schedule.isValid(written) else { return withAnimation(.surface) { wrong = true } }
         dismiss()
-        save(cron.trimmingCharacters(in: .whitespaces))
+        save(written)
     }
 }

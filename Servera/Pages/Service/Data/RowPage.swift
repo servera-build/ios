@@ -166,7 +166,7 @@ private struct RowField: View {
 
     private var name: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(column.name).type(.body, .medium).foregroundStyle(.fg).truncationMode(.middle).layoutPriority(1)
+            Text(column.name).type(.body, .medium).foregroundStyle(.fg).truncationMode(.middle)
             if let type = column.type { Text(type).type(.caption).foregroundStyle(.fgSubtle) }
         }
         .lineLimit(1)

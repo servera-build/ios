@@ -208,7 +208,6 @@ enum SearchSettings {
         .init("scale", "Memory limit", "ram resource limits scale oom gb mb", row: "deploy.resources.memoryMB", running),
         .init("scale", "CPU limit", "vcpu cores processor resource limits scale", row: "deploy.resources.cpus", running),
         .init("scale", "Volume", "disk persistent storage data mount attach", row: "volume", running),
-        .init("database", "Connection", "credentials connection string url username user login host", row: "connection", { $0.kind == "database" }),
         .init("database", "Password", "reset password rotate credentials", row: "password", database),
         .init("database", "Version", "upgrade major version", row: "version", engine("postgres", "redis", "valkey", "mysql", "mariadb")),
         .init("database", "Standby", "high availability ha replica failover takeover", row: "standby", { $0.kind == "database" && $0.template == "postgres" }),
