@@ -75,7 +75,7 @@ struct ApproveSignInDialog: View {
     }
 
     private func answer(_ approve: Bool, _ waiting: Waiting) async {
-        if approve { guard await OwnerCheck.confirm("Sign in \(waiting.name)") else { return } }
+        if approve { guard await OwnerCheck.confirm("Sign in \(waiting.name)", asked: true) else { return } }
         problem = nil
         do {
             try await session.client.send("POST", "/cli/login/approve", body: Answer(userCode: waiting.userCode, approve: approve))
