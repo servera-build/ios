@@ -248,7 +248,6 @@ private struct ServerWrong: View {
     }
 }
 
-/// One thing that is wrong, read to its end; on a phone its button stands under it.
 private struct FreeButton: View {
     let node: ServerNode
     let working: Bool

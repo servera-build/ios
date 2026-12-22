@@ -296,14 +296,20 @@ struct ServiceReach: View {
                 if let signIn = item.signIn, session.canDeploy { signInRow(signIn, at: domains.primary) }
                 ForEach(proxies) { proxy in
                     let address = "\(proxy.domain):\(proxy.publicPort)"
+                    let port = HStack(spacing: 6) {
+                        Icon(.arrowRight, size: 14).foregroundStyle(.fgSubtle).accessibilityLabel("to port")
+                        Text(String(proxy.applicationPort)).type(.body).monospacedDigit().foregroundStyle(.fgMuted)
+                    }
+                    .fixedSize()
+                    let name = HostName(address).type(.body, .medium).foregroundStyle(.fg)
                     HStack(spacing: 16) {
-                        HostName(address).type(.body, .medium).foregroundStyle(.fg).frame(maxWidth: .infinity, alignment: .leading)
-                        HStack(spacing: 6) {
-                            Icon(.arrowRight, size: 14).foregroundStyle(.fgSubtle)
-                            Text(String(proxy.applicationPort)).type(.body).monospacedDigit().foregroundStyle(.fgMuted)
-                            CopyButton(address).padding(.trailing, -10)
+                        // On a phone it goes under an address that needs the width.
+                        ViewThatFits(in: .horizontal) {
+                            if under { HStack(spacing: 16) { name.fixedSize(); Spacer(minLength: 0); port } } else { HStack(spacing: 16) { name.frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading); port } }
+                            VStack(alignment: .leading, spacing: 2) { name; port }
                         }
-                        .fixedSize()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        CopyButton(address).padding(.trailing, -10)
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)

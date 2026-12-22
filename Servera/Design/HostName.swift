@@ -13,7 +13,7 @@ struct HostName: View {
     let name: String
     /// Pressing it opens it elsewhere: an arrow follows its last word.
     var opens = false
-    private static let arrow = DSIcons.arrowUpRight.image
+    private static let arrow = DSIcons.arrowUpRight.image(16)
 
     init(_ name: String, opens: Bool = false) {
         self.name = name
@@ -22,9 +22,11 @@ struct HostName: View {
 
     var body: some View {
         Group {
-            if opens { Text("\(Text(name.breaking))\u{2060}\u{00A0}\(Text(Self.arrow).baselineOffset(-4).foregroundStyle(.fgSubtle))") } else { Text(name.breaking) }
+            if opens { Text("\(Text(name.breaking))\u{2060}\u{00A0}\(Text(Self.arrow).baselineOffset(-3).foregroundStyle(.fgSubtle))") } else { Text(name.breaking) }
         }
         .lineSpacing(3)
+        // No language: a word that does not fit would get the hyphen of its own.
+        .typesettingLanguage(.init(languageCode: Locale.LanguageCode("zxx")))
         .accessibilityLabel(name)
     }
 }
