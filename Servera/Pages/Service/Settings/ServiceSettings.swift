@@ -218,7 +218,8 @@ enum SettingRules {
         let built = type == "repo" || type.isEmpty
         drop("source.repo", "source.branch", "source.watchPaths", unless: fromRepo)
         drop("source.rootDir", unless: fromRepo || built)
-        drop("source.image", unless: type == "image")
+        // What keeps an image up to date goes with the image: the next one was not asked about.
+        drop("source.image", "source.autoUpdate", unless: type == "image")
         let pushes = fromRepo && c["source.autoDeploy"].bool == true
         c["source.autoDeploy"] = .bool(pushes)
         drop("source.waitForCI", unless: pushes)
