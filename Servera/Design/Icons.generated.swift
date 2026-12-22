@@ -134,6 +134,7 @@ enum DSIcons: String, CaseIterable, Sendable {
     case logs
     case mail
     case map
+    case maximize
     case menu
     case merge
     case minus
@@ -368,6 +369,7 @@ enum DSIcons: String, CaseIterable, Sendable {
         case .logs: [.path("M3 5h1"), .path("M3 12h1"), .path("M3 19h1"), .path("M8 5h1"), .path("M8 12h1"), .path("M8 19h1"), .path("M13 5h8"), .path("M13 12h8"), .path("M13 19h8")]
         case .mail: [.path("m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"), .rect(2, 4, 20, 16, 2)]
         case .map: [.path("M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"), .path("M15 5.764v15"), .path("M9 3.236v15")]
+        case .maximize: [.path("M8 3H5a2 2 0 0 0-2 2v3"), .path("M21 8V5a2 2 0 0 0-2-2h-3"), .path("M3 16v3a2 2 0 0 0 2 2h3"), .path("M16 21h3a2 2 0 0 0 2-2v-3")]
         case .menu: [.path("M4 5h16"), .path("M4 12h16"), .path("M4 19h16")]
         case .merge: [.path("m8 6 4-4 4 4"), .path("M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22"), .path("m20 22-5-5")]
         case .minus: [.path("M5 12h14")]

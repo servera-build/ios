@@ -49,7 +49,7 @@ grounds = {
     "page": ({}, {}),
     "pane": (pane, pane_light),
     "over": (over, over_light),
-    "overPane": (over_pane, {**over_light, **pane_light}),
+    "overPane": ({**over, **pane, **over_pane}, {**over_light, **pane_light}),
 }
 
 

@@ -123,6 +123,7 @@ struct WorkButton: View {
     @State private var working = false
     @State private var finished = false
     @Environment(Toasts.self) private var toasts: Toasts?
+    @Environment(\.fillsActions) private var fills
 
     init(_ title: String, icon: Icons? = nil, _ kind: PillStyle.Kind = .secondary, _ scale: PillStyle.Scale = .regular, fill: Bool = false,
          done: String? = nil, action: @escaping () async throws -> Void) {
@@ -159,7 +160,7 @@ struct WorkButton: View {
                 Text(finished ? done ?? title : title).contentTransition(.opacity)
             }
         }
-        .buttonStyle(.pill(kind, scale, fill: fill))
+        .buttonStyle(.pill(kind, fills ? .tall : scale, fill: fill || fills))
         .environment(\.isWorking, working)
         .disabled(working)
         .sensoryFeedback(.success, trigger: finished) { _, now in now }

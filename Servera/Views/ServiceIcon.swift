@@ -136,16 +136,4 @@ struct ProjectLogo: View {
 }
 
 /// How long ago something happened, in the dashboard's words: "32 min ago", "9 hr ago".
-func relativeTime(_ date: Date, now: Date = .now) -> String {
-    let seconds = max(0, now.timeIntervalSince(date))
-    switch seconds {
-    case ..<60: return "just now"
-    case ..<3600: return "\(Int(seconds / 60)) min ago"
-    case ..<86_400: return "\(Int(seconds / 3600)) hr ago"
-    case ..<(86_400 * 30):
-        let days = Int(seconds / 86_400)
-        return days == 1 ? "yesterday" : "\(days) days ago"
-    default:
-        return date.formatted(.dateTime.day().month(.abbreviated).year())
-    }
-}
+func relativeTime(_ date: Date, now: Date = .now) -> String { Format.ago(date, now: now) }

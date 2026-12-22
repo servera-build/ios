@@ -478,17 +478,7 @@ extension APIClient {
 
 /// When something happened, as the dashboard says it (lib/format.ts relativeTime): "just now",
 /// "5 minutes ago", a date past a month.
-func projRelative(_ date: Date?, now: Date = .now) -> String {
-    guard let date else { return "—" }
-    let diff = date.timeIntervalSince(now)
-    if abs(diff) < 10 { return "just now" }
-    if abs(diff) >= 86400 * 30 { return date.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "en_GB"))) }
-    let f = RelativeDateTimeFormatter()
-    f.locale = Locale(identifier: "en_GB")
-    f.unitsStyle = .full
-    f.dateTimeStyle = .numeric
-    return f.localizedString(fromTimeInterval: diff)
-}
+func projRelative(_ date: Date?, now: Date = .now) -> String { Format.ago(date, now: now) }
 
 /// "1 item", "3 items".
 func projPlural(_ n: Int, _ word: String, _ plural: String? = nil) -> String {

@@ -6,7 +6,6 @@ struct Page<Content: View>: View {
     var width: PageWidth = .column
     @ViewBuilder var content: Content
     @Environment(\.isWide) private var wide
-    @Environment(\.barInsets) private var insets
 
     init(_ width: PageWidth = .column, @ViewBuilder content: () -> Content) {
         self.width = width
@@ -24,11 +23,35 @@ struct Page<Content: View>: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollIndicators(.automatic)
-        .contentMargins(.top, insets.top, for: .scrollContent)
-        .contentMargins(.bottom, insets.bottom, for: .scrollContent)
-        .contentMargins(.top, insets.top, for: .scrollIndicators)
-        .contentMargins(.bottom, insets.bottom, for: .scrollIndicators)
         .background(.bg)
+    }
+}
+
+/// A step inside a page: its name, with the way back before it.
+struct Closer<Content: View>: View {
+    let title: String
+    let back: () -> Void
+    @ViewBuilder var content: Content
+    @Environment(\.isWide) private var wide
+
+    init(_ title: String, back: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.back = back
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // On a phone the bar has the name and the way back.
+            if wide {
+                HStack(spacing: 6) {
+                    IconButton(.arrowLeft, "Back", action: back)
+                    Text(title).type(.subtitle, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
+                }
+                .padding(.leading, -8)
+            }
+            content
+        }
     }
 }
 

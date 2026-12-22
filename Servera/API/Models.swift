@@ -46,12 +46,15 @@ struct ProjectSummary: Decodable, Sendable, Identifiable, Hashable {
     let logo: String?
     var favorite: Bool?
     let updatedAt: Date?
+    let createdAt: Date?
     let services: Int
     let running: Int
     let failing: Int
     let deploying: Int
     let environments: [EnvironmentSummary]?
     let preview: [ServicePreview]?
+    /// Which service uses which, in the environment the project opens with.
+    let connections: [Connection]?
 
     /// When something last happened in the project: its newest deployment, or its own last change.
     var lastActivity: Date {
@@ -71,6 +74,27 @@ struct ServicePreview: Decodable, Sendable, Identifiable, Hashable {
     let repo: String?
     let status: String?
     let at: Date?
+    let canvasX: Double?
+    let canvasY: Double?
+    /// It keeps a volume, which hangs under its card.
+    let volume: Bool?
+    let state: ServiceState?
+}
+
+/// A service as the server says it is (ADR 0101): no screen works this out for itself.
+struct ServiceState: Decodable, Sendable, Hashable {
+    /// none, online, scheduled, idle, asleep, down, stopped or unknown.
+    let `is`: String
+    /// What a newer deployment is doing, if one is on its way.
+    var doing: String?
+    var lastFailed: Bool?
+
+    /// In one word: what a newer deployment is doing, else what the service is.
+    var word: Word { doing.map(Words.deployment) ?? Words.service(self.is) }
+    /// Beside the word, when the newest deployment failed and an older one still serves.
+    var note: Word? { lastFailed == true && doing == nil ? Words.lastFailed : nil }
+    /// Visitors, or whoever uses it, get an answer.
+    var serves: Bool { ["online", "scheduled", "idle", "asleep"].contains(self.is) }
 }
 
 struct Canvas: Decodable, Sendable {
@@ -97,7 +121,70 @@ struct CanvasService: Decodable, Sendable, Identifiable {
     let changes: Int?
     /// What works but needs a person (a domain not pointing here, a reference that resolves to nothing).
     let attention: [ProjAttention]?
+    /// The deployment that failed while an older one still serves.
+    let failed: Deployment?
+    private let state: ServiceState?
     var id: UUID { service.id }
+
+    /// How it is. An installation from before the server said so (1.12) leaves it to its deployments.
+    var condition: ServiceState {
+        if let state { return state }
+        if let next { return ServiceState(is: deployment?.status == .active ? "online" : "none", doing: next.status.rawValue) }
+        guard let deployment else { return ServiceState(is: "none") }
+        if deployment.inProgress { return ServiceState(is: "none", doing: deployment.status.rawValue) }
+        switch deployment.status {
+        case .active:
+            if asleep == true { return ServiceState(is: "asleep") }
+            if idle == true { return ServiceState(is: "idle") }
+            return ServiceState(is: (config?.deploy?.cronSchedule ?? "").isEmpty ? "online" : "scheduled")
+        case .failed, .crashed: return ServiceState(is: "down")
+        case .removed: return ServiceState(is: "stopped")
+        default: return ServiceState(is: "none")
+        }
+    }
+
+    /// What changed since its deployment and waits for the next one (lib/pending.ts).
+    var pending: Int {
+        guard let deployment, deployment.status != .removed, service.kind != "bucket" else { return 0 }
+        let settings = settingsChanged == true, variables = variablesChanged == true
+        return settings || variables ? max(changes ?? 0, (settings ? 1 : 0) + (variables ? 1 : 0)) : 0
+    }
+}
+
+/// The one list of what needs a person (GET /needs, ADR 0101).
+struct NeedsList: Decodable, Sendable, Equatable {
+    struct Need: Decodable, Sendable, Identifiable, Equatable {
+        struct Action: Decodable, Sendable, Equatable {
+            let label: String
+            /// The same place in the dashboard.
+            let url: String
+        }
+        let id: String
+        /// broken, waiting or idea.
+        let rank: String
+        let title: String
+        let detail: String?
+        let `where`: String?
+        let since: Date?
+        let projectId: UUID?
+        let action: Action
+        let snoozable: Bool
+    }
+    struct Fact: Decodable, Sendable, Identifiable, Equatable {
+        let id: String
+        let text: String
+        let fresh: Bool
+        let at: Date?
+    }
+    /// fine, needs or unknown.
+    let state: String
+    let count: Int
+    let rows: [Need]
+    let facts: [Fact]
+    let checkedAt: Date?
+
+    /// What the bar says of it.
+    var word: Word { Words.needs(state, count: count, broken: rows.contains { $0.rank == "broken" }) }
 }
 
 struct Service: Decodable, Sendable, Hashable {

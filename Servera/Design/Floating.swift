@@ -229,7 +229,7 @@ final class Toasts {
 /// Where toasts show: over the foot of the window, in the middle.
 struct ToastLayer: ViewModifier {
     @Environment(Toasts.self) private var toasts: Toasts?
-    @Environment(\.barInsets) private var insets
+    @Environment(\.foot) private var foot
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
@@ -259,7 +259,7 @@ struct ToastLayer: ViewModifier {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, max(20, insets.bottom + 12))
+                .padding(.bottom, max(20, foot + 12))
                 .frame(maxWidth: 520)
             }
         }

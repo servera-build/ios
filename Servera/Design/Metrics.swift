@@ -43,6 +43,6 @@ extension EnvironmentValues {
     /// The window has a laptop's room (Size.wide): the bar carries the places, panes stand beside
     /// their list.
     @Entry var isWide = false
-    /// What the bar and the pill at the foot cover: a page scrolls under them and ends clear of them.
-    @Entry var barInsets = EdgeInsets()
+    /// How much of the window's foot the places take on a phone: toasts show above them.
+    @Entry var foot: CGFloat = 0
 }

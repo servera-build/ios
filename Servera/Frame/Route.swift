@@ -1,0 +1,125 @@
+import SwiftUI
+
+/// Where a window is, and the ways from there: every link, menu, key and row changes this and
+/// nothing else.
+@MainActor
+@Observable
+final class Route {
+    private(set) var place = Place()
+    private var before: [Place] = []
+    private var after: [Place] = []
+    /// Where the window last was at each distance.
+    private var last: [Int: Place] = [:]
+
+    /// Search (⌘K) is open.
+    var searching = false
+    /// Something is being added to the project in view, or a project is being started.
+    var adding: AddRequest?
+    /// The list of shortcuts is open.
+    var showingShortcuts = false
+
+    /// What Add opens with: its first page, or one thing at once.
+    struct AddRequest: Identifiable, Equatable {
+        let id = UUID()
+        var start: String?
+    }
+
+    init(_ place: Place = Place()) { self.place = place }
+
+    /// The place as a page at a distance has it: where the window is or, for a page on its way out,
+    /// where it was, so that nothing in it changes under the eye while it leaves.
+    func seen(at distance: Int) -> Place { place.distance >= distance ? place : last[distance] ?? place }
+
+    private func arrive(at next: Place) {
+        for distance in 0..<3 where place.distance >= distance { last[distance] = place }
+        place = next
+    }
+
+    /// Goes to a place. Changing only what is in view there (a pane, an environment) is a step too.
+    func go(_ change: (inout Place) -> Void) {
+        var next = place
+        change(&next)
+        go(to: next)
+    }
+
+    func go(to next: Place) {
+        guard next != place else { return }
+        before.append(place)
+        if before.count > 60 { before.removeFirst() }
+        after = []
+        arrive(at: next)
+    }
+
+    /// Changes the place without a step to come back to: a pane chosen for the person, a section
+    /// that has been shown.
+    func settle(_ change: (inout Place) -> Void) { change(&place) }
+
+    // MARK: Ways
+
+    func home(_ to: HomePlace = .projects) {
+        go { $0.leaveProject(); $0.page = nil; $0.server = nil; $0.pane = nil; $0.home = to }
+    }
+
+    func open(project id: UUID, environment: UUID? = nil, at place: ProjectPlace = .services) {
+        go { p in
+            p.leaveProject()
+            p.page = nil
+            // Going back from a project leads to the projects, wherever it was opened from.
+            p.home = .projects
+            p.project = id
+            p.environment = environment
+            p.projectPlace = place
+        }
+    }
+
+    func open(service id: UUID, at place: ServicePlace = .overview, section: String? = nil) {
+        go { p in
+            p.leaveService()
+            p.projectPlace = .services
+            p.service = id
+            p.servicePlace = place
+            p.section = section
+        }
+    }
+
+    func open(volume id: UUID, at place: ServicePlace = .overview) {
+        go { p in
+            p.leaveService()
+            p.projectPlace = .services
+            p.volume = id
+            p.servicePlace = place
+        }
+    }
+
+    func open(deployment id: UUID) { go { $0.servicePlace = .deployments; $0.deployment = id } }
+
+    func open(settings pane: SettingsPane?) {
+        go { $0.leaveProject(); $0.page = nil; $0.server = nil; $0.home = .settings; $0.pane = pane }
+    }
+
+    func open(server id: UUID) {
+        go { $0.leaveProject(); $0.page = nil; $0.home = .servers; $0.server = id }
+    }
+
+    func show(_ page: FullPage) { go { $0.page = page } }
+
+    /// One step back from what is in view, whatever way it was reached.
+    func farther() { if let place = place.farther { go(to: place) } }
+
+    // MARK: Back and forward
+
+    var canGoBack: Bool { !before.isEmpty }
+    var canGoForward: Bool { !after.isEmpty }
+
+    func back() {
+        guard let earlier = before.popLast() else { return }
+        after.append(place)
+        arrive(at: earlier)
+    }
+
+    func forward() {
+        guard let next = after.popLast() else { return }
+        before.append(place)
+        arrive(at: next)
+    }
+}

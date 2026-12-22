@@ -1,0 +1,257 @@
+import SwiftUI
+
+// The bar (docs/design.md, "The bar"): on the left where you are, a path whose names lead back or
+// change over; in the middle the places of what is open, as words; on the right the same few things
+// at every distance. It has no ground: the page fades out under it.
+
+/// The path: the mark leads to every project, then a name for each step closer. The last name is a
+/// menu of its neighbours; the ones before it lead back.
+struct BarPath: View {
+    let place: Place
+    @Environment(Route.self) private var route
+    @Environment(InstallationModel.self) private var model
+    @Environment(\.isWide) private var wide
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if wide { markButton } else if place.distance > 0 || back != nil { backButton }
+            if place.page != nil {
+                EmptyView()
+            } else if let id = place.project {
+                let project = model.open(id)
+                if place.distance == 2 {
+                    if wide {
+                        Button { route.farther() } label: { PathLabel(name(of: project), leads: true) }.buttonStyle(QuietRound())
+                        if project.environments.count > 1 { PathStep(); EnvironmentMenu(project: project) }
+                        PathStep()
+                    }
+                    ServiceMenu(project: project, place: place)
+                } else {
+                    ProjectMenu(project: project, name: name(of: project))
+                    if project.environments.count > 1 { PathStep(); EnvironmentMenu(project: project) }
+                }
+            } else if wide || back == nil {
+                WorkspaceMenu()
+            } else {
+                PathLabel(title)
+            }
+        }
+        .lineLimit(1)
+    }
+
+    /// One step back on a phone, from anything opened there.
+    private var back: Place? { place.farther }
+
+    private var title: String {
+        if let pane = place.pane { return pane.label }
+        return place.home.label
+    }
+
+    private func name(of project: ProjectModel) -> String { project.project?.name ?? model.project(project.id)?.name ?? "" }
+
+    private var markButton: some View {
+        Button { route.home() } label: {
+            Mark().frame(width: 20, height: 20).foregroundStyle(.fg).frame(width: 36, height: 36)
+        }
+        .buttonStyle(QuietRound())
+        .accessibilityLabel("All projects")
+        .help("All Projects")
+    }
+
+    private var backButton: some View {
+        Button { route.farther() } label: {
+            Icon(.chevronLeft, size: 22).foregroundStyle(.fg).frame(width: 36, height: Size.target)
+        }
+        .buttonStyle(QuietRound())
+        .padding(.leading, -8)
+        .accessibilityLabel("Back")
+        .accessibilityIdentifier("back")
+    }
+}
+
+/// A name in the path. One that `leads` back is quiet; one with a menu says so.
+struct PathLabel: View {
+    let text: String
+    var leads = false
+    var menu = false
+    var image: AnyView?
+
+    init(_ text: String, leads: Bool = false, menu: Bool = false, image: AnyView? = nil) {
+        self.text = text
+        self.leads = leads
+        self.menu = menu
+        self.image = image
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            image
+            Text(text).type(.lead, leads ? .regular : .semibold).truncationMode(.middle)
+            if menu { Icon(.chevronDown, size: 14).foregroundStyle(.fgSubtle) }
+        }
+        .foregroundStyle(leads ? .fgMuted : .fg)
+        .padding(.horizontal, 10)
+        .frame(height: 36)
+        .frame(maxWidth: 260, alignment: .leading)
+        .fixedSize(horizontal: true, vertical: false)
+        .contentShape(.capsule)
+    }
+}
+
+/// Between two names of the path.
+struct PathStep: View {
+    var body: some View {
+        Text(verbatim: "/").type(.lead).foregroundStyle(.fgSubtle).opacity(0.6).accessibilityHidden(true)
+    }
+}
+
+/// Words that lead to the places of what is open, with a marker that travels to the one in view: in
+/// the middle of the bar, or on a phone floating at the foot.
+struct PlaceWords: View {
+    struct Word: Identifiable, Equatable {
+        let id: String
+        let label: String
+    }
+
+    let words: [Word]
+    let current: String
+    /// What the words belong to: another one brings its own in.
+    let level: AnyHashable
+    var floats = false
+    let choose: (String) -> Void
+    @Namespace private var space
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(words) { word in
+                let on = word.id == current
+                Button { choose(word.id) } label: {
+                    Text(word.label)
+                        .type(floats ? .caption : .body, .medium)
+                        .foregroundStyle(on ? .fg : .fgMuted)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, floats ? 10 : 12)
+                        .frame(height: floats ? 40 : 36)
+                        .background {
+                            if on {
+                                Capsule().fill(floats ? .accentSoft : .surface2)
+                                    .padding(.vertical, floats ? 0 : 2)
+                                    .matchedGeometryEffect(id: "here", in: space)
+                            }
+                        }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("place-\(word.id)")
+            }
+        }
+        .padding(floats ? 4 : 0)
+        .animation(.panel, value: current)
+        .id(level)
+        .transition(.opacity.animation(.surface))
+        .sensoryFeedback(.selection, trigger: current)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Places")
+    }
+}
+
+/// The places of what is open, wherever they stand.
+struct BarPlaces: View {
+    let place: Place
+    var floats = false
+    @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
+    @Environment(InstallationModel.self) private var model
+
+    var body: some View {
+        if place.page != nil {
+            EmptyView()
+        } else if let id = place.project {
+            let project = model.open(id)
+            if place.distance == 2 {
+                if let places = Self.places(of: place, in: project) {
+                    let current = places.contains(place.servicePlace) ? place.servicePlace : .overview
+                    PlaceWords(words: places.map { .init(id: $0.rawValue, label: place.volume != nil && $0 == .overview ? "Usage" : $0.label) },
+                               current: current.rawValue, level: place.service ?? place.volume, floats: floats) { id in
+                        guard let to = ServicePlace(rawValue: id) else { return }
+                        route.go { $0.servicePlace = to; $0.section = nil; $0.deployment = nil }
+                    }
+                }
+            } else {
+                PlaceWords(words: ProjectPlace.allCases.map { .init(id: $0.rawValue, label: $0.label) }, current: place.projectPlace.rawValue, level: id, floats: floats) { id in
+                    guard let to = ProjectPlace(rawValue: id) else { return }
+                    route.go { $0.projectPlace = to; $0.projectPane = nil }
+                }
+            }
+        } else {
+            // Servers are the installation's: its administrator's place (ADR 0042).
+            let places = HomePlace.allCases.filter { $0 != .servers || session.isAdmin }
+            PlaceWords(words: places.map { .init(id: $0.rawValue, label: $0.label) }, current: place.home.rawValue, level: "home", floats: floats) { id in
+                guard let to = HomePlace(rawValue: id) else { return }
+                route.go { $0.home = to; $0.server = nil; $0.pane = nil }
+            }
+        }
+    }
+
+    static func places(of place: Place, in project: ProjectModel) -> [ServicePlace]? {
+        if let item = project.item(place.service) { return ServicePlace.of(item) }
+        if let item = project.item(volume: place.volume) { return ServicePlace.ofVolume(database: item.service.kind == "database") }
+        return nil
+    }
+}
+
+/// What the bar offers at every distance: Search, Add, how everything is, and the person.
+struct BarActions: View {
+    let place: Place
+    @Environment(Route.self) private var route
+
+    var body: some View {
+        HStack(spacing: Size.target > 40 ? 0 : 2) {
+            BarButton(.search, "Search", keys: "⌘K") { route.searching = true }
+            BarButton(.plus, place.project == nil ? "New Project" : "Add", keys: place.project == nil ? "⇧⌘N" : "⌘N") { route.adding = .init() }
+            StateControl(project: place.project)
+            AccountMenu()
+        }
+    }
+}
+
+struct BarButton: View {
+    let icon: Icons
+    let label: String
+    var keys: String?
+    let action: () -> Void
+
+    init(_ icon: Icons, _ label: String, keys: String? = nil, action: @escaping () -> Void) {
+        self.icon = icon
+        self.label = label
+        self.keys = keys
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Icon(icon, size: Size.target > 40 ? 20 : 18).foregroundStyle(.fg).frame(width: 36, height: 36)
+                .padding(.vertical, (Size.target - 36) / 2)
+        }
+        .buttonStyle(QuietRound())
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("bar-\(label.lowercased().replacing(" ", with: "-"))")
+        #if os(macOS)
+        .help(keys.map { "\(label) (\($0))" } ?? label)
+        #endif
+    }
+}
+
+/// The page fades out under the bar.
+struct BarFade: View {
+    var body: some View {
+        LinearGradient(stops: [.init(color: Ink.bg.color(), location: 0.65), .init(color: Ink.bg.color().opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+            .frame(height: 80)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}

@@ -89,31 +89,10 @@ func serviceKindLabel(_ item: CanvasService) -> String {
     }
 }
 
-func formatBytes(_ bytes: Double) -> String {
-    let units = ["B", "KB", "MB", "GB", "TB"]
-    var value = bytes
-    var unit = 0
-    while value >= 1024, unit < units.count - 1 { value /= 1024; unit += 1 }
-    return unit == 0 ? "\(Int(value)) B" : String(format: value < 10 ? "%.1f %@" : "%.0f %@", value, units[unit])
-}
-
-func formatMegabytes(_ mb: Double) -> String {
-    mb >= 1024 ? String(format: "%.1f GB", mb / 1024) : String(format: mb < 10 ? "%.1f MB" : "%.0f MB", mb)
-}
-
-func formatPercent(_ value: Double) -> String {
-    if value == 0 { return "0%" }
-    if value < 0.1 { return "<0.1%" }
-    if value < 10 { return String(format: "%.1f%%", value) }
-    return "\(Int(value.rounded()))%"
-}
-
-func formatDuration(_ seconds: TimeInterval) -> String {
-    let s = Int(seconds.rounded())
-    if s < 60 { return "\(s)s" }
-    if s < 3600 { return "\(s / 60)m \(s % 60)s" }
-    return "\(s / 3600)h \((s % 3600) / 60)m"
-}
+func formatBytes(_ bytes: Double) -> String { Format.bytes(bytes) }
+func formatMegabytes(_ mb: Double) -> String { Format.megabytes(mb) }
+func formatPercent(_ value: Double) -> String { Format.percent(value) }
+func formatDuration(_ seconds: TimeInterval) -> String { Format.duration(seconds) }
 
 /// Times as the dashboard writes them (lib/format.ts, en-GB): a 24-hour clock, the day before the month.
 enum Clock {

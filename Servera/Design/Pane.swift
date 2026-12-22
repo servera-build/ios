@@ -3,10 +3,7 @@ import SwiftUI
 // What pages are built from (docs/design.md, "Pages"): a page is groups, a group is one grey pane of
 // rows, a row is one line. Nothing else has a box.
 
-/// How something is, in a colour.
-enum Tone: String, Decodable, Sendable {
-    case success, warning, danger, neutral, change
-
+extension Tone {
     /// The colour of a word that says it.
     var ink: Ink {
         switch self {

@@ -1,0 +1,190 @@
+import SwiftUI
+
+/// A laptop's room: the bar over one page, and closer pages that grow out of the card they are of.
+struct WideFrame: View {
+    @Environment(Route.self) private var route
+    @Environment(InstallationModel.self) private var model
+
+    var body: some View {
+        let place = route.place
+        ZStack {
+            Approach(open: place.project, card: { "project:\($0)" }) {
+                HomeStage()
+            } near: { id in
+                ProjectStage(project: model.open(id))
+            }
+            .disabled(place.page != nil)
+            .accessibilityHidden(place.page != nil)
+            if let page = place.page {
+                FullPageStage(page: page)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background { Rectangle().fill(.bg).ignoresSafeArea() }
+                    .transition(.opacity)
+            }
+        }
+        .animation(.surface, value: place.page)
+        .overlay(alignment: .top) { BarFade() }
+        #if os(macOS)
+        .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .toolbar {
+            ToolbarItem(placement: .navigation) { BarPath(place: place).fixedSize() }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .principal) { BarPlaces(place: place) }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .primaryAction) { BarActions(place: place).fixedSize() }.sharedBackgroundVisibility(.hidden)
+        }
+        #else
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack(spacing: 8) {
+                BarPath(place: place).frame(maxWidth: .infinity, alignment: .leading)
+                BarPlaces(place: place)
+                BarActions(place: place).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: Size.bar)
+            .modifier(WindowControlsRoom())
+        }
+        #endif
+    }
+}
+
+#if os(iOS)
+/// On an iPad whose window floats, the window's own buttons stand in the corner the path starts from.
+private struct WindowControlsRoom: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) { content.containerCornerOffset(.leading, sizeToFit: true) } else { content }
+    }
+}
+#endif
+
+/// Everything there is: the projects, the servers, Settings.
+struct HomeStage: View {
+    @Environment(Route.self) private var route
+
+    var body: some View {
+        let place = route.place
+        ZStack {
+            switch place.home {
+            case .projects: ProjectsPage()
+            case .servers: if let server = place.server { ServerPage(server: server) } else { ServersPage() }
+            case .settings: SettingsPage()
+            }
+        }
+        .transition(.opacity)
+        .id(place.home)
+        .animation(.surface, value: place.home)
+    }
+}
+
+/// A project: the map of its services, and the pages about all of them. A service or a volume comes
+/// closer out of its card.
+struct ProjectStage: View {
+    let project: ProjectModel
+    @Environment(Route.self) private var route
+    @Environment(LiveChanges.self) private var live
+
+    var body: some View {
+        let place = route.seen(at: 1)
+        Approach(open: route.place.project == project.id ? route.place.near : place.near, card: { $0.card }) {
+            ProjectPlaces(project: project, place: place)
+        } near: { near in
+            NearStage(project: project, near: near)
+        }
+        .modifier(ProjectLoads(project: project, environment: place.environment))
+    }
+}
+
+/// Keeps a project current while its page shows, in the environment the window is in.
+struct ProjectLoads: ViewModifier {
+    let project: ProjectModel
+    let environment: UUID?
+    @Environment(LiveChanges.self) private var live
+    @Environment(\.scenePhase) private var phase
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: environment, initial: true) { project.wanted = environment }
+            .task(id: phase == .background) { if phase != .background { await project.run(live) } }
+    }
+}
+
+/// What a project's words lead to.
+struct ProjectPlaces: View {
+    let project: ProjectModel
+    let place: Place
+
+    var body: some View {
+        ZStack {
+            if project.gone {
+                GoneProject()
+            } else {
+                switch place.projectPlace {
+                case .services: MapPage(project: project)
+                case .logs: ProjectLogsPage(project: project)
+                case .health: ProjectHealthPage(project: project)
+                case .settings: ProjectSettingsPage(project: project, pane: place.projectPane)
+                }
+            }
+        }
+        .transition(.opacity)
+        .id(place.projectPlace)
+        .animation(.surface, value: place.projectPlace)
+    }
+}
+
+private struct GoneProject: View {
+    @Environment(Route.self) private var route
+
+    var body: some View {
+        EmptyState("This project is gone", text: "It was deleted, or it is not shared with you any more.") {
+            Button("All Projects") { route.home() }.buttonStyle(.pill())
+        }
+        .frame(maxHeight: .infinity)
+    }
+}
+
+/// What is open closest: a service or a volume.
+enum Near: Hashable {
+    case service(UUID), volume(UUID)
+
+    var card: AnyHashable {
+        switch self {
+        case .service(let id): "service:\(id)"
+        case .volume(let id): "volume:\(id)"
+        }
+    }
+}
+
+extension Place {
+    var near: Near? { service.map(Near.service) ?? volume.map(Near.volume) }
+}
+
+/// A service or a volume: the pages its words lead to.
+struct NearStage: View {
+    let project: ProjectModel
+    let near: Near
+    @Environment(Route.self) private var route
+
+    var body: some View {
+        let place = route.seen(at: 2)
+        Group {
+            switch near {
+            case .service(let id):
+                if let item = project.item(id) { ServiceStage(project: project, item: item, place: place) } else { missing("service") }
+            case .volume(let id):
+                if let item = project.item(volume: id) { VolumeStage(project: project, item: item, volume: id, place: place) } else { missing("volume") }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private func missing(_ what: String) -> some View {
+        if project.services == nil {
+            Page { SkeletonRows(3) }
+        } else {
+            EmptyState("This \(what) is not here", text: "It was deleted, or it runs in another environment.") {
+                Button("Back to the Project") { route.farther() }.buttonStyle(.pill())
+            }
+        }
+    }
+}

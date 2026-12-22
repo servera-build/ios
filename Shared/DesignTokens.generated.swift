@@ -17,7 +17,7 @@ extension Ink {
     /// --surface-3
     static let surface3 = Ink(Pair(Shade(0xE8E8ED), Shade(0x2C2C2E)), pane: Pair(Shade(0xDEDEE4), Shade(0x343437)), over: Pair(Shade(0xE8E8ED), Shade(0x38383B)), overPane: Pair(Shade(0xDEDEE4), Shade(0x444448)))
     /// --pane
-    static let pane = Ink(Pair(Shade(0xF5F5F7), Shade(0x141415)), over: Pair(Shade(0xF5F5F7), Shade(0x262628)), overPane: Pair(Shade(0xF5F5F7), Shade(0x141415)))
+    static let pane = Ink(Pair(Shade(0xF5F5F7), Shade(0x141415)), over: Pair(Shade(0xF5F5F7), Shade(0x262628)), overPane: Pair(Shade(0xF5F5F7), Shade(0x262628)))
     /// --border
     static let border = Ink(Pair(Shade(0x000000, 0.08), Shade(0xFFFFFF, 0.09)))
     /// --border-strong

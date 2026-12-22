@@ -1,0 +1,60 @@
+import SwiftUI
+
+/// A service: the page of the word it is on. What waits for a deploy floats over all of them.
+struct ServiceStage: View {
+    let project: ProjectModel
+    let item: CanvasService
+    let place: Place
+    /// A step of a phone's stack of its own: a pane of Settings, without the list before it.
+    var pushed = false
+    @Environment(\.isWide) private var wide
+
+    private var current: ServicePlace {
+        ServicePlace.of(item).contains(place.servicePlace) ? place.servicePlace : .overview
+    }
+
+    var body: some View {
+        ZStack {
+            // On a phone a deployment is a step of its own.
+            if let deployment = place.deployment, wide {
+                DeploymentPage(project: project, item: item, deployment: deployment)
+            } else {
+                page
+            }
+        }
+        .transition(.opacity)
+        .id(current)
+        .animation(.surface, value: current)
+        .overlay(alignment: .bottom) { ChangesPill(project: project, only: item.id).padding(.bottom, wide ? 24 : 12) }
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        switch current {
+        case .overview:
+            if item.service.kind == "bucket" { BucketOverviewPage(project: project, item: item) } else { ServiceOverviewPage(project: project, item: item) }
+        case .code: CodePage(project: project, item: item)
+        case .data: DataPage(project: project, item: item)
+        case .deployments: DeploymentsPage(project: project, item: item)
+        case .files: FilesPage(project: project, item: item)
+        case .backups: BackupsPage(project: project, item: item)
+        case .logs: ServiceLogsPage(project: project, item: item)
+        case .variables: VariablesPage(project: project, item: item)
+        case .settings: ServiceSettingsPage(project: project, item: item, section: place.section, pushed: pushed)
+        }
+    }
+}
+
+/// A volume: how full it is, its backups, and its settings.
+struct VolumeStage: View {
+    let project: ProjectModel
+    let item: CanvasService
+    let volume: UUID
+    let place: Place
+
+    var body: some View {
+        if let summary = item.volumes?.first(where: { $0.id == volume }) {
+            VolumePage(project: project, item: item, volume: summary, place: place)
+        }
+    }
+}

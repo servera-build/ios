@@ -1,0 +1,224 @@
+import Foundation
+
+// The places of Servera, the same in the dashboard and both apps (docs/design.md, "Three distances"):
+// every project, one project, one service. A value names one of them, so a window, a phone, a link and
+// a notification all say where they are the same way.
+
+/// The words in the bar while no project is open.
+enum HomePlace: String, CaseIterable, Codable, Sendable, Identifiable {
+    case projects, servers, settings
+    var id: Self { self }
+    var label: String { rawValue.capitalized }
+}
+
+/// The words in the bar inside a project.
+enum ProjectPlace: String, CaseIterable, Codable, Sendable, Identifiable {
+    case services, logs, health, settings
+    var id: Self { self }
+    var label: String { rawValue.capitalized }
+}
+
+/// The words in the bar inside a service or a volume, by what it is.
+enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
+    case overview, code, data, deployments, files, backups, logs, variables, settings
+    var id: Self { self }
+    var label: String { rawValue.capitalized }
+
+    /// The first one always answers "is it all right?".
+    static func of(_ item: CanvasService) -> [ServicePlace] {
+        switch item.service.kind {
+        case "bucket": return [.overview, .files, .settings]
+        // A standby's backups are its database's (ADR 0032).
+        case "database": return [.overview, .data] + (item.service.standbyOf == nil ? [.backups] : []) + [.logs, .settings]
+        default: return [.overview] + (item.config?.source?.type == "code" ? [.code] : []) + [.deployments, .logs, .variables, .settings]
+        }
+    }
+
+    /// A volume's. A database's is backed up as the database, in its own Backups.
+    static func ofVolume(database: Bool) -> [ServicePlace] { database ? [.overview, .settings] : [.overview, .backups, .settings] }
+
+    /// By the name an address has for it, today's or an earlier version's.
+    init?(address name: String) {
+        let old: [String: ServicePlace] = ["bucket": .files, "database": .data, "metrics": .overview, "terminal": .overview]
+        guard let place = ServicePlace(rawValue: name) ?? old[name] else { return nil }
+        self = place
+    }
+}
+
+/// The panes of Settings. Agents and Tokens belong to You, Sign-In and the Activity Log to People:
+/// they open from there, one step further in.
+enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
+    case you, notifications, backups, domains, sources, people, updates, tokens, agents
+    case signIn = "sign-in"
+    case activity
+    /// The server this Mac is (ADR 0099).
+    case thisMac = "this-mac"
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .signIn: "Sign-In"
+        case .activity: "Activity Log"
+        case .thisMac: "This Mac"
+        default: rawValue.capitalized
+        }
+    }
+
+    /// The pane it opens from, when it has no word of its own in the list.
+    var parent: SettingsPane? {
+        switch self {
+        case .tokens, .agents: .you
+        case .signIn, .activity: .people
+        default: nil
+        }
+    }
+
+    init?(address name: String) {
+        let old: [String: SettingsPane] = ["account": .you, "audit": .activity, "cloudflare": .domains, "github": .sources, "members": .people,
+                                           "registries": .sources, "signin": .signIn, "workspace": .people, "phone": .notifications, "cli": .tokens]
+        guard let pane = SettingsPane(rawValue: name) ?? old[name] else { return nil }
+        self = pane
+    }
+}
+
+/// The panes of a project's Settings.
+enum ProjectPane: String, CaseIterable, Codable, Sendable, Identifiable {
+    case general, variables, environments, access, webhooks
+    var id: Self { self }
+    var label: String { rawValue.capitalized }
+
+    init?(address name: String) {
+        let old: [String: ProjectPane] = ["previews": .environments, "tokens": .access, "danger": .general]
+        guard let pane = ProjectPane(rawValue: name) ?? old[name] else { return nil }
+        self = pane
+    }
+}
+
+/// A page that takes the whole window for a while: making a project, or bringing one in.
+enum FullPage: Hashable, Codable, Sendable {
+    case newProject
+    case importCompose(project: UUID?)
+    case importRailway
+}
+
+/// Where a window is.
+struct Place: Hashable, Codable, Sendable {
+    var home: HomePlace = .projects
+    /// A server's page, inside Servers.
+    var server: UUID?
+    /// The pane of Settings: without one, its first, or on a phone the list of them.
+    var pane: SettingsPane?
+    var page: FullPage?
+
+    var project: UUID?
+    /// The environment in view; without one, the one a project opens with.
+    var environment: UUID?
+    var projectPlace: ProjectPlace = .services
+    var projectPane: ProjectPane?
+
+    var service: UUID?
+    /// A volume's page, instead of a service's.
+    var volume: UUID?
+    var servicePlace: ServicePlace = .overview
+    /// A pane of the service's Settings, or a group on another of its pages, that was asked for.
+    var section: String?
+    var deployment: UUID?
+
+    /// How close it is: 0 everything, 1 a project, 2 one of its services or volumes.
+    var distance: Int { project == nil ? 0 : service == nil && volume == nil ? 1 : 2 }
+}
+
+extension Place {
+    /// One step back: from a page inside a service to the service, from there to its project, from
+    /// there to every project. Nil when there is nowhere further back.
+    var farther: Place? {
+        var place = self
+        if page != nil { place.page = nil; return place }
+        if distance == 2 {
+            if deployment != nil { place.deployment = nil } else { place.leaveService() }
+            return place
+        }
+        if project != nil { place.leaveProject(); return place }
+        if server != nil { place.server = nil; return place }
+        if let pane, let parent = pane.parent { place.pane = parent; return place }
+        return nil
+    }
+
+    /// The service's place stays as it was, so that a page on its way out does not change under the eye.
+    mutating func leaveService() {
+        service = nil
+        volume = nil
+        deployment = nil
+        section = nil
+    }
+
+    mutating func leaveProject() {
+        leaveService()
+        project = nil
+        environment = nil
+        projectPane = nil
+    }
+}
+
+// MARK: - Addresses
+
+extension Place {
+    /// The place an address of the dashboard names (web/src/app/router.tsx), today's or an earlier
+    /// version's: from a pasted link, a row of what needs someone, a message.
+    init?(address url: URL) {
+        let parts = url.path().split(separator: "/").map(String.init)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value.flatMap { $0.isEmpty ? nil : $0 } }
+        func id(_ name: String) -> UUID? { value(name).flatMap(UUID.init(uuidString:)) }
+        self.init()
+
+        switch parts.first {
+        case nil: break
+        case "projects":
+            guard parts.count > 1 else { break }
+            guard let project = UUID(uuidString: parts[1]) else { return nil }
+            self.project = project
+            environment = id("env")
+            switch parts.count > 2 ? parts[2] : nil {
+            case "logs": projectPlace = .logs
+            case "health", "observability": projectPlace = .health
+            case "settings":
+                projectPlace = .settings
+                projectPane = (parts.count > 3 ? parts[3] : value("section")).flatMap(ProjectPane.init(address:))
+            default:
+                service = id("service")
+                volume = id("volume")
+                deployment = id("deployment")
+                section = value("section")
+                let asked = value("tab").flatMap(ServicePlace.init(address:))
+                servicePlace = asked ?? (deployment != nil ? .deployments : section != nil ? .settings : .overview)
+            }
+        case "servers", "nodes":
+            home = .servers
+            server = parts.count > 1 ? UUID(uuidString: parts[1]) : nil
+        case "agents":
+            home = .settings
+            pane = .agents
+        case "settings":
+            home = .settings
+            pane = (parts.count > 1 ? parts[1] : url.fragment()).flatMap(SettingsPane.init(address:))
+        case "new", "welcome": page = .newProject
+        case "import":
+            page = parts.count > 1 && parts[1] == "railway" ? .importRailway : .importCompose(project: id("project"))
+        default: return nil
+        }
+    }
+
+    init(_ destination: Destination) {
+        self.init()
+        project = destination.projectID
+        environment = destination.environmentID
+        service = destination.serviceID
+        deployment = destination.deploymentID
+        servicePlace = destination.tab?.place ?? (deployment != nil ? .deployments : .overview)
+    }
+}
+
+extension PanelTab {
+    var place: ServicePlace { ServicePlace(address: slug) ?? .overview }
+}

@@ -1,0 +1,104 @@
+import SwiftUI
+
+/// What every page of a project shares: its environments, and the services of the one in view with the
+/// lines between them. Kept current while a window shows the project.
+@MainActor
+@Observable
+final class ProjectModel {
+    let installation: Installation
+    let id: UUID
+    /// The project and its environments, once read.
+    private(set) var project: ProjProject?
+    private(set) var environments: [ProjEnvironment] = []
+    /// The environment asked for; without one, the one a project opens with.
+    var wanted: UUID? { didSet { if wanted != oldValue { switched() } } }
+    private(set) var services: [CanvasService]?
+    private(set) var connections: [Connection] = []
+    private(set) var failure: String?
+    /// The project is not there any more, or not for this person.
+    private(set) var gone = false
+    /// The environment `services` belongs to.
+    private var read: UUID?
+
+    init(_ installation: Installation, id: UUID, environment: UUID? = nil) {
+        self.installation = installation
+        self.id = id
+        wanted = environment
+    }
+
+    var client: APIClient { installation.client() }
+
+    var environment: ProjEnvironment? {
+        environments.first { $0.id == wanted } ?? environments.first { $0.slug == "production" } ?? environments.first
+    }
+
+    var environmentID: UUID? { environment?.id ?? wanted }
+    var query: [String: String] { environmentID.map { ["environment": $0.uuidString] } ?? [:] }
+
+    func item(_ service: UUID?) -> CanvasService? { services?.first { $0.id == service } }
+    func item(volume: UUID?) -> CanvasService? { volume == nil ? nil : services?.first { ($0.volumes ?? []).contains { $0.id == volume } } }
+
+    /// Services with settings or variables that wait for a deploy.
+    var changed: [CanvasService] { (services ?? []).filter { $0.pending > 0 && !$0.condition.word.busy } }
+
+    // MARK: Reading
+
+    /// Reads again whenever something in the project changes, for as long as a window shows it.
+    func run(_ live: LiveChanges?) async {
+        while !Task.isCancelled {
+            await load()
+            await LiveChanges.wait(live, seconds: moving ? 3 : 10, project: id)
+        }
+    }
+
+    /// Work is under way, or a certificate or DNS check that sends no change: look more often.
+    private var moving: Bool {
+        (services ?? []).contains { $0.condition.word.busy || ($0.domains ?? []).contains { ["checking", "issuing", "pending"].contains($0.dns?.state ?? "") } }
+    }
+
+    func load() async {
+        do {
+            let detail = try await client.projDetail(id)
+            project = detail.project
+            environments = detail.environments
+            await loadServices()
+        } catch let error as APIError where error.status == 404 || error.status == 403 {
+            gone = true
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
+        } catch {
+            if services == nil { failure = error.localizedDescription }
+        }
+    }
+
+    func loadServices() async {
+        guard let environment = environmentID else { return }
+        do {
+            let canvas: Canvas = try await client.get("/projects/\(id.uuidString)/canvas", query: ["environment": environment.uuidString])
+            guard environment == environmentID else { return }
+            read = environment
+            services = canvas.services
+            connections = canvas.connections ?? []
+            failure = nil
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
+        } catch {
+            if services == nil { failure = error.localizedDescription }
+        }
+    }
+
+    private func switched() {
+        guard read != nil, read != environmentID else { return }
+        services = nil
+        connections = []
+        Task { await loadServices() }
+    }
+
+    // MARK: Changing
+
+    /// A card let go somewhere new: its place is the service's, in every environment and every window.
+    func move(_ service: UUID, to point: CGPoint) async throws {
+        try await client.patch("/services/\(service.uuidString)", body: ["canvasX": Double(point.x), "canvasY": Double(point.y)])
+        await loadServices()
+    }
+}
