@@ -263,6 +263,8 @@ final class GridHeadView: GridCanvas {
         /// The name that is open, and the one under the pointer.
         var open = -1
         var hovered = -1
+        /// The name the arrows are on.
+        var active = -1
         var presses = false
         /// The column whose end is under the pointer.
         var edge = -1
@@ -305,7 +307,8 @@ final class GridHeadView: GridCanvas {
     private func name(_ context: CGContext, _ col: Int) {
         guard let fonts, look.columns.indices.contains(col) else { return }
         let column = look.columns[col], rect = capsule(col)
-        if look.open == col || look.hovered == col, look.presses { context.box(rect, radius: rect.height / 2, GridInk.selected) }
+        if look.open == col || look.hovered == col || look.active == col, look.presses { context.box(rect, radius: rect.height / 2, GridInk.selected) }
+        if look.active == col { context.ring(rect, radius: rect.height / 2 - 1, width: 1.5, GridInk.fg) }
         var room = rect.insetBy(dx: 10, dy: 0)
         if look.sorted == col {
             context.icon(look.desc ? .arrowDown : .arrowUp, CGRect(x: room.maxX - 14, y: room.midY - 7, width: 14, height: 14), GridInk.fg)
@@ -354,6 +357,8 @@ final class GridStage: GridBase {
     var openHead: Int? { didSet { if openHead != oldValue { place() } } }
     private var hovered: (row: Int, head: Int, edge: Int) = (-1, -1, -1)
     private var pressed = -1
+    /// The name the arrows went up to, over the rows.
+    private var onName: Int?
 
     /// Rows kept ready above and below what is seen.
     private static let ahead = 6
@@ -430,7 +435,7 @@ final class GridStage: GridBase {
         names.frame = CGRect(x: 0, y: 0, width: bounds.width, height: fonts.head)
         rows.frame = CGRect(x: 0, y: fonts.head, width: bounds.width, height: max(0, bounds.height - fonts.head))
         names.show(.init(columns: content.columns, layout: layout, x: x, sorted: content.sort?.col ?? -1, desc: content.sort?.desc ?? false,
-                         open: openHead ?? -1, hovered: hovered.head, presses: onHead != nil, edge: hovered.edge), fonts)
+                         open: openHead ?? -1, hovered: hovered.head, active: onName ?? -1, presses: onHead != nil, edge: hovered.edge), fonts)
 
         let first = max(0, Int(floor(y / fonts.row)) - Self.ahead), last = min(count, Int(ceil((y + rows.frame.height) / fonts.row)) + Self.ahead)
         let next = first..<max(first, last)
@@ -520,6 +525,7 @@ final class GridStage: GridBase {
 
     func set(_ next: GridSpot?) {
         spot = next
+        onName = nil
         handle.spot = next
         place()
     }
@@ -596,8 +602,11 @@ final class GridStage: GridBase {
         (next.edge >= 0 ? NSCursor.resizeLeftRight : .arrow).set()
         guard next != hovered else { return }
         hovered = next
-        toolTip = nil
-        if case .opener = hit(at) { toolTip = "Open Row" }
+        switch hit(at) {
+        case .opener: toolTip = "Open Row"
+        case .head(let col) where next.head == col: toolTip = [content.columns[col].name, content.columns[col].type].compactMap { $0 }.joined(separator: " ")
+        default: toolTip = nil
+        }
         place()
     }
 
@@ -669,13 +678,33 @@ final class GridStage: GridBase {
             set(next)
             reveal(next.row, next.col)
         }
+        if let col = onName, layout.widths.indices.contains(col) {
+            func to(_ next: Int) { onName = max(0, min(layout.widths.count - 1, next)); reveal(topRow, onName!); place() }
+            switch event.specialKey {
+            case .rightArrow: to(mod ? .max : col + 1); return true
+            case .leftArrow: to(mod ? 0 : col - 1); return true
+            case .downArrow: go(to: GridSpot(row: 0, col: col)); return true
+            case .carriageReturn, .enter: press(head: col); return true
+            default: break
+            }
+            if event.characters == " " { press(head: col); return true }
+            if event.keyCode == 53 { set(nil); return true }
+            return false
+        }
+        if event.specialKey == .upArrow, spot != nil, reach == 0, !mod, !shift, onHead != nil {
+            let col = at.col
+            set(nil)
+            onName = col
+            place()
+            return true
+        }
         switch event.specialKey {
         case .downArrow: down(spot == nil ? at.row : mod ? count - 1 : reach + 1); return true
         case .upArrow: down(spot == nil ? at.row : mod ? 0 : reach - 1); return true
         case .rightArrow: across(spot == nil ? 0 : mod ? layout.widths.count - 1 : at.col + 1); return true
         case .leftArrow: across(mod ? 0 : at.col - 1); return true
-        case .home: down(0); return true
-        case .end: down(count - 1); return true
+        case .home: if mod { down(0) } else { across(0) }; return true
+        case .end: if mod { down(count - 1) } else { across(layout.widths.count - 1) }; return true
         case .pageDown: down(reach + screen); return true
         case .pageUp: down(reach - screen); return true
         default: break
@@ -705,8 +734,9 @@ final class GridStage: GridBase {
 
     @objc func copy(_ sender: Any?) { if let spot { content.onCopy?(spot) } }
     @objc func paste(_ sender: Any?) {
-        guard let spot, let edit = content.editing, edit.can(spot.row, spot.col), let text = NSPasteboard.general.string(forType: .string) else { return }
-        edit.set(spot.row, spot.col, text)
+        guard let edit = content.editing, let text = NSPasteboard.general.string(forType: .string) else { return }
+        if let sheet = RowText.cells(text, html: NSPasteboard.general.string(forType: .html) ?? "") { edit.paste(spot, sheet) }
+        else if let spot, spot.to == nil, edit.can(spot.row, spot.col) { edit.set(spot.row, spot.col, text) }
     }
     override func selectAll(_ sender: Any?) { if count > 0 { set(GridSpot(row: 0, col: spot?.col ?? 0, to: count - 1)) } }
     @objc func undo(_ sender: Any?) { content.onUndo?() }
@@ -730,7 +760,7 @@ final class GridStage: GridBase {
             return
         }
         editing = GridSpot(row: row, col: col)
-        let editor = GridFieldEditor(value: value, typing: typing, null: now.cells[col] == .null, end: content.columns[col].end, font: fonts.value as NSFont) { [weak self] value, then in
+        let editor = GridFieldEditor(value: value, typing: typing, blank: now.cells[col] == .null ? "NULL" : now.cells[col] == .none && now.blank.indices.contains(col) ? now.blank[col] : "", end: content.columns[col].end, font: fonts.value as NSFont) { [weak self] value, then in
             self?.finish(value, then)
         }
         editor.onResize = { [weak self] in self?.place() }
@@ -867,15 +897,16 @@ final class GridFieldEditor: NSView, NSTextViewDelegate {
     private let scroll = NSScrollView()
     private let was: String?
     private let typing: String?
-    private let null: Bool
+    /// What stands there while nothing is typed: "NULL", "required".
+    private let blank: String
     private let end: Bool
     private var done: ((String??, GridStage.Then) -> Void)?
     var onResize: () -> Void = {}
 
-    init(value: String?, typing: String?, null: Bool, end: Bool, font: NSFont, done: @escaping (String??, GridStage.Then) -> Void) {
+    init(value: String?, typing: String?, blank: String, end: Bool, font: NSFont, done: @escaping (String??, GridStage.Then) -> Void) {
         was = value
         self.typing = typing
-        self.null = null
+        self.blank = blank
         self.end = end
         self.done = done
         text = NSTextView(frame: .zero)
@@ -935,9 +966,9 @@ final class GridFieldEditor: NSView, NSTextViewDelegate {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.box(bounds, radius: Corner.xs, GridInk.bg)
         context.ring(bounds, radius: Corner.xs, width: 1.5, GridInk.change)
-        if null, text.string.isEmpty {
+        if !blank.isEmpty, text.string.isEmpty {
             context.setFillColor(GridInk.faint.cgColor)
-            context.write(GridLook.line("NULL", NSFontManager.shared.convert(.systemFont(ofSize: 12), toHaveTrait: .italicFontMask)), bounds.insetBy(dx: 12, dy: 0), end: end)
+            context.write(GridLook.line(blank, NSFontManager.shared.convert(.systemFont(ofSize: 12), toHaveTrait: .italicFontMask)), bounds.insetBy(dx: 12, dy: 0), end: end)
         }
     }
 

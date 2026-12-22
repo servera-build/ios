@@ -26,13 +26,15 @@ struct NamesList: View {
             let found = wanted.isEmpty ? tables : tables.filter { $0.id.localizedCaseInsensitiveContains(wanted) }
             let schemas = found.reduce(into: [String]()) { if !$0.contains($1.schema) { $0.append($1.schema) } }
             let several = Set(tables.map(\.schema)).count > 1
+            // Line for line with the grid beside it: a schema stands where that has its names, a table as
+            // high as a row.
             ScrollViewReader { reader in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(schemas, id: \.self) { schema in
                             if several {
                                 Text(schema).type(.caption).foregroundStyle(.fgSubtle).lineLimit(1)
-                                    .padding(.horizontal, 14).padding(.top, schema != schemas.first ? 14 : tables.count > Self.many ? 8 : 0).padding(.bottom, 4)
+                                    .padding(.horizontal, 14).padding(.top, 10).frame(height: schema == schemas.first ? 40 : 36, alignment: .top)
                                     .accessibilityAddTraits(.isHeader)
                             }
                             ForEach(found.filter { $0.schema == schema }) { table in name(table).id(table.id) }
@@ -42,6 +44,7 @@ struct NamesList: View {
                     // On a phone the names themselves stand at the edge of the page.
                     .padding(.leading, wide ? 20 : 6)
                     .padding(.trailing, wide ? 12 : 6)
+                    .padding(.top, wide && !several && tables.count <= Self.many ? 2 : 0)
                     .padding(.bottom, 24)
                 }
                 .scrollDismissesKeyboard(.immediately)
@@ -52,15 +55,16 @@ struct NamesList: View {
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if tables.count > Self.many {
-                    FindField(find, text: $text).padding(.leading, 20).padding(.trailing, wide ? 12 : 20).padding(.bottom, 8).background(.bg)
+                    FindField(find, text: $text) { if let first = found.first { choose(first) } }.padding(.leading, 20).padding(.trailing, wide ? 12 : 20).padding(.bottom, 8).background(.bg)
                 }
             }
             .accessibilityLabel(label)
         } else {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach([96, 128, 80, 112, 64], id: \.self) { width in Skeleton(width: width).frame(height: wide ? 36 : 44).padding(.horizontal, 14) }
             }
             .padding(.leading, wide ? 20 : 6)
+            .padding(.top, wide ? 2 : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .accessibilityElement()
             .accessibilityLabel("Loading")
@@ -118,37 +122,35 @@ struct NameStyle: ButtonStyle {
 struct FindField: View {
     let label: String
     @Binding var text: String
-    var mono = false
-    var submit: (() -> Void)?
+    /// Return opens the first that was found.
+    var enter: (() -> Void)?
     @FocusState private var focused: Bool
 
-    init(_ label: String, text: Binding<String>, mono: Bool = false, submit: (() -> Void)? = nil) {
+    init(_ label: String, text: Binding<String>, enter: (() -> Void)? = nil) {
         self.label = label
         _text = text
-        self.mono = mono
-        self.submit = submit
+        self.enter = enter
     }
 
     var body: some View {
         HStack(spacing: 4) {
             TextField(label, text: $text, prompt: Text(label).foregroundStyle(.fgSubtle))
                 .textFieldStyle(.plain)
-                .type(mono ? .caption : .body, mono: mono)
+                .type(.body)
                 .foregroundStyle(.fg)
                 .focused($focused)
                 .autocorrectionDisabled()
                 #if os(iOS)
                 .textInputAutocapitalization(.never)
                 #endif
-                .onSubmit { submit?() }
+                .onSubmit { enter?() }
                 .onKeyPress(.escape) {
                     guard !text.isEmpty else { return .ignored }
                     text = ""
-                    submit?()
                     return .handled
                 }
             if !text.isEmpty {
-                Button { text = ""; submit?() } label: { Icon(.x, size: 14).foregroundStyle(.fgMuted).frame(width: 28, height: 28) }.buttonStyle(QuietRound()).accessibilityLabel("Clear").padding(.trailing, -8)
+                Button { text = "" } label: { Icon(.x, size: 14).foregroundStyle(.fgMuted).frame(width: 28, height: 28) }.buttonStyle(QuietRound()).accessibilityLabel("Clear").padding(.trailing, -8)
             }
         }
         .padding(.horizontal, 14)

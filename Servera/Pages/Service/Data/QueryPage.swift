@@ -106,16 +106,16 @@ struct QueryPage: View {
     }
 
     private var backUp: some View {
-        WorkButton("Back Up First", .ghost) {
+        WorkButton("Back Up First", .ghost, done: "Backup Started") {
             struct Kind: Encodable, Sendable { let kind = "logical" }
             try await scene.desk.client.send("POST", "\(scene.desk.path)/backups", query: scene.desk.environment, body: Kind())
-            toasts.show("Backup started")
         }
     }
 
     @ViewBuilder
     private var afterwards: some View {
         if query.answer != nil, !query.running {
+            if case .done = query.answer { DrawnCheck(size: 14).foregroundStyle(.success).id(query.run).padding(.leading, wide ? 8 : 0).padding(.trailing, wide ? -4 : 2) }
             Text(query.words).type(.caption).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).padding(.horizontal, wide ? 8 : 0)
             if !wide { Spacer(minLength: 0) }
             if case .documents = query.answer { ShapeButton(desk: scene.desk) }
@@ -182,18 +182,10 @@ private struct QueryAnswer: View {
     @Environment(\.foot) private var foot
     @Environment(Toasts.self) private var toasts
 
-    #if os(macOS)
-    private static let types = true
-    #else
-    // A keyboard that slides up unasked covers half the page.
-    private static let types = false
-    #endif
-
     private var query: QueryDesk { scene.desk.query }
 
     var body: some View {
         switch query.answer {
-        case nil: Color.clear
         case .rows:
             DataGrid(content, handle: query.handle, foot: wide ? 24 : foot + 60)
                 .overlay { if query.rows.isEmpty { EmptyState("No rows") } }
@@ -204,7 +196,7 @@ private struct QueryAnswer: View {
         case .documents(let docs, _): DocumentAnswer(scene: scene, docs: docs)
         case .plan(let text), .text(let text): reading { Text(verbatim: text).type(.caption, mono: true).lineSpacing(4).foregroundStyle(.fg).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
         case .value(let value): reading { JSONTree(value).padding(.leading, value.entries?.isEmpty == false ? -18 : 0) }
-        case .done(let words): EmptyState(words).frame(maxHeight: .infinity)
+        case .done, nil: Color.clear
         }
     }
 
