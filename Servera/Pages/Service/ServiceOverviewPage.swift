@@ -68,7 +68,7 @@ private struct RestoredFrom: View {
         if let from = services.first(where: { $0.id == from }), !users.isEmpty {
             let names = users.count > 3 ? Format.plural(users.count, "service") : listed(users.map(\.service.name)), use = users.count == 1 ? "uses" : "use"
             Pane {
-                Row("\(names) \(use) \(from.service.name)") {
+                Row("\(names) \(use) \(from.service.name)", trail: {
                     if session.canDeploy {
                         WorkButton("Use This One", .secondary, .small) {
                             #if os(iOS)
@@ -81,7 +81,7 @@ private struct RestoredFrom: View {
                             await project.loadServices()
                         }
                     }
-                }
+                })
             }
         }
     }
