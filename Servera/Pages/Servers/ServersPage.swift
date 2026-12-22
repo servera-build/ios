@@ -67,7 +67,7 @@ private struct ServersGate<Content: View>: View {
 
     var body: some View {
         if session.user != nil, !session.isAdmin {
-            Page { EmptyState("Only administrators can open this") {} }
+            EmptyState("Only administrators can open this").frame(maxHeight: .infinity)
         } else {
             Group {
                 // The list of what needs someone is waited for once, so that nothing moves when it comes.
