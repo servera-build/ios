@@ -337,10 +337,13 @@ final class DeploymentStream {
     func refresh(on client: APIClient) async {
         guard let id else { return }
         do {
-            let d: Deployment = try await client.get("/deployments/\(id.uuidString)")
-            if self.id == id { take(d) }
+            let told: Told = try await client.get("/deployments/\(id.uuidString)")
+            if self.id == id { take(told.deployment) }
         } catch is CancellationError {} catch let error as URLError where error.code == .cancelled {} catch { if deployment == nil { failure = error.localizedDescription } }
     }
+
+    /// The answer has its containers beside it.
+    private struct Told: Decodable { let deployment: Deployment }
 
     /// The newest word on it counts, whichever way it came.
     private func take(_ d: Deployment) {
