@@ -74,7 +74,8 @@ struct DeploymentPage: View {
 
     private func readMeant() async {
         guard let d = stream.deployment, !d.shownSecrets([]).isEmpty else { return }
-        if let names = try? await project.publicVariables(of: item.id) { meant = names }
+        // Who cannot read the variables, as a viewer, is told of every one.
+        meant = (try? await project.publicVariables(of: item.id)) ?? meant ?? []
     }
 
     private func page(_ d: Deployment) -> some View {
