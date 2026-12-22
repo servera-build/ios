@@ -37,7 +37,7 @@ private struct SettingsOfService: View {
     var body: some View {
         let panes = SettingPane.of(kind), pane = SettingPane.named(section, kind: kind).pane
         Group {
-            if pushed || panes.count == 1 {
+            if pushed {
                 Page { SettingPaneContent(pane: pane ?? .general) }
             } else {
                 SettingsFrame(panes.map { ($0, $0.label) }, selection: Binding(get: { pane }, set: { next in route.go { $0.section = next?.rawValue } })) {
@@ -49,7 +49,7 @@ private struct SettingsOfService: View {
         // Pressing beside a field is a way of leaving it.
         .onTapGesture(perform: leaveField)
         .environment(settings)
-        .task(id: settings.version) { if kind != "bucket" { await settings.load() } }
+        .task(id: settings.version) { await settings.load() }
         .onChange(of: section, initial: true) { _, section in arrive(section) }
     }
 
@@ -61,7 +61,7 @@ private struct SettingsOfService: View {
             return route.settle { $0.servicePlace = .backups; $0.section = nil }
         }
         let named = SettingPane.named(section, kind: kind)
-        if let unfolds = named.unfolds { settings.unfolds = unfolds }
+        if let unfolds = named.unfolds ?? route.place.asked.requests { settings.unfolds = unfolds }
         if let pane = named.pane, pane.rawValue != section { route.settle { $0.section = pane.rawValue } }
     }
 }

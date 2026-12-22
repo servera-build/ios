@@ -375,7 +375,8 @@ private struct Disconnect: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        QuestionFrame("Disconnect \(name)?", text: "\(settings.name) keeps running. Nothing new can be deployed until it has another source.", action: "Disconnect") {
+        QuestionFrame("Disconnect \(name)?", text: settings.item.deployment?.status == .active
+            ? "\(settings.name) keeps running. Nothing new can be deployed until it has another source." : "Nothing can be deployed until it has another source.", action: "Disconnect") {
             try await settings.save {
                 for path in ["type", "repo", "branch", "image", "waitForCI", "rootDir", "watchPaths"] { $0["source.\(path)"] = .null }
                 $0["source.autoDeploy"] = .bool(false)

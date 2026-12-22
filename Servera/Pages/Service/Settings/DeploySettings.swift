@@ -89,8 +89,9 @@ private struct HealthCheckSetting: View {
 
     var body: some View {
         let check = [settings["deploy.healthcheckCommand"].string, settings["deploy.healthcheckPath"].string].compactMap { $0 }.first { !$0.isEmpty }
+        let time = settings["deploy.healthcheckTimeout"].double.flatMap { $0 > 0 ? " · \(SettingCheck.plain($0)) s" : nil } ?? ""
         SettingRow("Health check", waiting: settings.waiting("deploy.healthcheckPath", "deploy.healthcheckCommand", "deploy.healthcheckTimeout", "deploy.liveness"),
-                   value: check ?? "Automatic", mono: check != nil, action: settings.canEdit ? { open = true } : nil)
+                   value: (check ?? "Automatic") + time, mono: check != nil, action: settings.canEdit || check != nil ? { open = true } : nil)
             .dialog(isPresented: $open) { HealthCheckDialog(deploy: settings["deploy"]).environment(settings) }
     }
 }
@@ -131,20 +132,22 @@ private struct HealthCheckDialog: View {
             }
             dismiss()
         } fields: {
-            Segmented("Kind of check", selection: $kind.animation(.panel), options: [(.automatic, "Automatic"), (.path, "HTTP Path"), (.command, "Command")])
+            if settings.canEdit {
+                Segmented("Kind of check", selection: $kind.animation(.panel), options: [(.automatic, "Automatic"), (.path, "HTTP Path"), (.command, "Command")])
+            }
             switch kind {
             case .automatic:
                 Text("It passes when its port accepts connections. A service without a domain passes once it has run for 5 seconds.")
                     .type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
             case .path:
-                FormInput(label: "Path", text: $path, prompt: "/health", mono: true, focusesFirst: true, check: SettingCheck.httpPath)
+                FormInput(label: "Path", text: $path, prompt: "/health", mono: true, hint: "It passes when it answers with a 2xx or a redirect within 5 seconds.",
+                          focusesFirst: true, check: { SettingCheck.httpPath($0.trimmingCharacters(in: .whitespaces)) }, patient: true)
             case .command:
                 FormInput(label: "Command", text: $command, prompt: "curl -fsS localhost:3000/health", mono: true, long: true,
                           hint: "Runs in the container. It passes when it exits with 0 within 10 seconds.", focusesFirst: true)
             }
-            // What it falls back to is what is saved for an automatic check.
+            FormInput(label: "Give up after", text: $timeout, prompt: "300", unit: "s", keys: .number, check: checkTimeout)
             if kind != .automatic {
-                FormInput(label: "Give up after", text: $timeout, prompt: "300", unit: "s", keys: .number, check: checkTimeout)
                 FormSwitch(label: "Keep checking", hint: restarts ? "Every 20 seconds. A replica that fails 3 times in a row is restarted."
                             : "Every 20 seconds. A replica that fails 3 times in a row is marked unresponsive, and an alert goes out.", isOn: $liveness)
             }
@@ -184,7 +187,8 @@ private struct CronDialog: View {
     var body: some View {
         let text = schedule.trimmingCharacters(in: .whitespaces)
         let next = Schedule.next(text, after: opened).map { "Next run \(Format.dayTime($0)) your time, \(Format.ago($0, now: opened))" }
-        SettingForm("Cron Schedule", text: "It starts at these times and exits when its work is done, instead of staying up.", ready: Schedule.isValid(text)) {
+        SettingForm("Cron Schedule", text: "It starts at these times and exits when its work is done, instead of staying up.", ready: Schedule.isValid(text),
+                    removal: stored.isEmpty ? nil : ("Remove Schedule", { try await save("") })) {
             try await save(text)
         } fields: {
             FormField("Runs", hint: custom ? nil : next) {
@@ -197,8 +201,6 @@ private struct CronDialog: View {
                 FormInput(label: "Cron expression", text: $schedule, prompt: "30 6 * * 1-5", mono: true, hint: next ?? "Minute, hour, day, month and weekday, in UTC.", focusesFirst: true,
                           check: { Schedule.isValid($0) ? nil : "Use five fields for minute, hour, day, month and weekday, like 30 6 * * 1-5." }, patient: true)
             }
-        } extra: {
-            if !stored.isEmpty { WorkButton("Remove Schedule", .destructive) { try await save("") } }
         }
     }
 

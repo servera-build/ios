@@ -23,7 +23,7 @@ struct StorageSettings: View {
         let used = Double(volume.usedBytes ?? 0)
         // The server it is on is known once something was deployed with it.
         let waits = settings.item.deployment != nil && volume.nodeId == nil
-        return SettingRow(volume.mountPath ?? volume.name ?? "Volume", waiting: waits ? "Not deployed yet" : nil, value: used > 0 ? "\(Format.bytes(used)) used" : nil,
+        return SettingRow(volume.mountPath ?? volume.name ?? "Volume", waiting: waits ? "Not deployed yet" : nil, value: used > 0 ? "\(Format.bytes(used)) used" : nil, monoTitle: true,
                           action: volume.id.map { id in { route.open(volume: id) } }) {
             Icon(.hardDrive).foregroundStyle(.fgMuted)
         } control: { EmptyView() }
