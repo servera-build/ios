@@ -230,8 +230,8 @@ enum LogClock {
 }
 
 extension LogView.Line {
-    /// Whether it goes on from the line before it: a program wrote both in one breath, a stack trace or
-    /// something printed, and they are read as one message.
+    /// Whether it goes on from the line its place wrote before it: a program wrote both in one breath, a
+    /// stack trace or something printed, and they are read as one message.
     func goesOn(from last: LogView.Line) -> Bool {
         place != nil && place == last.place && (continues || continues(last.text)) && abs(at.timeIntervalSince(last.at)) < 1
     }
@@ -267,15 +267,44 @@ extension LogView.Line {
     }
 }
 
-extension [LogView.Line] {
-    /// The first and the last line of the message that the line at a place is part of.
-    func message(at place: Int) -> ClosedRange<Int> {
-        var first = place, last = place
-        while first > 0, self[first].goesOn(from: self[first - 1]) { first -= 1 }
-        while last + 1 < count, self[last + 1].goesOn(from: self[last]) { last += 1 }
-        return first...last
+/// Lines in the order they were written, and the messages they make: others may have written between two
+/// lines of one.
+struct LogMessages {
+    let count: Int
+    let line: (Int) -> LogView.Line
+
+    /// The nearest line of the same place, a step at a time back or on, and no further than what is said in one breath.
+    private func neighbour(_ at: Int, _ step: Int) -> Int? {
+        let own = line(at)
+        guard own.place != nil else { return nil }
+        var i = at + step
+        while i >= 0, i < count {
+            let other = line(i)
+            if abs(other.at.timeIntervalSince(own.at)) >= 1 { return nil }
+            if other.place == own.place { return i }
+            i += step
+        }
+        return nil
     }
 
+    /// Whether a message begins with a line, rather than goes on with it.
+    func begins(_ at: Int) -> Bool { neighbour(at, -1).map { !line(at).goesOn(from: line($0)) } ?? true }
+
+    /// Every line of the message that a line is part of, in order.
+    func message(at place: Int) -> [Int] {
+        var all = [place]
+        while !begins(all[0]), let before = neighbour(all[0], -1) { all.insert(before, at: 0) }
+        while let next = neighbour(all[all.count - 1], 1), !begins(next) { all.append(next) }
+        return all
+    }
+}
+
+extension [LogView.Line] {
+    private var messages: LogMessages { LogMessages(count: count) { self[$0] } }
+
+    /// Every line of the message that the line at a place is part of.
+    func message(at place: Int) -> [Int] { messages.message(at: place) }
+
     /// The lines that messages begin with: one stands for all of its message.
-    var firsts: [LogView.Line] { indices.filter { $0 == 0 || !self[$0].goesOn(from: self[$0 - 1]) }.map { self[$0] } }
+    var firsts: [LogView.Line] { let messages = messages; return indices.filter(messages.begins).map { self[$0] } }
 }

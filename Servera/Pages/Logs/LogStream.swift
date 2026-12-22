@@ -260,7 +260,7 @@ struct LogStream<Lead: View>: View {
     /// The message a line is part of, as far as the list has it.
     private func message(_ id: Int) -> [LogRecord] {
         guard let view, let at = view.lines.firstIndex(where: { $0.id == id }), view.lines.count == view.records.count else { return [] }
-        return Array(view.records[view.lines.message(at: at)])
+        return view.lines.message(at: at).map { view.records[$0] }
     }
 
     private var name: String { item?.service.name ?? [project.project?.name.lowercased().replacing(" ", with: "-"), project.environment?.slug].compactMap { $0 }.joined(separator: "-") }

@@ -107,22 +107,25 @@ final class LogLayout {
 
     func place(_ line: Int) -> Int? { index[line] }
 
-    /// The first and the last line of the message that a line is part of.
-    func message(_ place: Int) -> ClosedRange<Int> {
-        var first = place, last = place
-        while first > 0, items[first].mark.contains(.goesOn) { first -= 1 }
-        while last + 1 < items.count, items[last + 1].mark.contains(.goesOn) { last += 1 }
-        return first...last
-    }
-    func message(of line: Int?) -> ClosedRange<Int>? { line.flatMap(place).map(message) }
+    private var messages: LogMessages { LogMessages(count: items.count) { self.items[$0].line } }
+
+    /// Every line of the message that a line is part of, the first one first.
+    func message(_ place: Int) -> [Int] { messages.message(at: place) }
+    func message(of line: Int?) -> [Int]? { line.flatMap(place).map(message) }
+    func begins(_ place: Int) -> Bool { messages.begins(place) }
 
     /// What a message says, all of its lines.
-    func text(_ lines: ClosedRange<Int>) -> String { items[lines].map { $0.shape.text as String }.joined(separator: "\n") }
+    func text(_ lines: [Int]) -> String { lines.map { items[$0].shape.text as String }.joined(separator: "\n") }
 
-    /// Where a message stands, without the day above it.
-    func span(_ lines: ClosedRange<Int>) -> ClosedRange<CGFloat> {
-        let first = items[lines.lowerBound]
-        return (first.y + (first.day == nil ? 0 : Self.dayHeight))...items[lines.upperBound].bottom
+    /// Where a message stands, from its first line to its last, without the day above it.
+    func span(_ lines: [Int]) -> ClosedRange<CGFloat> {
+        let first = items[lines[0]]
+        return (first.y + (first.day == nil ? 0 : Self.dayHeight))...items[lines[lines.count - 1]].bottom
+    }
+
+    /// The part of a message around one of its lines that nobody else wrote into.
+    func whole(_ lines: [Int], around place: Int) -> [Int] {
+        lines.filter { line in (min(line, place)...max(line, place)).allSatisfy(lines.contains) }
     }
 
     func item(at y: CGFloat) -> Int? {
@@ -181,9 +184,12 @@ final class LogLayout {
         }
         blocks.removeAll(keepingCapacity: true)
         var next = lines.first.map { Self.mark($0, after: nil, []) } ?? []
+        // The last line of every place so far.
+        var lasts: [String: (LogView.Line, Mark)] = [:]
         for (i, line) in lines.enumerated() {
             let mark = next
-            next = i + 1 < lines.count ? Self.mark(lines[i + 1], after: line, mark) : []
+            if let place = line.place { lasts[place] = (line, mark) }
+            next = i + 1 < lines.count ? Self.mark(lines[i + 1], after: line, mark, own: lines[i + 1].place.flatMap { lasts[$0] }) : []
             let shape = shapes[line.id] ?? form(line)
             let day = days.of(line.at)
             let heading = several && day != lastDay
@@ -228,13 +234,14 @@ final class LogLayout {
     }
 
     /// What a program writes in one breath over several lines arrives as lines of their own: the ones
-    /// that go on from the first share its red.
-    static func mark(_ line: LogView.Line, after last: LogView.Line?, _ lastMark: Mark) -> Mark {
+    /// that go on from the first share its red, also where another program wrote in between. `own` is the
+    /// last line of the same place, where that is not the one right before.
+    static func mark(_ line: LogView.Line, after last: LogView.Line?, _ lastMark: Mark, own: (line: LogView.Line, mark: Mark)? = nil) -> Mark {
         guard let last else { return line.fails ? .fails : [] }
         let placed = line.place != nil && last.place != nil
-        let goesOn = line.goesOn(from: last)
+        let own = own ?? (last, lastMark), part = line.goesOn(from: own.line), goesOn = part && own.line.id == last.id
         var mark: Mark = goesOn ? .goesOn : []
-        if line.fails || (goesOn && lastMark.contains(.fails)) { mark.insert(.fails) }
+        if line.fails || (part && own.mark.contains(.fails)) { mark.insert(.fails) }
         if line.at.timeIntervalSince1970.rounded(.down) == last.at.timeIntervalSince1970.rounded(.down) {
             let ago = lastMark.ago + 1
             if ago < Mark.again || goesOn { mark.formUnion([.sameTime, .said(ago)]) }

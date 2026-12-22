@@ -232,15 +232,19 @@ final class LogDriver {
     func press(_ line: Int) {
         guard let message = layout.message(of: line) else { return }
         let isOpen = props.selected.flatMap(layout.place).map(message.contains) ?? false
-        props.onSelect?(isOpen ? nil : layout.items[message.lowerBound].line.id)
+        props.onSelect?(isOpen ? nil : layout.items[message[0]].line.id)
     }
 
     func step(_ by: Int) {
         guard let onSelect = props.onSelect, let host, !layout.items.isEmpty else { return }
         let open = layout.message(of: props.selected)
-        // Without an open line the arrows begin at the last one in sight.
-        let next = open.map { by < 0 ? $0.lowerBound - 1 : $0.upperBound + 1 } ?? layout.item(at: host.offset + host.viewport.height - props.foot - 8)
-        if let next, layout.items.indices.contains(next) { onSelect(layout.items[layout.message(next).lowerBound].line.id) }
+        guard var next = open?.first else {
+            // Without an open line the arrows begin at the last one in sight.
+            if let at = layout.item(at: host.offset + host.viewport.height - props.foot - 8) { onSelect(layout.items[layout.message(at)[0]].line.id) }
+            return
+        }
+        repeat { next += by } while layout.items.indices.contains(next) && !layout.begins(next)
+        if layout.items.indices.contains(next) { onSelect(layout.items[next].line.id) }
     }
 
     enum Way { case pageUp, pageDown, start, end }
@@ -324,11 +328,11 @@ final class LogCanvas: LogPlatformView {
     func mark() { redraw() }
 
     /// The lines of the open message, and of the one the pointer is on.
-    var lit: [ClosedRange<Int>] { [layout?.message(of: hovered), layout?.message(of: driver?.props.selected)].compactMap { $0 } }
+    var lit: [[Int]] { [layout?.message(of: hovered), layout?.message(of: driver?.props.selected)].compactMap { $0 } }
 
     private func redraw(_ line: Int?) {
         guard let message = layout?.message(of: line) else { return }
-        for tile in tiles.values where tile.items.overlaps(message) { tile.redraw() }
+        for tile in tiles.values where message.contains(where: tile.items.contains) { tile.redraw() }
     }
 
     // MARK: Letters
@@ -405,7 +409,7 @@ final class LogCanvas: LogPlatformView {
 
     private func hover(_ point: CGPoint?) {
         guard driver?.props.onSelect != nil else { return }
-        let next = point.flatMap { p in visibleRect.contains(p) && p.y < (layout?.height ?? 0) ? layout?.item(at: p.y).map { layout!.items[layout!.message($0).lowerBound].line.id } : nil }
+        let next = point.flatMap { p in visibleRect.contains(p) && p.y < (layout?.height ?? 0) ? layout?.item(at: p.y).map { layout!.items[layout!.message($0)[0]].line.id } : nil }
         guard next != hovered else { return }
         let before = hovered
         hovered = next
@@ -476,7 +480,7 @@ final class LogCanvas: LogPlatformView {
     #else
     func menu(at point: CGPoint) -> (text: String, row: CGRect)? {
         guard let layout, let at = layout.item(at: point.y), point.y < layout.height else { return nil }
-        let message = layout.message(at), span = layout.span(message)
+        let message = layout.message(at), span = layout.span(layout.whole(message, around: at))
         return (layout.text(message), CGRect(x: 8, y: span.lowerBound, width: bounds.width - 16, height: span.upperBound - span.lowerBound))
     }
     #endif
