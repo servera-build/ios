@@ -23,7 +23,8 @@ struct ServiceOverviewPage: View {
                     }
                 }
                 ServiceReach(project: project, item: item)
-                if serves { ServiceUsage(project: project, item: item) }
+                // Nothing measures the runs of a cron job.
+                if serves, item.schedule == nil { ServiceUsage(project: project, item: item) }
                 if item.schedule != nil { CronRuns(project: project, item: item) }
                 if item.serverless, serves { FunctionRequests(project: project, item: item) }
                 UnwellReplicas(item: item)
@@ -38,6 +39,8 @@ struct ServiceOverviewPage: View {
 struct ServiceHead: View {
     let project: ProjectModel
     let item: CanvasService
+    /// What a bucket holds, in place of since when it is as it is.
+    var holds: String?
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
@@ -90,9 +93,12 @@ struct ServiceHead: View {
 
     private func aside(_ word: Word) -> String? {
         if word.busy { return nil }
+        if let holds { return holds }
         let state = item.condition, d = item.deployment
         if let schedule = item.schedule, state.serves { return "\(Cron.words(schedule)) (UTC)" }
         if state.is == "none", !item.hasSource { return "Connect a repository or an image in Settings" }
+        // How long its deployment is live says nothing of how long it has been idle.
+        if activity?.serverless == true { return nil }
         guard let since = d?.status == .active ? (d?.liveAt ?? d?.startedAt) : (d?.finishedAt ?? d?.updatedAt) else { return nil }
         return Format.ago(since).replacing(#/ ago$/#, with: "")
     }
@@ -159,6 +165,7 @@ private struct ServiceFailure: View {
     let project: ProjectModel
     let item: CanvasService
     @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
     @State private var newest: Deployment?
 
     private var down: Bool { item.condition.is == "down" }
@@ -168,27 +175,23 @@ private struct ServiceFailure: View {
         if down || failed {
             let own = item.deployment.flatMap { [.failed, .crashed].contains($0.status) ? $0 : nil }
             let deployment = (down ? own : nil) ?? item.failed ?? newest ?? item.deployment
-            let detail = deployment?.statusDetail.flatMap { $0.isEmpty ? nil : $0 }
-            let memory = down && (item.replicas ?? []).contains { $0.oomKilled == true }
-            let build = !memory && item.config?.source?.type == "repo"
-                && (detail ?? "").contains(/dockerfile|build\/start commands|build command|start command/.ignoresCase())
+            let problem = why(deployment)
             VStack(alignment: .leading, spacing: 0) {
-                if failed { Text("The last deployment failed").type(.body, .semibold).foregroundStyle(.fg).padding(.bottom, 4) }
-                Text(memory ? "It ran out of memory." : detail ?? "It stopped without a message.")
-                    .type(.lead).lineSpacing(4).foregroundStyle(.fg).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    if memory || build {
-                        Button(memory ? "Raise Its Memory" : "Build Settings") { route.open(service: item.id, at: .settings, section: memory ? "scale" : "build") }
-                            .buttonStyle(.pill(.primary))
-                    }
+                if failed { Text("The last deployment failed").type(.body).foregroundStyle(.fgMuted).padding(.bottom, 4) }
+                Text(problem.title).type(.subtitle, .semibold).foregroundStyle(.fg)
+                if let detail = problem.detail { Text(detail).type(.lead).lineSpacing(3).foregroundStyle(.fg).padding(.top, 4) }
+                if let line = problem.line { Text(line).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).padding(.top, 8) }
+                FlowRow(spacing: 8, lines: 8) {
+                    if let fix = problem.fix, session.canDeploy, fix != .latest, fix != .checks { Button(fix.label) { route.open(fix, of: item.id) }.buttonStyle(.pill(.primary)) }
                     Button("View Logs") {
                         if let deployment { route.open(deployment: deployment.id) } else { route.open(service: item.id, at: .logs) }
                     }
-                    .buttonStyle(.pill(memory || build ? .secondary : .primary))
+                    .buttonStyle(.pill())
                 }
                 .padding(.top, 16)
             }
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .onPane()
@@ -200,6 +203,15 @@ private struct ServiceFailure: View {
                 newest = list?.first { [.failed, .crashed].contains($0.status) }
             }
         }
+    }
+}
+
+private extension ServiceFailure {
+    func why(_ deployment: Deployment?) -> DeployProblem {
+        if down, (item.replicas ?? []).contains(where: { $0.oomKilled == true }) {
+            return DeployProblem(title: "It ran out of memory", fix: .place("Raise Its Memory", .settings, section: "scale"))
+        }
+        return deployment?.problem ?? DeployProblem(title: "It stopped by itself", detail: deployment?.statusDetail.flatMap { $0.isEmpty ? nil : $0 })
     }
 }
 
@@ -372,7 +384,7 @@ private struct UnwellReplicas: View {
                 ForEach(unwell, id: \.index) { index, replica in
                     let starting = replica.state == "starting"
                     Row("Replica \(index + 1)" + (server(index).map { " on \($0)" } ?? ""), lead: Dot(starting ? .warning : .danger),
-                        note: [replica.oomKilled == true ? "Out of memory" : replica.state, replica.detail].compactMap { $0.flatMap { $0.isEmpty ? nil : $0 } }.joined(separator: ": "),
+                        note: [replica.oomKilled == true ? "Out of memory" : replica.state?.capitalizedFirst, replica.detail].compactMap { $0.flatMap { $0.isEmpty ? nil : $0 } }.joined(separator: ": "),
                         value: starting ? nil : Format.bytes(replica.memoryBytes))
                 }
             }
