@@ -5,8 +5,9 @@ import SwiftUI
 struct ProviderDialog: View {
     let settings: SignInSettings
     let provider: SignInProvider?
+    /// Which one is being added: from there on the dialog is wide.
+    @Binding var picked: ProviderPreset?
     let saved: (SignInProvider) -> Void
-    @State private var picked: ProviderPreset?
     @State private var app: GitHubApp?
     @State private var asked = false
     @Environment(Session.self) private var session
@@ -24,6 +25,7 @@ struct ProviderDialog: View {
                 which.dialogStep()
             }
         }
+        .takesOnePress(picked)
         .task {
             let github: GitHub? = try? await session.client.get("/github")
             app = github?.app
@@ -38,29 +40,14 @@ struct ProviderDialog: View {
 
     private var which: some View {
         DialogFrame("Add Provider") {
-            VStack(spacing: 0) {
+            PickList {
                 ForEach(ProviderPreset.allCases) { preset in
                     let without = preset == .github ? withoutGitHub : nil
-                    Button { withAnimation(.panel) { picked = preset } } label: {
-                        HStack(spacing: 16) {
-                            ProviderMark(preset: preset).frame(width: 24)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(preset.label).type(.body, .medium).foregroundStyle(.fg)
-                                if let without { Text(without).type(.caption).foregroundStyle(.fgMuted) }
-                            }
-                            Spacer(minLength: 0)
-                            if without == nil { Chevron() }
-                        }
-                        .padding(.horizontal, 24)
-                        .frame(minHeight: Size.row)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(RowPressStyle())
-                    .disabled(without != nil)
+                    PickLine(preset.label, note: without) { withAnimation(.panel) { picked = preset } } mark: { ProviderMark(preset: preset) }
+                        .disabled(without != nil)
                 }
             }
-            .padding(.horizontal, -24)
-            .padding(.bottom, -12)
+            .padding(.bottom, -8)
         }
     }
 }
@@ -91,7 +78,7 @@ private struct ProviderSheet: View {
     }
 
     var body: some View {
-        DialogFrame(provider?.name ?? "Set Up \(preset.short)") {
+        DialogFrame(provider?.name ?? "Set Up \(preset.label)") {
             #if os(macOS)
             // As tall as what is in it, up to what a small window holds.
             ViewThatFits(in: .vertical) {
@@ -109,7 +96,7 @@ private struct ProviderSheet: View {
             } else {
                 Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             }
-            WorkButton(provider == nil ? "Add Provider" : "Save", .primary) { await save() }.disabled(!form.complete(preset, saved: provider)).keyboardShortcut(.defaultAction)
+            WorkButton(provider == nil ? "Add Provider" : "Save", .primary) { await save() }.keyboardShortcut(.defaultAction)
         }
         .modifier(Asking(proof: $proof))
     }
@@ -133,8 +120,8 @@ private struct ProviderSheet: View {
 
     // MARK: What there is to fill in
 
-    private func plain(_ label: String, _ text: Binding<String>, prompt: String = "", hint: String? = nil, error: String? = nil, secure: Bool = false) -> some View {
-        FormField(label, hint: hint, error: error) {
+    private func plain(_ label: String, _ text: Binding<String>, prompt: String = "", hint: String? = nil, error: String? = nil, wants: String? = nil, secure: Bool = false) -> some View {
+        FormField(label, hint: hint, error: error, wants: text.wrappedValue.trimmed.isEmpty ? wants : nil) {
             Field(label, text: text, prompt: prompt, secure: secure, wrong: error != nil)
                 .autocorrectionDisabled()
                 #if os(iOS)
@@ -144,7 +131,7 @@ private struct ProviderSheet: View {
     }
 
     private var name: some View {
-        plain("Name", $form.name, prompt: "Company account", hint: "The sign-in page says “Continue with \(form.name.isEmpty ? "…" : form.name)”")
+        plain("Name", $form.name, prompt: "Company account", hint: "The sign-in page says “Continue with \(form.name.isEmpty ? "…" : form.name)”", wants: "Enter a name")
             .onChange(of: form.name) { _, now in if now.count > 40 { form.name = String(now.prefix(40)) } }
     }
 
@@ -160,30 +147,31 @@ private struct ProviderSheet: View {
         case .google: client
         case .microsoft:
             plain("Directory (tenant) ID", $form.tenant, prompt: "00000000-0000-0000-0000-000000000000",
-                  error: shared ? "Everyone with a Microsoft account is in that one. Use the ID or the domain of your own." : nil)
+                  error: shared ? "Everyone with a Microsoft account is in that one. Use the ID or the domain of your own." : nil, wants: "Enter the ID")
                 .onChange(of: form.tenant) { shared = false }
             client
         case .okta:
-            plain("Okta domain", $form.okta, prompt: "example.okta.com")
+            plain("Okta domain", $form.okta, prompt: "example.okta.com", wants: "Enter the domain")
             client
         case .keycloak:
             pair {
-                plain("Keycloak address", $form.keycloak, prompt: "auth.example.com")
-                plain("Realm", $form.realm, prompt: "master")
+                plain("Keycloak address", $form.keycloak, prompt: "auth.example.com", wants: "Enter the address")
+                plain("Realm", $form.realm, prompt: "master", wants: "Enter the realm")
             }
             client
         case .github: EmptyView()
         case .oidc:
-            plain("Issuer", $form.issuer, prompt: "https://auth.example.com", hint: "What stands before /.well-known/openid-configuration")
+            plain("Issuer", $form.issuer, prompt: "https://auth.example.com", hint: "What stands before /.well-known/openid-configuration", wants: "Enter the issuer")
             client
         case .saml:
             VStack(alignment: .trailing, spacing: 0) {
                 if form.pasted {
-                    FormField(provider == nil ? "XML" : "Metadata XML", hint: provider?.hasSamlMetadata == true ? "Empty keeps what it has" : nil) {
+                    FormField(provider == nil ? "XML" : "Metadata XML", hint: provider?.hasSamlMetadata == true ? "Empty keeps what it has" : nil,
+                              wants: form.metadata.trimmed.isEmpty && provider?.hasSamlMetadata != true ? "Paste the XML" : nil) {
                         TextArea("Metadata XML", text: $form.metadata, prompt: "<EntityDescriptor …>", mono: true, lines: 4...8)
                     }
                 } else {
-                    plain(provider == nil ? "URL" : "Metadata URL", $form.metadataUrl, prompt: "https://idp.example.com/metadata", hint: provider == nil ? nil : "Read again on every save, for a renewed certificate")
+                    plain(provider == nil ? "URL" : "Metadata URL", $form.metadataUrl, prompt: "https://idp.example.com/metadata", hint: provider == nil ? nil : "Read again on every save, for a renewed certificate", wants: "Enter the URL")
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -196,8 +184,8 @@ private struct ProviderSheet: View {
         // Beside each other where they are pasted; a stored one is long, and is there to be read.
         let layout = wide && provider == nil ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
         return layout {
-            plain("Client ID", $form.clientId)
-            plain("Client secret", $form.secret, hint: provider?.hasSecret == true ? "Empty keeps the one it has" : nil, secure: true)
+            plain("Client ID", $form.clientId, wants: "Enter the ID")
+            plain("Client secret", $form.secret, hint: provider?.hasSecret == true ? "Empty keeps the one it has" : nil, wants: provider?.hasSecret == true ? nil : "Enter the secret", secure: true)
         }
     }
 
@@ -262,7 +250,7 @@ private struct ProviderSheet: View {
     private func redirect(_ number: Int, _ text: String) -> some View { SetupStep(number, text) { CopyField(settings.redirectUri) } }
 
     private func save() async {
-        guard form.complete(preset, saved: provider), let proof else { return }
+        guard let proof else { return }
         if preset == .microsoft, form.sharedTenant { shared = true; return }
         failure = nil
         let body = SaveProvider(preset, form, of: provider)
@@ -296,7 +284,7 @@ private struct SetupStep<Content: View>: View {
 
     private var linked: AttributedString {
         var words = (try? AttributedString(markdown: text)) ?? AttributedString(text)
-        for run in words.runs where run.link != nil { words[run.range].underlineStyle = .single }
+        for run in words.runs where run.link != nil { words[run.range].underlineStyle = .init(color: Ink.borderStrong.color()) }
         return words
     }
 

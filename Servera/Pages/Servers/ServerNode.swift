@@ -91,9 +91,6 @@ enum ServerMeasure: String, CaseIterable, Identifiable, Sendable {
     var id: Self { self }
     var label: String { self == .cpu ? "CPU" : rawValue.capitalized }
 
-    /// From here on a meter and its figure are red.
-    static let high = 90.0
-
     static func share(_ value: Double?) -> String { value.map(Format.percent) ?? "—" }
 }
 
@@ -162,6 +159,13 @@ struct ServerTrouble: Identifiable, Equatable {
     var id: String { title + (detail ?? "") }
 
     var ofDisk: Bool { kind == .disk || kind == .diskSoon }
+}
+
+extension [ServerTrouble] {
+    /// The colour of a meter and its figure: that of the trouble it is about, and none while there is none.
+    func tone(of measure: ServerMeasure) -> Tone? {
+        first { measure == .disk ? $0.ofDisk : measure == .memory && $0.kind == .memory }?.tone
+    }
 }
 
 /// What Servera tells about its servers beside their own figures.
@@ -284,6 +288,7 @@ struct ServerContents: Decodable, Sendable, Equatable {
         let serviceIcon: String?
         let sourceType: String?
         let repo: String?
+        let image: String?
         let projectId: UUID
         let projectName: String
         let environmentId: UUID
@@ -306,6 +311,13 @@ struct ServerContents: Decodable, Sendable, Equatable {
         let serviceName: String?
         let environmentId: UUID
         let environmentName: String
+        /// What its service's icon is made of; an older installation says it only of what runs.
+        let serviceKind: String?
+        let serviceTemplate: String?
+        let serviceIcon: String?
+        let sourceType: String?
+        let repo: String?
+        let image: String?
     }
     /// Work of Servera itself: builds and jobs.
     struct Other: Decodable, Sendable, Equatable {
@@ -317,17 +329,34 @@ struct ServerContents: Decodable, Sendable, Equatable {
     let services: [Service]
     let volumes: [Volume]
     let others: [Other]
+    /// What can no longer be put back once the server is gone.
+    let deleted: [String]?
+    /// Backups that have no copy elsewhere.
+    let onlyBackups: Int?
+
+    /// What goes for good when a server that nothing uses any more is removed.
+    var lost: String? {
+        let backups = onlyBackups ?? 0, deleted = deleted ?? []
+        let names = deleted.count > 3 ? "\(deleted.count) deleted things"
+            : deleted.count > 1 ? "\(deleted.dropLast().joined(separator: ", ")) and \(deleted[deleted.count - 1])" : deleted.first
+        let parts = [backups > 0 ? "\(Format.plural(backups, "backup")) without a copy elsewhere \(backups == 1 ? "goes" : "go") with it" : nil,
+                     names.map { "\($0) can no longer be put back" }].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: ", and ") + "."
+    }
 }
 
 /// One thing on a server and how much of a measure it takes.
 struct ServerTaker: Identifiable {
+    /// What a service's icon is made of.
+    struct Look { let kind: String, template: String?, icon: String?, sourceType: String?, repo: String?, image: String? }
     enum What { case service, volume, work, rest }
     let id: String
     let what: What
     let name: String
     /// What it belongs to: its project, and its environment where that is not production.
     var of: String?
-    var service: ServerContents.Service?
+    /// Where it is a service or belongs to one.
+    var look: Look?
     var amount = 0.0
     var figure: String?
     /// Said only when it is not simply online.
@@ -338,6 +367,14 @@ struct ServerTaker: Identifiable {
     /// What takes a measure, the largest first.
     static func of(_ node: ServerNode, _ contents: ServerContents, _ measure: ServerMeasure) -> [ServerTaker] {
         measure == .disk ? volumes(node, contents) : services(node, contents, measure)
+    }
+
+    private static func look(_ s: ServerContents.Service) -> Look {
+        Look(kind: s.serviceKind, template: s.serviceTemplate, icon: s.serviceIcon, sourceType: s.sourceType, repo: s.repo, image: s.image)
+    }
+
+    private static func look(_ v: ServerContents.Volume) -> Look? {
+        v.serviceKind.flatMap { $0.isEmpty ? nil : Look(kind: $0, template: v.serviceTemplate, icon: v.serviceIcon, sourceType: v.sourceType, repo: v.repo, image: v.image) }
     }
 
     private static func belongs(_ project: String, _ environment: String) -> String {
@@ -359,7 +396,7 @@ struct ServerTaker: Identifiable {
         func figure(_ value: Double) -> String? { !node.online ? nil : measure == .cpu ? Format.cores(value) : Format.bytes(value) }
         var list = contents.services.map { s in
             let value = amount(s.cpuPercent, s.memoryBytes)
-            return ServerTaker(id: "\(s.serviceId)\(s.environmentId)", what: .service, name: s.serviceName, of: belongs(s.projectName, s.environmentName), service: s,
+            return ServerTaker(id: "\(s.serviceId)\(s.environmentId)", what: .service, name: s.serviceName, of: belongs(s.projectName, s.environmentName), look: look(s),
                                amount: value, figure: s.state == "exited" ? nil : figure(value), trouble: node.online ? wellness(s) : nil) { place in
                 place.enter(project: s.projectId, environment: s.environmentId)
                 place.service = s.serviceId
@@ -378,7 +415,7 @@ struct ServerTaker: Identifiable {
             let name = v.serviceName.flatMap { $0.isEmpty ? nil : $0 } ?? v.name
             return ServerTaker(id: v.id.uuidString, what: .volume, name: name,
                                of: belongs(v.projectName, v.environmentName) + (several ? " · \(v.mountPath)" : ""),
-                               service: contents.services.first { $0.serviceId == v.serviceId }, amount: v.usedBytes, figure: Format.bytes(v.usedBytes),
+                               look: look(v) ?? contents.services.first { $0.serviceId == v.serviceId }.map(look), amount: v.usedBytes, figure: Format.bytes(v.usedBytes),
                                trouble: v.serviceId == nil ? ("No service uses it", .neutral) : nil,
                                open: v.serviceId == nil ? nil : { place in
                                    place.enter(project: v.projectId, environment: v.environmentId)

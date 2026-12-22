@@ -91,28 +91,28 @@ enum SearchSettings {
         .thisMac: [.init("This Mac", "server home local sleep start at login")],
     ]
 
-    /// What is set in a pane of a project's Settings. The first of a pane is the pane itself, but for General.
-    static let project: [ProjectPane: [Entry]] = [
-        .general: [
+    /// What is set in a project's Settings: in a pane, or in a group of General.
+    static let project: [(pane: ProjectPane, group: ProjectGroup?, entries: [Entry])] = [
+        (.general, nil, [
             .init("Project name", "rename project", "name", needs: .admin),
-            .init("Project picture", "logo icon image", needs: .admin),
+            .init("Project icon", "logo picture image", needs: .admin),
             .init("Move to workspace", "transfer project", needs: .admin),
             .init("Delete Project…", "remove project danger", "delete", needs: .admin),
-        ],
-        .variables: [
+        ]),
+        (.variables, nil, [
             .init("Shared Variables", "env environment variables secrets config"),
-        ],
-        .environments: [
+        ]),
+        (.general, .environments, [
             .init("Environments", "staging production rename delete environment"),
             .init("Pull request previews", "pr preview environments branches"),
             .init("Build logs on GitHub", "checks pull request public details"),
-        ],
-        .access: [
+        ]),
+        (.general, .tokens, [
             .init("Tokens", "project access api ci"),
-        ],
-        .webhooks: [
+        ]),
+        (.general, .webhooks, [
             .init("Webhooks", "events callback http slack discord notify"),
-        ],
+        ]),
     ]
 
     static let projectPlaces: [ProjectPlace: Entry] = [

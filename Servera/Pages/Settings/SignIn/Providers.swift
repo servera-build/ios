@@ -114,13 +114,10 @@ enum ProviderPreset: String, CaseIterable, Identifiable {
         case .okta: "Okta"
         case .keycloak: "Keycloak"
         case .github: "GitHub"
-        case .oidc: "Another with OpenID Connect"
-        case .saml: "Another with SAML"
+        case .oidc: "OpenID Connect"
+        case .saml: "SAML"
         }
     }
-
-    /// What it is called once it is picked.
-    var short: String { self == .oidc ? "OpenID Connect" : self == .saml ? "SAML" : label }
 
     fileprivate static let googleIssuer = "https://accounts.google.com"
     fileprivate static let microsoftIssuer = #"^https://login\.microsoftonline\.com/([^/]+)/v2\.0/?$"#
@@ -187,22 +184,6 @@ struct ProviderForm {
         case .okta: return "https://\(bare(okta))"
         case .keycloak: return "\(keycloak.trimmed.hasPrefix("http://") ? "http" : "https")://\(bare(keycloak))/realms/\(realm.trimmed)"
         default: return issuer.trimmed
-        }
-    }
-
-    /// Whether everything the provider needs is there.
-    func complete(_ preset: ProviderPreset, saved: SignInProvider?) -> Bool {
-        func has(_ fields: String...) -> Bool { fields.allSatisfy { !$0.trimmed.isEmpty } }
-        guard has(name) else { return false }
-        let client = has(clientId) && (saved != nil || has(secret))
-        return switch preset {
-        case .google: client
-        case .microsoft: client && has(tenant)
-        case .okta: client && has(okta)
-        case .keycloak: client && has(keycloak, realm)
-        case .github: true
-        case .oidc: client && has(issuer)
-        case .saml: pasted ? saved?.hasSamlMetadata == true || has(metadata) : has(metadataUrl)
         }
     }
 }

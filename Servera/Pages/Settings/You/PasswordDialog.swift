@@ -2,6 +2,8 @@ import SwiftUI
 
 /// A new password for the one that is known now; every browser is signed out.
 struct PasswordDialog: View {
+    /// Whoever has one of them can still sign in.
+    var passkeys = false
     let changed: () -> Void
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -27,9 +29,9 @@ struct PasswordDialog: View {
     }
 
     var body: some View {
-        DialogFrame("Change Password", text: "Your browsers are signed out.") {
+        DialogFrame("Change Password", text: "Your browsers are signed out.\(passkeys ? " Passkeys keep working: remove any that is not yours." : "")") {
             VStack(alignment: .leading, spacing: 20) {
-                FormField("Current password", error: about == .current ? words : nil) {
+                FormField("Current password", error: about == .current ? words : nil, wants: current.isEmpty ? "Enter the password you have" : nil) {
                     Field("Current password", text: $current, secure: true, wrong: about == .current, focusesFirst: true)
                         .focused($onCurrent)
                         #if os(iOS)
@@ -37,10 +39,11 @@ struct PasswordDialog: View {
                         #endif
                 }
                 .onChange(of: current) { if about == .current { failure = nil } }
-                FormField("New password", hint: "At least \(Self.shortest) characters", error: about == .next ? words : nil) {
+                FormField("New password", hint: "At least \(Self.shortest) characters", error: about == .next ? words : nil,
+                          wants: next.count < Self.shortest ? "Use at least \(Self.shortest) characters" : nil) {
                     ZStack(alignment: .trailing) {
                         // Made anew when it is shown or hidden: the system has two kinds of field.
-                        Field("New password", text: $next, secure: !shown, wrong: about == .next) { Task { await change() } }
+                        Field("New password", text: $next, secure: !shown, wrong: about == .next)
                             .autocorrectionDisabled()
                             #if os(iOS)
                             .textInputAutocapitalization(.never)
@@ -54,15 +57,13 @@ struct PasswordDialog: View {
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
-            WorkButton("Change", .primary) { await change() }.disabled(!ready).keyboardShortcut(.defaultAction)
+            WorkButton("Change", .primary) { await change() }.keyboardShortcut(.defaultAction)
         }
         .modifier(Asking(proof: $proof))
     }
 
-    private var ready: Bool { !current.isEmpty && next.count >= Self.shortest }
-
     private func change() async {
-        guard ready, let proof else { return }
+        guard let proof else { return }
         failure = nil
         do {
             try await proof.run(password: current) { try await session.client.send("POST", "/me/password", body: Change(current: current, new: next)) }

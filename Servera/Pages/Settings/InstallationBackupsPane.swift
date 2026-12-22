@@ -25,16 +25,17 @@ struct InstallationBackupsPane: View {
     var body: some View {
         Groups {
             if let failure = model.failure, model.overview == nil {
-                PageError(BackupTime.sentence(failure), title: "Backups could not be read") { await model.load(session.client) }
+                PageError(failure, title: "Backups could not be read") { await model.load(session.client) }
             } else if let o = model.overview, model.read {
                 let list = lines(o)
                 Pane { ForEach(list.filter(\.bad) + list.filter { !$0.bad }) { $0.row } }
             } else { SkeletonRows(4) }
         }
-        .task(id: model.waits) {
+        .readsAgain { await model.load(session.client) }
+        .task(id: model.pace) {
             while !Task.isCancelled {
                 await model.load(session.client)
-                try? await Task.sleep(for: .seconds(model.waits ? 5 : 60))
+                try? await Task.sleep(for: .seconds(model.pace))
             }
         }
         .dialog(item: $open, size: open == .coverage ? .large : open == .remove ? .small : .medium) { ask in
@@ -63,8 +64,7 @@ struct InstallationBackupsPane: View {
         if let failure = model.coverageFailure { out.append(unread(.coverage, "Databases and volumes", failure)) } else if model.coverage != nil {
             let all = CoverageSummary(model.covered)
             out.append(Line(id: .coverage, bad: all.tone == .danger, row: AnyView(
-                // Their names do not fit beside the count on a phone.
-                Row(wide ? all.title : "Your data", note: all.note, tone: all.tone, value: all.value + (all.counts ? " backed up" : ""), action: model.covered.isEmpty ? nil : { open = .coverage })
+                Row(all.title, note: all.note, tone: all.tone, value: all.value + (all.counts && wide ? " backed up" : ""), action: model.covered.isEmpty ? nil : { open = .coverage })
             )))
         }
         out.append(own())
@@ -99,11 +99,12 @@ struct InstallationBackupsPane: View {
         let list = model.own ?? [], note = OwnBackup.note(list)
         return Line(id: .own, bad: note != nil, row: AnyView(
             Row(title, note: note, tone: .danger, value: model.making != nil ? "Backing up…" : list.first(where: \.good).map { BackupTime.moment($0.createdAt) } ?? "None yet") { open = .own }
+                .valued(model.making != nil ? .warning : nil)
         ))
     }
 
     private func unread(_ id: Ask, _ title: String, _ failure: String) -> Line {
-        Line(id: id, bad: true, row: AnyView(Row(title, note: BackupTime.sentence(failure), tone: .danger) {
+        Line(id: id, bad: true, row: AnyView(Row(title, note: failure, tone: .danger) {
             WorkButton("Try Again", .secondary, .small) { await model.load(session.client) }
         }))
     }
@@ -123,6 +124,8 @@ final class InstallationBackups {
         /// Why the newest of those failed; an older installation does not say.
         let failedReason: String?
         var kitSavedAt: Date?
+        /// Since when a backup of Servera itself is being made; an older installation does not say.
+        var ownBackupSince: Date?
 
         /// Whether the backups arrive at the storage, when there is something to say.
         var note: (text: String?, bad: Bool) {
@@ -148,8 +151,12 @@ final class InstallationBackups {
     private(set) var ownFailure: String?
     /// Everything was asked for once.
     private(set) var read = false
-    /// When the one that is being made was asked for.
+    /// Since when one of Servera itself is being made. It is said until the list has it.
     private(set) var making: Date?
+    /// The one that has just been made.
+    private(set) var made: OwnBackup.ID?
+    /// It was asked for, and the answer has not come: an older installation answers once it is made.
+    @ObservationIgnored private var asking = false
     @ObservationIgnored private var client: APIClient?
 
     var covered: [Covered] { Covered.all(coverage ?? [], elsewhere: target != nil) }
@@ -159,6 +166,9 @@ final class InstallationBackups {
         if overview?.note.text != nil { return true }
         return own?.first(where: \.good)?.offsite.map { $0 != "uploaded" } == true
     }
+
+    /// Seconds until everything is read again.
+    var pace: Double { making != nil ? 1.5 : waits ? 5 : 60 }
 
     func load(_ client: APIClient) async {
         self.client = client
@@ -170,29 +180,51 @@ final class InstallationBackups {
             let (o, t) = try await (overview, state)
             withAnimation(read ? .surface : nil) { self.overview = o; target = t.target }
             failure = nil
-        } catch { if !Self.cancelled(error) { failure = error.localizedDescription } }
+        } catch { if !Self.cancelled(error) { failure = Unread.why(error) } }
         do {
             self.coverage = try await coverage
             coverageFailure = nil
         } catch let error as APIError where [404, 405].contains(error.status) { coverageFailure = nil } catch {
-            if !Self.cancelled(error), self.coverage == nil { coverageFailure = error.localizedDescription }
+            if !Self.cancelled(error), self.coverage == nil { coverageFailure = Unread.why(error) }
         }
         do {
-            self.own = try await own
+            try await follow(own)
             ownFailure = nil
-        } catch { if !Self.cancelled(error), self.own == nil { ownFailure = error.localizedDescription } }
+        } catch { if !Self.cancelled(error), self.own == nil { ownFailure = Unread.why(error) } }
         if !Task.isCancelled { read = true }
     }
 
+    /// The list, and what it and the overview say of the one that is being made.
+    private func follow(_ list: [OwnBackup]) async throws {
+        var list = list
+        switch OwnBackup.next(making: making, asking: asking, running: overview?.ownBackupSince) {
+        case .runs(let since): if making != since { withAnimation(.surface) { making = since } }
+        case .ended:
+            // The list may be from before its end.
+            if let client { list = try await client.get("/settings/control-plane-backups") }
+            withAnimation(.surface) {
+                made = list.first.flatMap { $0.id == own?.first?.id ? nil : $0.id }
+                making = nil
+            }
+        case .none: break
+        }
+        own = list
+    }
+
+    /// Makes one more. The server makes it to its end whether or not anybody watches, and says since when.
     func backUp(toasts: Toasts) async {
         guard let client, making == nil else { return }
+        asking = true
         withAnimation(.surface) { making = .now }
-        do {
-            let made: OwnBackup = try await client.call("POST", "/settings/control-plane-backups")
-            withAnimation(.surface) { own = [made] + (own ?? []).filter { $0.id != made.id } }
-        } catch { toasts.fail(error) }
-        withAnimation(.surface) { making = nil }
+        var failed: Error?
+        do { try await client.send("POST", "/settings/control-plane-backups", query: ["wait": "false"]) } catch { failed = error }
+        asking = false
         await load(client)
+        // One that was already being made is what was asked for.
+        if let failed, overview?.ownBackupSince == nil, !Self.cancelled(failed) {
+            withAnimation(.surface) { making = nil }
+            toasts.fail("Servera was not backed up. \(BackupTime.sentence(Unread.why(failed)))")
+        }
     }
 
     private static func cancelled(_ error: Error) -> Bool { error is CancellationError || (error as? URLError)?.code == .cancelled }

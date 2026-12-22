@@ -117,7 +117,7 @@ struct CoverageDialog: View {
             DialogScroll {
                 Pane {
                     ForEach(rows.prefix(shown)) { row in CoveredRow(row: row, place: place(of: row.item)) { open(row.item) } }
-                    if rows.count > shown { ActionRow("Show \(min(rows.count - shown, 30)) More") { withAnimation(.surface) { shown += 30 } } }
+                    if rows.count > shown { ActionRow("Show \(min(rows.count - shown, 30)) More", icon: .chevronDown) { withAnimation(.surface) { shown += 30 } } }
                 }
             }
         }

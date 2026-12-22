@@ -40,12 +40,13 @@ struct AddSourceDialog: View {
         }
         .transition(.opacity)
         .animation(.surface, value: step)
+        .takesOnePress(step)
     }
 
     private func back() { step = .pick }
 
     private var pick: some View {
-        DialogFrame(github == nil ? "Add a registry" : "Add a source") {
+        DialogFrame(github == nil ? "Add Registry" : "Add Source") {
             VStack(alignment: .leading, spacing: 16) {
                 if let github {
                     PickList(workspace == nil ? nil : "Repositories") {
@@ -82,7 +83,7 @@ struct AddSourceDialog: View {
     @ViewBuilder private var gitHub: some View {
         if let github, github.configured {
             let locked = github.isPrivate
-            DialogFrame(locked ? "Let other accounts use the app" : "Add a GitHub account",
+            DialogFrame(locked ? "Let Other Accounts Use the App" : "Add GitHub Account",
                         text: locked ? "GitHub installs \(github.app?.name ?? "the app") on \(github.app?.owner ?? "its owner") only, while it is private. Choose Make public there, then come back."
                             : "The app is public now. GitHub asks which account, and which of its repositories Servera may read.") {
             } footer: {
@@ -99,7 +100,7 @@ struct AddSourceDialog: View {
             DialogFrame("Connect GitHub", text: "GitHub makes an app of your own for Servera, then asks which repositories it may read. Your browser goes there from the dashboard: choose Add Source, then GitHub.") {
             } footer: {
                 Button("Back", action: back).dialogButton()
-                Button("Open the Dashboard") {
+                Button("Open Dashboard") {
                     dismiss()
                     open(session.installation.dashboardURL.appending(path: "/settings/sources").absoluteString)
                 }
@@ -131,22 +132,16 @@ private struct GitServerForm: View {
         _address = State(initialValue: kind == "gitlab" ? "https://gitlab.com" : "")
     }
 
-    private var base: String { address.trimmingCharacters(in: .whitespacesAndNewlines).replacing(/\/+$/, with: "") }
-
-    private var tokenHint: String {
-        let page = kind == "gitlab" ? "/-/user_settings/personal_access_tokens?name=Servera&scopes=api,read_repository" : "/user/settings/applications"
-        let make = base.contains(/^https?:\/\/[^\/\s()]+/) ? "[Create one](\(base)\(page))" : "Create one there"
-        return "\(make) \(kind == "gitlab" ? "with the api and read_repository scopes" : "with repository read and write, and user read")."
-    }
+    private var base: String { CodeSource.typed(server: address) }
 
     var body: some View {
         DialogFrame("Connect \(title)") {
             VStack(alignment: .leading, spacing: 20) {
-                HintField("Address", hint: base.lowercased().hasPrefix("http://") ? "Without HTTPS the token travels unprotected: only for a server on your own network." : nil) {
+                HintField("Address", hint: base.hasPrefix("http://") ? "Without HTTPS the token travels unprotected: only for a server on your own network." : nil, wants: base.isEmpty ? "Enter its address" : nil) {
                     Field("Address", text: $address, prompt: kind == "forgejo" ? "https://codeberg.org" : kind == "gitea" ? "https://git.example.com" : "https://gitlab.com",
                           focusesFirst: kind != "gitlab").addressWords()
                 }
-                HintField("Access Token", hint: tokenHint) { Field("Access Token", text: $token, secure: true, focusesFirst: kind == "gitlab") }
+                HintField("Access token", hint: CodeSource.tokenHint(kind, at: base), wants: token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Paste the token" : nil) { Field("Access token", text: $token, secure: true, focusesFirst: kind == "gitlab") }
                 if session.workspaces.count > 1 {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Workspaces that may use it").type(.body, .medium).foregroundStyle(.fg)
@@ -160,7 +155,6 @@ private struct GitServerForm: View {
         } footer: {
             Button("Back", action: back).dialogButton()
             WorkButton("Connect", .primary) { await connect() }
-                .disabled(base.isEmpty || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .keyboardShortcut(.defaultAction)
         }
     }
@@ -175,6 +169,45 @@ private struct GitServerForm: View {
                 workspaces: session.workspaces.map(\.id).filter { !off.contains($0) }))
             dismiss()
             await added(c.id)
+        } catch { failure = error.localizedDescription }
+    }
+}
+
+/// A new token for a server that is connected, since they expire: its webhooks and workspaces stay.
+struct ReplaceToken: View {
+    let server: SetGitConnection
+    let saved: () async -> Void
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var token = ""
+    @State private var failure: String?
+
+    private var typed: String { token.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        DialogFrame("Replace Token for \(CodeSource.address(server.baseUrl).breaking)") {
+            VStack(alignment: .leading, spacing: 20) {
+                HintField("Access token", hint: CodeSource.tokenHint(server.flavor ?? server.kind, at: server.baseUrl.replacing(/\/+$/, with: "")), wants: typed.isEmpty ? "Paste the token" : nil) {
+                    Field("Access token", text: $token, secure: true, focusesFirst: true)
+                }
+                RedLine(failure)
+            }
+            .onChange(of: token) { failure = nil }
+        } footer: {
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
+            WorkButton("Replace", .primary) { await replace() }.keyboardShortcut(.defaultAction)
+        }
+    }
+
+    private func replace() async {
+        failure = nil
+        do {
+            try await session.client.patch("/git/connections/\(server.id)", body: ["token": typed])
+            dismiss()
+            await saved()
+        } catch let error as APIError where [404, 405].contains(error.status) {
+            // An installation from before this could be done.
+            failure = "This Servera cannot replace a token yet. Update it, or remove the server and add it again."
         } catch { failure = error.localizedDescription }
     }
 }
@@ -228,29 +261,26 @@ struct RegistryForm: View {
     /// Where a registry's sign-in comes from, for the ones whose way is known.
     private var signIn: (user: String, token: String, hint: String?) {
         switch name.split(separator: "/").first ?? "" {
-        case "ghcr.io": ("GitHub Username", "Access Token", "[Create a classic one](https://github.com/settings/tokens/new?scopes=read:packages&description=Servera) with read:packages.")
-        case "docker.io": ("Docker Hub Username", "Access Token", "[Create one](https://app.docker.com/settings/personal-access-tokens) with read-only access.")
+        case "ghcr.io": ("GitHub username", "Access token", "[Create a classic one](https://github.com/settings/tokens/new?scopes=read:packages&description=Servera) with read:packages.")
+        case "docker.io": ("Docker Hub username", "Access token", "[Create one](https://app.docker.com/settings/personal-access-tokens) with read-only access.")
         case "registry.gitlab.com":
-            ("Username", "Deploy Token", "[Create one](https://docs.gitlab.com/user/project/deploy_tokens/) with read_registry. GitLab shows its username beside it.")
-        default: ("Username", "Password or Token", nil)
+            ("Username", "Deploy token", "[Create one](https://docs.gitlab.com/user/project/deploy_tokens/) with read_registry. GitLab shows its username beside it.")
+        default: ("Username", "Password or token", nil)
         }
     }
 
     private var user: String { username.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var ready: Bool {
-        !name.isEmpty && !(other != nil && name == host) && !user.isEmpty && (registry != nil || !password.isEmpty)
-    }
 
     var body: some View {
-        DialogFrame(registry.map { "Change the credentials for \(CodeSource.name(registry: $0.registry))" } ?? "Connect \(host.isEmpty ? "a registry" : title)", text: text) {
+        DialogFrame(registry.map { "Change Credentials for \(CodeSource.name(registry: $0.registry))" } ?? "Connect \(host.isEmpty ? "Registry" : title)", text: text) {
             VStack(alignment: .leading, spacing: 20) {
                 if registry == nil, host.isEmpty || other != nil {
-                    HintField("Registry", hint: registryHint) {
+                    HintField("Registry", hint: registryHint, wants: name.isEmpty ? "Enter a registry" : other != nil && name == host ? "Add the owner after the slash" : nil) {
                         Field("Registry", text: $typed, prompt: "registry.example.com", focusesFirst: true).addressWords()
                     }
                 }
-                FormField(signIn.user) { Field(signIn.user, text: $username, focusesFirst: registry != nil || (!host.isEmpty && other == nil)).plainWords() }
-                HintField(signIn.token, hint: signIn.hint) {
+                FormField(signIn.user, wants: user.isEmpty ? "Enter the username" : nil) { Field(signIn.user, text: $username, focusesFirst: registry != nil || (!host.isEmpty && other == nil)).plainWords() }
+                HintField(signIn.token, hint: signIn.hint, wants: registry == nil && password.isEmpty ? "Paste the token" : nil) {
                     Field(signIn.token, text: $password, prompt: registry == nil ? "" : "Unchanged", secure: true)
                 }
                 if let problem { TroubleNote(problem.problem, error: problem.error ?? "The sign-in failed") }
@@ -258,7 +288,7 @@ struct RegistryForm: View {
         } footer: {
             Button(back == nil ? "Cancel" : "Back") { if let back { back() } else { dismiss() } }.dialogButton(leaves: back == nil)
             if problem?.problem != nil { WorkButton("Save Anyway") { await save(skipCheck: true) } }
-            WorkButton(registry == nil ? "Connect" : "Save", .primary) { await save(skipCheck: false) }.disabled(!ready).keyboardShortcut(.defaultAction)
+            WorkButton(registry == nil ? "Connect" : "Save", .primary) { await save(skipCheck: false) }.keyboardShortcut(.defaultAction)
         }
         .onChange(of: [typed, username, password]) { problem = nil }
     }

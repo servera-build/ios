@@ -22,16 +22,17 @@ struct InviteDialog: View {
     var body: some View {
         if let link {
             let address = session.installation.server.appending(path: "invite/\(link.token)")
-            DialogFrame("Invitation Link", text: "\(link.emailed ? "Emailed again. " : "")It works for 7 days, and only for \(link.invite.email).") {
-                VStack(alignment: .leading, spacing: 8) {
-                    CopyField(address.absoluteString)
-                    if let error = link.emailError, !error.isEmpty {
-                        Text("The email could not be sent: \(error)").type(.caption).foregroundStyle(.warning).fixedSize(horizontal: false, vertical: true)
-                    }
+            DialogFrame("Invitation Link", closes: false) {
+                VStack(alignment: .leading, spacing: 20) {
+                    words(link).type(.body).lineSpacing(3).fixedSize(horizontal: false, vertical: true).padding(.top, -14)
+                    CopyField(address.absoluteString, copies: false)
                 }
             } footer: {
+                Button("Done") { dismiss() }.dialogButton(leaves: true).keyboardShortcut(.cancelAction)
+                #if os(iOS)
                 ShareLink(item: address) { Text("Share…") }.dialogButton()
-                Button("Done") { dismiss() }.modifier(MainDialogButton(leaves: true))
+                #endif
+                WorkButton("Copy Link", .primary, done: "Copied") { Clipboard.copy(address.absoluteString) }
             }
             .dialogStep()
         } else {
@@ -44,8 +45,8 @@ struct InviteDialog: View {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top, spacing: 12) {
-                        FormField("Email") {
-                            Field("Email", text: $email, prompt: "name@example.com", focusesFirst: true)
+                        FormField("Email", error: aboutAddress ? failure?.localizedDescription : nil, wants: typed.isEmpty ? "Enter an address" : nil) {
+                            Field("Email", text: $email, prompt: "name@example.com", wrong: aboutAddress, focusesFirst: true)
                                 .autocorrectionDisabled()
                                 #if os(iOS)
                                 .keyboardType(.emailAddress)
@@ -57,14 +58,26 @@ struct InviteDialog: View {
                         }
                         .frame(width: 128)
                     }
-                    Text(PeopleRules.roles.first { $0.role == role }?.hint ?? "").type(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                    // What is wrong takes its line, so nothing moves.
+                    if !aboutAddress { Text(PeopleRules.roles.first { $0.role == role }?.hint ?? "").type(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true) }
                 }
-                if let failure { Problem(failure, pane: "people") }
+                if let failure, !aboutAddress { Problem(failure, pane: "people") }
             }
+            .onChange(of: email) { if aboutAddress { failure = nil } }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
-            WorkButton("Invite", .primary) { await invite() }.disabled(typed.isEmpty).keyboardShortcut(.defaultAction)
+            WorkButton("Invite", .primary) { await invite() }.keyboardShortcut(.defaultAction)
         }
+    }
+
+    /// What is wrong with the address stands under it.
+    private var aboutAddress: Bool { failure?.localizedDescription.contains(/valid email|already a member/) == true }
+
+    /// The reason stands where the way out of it does.
+    private func words(_ link: SetCreatedInvite) -> Text {
+        let why = link.emailError.flatMap { $0.isEmpty ? nil : "\($0.asSentence.trimmingCharacters(in: ["."])). Send the link yourself. " } ?? ""
+        return Text(link.emailed ? "Emailed again. " : "").foregroundStyle(.fgMuted) + Text(why).foregroundStyle(.warning)
+            + Text("It works for 7 days, and only for \(link.invite.email).").foregroundStyle(.fgMuted)
     }
 
     private func invite() async {

@@ -67,7 +67,7 @@ private struct ServersGate<Content: View>: View {
 
     var body: some View {
         if session.user != nil, !session.isAdmin {
-            Page { EmptyState("Servers are for administrators", text: "Ask an administrator of this Servera.") }
+            Page { EmptyState("Only administrators can open this") {} }
         } else {
             Group {
                 // The list of what needs someone is waited for once, so that nothing moves when it comes.
@@ -121,7 +121,7 @@ private struct Fleet: View {
                 Pane {
                     if !size.isAccessibilitySize { heads }
                     ForEach(list) { node in
-                        FleetRow(node: node, now: node.standing(told))
+                        FleetRow(node: node, now: node.standing(told), found: node.troubles(told))
                             .fresh(fresh.id == node.id)
                     }
                     ActionRow("Add Server", icon: .plus, action: add)
@@ -158,6 +158,7 @@ private struct Fleet: View {
 private struct FleetRow: View {
     let node: ServerNode
     let now: ServerStanding
+    let found: [ServerTrouble]
     @Environment(Route.self) private var route
     @Environment(\.isWide) private var wide
 
@@ -168,12 +169,12 @@ private struct FleetRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(node.name).type(.body, .medium).foregroundStyle(.fg).lineLimit(wide ? 1 : 2)
                     if let word = now.word, now.answers || !wide { Text(word).type(.caption).foregroundStyle(ink) }
-                    if !wide, now.answers { Figures(node: node).padding(.top, 4) }
+                    if !wide, now.answers { Figures(node: node, found: found).padding(.top, 4) }
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if wide {
-                    if now.answers { Figures(node: node) } else if let word = now.word { Text(word).type(.body).foregroundStyle(ink) }
+                    if now.answers { Figures(node: node, found: found) } else if let word = now.word { Text(word).type(.body).foregroundStyle(ink) }
                 }
                 Chevron()
             }
@@ -194,6 +195,7 @@ private struct FleetRow: View {
 /// How full a server is, three times: at the end of a row, or under its name on a phone.
 private struct Figures: View {
     let node: ServerNode
+    let found: [ServerTrouble]
     @Environment(\.isWide) private var wide
     @Environment(\.dynamicTypeSize) private var size
 
@@ -207,7 +209,7 @@ private struct Figures: View {
             } else {
                 Self.columns(wide: wide) { measure in
                     HStack(spacing: 8) {
-                        Meter(value: node.usage(measure), height: 4)
+                        Meter(value: node.usage(measure), tone: found.tone(of: measure), height: 4)
                         Text(ServerMeasure.share(node.usage(measure)))
                             .foregroundStyle(ink(measure))
                             .lineLimit(1)
@@ -224,7 +226,7 @@ private struct Figures: View {
         .monospacedDigit()
     }
 
-    private func ink(_ measure: ServerMeasure) -> Ink { node.usage(measure) ?? 0 > ServerMeasure.high ? .danger : .fgMuted }
+    private func ink(_ measure: ServerMeasure) -> Ink { found.tone(of: measure)?.ink ?? .fgMuted }
 
     static func columns(wide: Bool, @ViewBuilder _ column: @escaping (ServerMeasure) -> some View) -> some View {
         HStack(spacing: wide ? 24 : 14) {
@@ -237,6 +239,8 @@ private struct Figures: View {
 struct Meter: View {
     /// In percent; nothing is drawn on it where it is not known.
     let value: Double?
+    /// That of the trouble it is about.
+    var tone: Tone?
     let height: CGFloat
 
     var body: some View {
@@ -244,7 +248,7 @@ struct Meter: View {
             Capsule().fill(.surface3)
             if let value {
                 Capsule()
-                    .fill(value > ServerMeasure.high ? .danger : .fgMuted)
+                    .fill(tone?.ink ?? .fgMuted)
                     .frame(width: max(min(value / 100, 1) * box.size.width, value > 0 ? 2 : 0))
             }
         }

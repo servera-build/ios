@@ -59,6 +59,7 @@ struct DialogFrame<Content: View, Footer: View>: View {
                 DialogActions { footer }.padding(.top, 24)
             }
         }
+        .modifier(GathersWants())
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onPreferenceChange(WayOut.self) { hasWayOut = $0 }
@@ -306,6 +307,8 @@ struct QuestionFrame: View {
     var danger = true
     /// What must be typed first.
     var typing: String?
+    /// What it does is known; until then it cannot be done.
+    var ready = true
     let perform: () async throws -> Void
     @State private var typed = ""
     /// Why it could not be done, said where it was asked.
@@ -313,7 +316,7 @@ struct QuestionFrame: View {
     @Environment(\.dismiss) private var dismiss
 
     init(_ title: String, warning: Bool = false, text: String? = nil, details: String? = nil, action: String, danger: Bool = true, typing: String? = nil,
-         perform: @escaping () async throws -> Void) {
+         ready: Bool = true, perform: @escaping () async throws -> Void) {
         self.title = title
         self.warning = warning
         self.text = text
@@ -321,6 +324,7 @@ struct QuestionFrame: View {
         self.action = action
         self.danger = danger
         self.typing = typing
+        self.ready = ready
         self.perform = perform
     }
 
@@ -328,7 +332,7 @@ struct QuestionFrame: View {
         DialogFrame(title, text: text, warning: warning) {
             if let details { CodeBlock(details, copies: details) }
             if let typing {
-                FormField("Type \(typing) to confirm") { Field("Name", text: $typed, mono: true, focusesFirst: true) }.padding(.top, details == nil ? 0 : 16)
+                FormField("Type \(typing) to confirm", wants: typed == typing ? nil : typed.isEmpty ? "Type the name" : "That is another name") { Field("Name", text: $typed, mono: true, focusesFirst: true) }.padding(.top, details == nil ? 0 : 16)
             }
             if let failure {
                 Text(failure).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -338,7 +342,7 @@ struct QuestionFrame: View {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton(action, danger ? .danger : .primary, action: work)
                 .dialogButton()
-                .disabled(typing != nil && typed != typing)
+                .disabled(!ready)
                 // Return answers, except where something would be gone.
                 .keyboardShortcut(danger ? nil : .defaultAction)
         }

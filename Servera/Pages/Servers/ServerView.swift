@@ -62,7 +62,9 @@ struct ServerView: View {
         let offer: (() -> Void)? = ofDisk || !node.online ? nil : { free() }
         ServerWrong(node: node, now: now, contents: contents, found: wrong, named: wide || !pushed, canMove: canMove, freeing: freeing,
                     free: { free() }, move: { asking = .move }, take: { try await servers.take(node, new: true) })
-        ServerMeters(node: node, client: servers.client, answers: now.answers, chosen: Binding(get: { chosen }, set: { choose($0) }))
+        if !away {
+            ServerMeters(node: node, client: servers.client, answers: now.answers, found: wrong, chosen: Binding(get: { chosen }, set: { choose($0) }))
+        }
         ServerTakers(node: node, contents: contents, failure: servers.contentsFailure[node.id], away: away, measure: by ?? (ofDisk || onlyData ? .disk : .memory),
                      freeing: freeing, freed: freed, free: offer) { await servers.loadContents(node.id) }
     }
@@ -112,7 +114,7 @@ struct ServerView: View {
                     IconButton(.chevronLeft, "All Servers") { route.farther() }.padding(.leading, -10).padding(.trailing, -6)
                         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + rise }
                 }
-                Dot(wide || !pushed ? now.tone : now.answers && !now.busy ? .success : now.tone, busy: now.busy, size: 12, label: now.word ?? "Online")
+                Dot(now.tone, busy: now.busy, size: 12, label: now.word ?? "Online")
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + rise }
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 12) { names(now) }
@@ -255,8 +257,8 @@ private struct WrongRow<Action: View>: View {
 
     var body: some View {
         let layout = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
-            if let tone { Dot(tone).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 } }
+        HStack(spacing: 16) {
+            if let tone { Dot(tone) }
             layout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).type(.body, .medium).foregroundStyle(.fg)
@@ -298,6 +300,7 @@ private struct ServerMeters: View {
     let node: ServerNode
     let client: APIClient
     let answers: Bool
+    let found: [ServerTrouble]
     @Binding var chosen: ServerMeasure?
     @Environment(\.dynamicTypeSize) private var size
 
@@ -330,11 +333,11 @@ private struct ServerMeters: View {
                 Text(ServerMeasure.share(value))
                     .type(.heading, .semibold)
                     .monospacedDigit()
-                    .foregroundStyle(value ?? 0 > ServerMeasure.high ? .danger : .fg)
+                    .foregroundStyle(found.tone(of: measure)?.ink ?? .fg)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
-                Meter(value: value, height: 6).padding(.top, 12)
+                Meter(value: value, tone: found.tone(of: measure), height: 6).padding(.top, 12)
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
@@ -384,7 +387,7 @@ private struct ServerTakers: View {
                                 action: taker.open.map { open in { route.go(open) } }) { mark(taker) }
                     }
                     if shown.count < named.count {
-                        ActionRow("Show \(named.count - shown.count) More") { withAnimation(.panel) { all = true } }
+                        ActionRow("Show \(named.count - shown.count) More", icon: .chevronDown) { withAnimation(.panel) { all = true } }
                     }
                     ForEach(list.filter { $0.what == .rest }) { rest($0) }
                     if list.isEmpty {
@@ -394,7 +397,7 @@ private struct ServerTakers: View {
                 .animation(.panel, value: measure)
             }
         } else if let failure {
-            Pane { EmptyRow(failure) { WorkButton("Try Again", .secondary, .small) { await retry() } } }
+            Pane { UnreadRow("What runs here", failure, retry: retry) }
         } else {
             // As many as there will be, where they will be.
             let count = measure == .disk ? (node.volumes ?? 0) + 1 : node.services ?? 0
@@ -418,8 +421,8 @@ private struct ServerTakers: View {
 
     @ViewBuilder
     private func mark(_ taker: ServerTaker) -> some View {
-        if let s = taker.service {
-            ServiceIcon(kind: s.serviceKind, template: s.serviceTemplate, icon: s.serviceIcon, sourceType: s.sourceType, repo: s.repo, image: nil, size: 24)
+        if let s = taker.look {
+            ServiceIcon(kind: s.kind, template: s.template, icon: s.icon, sourceType: s.sourceType, repo: s.repo, image: s.image, size: 24)
         } else {
             Icon(taker.what == .work ? .hammer : taker.what == .rest ? .layers : .hardDrive).foregroundStyle(.fgMuted).frame(width: 24, height: 24)
         }

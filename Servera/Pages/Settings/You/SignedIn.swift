@@ -1,6 +1,34 @@
 import Foundation
 
 /// What `GET /me/security` says about signing in.
+/// The account's passkeys (ADR 0111): `GET /account/passkeys`.
+struct AccountPasskeys: Decodable, Sendable, Equatable {
+    struct Passkey: Decodable, Sendable, Equatable, Identifiable {
+        let id: UUID
+        let name: String
+        /// The dashboard's name it was made at: it works there only.
+        let host: String
+        let usable: Bool
+        let createdAt: Date
+        let lastUsedAt: Date?
+
+        var facts: [String?] { ["Added \(Format.ago(createdAt))", usable ? "For \(host)" : nil] }
+        var note: String? { usable ? nil : "Made at \(host). It does not work here." }
+    }
+
+    /// Where a browser can add one. Nil: nowhere, as at a bare address.
+    var origin: String?
+    var passkeys: [Passkey] = []
+
+    /// How many there are, and how many of them work when that is not all.
+    var count: String {
+        let usable = passkeys.count { $0.usable }
+        return usable == passkeys.count ? "\(usable)" : "\(usable) of \(passkeys.count) work here"
+    }
+    /// Where there are none and none can be made there is nothing to show.
+    var shown: Bool { origin?.isEmpty == false || !passkeys.isEmpty }
+}
+
 struct AccountSecurity: Decodable, Sendable, Equatable {
     struct Browser: Decodable, Sendable, Equatable, Identifiable {
         let id: String

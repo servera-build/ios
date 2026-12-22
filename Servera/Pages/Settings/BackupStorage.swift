@@ -204,13 +204,6 @@ struct StorageDraft: Equatable {
         return !(s.secretKey ?? "").isEmpty && s.endpoint == provider.endpoint(place) && s.accessKey == Self.trim(accessKey)
     }
 
-    /// Whether everything a connection needs is there.
-    func ready(_ current: StorageTarget?) -> Bool {
-        let needed = provider.isSFTP ? [host, user] : [place, bucket, accessKey]
-        let secret = provider.isSFTP ? usesKey ? privateKey : password : secretKey
-        return needed.allSatisfy { Self.some($0) != nil } && (Self.some(secret) != nil || keepsSecret(of: current))
-    }
-
     /// Whether what is written keeps its copies somewhere else than the target it replaces.
     func moves(from current: StorageTarget?) -> Bool {
         guard let current else { return false }

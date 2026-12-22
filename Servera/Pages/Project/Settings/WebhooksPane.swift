@@ -13,21 +13,8 @@ struct WebhooksPane: View {
     @State private var deleting: Webhook?
 
     var body: some View {
-        let admin = session.administers(project)
-        Loaded(list, failure: failure, rows: 3, retry: load) { list in
-            let titles = Dictionary(grouping: list.webhooks, by: \.title)
-            Pane {
-                ForEach(list.webhooks) { webhook in
-                    WebhookRow(project: project, webhook: webhook, facts: webhook.sends(list.catalog, project.environments), alike: titles[webhook.title]!.count > 1,
-                               admin: admin, reload: load, look: { looking = webhook }, edit: { editing = webhook }, delete: { deleting = webhook })
-                        .fresh(fresh.id == webhook.id)
-                }
-                if list.webhooks.isEmpty {
-                    EmptyRow("Nothing is sent anywhere yet") { if admin { Button("Add Webhook") { adding = true }.buttonStyle(.pill(.primary, .small)) } }
-                } else if admin {
-                    ActionRow("Add Webhook", icon: .plus) { adding = true }
-                }
-            }
+        Group {
+            if let list { rows(list) } else { GroupWaits(title: "Webhooks", failure: failure, retry: load) }
         }
         .task(id: project.id) {
             while !Task.isCancelled {
@@ -35,8 +22,10 @@ struct WebhooksPane: View {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
-        .dialog(isPresented: $adding, size: .large) { WebhookDialog(project: project, catalog: list?.catalog ?? [], webhook: nil, saved: saved) }
-        .dialog(item: $editing, size: .large) { WebhookDialog(project: project, catalog: list?.catalog ?? [], webhook: $0, saved: saved) }
+        .dialog(isPresented: $adding) { WebhookDialog(project: project, catalog: list?.catalog ?? [], webhook: nil, others: list?.webhooks ?? [], saved: saved) }
+        .dialog(item: $editing) { webhook in
+            WebhookDialog(project: project, catalog: list?.catalog ?? [], webhook: webhook, others: list?.webhooks.filter { $0.id != webhook.id } ?? [], saved: saved)
+        }
         .dialog(item: $looking, size: .large) { DeliveriesDialog(project: project, webhook: $0, catalog: list?.catalog ?? []) }
         .dialog(item: $deleting, size: .small) { webhook in
             QuestionFrame("Delete \(webhook.title)?", text: "Nothing is sent there any more.", action: "Delete") {
@@ -44,6 +33,18 @@ struct WebhooksPane: View {
                 await load()
                 deleting = nil
             }
+        }
+    }
+
+    private func rows(_ list: Webhooks) -> some View {
+        let admin = session.administers(project)
+        return Pane("Webhooks") {
+            ForEach(list.webhooks) { webhook in
+                WebhookRow(project: project, webhook: webhook, gets: webhook.gets(list.catalog, project.environments), admin: admin, reload: load,
+                           look: { looking = webhook }, edit: { editing = webhook }, delete: { deleting = webhook })
+                    .fresh(fresh.id == webhook.id)
+            }
+            if admin { ActionRow("Add Webhook", icon: .plus) { adding = true } } else if list.webhooks.isEmpty { EmptyRow("No webhooks") {} }
         }
     }
 
@@ -57,8 +58,7 @@ struct WebhooksPane: View {
             let read: Webhooks = try await project.client.get("/projects/\(project.id.uuidString)/webhooks")
             withAnimation(list == nil ? nil : .panel) { list = read }
             failure = nil
-        } catch is CancellationError {
-        } catch { if list == nil { failure = error.localizedDescription } }
+        } catch { if !Task.isCancelled, list == nil { failure = Unread.why(error) } }
     }
 }
 
@@ -86,6 +86,8 @@ struct Webhook: Decodable, Sendable, Identifiable {
     let events: [String]
     let enabled: Bool
     let lastError: String
+    /// The same for a person, from servers that know what it means.
+    let lastProblem: SetProblem?
     let lastDeliveryAt: Date?
     /// slack, discord or servera.
     let format: String
@@ -118,15 +120,16 @@ struct Webhook: Decodable, Sendable, Identifiable {
         return discord && url.path().hasPrefix("/api/webhooks/") ? "discord" : "servera"
     }
 
-    /// What it sends and from where, a line each.
-    func sends(_ catalog: [Webhooks.Event], _ environments: [ProjEnvironment]) -> [String] {
+    /// What it gets, where that is not what every one gets: nothing for the problems of every environment.
+    func gets(_ catalog: [Webhooks.Event], _ environments: [ProjEnvironment]) -> String {
         let named = catalog.filter { events.contains($0.type) }.map(\.label)
+        let from = environments.filter { environmentIds.contains($0.id) }.map(\.name)
         let what = switch WebhookEvents(events, of: catalog) {
         case .all: "Everything"
-        case .problems: "Problems"
-        case .some: named.count > 3 ? "\(named.count) events" : named.joined(separator: ", ")
+        case .problems: ""
+        case .some: named.count > 2 ? "\(named.count) events" : named.joined(separator: ", ")
         }
-        return [what, environments.filter { environmentIds.contains($0.id) }.map(\.name).joined(separator: ", ")].filter { !$0.isEmpty }
+        return [what, from.count > 2 ? "\(from.count) environments" : from.joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 
@@ -150,10 +153,8 @@ extension [Webhooks.Event] {
 private struct WebhookRow: View {
     let project: ProjectModel
     let webhook: Webhook
-    /// What it sends and from where.
-    let facts: [String]
-    /// Another one has the same title: what it sends tells them apart.
-    let alike: Bool
+    /// What it gets, where that is not the usual.
+    let gets: String
     let admin: Bool
     let reload: () async -> Void
     let look: () -> Void
@@ -162,21 +163,37 @@ private struct WebhookRow: View {
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
     @State private var testing = false
-    @State private var outcome: String?
+    @State private var delivered = false
+    /// The last test did not arrive: that is said of a paused one too.
+    @State private var missed = false
     /// What was just asked for, until the list has it.
     @State private var wanted: Bool?
 
     private var enabled: Bool { wanted ?? webhook.enabled }
 
     var body: some View {
-        let failing = (enabled || outcome == "Not delivered") && !webhook.lastError.isEmpty
-        Row(webhook.title, lead: BrandLogo(webhook.format).opacity(enabled ? 1 : 0.5),
-            note: failing ? setPlainError(webhook.lastError) : alike ? facts.joined(separator: " · ") : nil, tone: failing ? .danger : nil,
-            value: testing ? "Sending…" : outcome ?? (enabled ? nil : "Paused")) {
+        HStack(spacing: 16) {
+            BrandLogo(webhook.format).opacity(enabled ? 1 : 0.5)
+            VStack(alignment: .leading, spacing: 2) {
+                NameLine(webhook.title) {
+                    if testing { Text("Sending…") } else if delivered {
+                        HStack(spacing: 6) {
+                            DrawnCheck(size: 14)
+                            Text("Delivered")
+                        }
+                        .foregroundStyle(.success)
+                        .transition(.opacity)
+                    } else { Text(enabled ? gets : "Paused").monospacedDigit() }
+                }
+                if enabled || missed, !webhook.lastError.isEmpty {
+                    Text(webhook.lastProblem?.line ?? setPlainError(webhook.lastError)).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
             RowMenu("More for \(webhook.title)") {
-                MenuFacts([webhook.url] + facts + [webhook.lastDeliveryAt.map { "Last sent \(Format.ago($0))" } ?? "Nothing sent yet"])
+                MenuFacts([webhook.url, webhook.lastDeliveryAt.map { "Last sent \(Format.ago($0))" } ?? "Nothing sent yet"])
                 if session.deploys(in: project) { Button("Send a Test") { Task { await test() } }.disabled(testing) }
-                Button("Deliveries…", action: look)
+                Button("Deliveries", action: look)
                 if admin {
                     Button("Edit…", action: edit)
                     Button(enabled ? "Pause" : "Resume") { Task { await pause() } }
@@ -185,6 +202,10 @@ private struct WebhookRow: View {
                 }
             }
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .frame(minHeight: Size.row)
+        .animation(.surface, value: delivered)
     }
 
     private func test() async {
@@ -193,10 +214,11 @@ private struct WebhookRow: View {
             let delivery: Webhook.Delivery = try await project.client.call("POST", "/webhooks/\(webhook.id.uuidString)/test")
             // The list knows by then why it failed, and the row says it.
             await reload()
-            outcome = delivery.error.isEmpty ? "Delivered" : "Not delivered"
+            missed = !delivery.error.isEmpty
+            delivered = !missed
             testing = false
             try? await Task.sleep(for: .seconds(2.4))
-            withAnimation(.press) { outcome = nil }
+            delivered = false
         } catch {
             testing = false
             toasts.fail(error)
@@ -234,26 +256,36 @@ private struct DeliveriesDialog: View {
                         line(delivery)
                     }
                     if shown.count < deliveries.count {
-                        Button("Show \(deliveries.count - shown.count) More") { withAnimation(.panel) { all = true } }.buttonStyle(.pill(.secondary, .small)).padding(.top, 16)
+                        Hairline()
+                        ActionRow("Show \(deliveries.count - shown.count) More", icon: .chevronDown) { withAnimation(.panel) { all = true } }.padding(.horizontal, -20)
                     }
                 }
                 .padding(.vertical, -8)
                 .scrollsInDialog()
-            } else if deliveries != nil || failure != nil {
-                Text(failure ?? "Nothing was sent yet").type(.body).foregroundStyle(.fgMuted)
+            } else if let failure {
+                HStack(spacing: 16) {
+                    Text(failure).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    WorkButton("Try Again", .secondary, .small) { await load() }
+                }
+            } else if deliveries != nil {
+                Text("Nothing was sent yet").type(.body).foregroundStyle(.fgMuted)
             } else {
                 Spinner().foregroundStyle(.fgMuted).frame(maxWidth: .infinity).padding(.vertical, 24)
             }
         }
         .task {
             while !Task.isCancelled {
-                do {
-                    deliveries = try await project.client.get("/webhooks/\(webhook.id.uuidString)/deliveries")
-                    failure = nil
-                } catch { if deliveries == nil { failure = error.localizedDescription } }
+                await load()
                 try? await Task.sleep(for: .seconds(5))
             }
         }
+    }
+
+    private func load() async {
+        do {
+            deliveries = try await project.client.get("/webhooks/\(webhook.id.uuidString)/deliveries")
+            failure = nil
+        } catch { if !Task.isCancelled, deliveries == nil { failure = Unread.why(error) } }
     }
 
     private func line(_ delivery: Webhook.Delivery) -> some View {

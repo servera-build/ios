@@ -60,7 +60,7 @@ final class ServersModel {
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
-            if list == nil { failure = error.localizedDescription }
+            if list == nil { failure = Unread.why(error) }
         }
     }
 
@@ -77,7 +77,7 @@ final class ServersModel {
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
-            if contents[id] == nil { contentsFailure[id] = error.localizedDescription }
+            if contents[id] == nil { contentsFailure[id] = Unread.why(error) }
         }
     }
 

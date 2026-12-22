@@ -111,7 +111,6 @@ struct TelegramTokenForm: View {
                 if bot.found?.bot == nil { await bot.look(with: session.client) }
                 if bot.found?.bot != nil { next() }
             }
-            .disabled(bot.plainToken.isEmpty)
             .keyboardShortcut(.defaultAction)
         }
         .onAppear { if bot.found?.bot != nil { stays = bot.token } }
@@ -131,8 +130,8 @@ private struct TokenField: View {
 
     var body: some View {
         let problem = bot.problem(asked: asked)
-        FormField("Bot Token", error: problem) {
-            Field("Bot Token", text: $bot.token, prompt: saved ? "Unchanged" : "123456789:AAH…", secure: true, wrong: problem != nil, focusesFirst: first)
+        FormField("Bot token", error: problem, wants: !saved && bot.plainToken.isEmpty ? "Paste the token" : nil) {
+            Field("Bot token", text: $bot.token, prompt: saved ? "Unchanged" : "123456789:AAH…", secure: true, wrong: problem != nil, focusesFirst: first)
         }
         // A pasted one is whole: what is wrong with it can be said at once.
         .onChange(of: bot.token) { old, new in if new.count > old.count + 8 { asked = true } }
@@ -151,8 +150,7 @@ struct TelegramForm: View {
     @State private var asked = false
 
     var body: some View {
-        ChannelForm(title, kind: .telegram, channel: channel, settings: settings, target: target,
-                    ready: bot.chat?.id.isEmpty == false && (channel == nil || bot.plainToken.isEmpty || bot.found?.bot != nil), back: back, saved: saved) {
+        ChannelForm(title, kind: .telegram, channel: channel, settings: settings, target: target, back: back, saved: saved) {
             if channel != nil {
                 TokenField(bot: bot, asked: $asked, saved: true)
                 VStack(alignment: .leading, spacing: 4) {
@@ -182,30 +180,32 @@ struct TelegramForm: View {
                     Text(bot.found?.problem?.line ?? "Another program reads this bot’s messages, so its chats cannot be listed.").type(.body).foregroundStyle(.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                FormField("Chat ID", hint: "A number such as -1001234567890, or a public channel’s @name") {
+                FormField("Chat ID", hint: "A number such as -1001234567890, or a public channel’s @name.", wants: bot.chat?.id.isEmpty == false ? nil : "Enter an ID") {
                     Field("Chat ID", text: Binding(get: { bot.typed ?? bot.current?.id ?? "" }, set: { bot.typed = $0 }), mono: true, focusesFirst: channel == nil).plainWords()
                 }
-                if !bot.unlisted { TextLink("Choose from the List") { withAnimation(.surface) { bot.typed = nil } } }
+                if !bot.unlisted { TextLink("Choose from List") { withAnimation(.surface) { bot.typed = nil } } }
             }
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                if !bot.chats.isEmpty {
-                    CappedList {
-                        VStack(spacing: 0) {
-                            ForEach(bot.chats) { chat in
-                                TickLine(chat.title.isEmpty ? chat.id : chat.title, value: Self.types[chat.type], on: bot.chat?.id == chat.id, one: true) { bot.picked = chat }
+                WantsLine("Chat", bot.found?.bot == nil || bot.chat?.id.isEmpty == false ? nil : bot.chats.isEmpty ? "Send the bot a message first" : "Choose a chat") {
+                    if !bot.chats.isEmpty {
+                        CappedList {
+                            VStack(spacing: 0) {
+                                ForEach(bot.chats) { chat in
+                                    TickLine(chat.title.isEmpty ? chat.id : chat.title, value: Self.types[chat.type], on: bot.chat?.id == chat.id, one: true) { bot.picked = chat }
+                                }
                             }
                         }
+                        .padding(.horizontal, -12)
+                    } else if let name = bot.found?.bot?.username {
+                        HStack(spacing: 10) {
+                            Dot(.warning, busy: true)
+                            Text("Waiting for a message to @\(name)").type(.body).foregroundStyle(.fg)
+                        }
+                        .frame(minHeight: 44)
+                    } else if bot.looking {
+                        Spinner().foregroundStyle(.fgMuted).frame(minHeight: 44)
                     }
-                    .padding(.horizontal, -12)
-                } else if let name = bot.found?.bot?.username {
-                    HStack(spacing: 10) {
-                        Dot(.warning, busy: true)
-                        Text("Waiting for a message to @\(name)").type(.body).foregroundStyle(.fg)
-                    }
-                    .frame(minHeight: 44)
-                } else if bot.looking {
-                    Spinner().foregroundStyle(.fgMuted).frame(minHeight: 44)
                 }
                 if let name = bot.found?.bot?.username {
                     LinkedText("\(bot.chats.isEmpty ? "" : "Not here? ")[Message it](https://t.me/\(name)?start=servera), [add it to a group](https://t.me/\(name)?startgroup=servera) or [enter an ID](servera-type:id).")
@@ -231,6 +231,6 @@ struct TextLink: View {
     }
 
     var body: some View {
-        Button(action: press) { Text(title).type(.body, .medium).underline().foregroundStyle(.fg).frame(minHeight: Size.smallButton).contentShape(.rect) }.buttonStyle(.plain)
+        Button(action: press) { Text(title).type(.body, .medium).underline(color: Ink.borderStrong.color(on: .over)).foregroundStyle(.fg).frame(minHeight: Size.smallButton).contentShape(.rect) }.buttonStyle(.plain)
     }
 }

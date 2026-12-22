@@ -14,6 +14,15 @@ struct OwnBackup: Decodable, Sendable, Equatable, Identifiable {
     /// One that only did not reach the storage elsewhere can still be restored here.
     var good: Bool { !failed || offsite == "failed" }
 
+    enum Turn: Equatable { case none, runs(Date), ended }
+
+    /// What becomes of the one that is said to be made, once the installation was asked: `running` is
+    /// since when it makes one, `asking` that it has not answered yet whether it does.
+    static func next(making: Date?, asking: Bool, running: Date?) -> Turn {
+        if let running { return .runs(running) }
+        return making == nil || asking ? .none : .ended
+    }
+
     /// What was wrong with the last one.
     static func note(_ list: [OwnBackup]) -> String? {
         guard let last = list.first, last.failed || last.offsite == "failed" else { return nil }
@@ -38,8 +47,9 @@ struct OwnBackupsDialog: View {
                             BackupLine(at: b.createdAt, now: .now, note: note(b), noteTone: (b.error ?? "").isEmpty ? nil : .danger,
                                        value: !b.good ? "Failed" : b.offsite == "failed" ? "Not copied" : Format.bytes(b.sizeBytes),
                                        tone: !b.good || b.offsite == "failed" ? .danger : nil) { EmptyView() }
+                                .fresh(model.made == b.id && (b.error ?? "").isEmpty)
                         }
-                        if list.count > shown { ActionRow("Show \(list.count - shown) More") { withAnimation(.surface) { all = true } } }
+                        if list.count > shown { ActionRow("Show \(list.count - shown) More", icon: .chevronDown) { withAnimation(.surface) { all = true } } }
                     }
                 }
             }
@@ -50,7 +60,7 @@ struct OwnBackupsDialog: View {
 
     /// Why it failed, or did not reach the storage elsewhere, or was never copied there.
     private func note(_ b: OwnBackup) -> String? {
-        if b.offsite == "failed" { return StorageProblem(b.error ?? "")?.summary ?? b.error }
+        if b.offsite == "failed" { return StorageProblem.fault(b.error ?? "") }
         if let error = b.error, !error.isEmpty { return error }
         return model.target != nil && b.offsite == "none" ? "On this server only" : nil
     }

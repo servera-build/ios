@@ -37,6 +37,9 @@ enum UpgradeStanding {
         }
     }
 
+    /// Nothing more important than whether there is a newer release.
+    var isQuiet: Bool { switch self { case .current, .unchecked: true; default: false } }
+
     /// How long a started upgrade may be without any word of it: its first step can pull an image for minutes.
     private static let silent = 30.0 * 60
     private static let quiet = "It stopped without saying why."
@@ -83,6 +86,8 @@ enum UpgradeStep: CaseIterable {
     }
 }
 
+enum UpgradeStage: String { case done = "Done", now = "Under way", later = "Not started", failed = "Failed" }
+
 extension SetUpgrade {
     /// Whether an upgrade is under way: Servera's own, or the other servers' after it.
     var underWay: Bool { (status?.state == "running" && !stale) || nodesRunning || plan?.phase == "servera" || plan?.phase == "servers" }
@@ -110,6 +115,27 @@ extension SetUpgrade {
         let now = nodesDone.first { $0.node == name && !$0.ok }?.detail
         let then = plan?.phase == "failed" && plan?.detail?.hasPrefix("\(name): ") == true ? plan?.detail.map { String($0.dropFirst(name.count + 2)) } : nil
         return (now ?? then).map(Version.reason).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The servers that were tried and did not follow, while the upgrade goes on: one that was only offline is taken on later.
+    var leftBehind: (why: String, tone: Tone)? {
+        let left = nodesDone.filter { !$0.ok }
+        guard !left.isEmpty else { return nil }
+        let sentences = left.map { n in
+            let why = why(n.node) ?? "It failed."
+            return why.hasPrefix("It ") ? "\(n.node)\(why.dropFirst(2))" : "\(n.node): \(why)"
+        }
+        return (sentences.joined(separator: " "), left.allSatisfy { $0.detail?.lowercased().contains("is offline") == true } ? .warning : .danger)
+    }
+
+    /// The other servers by themselves, in the order they are taken. One that is offline is passed over.
+    func ownSteps(_ v: SetVersion) -> [(name: String, stage: UpgradeStage)] {
+        var steps = nodesDone.map { (name: $0.node, stage: $0.ok ? UpgradeStage.done : .failed) }
+        for n in lagging(v) {
+            let at = steps.firstIndex { $0.name == n.name }
+            if let at { if !n.online { steps[at].stage = .later } } else { steps.append((n.name, n.online && n.name == nodesCurrent ? .now : .later)) }
+        }
+        return steps
     }
 
     /// The last upgrade in a sentence or two: from where to where, when, and how it ended.
@@ -171,7 +197,7 @@ enum Version {
         if says("backup failed", "backup is empty", "backup is not readable") { return "The backup before it failed, so nothing was changed." }
         if says("rolled back", "went back") { return "The new version did not start, so it went back." }
         if says("is offline") { return "It was offline." }
-        if says("cannot run the upgrader") { return "Its agent is too old to upgrade itself." }
+        if says("cannot run the upgrader", "cannot update itself") { return "Its agent is too old to update itself." }
         if says("did not come back") { return "It did not come back within 15 minutes." }
         let text = String(detail.trimmingCharacters(in: .whitespacesAndNewlines).prefix(240)).asSentence
         return text.isEmpty || text.last.map({ ".!?…".contains($0) }) == true ? text : "\(text)."
@@ -199,17 +225,22 @@ struct AutoHours: Codable, Sendable, Equatable {
 
     static func clock(_ hour: Int) -> String { hour < 10 ? "0\(hour):00" : "\(hour):00" }
 
-    var dayWords: String {
-        switch Set(days ?? []) {
-        case []: "Every day"
-        case [1, 2, 3, 4, 5]: "Weekdays"
-        case [0, 6]: "Weekends"
-        case let some: Self.week.filter { some.contains($0.day) }.map { String($0.name.prefix(3)) }.joined(separator: ", ")
+    /// The days in as few words as they take: "Weekdays", "Mon–Sat", "Mon, Wed, Fri".
+    private var dayWords: String {
+        let at = Self.week.indices.filter { days?.contains(Self.week[$0].day) == true }
+        func name(_ i: Int) -> String { String(Self.week[i].name.prefix(3)) }
+        switch at {
+        case [], Array(0...6): return "Every day"
+        case Array(0...4): return "Weekdays"
+        case [5, 6]: return "Weekends"
+        default:
+            if at.count > 2, at.last! - at[0] == at.count - 1 { return "\(name(at[0]))–\(name(at.last!))" }
+            return at.map(name).joined(separator: ", ")
         }
     }
 
-    /// Nothing when it is open all day.
-    var hourWords: String? { startHour == endHour ? nil : "\(Self.clock(startHour))–\(Self.clock(endHour)) UTC" }
+    /// "Every day, 02:00–05:00 UTC"; without the hours when it is open all day.
+    var words: String { startHour == endHour ? dayWords : "\(dayWords), \(Self.clock(startHour))–\(Self.clock(endHour)) UTC" }
 
     /// What the hours mean, where that is not plain.
     var note: String? {
@@ -223,8 +254,8 @@ struct AutoHours: Codable, Sendable, Equatable {
         return parts.contains { $0 != nil } ? parts.compactMap(\.self).joined(separator: " ") : nil
     }
 
-    /// When the window opens next: the day and the hour, or nil when it is open now.
-    func next(after now: Date = .now) -> (day: String, hour: String)? {
+    /// The day the window opens next, or nil when it is open now.
+    func next(after now: Date = .now) -> String? {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = .gmt
         for i in 0..<(8 * 24) {
@@ -234,42 +265,31 @@ struct AutoHours: Codable, Sendable, Equatable {
             let day = startHour > endHour && hour < endHour ? (weekday + 6) % 7 : weekday
             let open = startHour == endHour || (startHour < endHour ? hour >= startHour && hour < endHour : hour >= startHour || hour < endHour)
             guard open, days?.isEmpty != false || days!.contains(day) else { continue }
-            return i == 0 ? nil : (Self.week.first { $0.day == weekday }?.name ?? "", "\(Self.clock(hour)) UTC")
+            return i == 0 ? nil : Self.week.first { $0.day == weekday }?.name
         }
         return nil
     }
 }
 
-/// The row of updating by itself: when it goes next, or its window, and what it leaves to a person.
+/// The row of updating by itself (ADR 0104): what it takes next and when, and what it leaves to a person.
 struct AutoLine {
-    var value: String
-    /// The hours, which a phone has no room for.
-    var hours: String?
+    /// The release it takes next and its day, beside the switch.
+    var next: String?
     var note: String?
     var tone: Tone?
 
-    init(_ v: SetVersion, _ u: SetUpgrade) {
-        guard let auto = u.auto else { value = "Off"; return }
-        value = auto.window.dayWords
-        hours = auto.window.hourWords.map { ", \($0)" }
+    init(_ v: SetVersion, _ u: SetUpgrade, now: Date = .now) {
+        guard let auto = u.auto else { return }
         if !v.checkEnabled {
-            note = "It cannot, because checks for updates are off."
-            tone = .warning
+            (note, tone) = ("It cannot, because checks for updates are off.", .warning)
         } else if let next = auto.next, !next.isEmpty {
-            if let opens = auto.window.next() {
-                value = "\(Version.plain(next)), \(opens.day)"
-                hours = " \(opens.hour)"
-            } else {
-                value = "\(Version.plain(next)), in a few minutes"
-                hours = nil
-            }
+            self.next = "\(Version.plain(next)), \(auto.window.next(after: now) ?? "in a few minutes")"
+        } else if case .failed = UpgradeStanding(v, u, now: now) {
+            // One that failed is the head's to say, for as long as it says it.
         } else if let asks = auto.asks, !asks.isEmpty {
-            note = "\(Version.plain(asks)) waits for you. Something has to be done or known first."
-            tone = .warning
-        } else if let plan = u.plan, plan.auto == true, plan.phase == "failed", !Version.same(plan.version, v.current), !Version.same(plan.version, v.latest?.version) {
-            // One that failed is the head's to say while it is the newest there is.
-            note = "\(Version.plain(plan.version)) failed \(Format.ago(plan.finishedAt ?? plan.startedAt))."
-            tone = .danger
+            (note, tone) = ("\(Version.plain(asks)) waits for you: read “Before you update” first.", .warning)
+        } else if let plan = u.plan, plan.auto == true, plan.phase == "failed", !Version.same(plan.version, v.current) {
+            (note, tone) = ("\(Version.plain(plan.version)) failed \(Format.ago(plan.finishedAt ?? plan.startedAt)).", .danger)
         }
     }
 }

@@ -17,10 +17,17 @@ enum ChannelKind: String, CaseIterable, Identifiable {
         case .webhook: target.url.flatMap { URLComponents(string: $0) }.flatMap { c in c.host.map { h in c.port.map { "\(h):\($0)" } ?? h } }
         }
         let name = place.flatMap { $0.isEmpty ? nil : $0 } ?? label
-        guard taken.contains(name) else { return name }
+        return name.counted(taken)
+    }
+}
+
+extension String {
+    /// A name nobody has: itself, or with the first number that is free.
+    func counted(_ taken: [String]) -> String {
+        guard taken.contains(self) else { return self }
         var n = 2
-        while taken.contains("\(name) \(n)") { n += 1 }
-        return "\(name) \(n)"
+        while taken.contains("\(self) \(n)") { n += 1 }
+        return "\(self) \(n)"
     }
 }
 
@@ -65,6 +72,15 @@ extension SetNotifications {
     /// What fails, and when it works again; a Servera before it named them has the same list here.
     var problems: [String] {
         problemEvents ?? events.filter { !["deployment.started", "deployment.succeeded", "deployment.removed", "database.rebuilt"].contains($0) }
+    }
+}
+
+extension [SetChannel] {
+    /// Why the email server cannot go yet: the channels that would fall silent with it.
+    var stillSending: String? {
+        let names = filter { $0.kind == "email" }.map(\.name)
+        if names.isEmpty { return nil }
+        return names.count == 1 ? "\(names[0]) sends its emails through it. Delete that channel first." : "\([String].listed(names)) send their emails through it. Delete those channels first."
     }
 }
 

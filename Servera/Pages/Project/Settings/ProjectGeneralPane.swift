@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// What a project is called and looks like, where it is, and its end.
-struct ProjectGeneralPane: View {
+/// What a project is called and looks like, where it is, what it has (`content`), and its end.
+struct ProjectGeneralPane<Content: View>: View {
     let project: ProjectModel
+    @ViewBuilder let content: Content
     @Environment(Session.self) private var session
     @Environment(InstallationModel.self) private var model
     @State private var moving = false
@@ -23,6 +24,7 @@ struct ProjectGeneralPane: View {
                     if admin || details.logo != nil { PictureRow(project: project, logo: details.logo, admin: admin) }
                     if !elsewhere.isEmpty { Row("Workspace", value: here?.name) { moving = true } }
                 }
+                content
                 // Whole or not at all: nothing in it moves when the count arrives.
                 if let gone, gone > 0 || session.owns(project) {
                     Pane {
@@ -183,44 +185,69 @@ private struct LeftByClick: ViewModifier {
 
 // MARK: - Its picture
 
+/// A field that shows it, and chooses another; what went wrong is read under it.
 private struct PictureRow: View {
     let project: ProjectModel
     let logo: String?
     let admin: Bool
     @Environment(InstallationModel.self) private var model
-    @Environment(Toasts.self) private var toasts
+    @Environment(\.isWide) private var wide
     @State private var choosing = false
     @State private var working = false
+    @State private var problem: String?
 
     var body: some View {
-        Row("Picture") {
-            HStack(spacing: 16) {
-                if working { Spinner(size: 16).foregroundStyle(.fgMuted) } else if logo != nil {
-                    ProjectLogo(address: logo, installation: project.installation, size: 32)
+        if admin {
+            VStack(alignment: .leading, spacing: 0) {
+                Row("Icon", stacks: true) { field.frame(maxWidth: wide ? 320 : .infinity) }
+                if let problem {
+                    Text(problem).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: wide ? 320 : .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: wide ? .trailing : .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 12)
+                        .transition(.opacity)
                 }
-                if admin {
-                    if logo == nil {
-                        Button("Choose…") { choosing = true }.buttonStyle(.pill(.secondary, .small)).disabled(working)
-                    } else {
-                        RowMenu("More for the picture") {
-                            Button("Change…") { choosing = true }
-                            Button("Remove") { change { try await project.client.delete("/projects/\(project.id.uuidString)/logo") } }
-                        }
-                        .disabled(working)
+            }
+            .imagePicker(isPresented: $choosing) { data in
+                change {
+                    guard let data, let image = UIImage(data: data), let png = Self.square(image) else {
+                        throw APIError(status: 0, message: "This image cannot be read. Choose a PNG, JPEG or WebP file.")
                     }
+                    try await project.client.upload("PUT", "/projects/\(project.id.uuidString)/logo", data: png, type: "image/png")
                 }
             }
+        } else {
+            Row("Icon") { ProjectLogo(address: logo, installation: project.installation, size: 32) }
         }
-        .imagePicker(isPresented: $choosing) { data in
-            change {
-                guard let data, let image = UIImage(data: data), let png = Self.square(image) else { throw APIError(status: 0, message: "The picture could not be read.") }
-                try await project.client.upload("PUT", "/projects/\(project.id.uuidString)/logo", data: png, type: "image/png")
+    }
+
+    private var field: some View {
+        Button { choosing = true } label: {
+            HStack(spacing: 10) {
+                if working { Spinner(size: 16).foregroundStyle(.fgMuted) } else if logo != nil { ProjectLogo(address: logo, installation: project.installation, size: 20) }
+                Text(logo == nil ? "Choose an image" : "Choose another image").type(.body).foregroundStyle(logo == nil ? .fgSubtle : .fg).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 40)
+            .frame(height: Size.field)
+            .contentShape(.rect)
+            .modifier(FieldGround(focused: false))
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .trailing) {
+            if logo != nil, !working {
+                IconButton(.x, "Remove") { change { try await project.client.delete("/projects/\(project.id.uuidString)/logo") } }.padding(.trailing, 4)
             }
         }
+        .disabled(working)
+        .accessibilityElement(children: .contain)
     }
 
     private func change(_ work: @escaping @MainActor () async throws -> Void) {
         working = true
+        withAnimation(.surface) { problem = nil }
         Task {
             defer { working = false }
             do {
@@ -228,7 +255,7 @@ private struct PictureRow: View {
                 async let details: Void = project.load()
                 async let list: Void = model.load()
                 _ = await (details, list)
-            } catch { toasts.fail(error) }
+            } catch { withAnimation(.surface) { problem = error.localizedDescription } }
         }
     }
 
@@ -289,6 +316,18 @@ private struct MoveProjectDialog: View {
 
 // MARK: - Its end
 
+extension WayBack {
+    static let notBackedUp = "Backing up one of its databases failed, so nothing was deleted yet. "
+    static let lost = "Deleted now, every change since its last backup is lost."
+}
+
+extension APIError {
+    /// Why the last backup failed, where that kept something from being deleted.
+    var noFinalBackup: String? {
+        code == "final_backup_failed" ? (message ?? "").replacing("final backup failed, nothing was deleted: ", with: "") : nil
+    }
+}
+
 extension InstallationModel {
     /// What deleting a project, or one of its environments, does to what runs in it: as little as is
     /// true of it.
@@ -318,8 +357,7 @@ private struct DeleteProjectDialog: View {
         Group {
             if let failure {
                 QuestionFrame("Delete \(name) Without a Backup?", warning: true,
-                              text: "Backing up one of its databases failed, so nothing was deleted yet. "
-                                  + (back == .none ? "Deleted now, every change since its last backup is lost." : back.words),
+                              text: WayBack.notBackedUp + (back == .none ? WayBack.lost : back.words),
                               details: failure, action: "Delete Without Backup") { try await delete(skipping: true) }
             } else {
                 QuestionFrame("Delete \(name)?", text: model.whatStops(in: project.id) + back.words,
@@ -333,8 +371,8 @@ private struct DeleteProjectDialog: View {
         struct Confirmed: Encodable, Sendable { let confirmName: String; let skipFinalBackup: Bool }
         do {
             try await project.client.send("DELETE", "/projects/\(project.id.uuidString)", body: Confirmed(confirmName: name, skipFinalBackup: skipping))
-        } catch let error as APIError where error.code == "final_backup_failed" {
-            withAnimation(.panel) { failure = (error.message ?? "").replacing("final backup failed, nothing was deleted: ", with: "") }
+        } catch let error as APIError where error.noFinalBackup != nil {
+            withAnimation(.panel) { failure = error.noFinalBackup }
             return
         }
         dismiss()

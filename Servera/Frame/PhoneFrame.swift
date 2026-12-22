@@ -102,7 +102,9 @@ enum Step: Hashable {
         case .pane: place.pane = place.pane?.parent
         case .parentPane: place.pane = nil
         case .project: place.leaveProject()
-        case .projectPane: place.projectPane = nil
+        case .projectPane:
+            place.projectPane = nil
+            place.section = nil
         case .near: place.leaveService()
         case .open: place.open = nil
         case .deployment: place.deployment = nil

@@ -13,7 +13,7 @@ struct LinkedText: View {
 
     static func parse(_ markdown: String) -> AttributedString {
         var text = (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(markdown)
-        for run in text.runs where run.link != nil { text[run.range].underlineStyle = .single }
+        for run in text.runs where run.link != nil { text[run.range].underlineStyle = .init(color: Ink.borderStrong.color(on: .over)) }
         return text
     }
 }
@@ -23,26 +23,31 @@ struct HintField<Content: View>: View {
     let label: String
     var hint: String?
     var error: String?
+    /// As a `FormField`'s.
+    var wants: String?
     @ViewBuilder var content: Content
 
-    init(_ label: String, hint: String? = nil, error: String? = nil, @ViewBuilder content: () -> Content) {
+    init(_ label: String, hint: String? = nil, error: String? = nil, wants: String? = nil, @ViewBuilder content: () -> Content) {
         self.label = label
         self.hint = hint
         self.error = error
+        self.wants = wants
         self.content = content()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(label).type(.body, .medium).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
-            content
-            if let error {
-                Text(error).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
-            } else if let hint {
-                LinkedText(hint).type(.caption).foregroundStyle(.fgSubtle)
+        Wanting(field: label, words: wants) { said in
+            VStack(alignment: .leading, spacing: 8) {
+                Text(label).type(.body, .medium).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
+                content
+                if let error = error ?? said {
+                    Text(error).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                } else if let hint {
+                    LinkedText(hint).type(.caption).foregroundStyle(.fgSubtle)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -143,12 +148,14 @@ struct PickList<Content: View>: View {
 /// A line that leads on.
 struct PickLine<Mark: View>: View {
     let title: String
+    var note: String?
     var working = false
     let press: () -> Void
     @ViewBuilder var mark: Mark
 
-    init(_ title: String, working: Bool = false, press: @escaping () -> Void, @ViewBuilder mark: () -> Mark) {
+    init(_ title: String, note: String? = nil, working: Bool = false, press: @escaping () -> Void, @ViewBuilder mark: () -> Mark) {
         self.title = title
+        self.note = note
         self.working = working
         self.press = press
         self.mark = mark()
@@ -158,7 +165,11 @@ struct PickLine<Mark: View>: View {
         Button(action: press) {
             HStack(spacing: 14) {
                 mark.frame(width: 20, height: 20)
-                Text(title).type(.body, .medium).foregroundStyle(.fg).frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).type(.body, .medium).foregroundStyle(.fg)
+                    if let note { Text(note).type(.caption).foregroundStyle(.fgMuted) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if working { Spinner().foregroundStyle(.fgMuted) } else { Icon(.chevronRight, size: 16).foregroundStyle(.fgSubtle) }
             }
             .modifier(ListLine())
@@ -279,20 +290,19 @@ struct OwnerProof: Encodable, Sendable, Equatable {
 struct OwnerFields: View {
     @Binding var proof: OwnerProof
     var focuses = true
-    var submit: (() -> Void)?
     @Environment(Session.self) private var session
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            FormField("Password") {
-                Field("Password", text: $proof.password, secure: true, focusesFirst: focuses, submit: submit)
+            FormField("Password", wants: proof.password.isEmpty ? "Enter your password" : nil) {
+                Field("Password", text: $proof.password, secure: true, focusesFirst: focuses)
                     #if os(iOS)
                     .textContentType(.password)
                     #endif
             }
             if session.user?.twoStep == true {
-                FormField("Code from your app, or a recovery code") {
-                    Field("Code", text: $proof.code, mono: true, submit: submit).plainWords()
+                FormField("Code from your app, or a recovery code", wants: proof.code.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter a code" : nil) {
+                    Field("Code", text: $proof.code, mono: true).plainWords()
                         #if os(iOS)
                         .textContentType(.oneTimeCode)
                         #endif
@@ -369,6 +379,17 @@ struct AsideButton: ViewModifier {
     }
 }
 
+/// The button that takes something away stands apart from the others, at the start of their row: over
+/// the gap the row leaves before its first button.
+struct RemoveAside: ViewModifier {
+    @Environment(\.fillsActions) private var fills
+    func body(content: Content) -> some View {
+        if fills { content.buttonStyle(.pill(.destructive, .tall, fill: true)) } else {
+            content.buttonStyle(.pill(.destructive)).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, -8).layoutPriority(1)
+        }
+    }
+}
+
 /// A dialog's long list: on the Mac it scrolls inside the dialog, on an iPhone the whole sheet does.
 struct DialogList<Content: View>: View {
     var cap: CGFloat = 460
@@ -429,4 +450,27 @@ extension Tried {
     @ViewBuilder var note: some View {
         if let problem { TroubleNote(problem.summary.asSentence, fix: problem.fix, answer: answer == problem.summary ? nil : .some(answer)) }
     }
+}
+
+/// One step of a dialog that walks through something: the second half of a double click answers
+/// nothing in the step that has just taken its place.
+private struct TakesOnePress<Step: Equatable>: ViewModifier {
+    let step: Step
+    @State private var settled = true
+
+    func body(content: Content) -> some View {
+        content
+            .allowsHitTesting(settled)
+            .onChange(of: step) {
+                settled = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    settled = true
+                }
+            }
+    }
+}
+
+extension View {
+    func takesOnePress(_ step: some Equatable) -> some View { modifier(TakesOnePress(step: step)) }
 }

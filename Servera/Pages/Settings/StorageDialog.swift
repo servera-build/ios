@@ -50,6 +50,7 @@ struct StorageDialog: View {
             case .trust: trust
             }
         }
+        .takesOnePress(step)
         .onChange(of: draft) { if !busy { failure = nil } }
         .onChange(of: draft.provider) { advanced = draft.unusual }
         .onChange(of: draft.insecure) { if draft.insecure { withAnimation(.panel) { advanced = true } } }
@@ -58,7 +59,7 @@ struct StorageDialog: View {
     // MARK: Which one
 
     private var pick: some View {
-        DialogFrame("Where should copies go?", text: "Backups and buckets, encrypted before they leave.") {
+        DialogFrame("Where Should Copies Go?", text: "Backups and buckets, encrypted before they leave.") {
             VStack(spacing: 0) {
                 ForEach(StorageProvider.allCases) { p in
                     StoragePick(provider: p) {
@@ -97,11 +98,10 @@ struct StorageDialog: View {
             if current == nil {
                 Button("Back") { failure = nil; withAnimation(.panel) { step = .pick } }.dialogButton().disabled(busy)
             } else {
-                Button("Remove…", action: remove).modifier(StartsRow()).disabled(busy)
+                Button("Remove…", action: remove).modifier(RemoveAside()).disabled(busy)
                 Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             }
             WorkButton(works ? "It Works" : current == nil ? "Connect" : same ? "Test" : "Save", icon: works ? .check : nil, .primary) { await submit() }
-                .disabled(!draft.ready(current))
                 .keyboardShortcut(.defaultAction)
         }
     }
@@ -120,7 +120,7 @@ struct StorageDialog: View {
     // MARK: Its identity
 
     private var trust: some View {
-        DialogFrame(changed ? "It has another identity now" : "Is this your server?",
+        DialogFrame(changed ? "It Has Another Identity Now" : "Is This Your Server?",
                     text: changed ? "Trust it only if you know why: it was reinstalled, or it moved. Otherwise somebody else may be answering for it."
                         : "Compare this fingerprint with the one your provider shows. From now on Servera connects to no other.", warning: changed) {
             if let offered {
@@ -271,6 +271,10 @@ private struct StorageFields: View {
 
     private var keeps: String? { stored ? "Leave it empty to keep the saved one." : nil }
 
+    private func wants(_ words: String, for text: String, unless kept: Bool = false) -> String? {
+        kept || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : words
+    }
+
     var body: some View {
         if draft.provider.isSFTP { server } else { bucket }
     }
@@ -278,7 +282,7 @@ private struct StorageFields: View {
     @ViewBuilder private var server: some View {
         let box = draft.provider == .hetzner
         HStack(alignment: .top, spacing: 12) {
-            FormField("Host", hint: box && !stored ? "Its SSH Support has to be on in Hetzner’s console." : nil) {
+            FormField("Host", hint: box && !stored ? "Its SSH Support has to be on in Hetzner’s console." : nil, wants: wants("Enter the host", for: draft.host)) {
                 Field("Host", text: Binding(get: { draft.host }, set: { next in
                     // A Storage Box's user is its name: filled in while the field is empty or still holds the guess.
                     if box, let guess = StorageProvider.boxUser(next), draft.user.isEmpty || draft.user == StorageProvider.boxUser(draft.host) { draft.user = guess }
@@ -295,14 +299,14 @@ private struct StorageFields: View {
                 .frame(width: 96)
             }
         }
-        FormField("User") { Field("User", text: $draft.user) }
+        FormField("Username", wants: wants("Enter the username", for: draft.user)) { Field("Username", text: $draft.user) }
         Group {
             if draft.usesKey {
-                FormField("Private key", hint: keeps ?? "OpenSSH or PEM, without a passphrase.") {
+                FormField("Private key", hint: keeps ?? "OpenSSH or PEM, without a passphrase.", wants: wants("Paste the key", for: draft.privateKey, unless: stored)) {
                     TextArea("Private key", text: $draft.privateKey, prompt: stored ? "Unchanged" : "-----BEGIN OPENSSH PRIVATE KEY-----", mono: true, lines: 4...6)
                 }
             } else {
-                FormField("Password", hint: keeps) { Field("Password", text: $draft.password, prompt: stored ? "Unchanged" : "", secure: true) }
+                FormField("Password", hint: keeps, wants: wants("Enter the password", for: draft.password, unless: stored)) { Field("Password", text: $draft.password, prompt: stored ? "Unchanged" : "", secure: true) }
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -313,18 +317,19 @@ private struct StorageFields: View {
 
     @ViewBuilder private var bucket: some View {
         if draft.provider == .s3 {
-            FormField("Endpoint") {
+            FormField("Endpoint", wants: wants("Enter the endpoint", for: draft.place)) {
                 Field("Endpoint", text: Binding(get: { draft.place }, set: { draft.write(endpoint: $0) }), prompt: "s3.example.com", focusesFirst: fresh)
             }
         } else {
             let name = draft.provider == .r2 ? "Account ID" : "Region"
-            FormField(name, hint: draft.place.trimmingCharacters(in: .whitespaces).isEmpty ? nil : draft.provider.endpoint(draft.place)) {
+            FormField(name, hint: draft.place.trimmingCharacters(in: .whitespaces).isEmpty ? nil : draft.provider.endpoint(draft.place),
+                      wants: wants(draft.provider == .r2 ? "Enter the ID" : "Enter the region", for: draft.place)) {
                 Field(name, text: $draft.place, prompt: draft.provider == .backblaze ? "eu-central-003" : draft.provider == .r2 ? "" : "eu-central-1", focusesFirst: fresh)
             }
         }
-        FormField("Bucket") { Field("Bucket", text: $draft.bucket) }
-        FormField("Access key") { Field("Access key", text: $draft.accessKey) }
-        FormField("Secret key", hint: keeps) { Field("Secret key", text: $draft.secretKey, prompt: stored ? "Unchanged" : "", secure: true) }
+        FormField("Bucket", wants: wants("Enter the bucket", for: draft.bucket)) { Field("Bucket", text: $draft.bucket) }
+        FormField("Access key", wants: wants("Enter the access key", for: draft.accessKey)) { Field("Access key", text: $draft.accessKey) }
+        FormField("Secret key", hint: keeps, wants: wants("Enter the secret key", for: draft.secretKey, unless: stored)) { Field("Secret key", text: $draft.secretKey, prompt: stored ? "Unchanged" : "", secure: true) }
     }
 }
 
@@ -410,15 +415,6 @@ private struct ScrollsWhenTall: ViewModifier {
         #else
         content
         #endif
-    }
-}
-
-/// The button that takes something away stands apart from the others, at the start of their row: over
-/// the gap the row leaves before its first button.
-private struct StartsRow: ViewModifier {
-    @Environment(\.fillsActions) private var fills
-    func body(content: Content) -> some View {
-        if fills { content.buttonStyle(.pill(.destructive, .tall, fill: true)) } else { content.buttonStyle(.pill(.destructive)).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, -8).layoutPriority(1) }
     }
 }
 

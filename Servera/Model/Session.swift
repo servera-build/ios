@@ -37,6 +37,7 @@ final class Session {
         let workspaces: [Workspace]?
         let invitations: [Invitation]?
         let baseDomain: String?
+        let door: String?
     }
 
     let installation: Installation
@@ -46,6 +47,8 @@ final class Session {
     private(set) var workspaces: [Workspace] = []
     private(set) var invitations: [Invitation] = []
     private(set) var baseDomain: String?
+    /// How the outside reaches it (ADR 0099); "none" while it is private.
+    private(set) var door: String?
     /// Nobody else is in the workspace in view; nil until it is known.
     private(set) var alone: Bool?
     var workspaceID: UUID? {
@@ -61,6 +64,8 @@ final class Session {
 
     var client: APIClient { installation.client() }
     var isAdmin: Bool { user?.admin == true }
+    /// It answers on its own computer only: a link to it leads nowhere on another one.
+    var isPrivate: Bool { door.map { $0 == "none" } ?? installation.isPrivate }
     var workspace: Workspace? { workspaces.first { $0.id == workspaceID } ?? workspaces.first }
 
     /// The person's role in the workspace in view: owner, admin, member or viewer.
@@ -78,6 +83,7 @@ final class Session {
         workspaces = me.workspaces ?? []
         invitations = me.invitations ?? []
         baseDomain = me.baseDomain
+        door = me.door
         if workspace?.id != workspaceID { workspaceID = workspace?.id }
         struct People: Decodable, Sendable {
             struct Person: Decodable, Sendable {}

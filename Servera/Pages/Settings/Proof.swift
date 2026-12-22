@@ -80,7 +80,6 @@ private struct ProofDialog: View {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Confirm", .primary) { await confirm() }
                 .keyboardShortcut(.defaultAction)
-                .disabled((ask.password == nil && identity.password.isEmpty) || (session.user?.twoStep == true && identity.code.isEmpty))
         }
     }
 
@@ -97,11 +96,11 @@ private struct ProofDialog: View {
 }
 
 /// The password, and a code of the second step.
-struct Identity: Encodable, Sendable {
+struct Identity: Encodable, Sendable, Equatable {
     var password = ""
     var code = ""
 
-    var ready: Bool { !password.isEmpty && !code.trimmingCharacters(in: .whitespaces).isEmpty }
+    var trimmed: Identity { Identity(password: password, code: code.trimmingCharacters(in: .whitespaces)) }
 }
 
 struct IdentityFields: View {
@@ -112,7 +111,7 @@ struct IdentityFields: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if password {
-                FormField("Password") {
+                FormField("Password", wants: identity.password.isEmpty ? "Enter your password" : nil) {
                     Field("Password", text: $identity.password, secure: true, focusesFirst: true)
                         #if os(iOS)
                         .textContentType(.password)
@@ -120,7 +119,7 @@ struct IdentityFields: View {
                 }
             }
             if code {
-                FormField("Code from your app, or a recovery code") {
+                FormField("Code from your app, or a recovery code", wants: identity.trimmed.code.isEmpty ? "Enter a code" : nil) {
                     Field("Code", text: $identity.code, mono: true, focusesFirst: !password)
                         .autocorrectionDisabled()
                         #if os(iOS)

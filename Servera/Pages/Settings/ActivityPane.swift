@@ -15,6 +15,8 @@ struct ActivityPane: View {
     @State private var failure: String?
     @State private var narrowing = false
     @State private var older = false
+    /// Why the older ones could not be read.
+    @State private var unread: String?
     @State private var open: LogEntry?
 
     fileprivate struct Narrowed: Hashable { var who: UUID?; var kind: String? }
@@ -37,7 +39,7 @@ struct ActivityPane: View {
             if session.user == nil {
                 UnknownPerson()
             } else if !session.isWorkspaceAdmin, !session.isAdmin {
-                Pane { EmptyRow("The Activity Log is for this workspace’s owners and admins") }
+                EmptyState("Only administrators can open this") {}
             } else if entries != nil {
                 log
             } else if let failure {
@@ -56,13 +58,15 @@ struct ActivityPane: View {
             }
         }
         .task(id: Asked(narrowed: narrowed, by: session.user?.id)) { await load() }
-        .whenBack(load)
+        .readsAgain(load)
         .dialog(item: $open) { EntryDialog(entry: $0) }
     }
 
     @ViewBuilder
     private var log: some View {
         let days = days
+        // Where one person did everything, who it was says nothing.
+        let several = Set((entries ?? []).map(\.actor.whose)).count > 1
         if days.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 if narrowed != Narrowed(), !wide { head("") }
@@ -78,9 +82,11 @@ struct ActivityPane: View {
                     VStack(alignment: .leading, spacing: 10) {
                         head(day.label, filtered: day.label == days.first?.label)
                         Pane {
-                            ForEach(day.entries) { entry in LogRow(entry: entry) { open = entry } }
+                            ForEach(day.entries) { entry in LogRow(entry: entry, names: several) { open = entry } }
                             if next != nil, day.label == days.last?.label {
-                                ListAction("Show Older", .chevronDown, width: 32) { Task { await more() } }.disabled(older)
+                                if let unread { UnreadRow("Older entries", unread) { await more() } } else {
+                                    ListAction("Show Older", .chevronDown, width: 32) { Task { await more() } }.disabled(older)
+                                }
                             }
                         }
                     }
@@ -128,9 +134,10 @@ struct ActivityPane: View {
             people = first.actors ?? []
             shown = asked
             failure = nil
+            unread = nil
         } catch {
             if Task.isCancelled { return }
-            if entries == nil { failure = error.localizedDescription } else if asked != shown {
+            if entries == nil { failure = Unread.why(error) } else if asked != shown {
                 toasts.fail(error)
                 narrowed = shown
             }
@@ -145,7 +152,8 @@ struct ActivityPane: View {
             let page = try await page(before)
             entries = (entries ?? []) + page.entries
             next = page.next.flatMap { $0.isEmpty ? nil : $0 }
-        } catch { if !Task.isCancelled { toasts.fail(error) } }
+            unread = nil
+        } catch { if !Task.isCancelled { unread = Unread.why(error) } }
     }
 }
 
@@ -170,7 +178,7 @@ private struct ActivityFilter: View {
             .pickerStyle(.menu)
             if !says.isEmpty {
                 Divider()
-                Button("Show Everything") { narrowed = .init() }
+                Button("Clear") { narrowed = .init() }
             }
         } label: {
             Text(says.isEmpty ? "Filter" : says).lineLimit(1)
@@ -187,6 +195,8 @@ private struct ActivityFilter: View {
 /// Who, what, when. A long one wraps: what happened is never cut.
 private struct LogRow: View {
     let entry: LogEntry
+    /// Several people are in the list.
+    let names: Bool
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var type
 
@@ -195,10 +205,9 @@ private struct LogRow: View {
         let under = type.isAccessibilitySize
         Button(action: open) {
             HStack(spacing: 16) {
-                ActorMark(actor: entry.actor)
+                if names { ActorMark(actor: entry.actor) }
                 VStack(alignment: .leading, spacing: 2) {
-                    (Text(entry.who).font(.step(.body, .medium))
-                        + Text(" \(LogWords.sentence(entry))")
+                    ((names ? Text(entry.who).font(.step(.body, .medium)) + Text(" \(LogWords.sentence(entry))") : Text(LogWords.alone(entry)))
                         + Text(inProject).foregroundStyle(.fgMuted))
                         .font(.step(.body)).foregroundStyle(.fg).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -220,7 +229,7 @@ private struct LogRow: View {
     }
 
     private var inProject: String {
-        guard let project = entry.project, !project.isEmpty, entry.targetKind != "project" else { return "" }
+        guard let project = entry.project, !project.isEmpty, !["project", "approval"].contains(entry.targetKind) else { return "" }
         return " in \(project)"
     }
 }
@@ -234,7 +243,7 @@ private struct ActorMark: View {
             if actor.kind == "system" {
                 Mark().frame(width: 22, height: 22).foregroundStyle(.fg)
             } else if actor.kind == "token" {
-                if let agent = Agent.named(actor.token ?? "") { AgentMark(id: agent.id, size: 24) } else { Icon(.keyRound, size: 20).foregroundStyle(.fgMuted) }
+                if let agent = Agent.named("\(actor.agent ?? "") \(actor.token ?? "")") { AgentMark(id: agent.id, size: 24) } else { Icon(.keyRound, size: 20).foregroundStyle(.fgMuted) }
             } else {
                 PersonPicture(name: actor.person, address: actor.avatar)
             }
@@ -254,7 +263,7 @@ private struct EntryDialog: View {
         DialogFrame("\(entry.who) \(LogWords.sentence(entry))") {
             VStack(alignment: .leading, spacing: 20) {
                 FactList([("When", Format.dateTime(entry.at)), ("Who", by), (entry.actor.kind == "device" ? "In the app on" : "With", entry.actor.token ?? ""),
-                          ("Project", entry.project ?? "")] + facts)
+                          ("Agent", entry.actor.agent.flatMap { entry.actor.token?.contains($0) == true ? nil : $0 } ?? ""), ("Project", entry.project ?? "")] + facts)
                 if let more { CodeBlock(more, title: "As stored") }
             }
         }

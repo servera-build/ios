@@ -15,7 +15,11 @@ struct LogActor: Decodable, Sendable, Equatable {
     let avatar: String?
     /// The token's or the device's name, when one of them did it.
     let token: String?
+    /// The agent that said its name while it used the token.
+    let agent: String?
 
+    /// What the marks and the names in the list tell apart.
+    var whose: String { kind == "token" ? "token \(token ?? "")" : id?.uuidString ?? kind }
     var person: String { [name, email].compactMap { $0 }.first { !$0.isEmpty } ?? "Someone" }
 }
 
@@ -57,7 +61,7 @@ struct LogKind: Identifiable {
         LogKind(id: "alerts", label: "Alerts and webhooks", actions: "monitor,webhook"),
         LogKind(id: "people", label: "People", actions: "workspace"),
         LogKind(id: "signins", label: "Sign-ins and accounts", actions: "auth,user,device,scim,setup", installation: true),
-        LogKind(id: "tokens", label: "Agents and tokens", actions: "token", installation: true),
+        LogKind(id: "tokens", label: "Agents and tokens", actions: "token,approval", installation: true),
         LogKind(id: "servers", label: "Servers", actions: "node", installation: true),
         LogKind(id: "settings", label: "Settings and updates", actions: "settings,system,installation,control_plane,notification_channel,signin,git,github,registry"),
     ]
@@ -87,10 +91,10 @@ private struct Recorded {
     func has(_ key: String) -> Bool { values[key] != nil && values[key] != .null }
 }
 
-/// The activity log's entries as sentences: "created service api", "restarted worker" (lib/auditLog.ts).
+/// The activity log's entries as sentences: "created the service api", "restarted worker" (lib/auditLog.ts).
 enum LogWords {
     /// What was done, as it reads after who did it. "{t}" is the name of what it was done to;
-    /// "{service}" is that with the word before it, or "a service" when the log has no name for it.
+    /// "{service}" is that after the word, or "a service" when the log has no name for it.
     private static let says: [String: String] = [
         "deployment.create": "deployed {t}",
         "deployment.push": "deployed {t} after a push",
@@ -100,6 +104,7 @@ enum LogWords {
         "deployment.restart": "restarted {t}",
         "deployment.cancel": "cancelled a deployment of {t}",
         "cron.run": "started a run of {t}",
+        "cron.stop": "stopped a run of {t}",
         "service.create": "created {service}",
         "service.restore": "put back {service}",
         "service.purge": "deleted {service} for good",
@@ -115,7 +120,9 @@ enum LogWords {
         "backup.create": "backed up {t}",
         "backup.base.create": "made a base backup of {t}",
         "backup.restore": "restored a backup",
-        "backup.drill": "ran a test restore of {t}",
+        "backup.download": "downloaded a backup of {t}",
+        "backup.delete": "deleted a backup of {t}",
+        "backup.drill": "tested a restore of {t}",
         "bucket.cors": "changed the CORS rules of {t}",
         "bucket.credentials.reset": "made new keys for {t}",
         "bucket.mirror": "copied {t} elsewhere",
@@ -190,6 +197,7 @@ enum LogWords {
         "notification_channel.update": "changed where notifications go",
         "notification_channel.delete": "removed a notification channel",
         "settings.smtp": "changed the email server",
+        "settings.smtp.delete": "removed the email server",
         "settings.backup_target.update": "changed where backups are copied",
         "settings.backup_target.delete": "stopped copying backups elsewhere",
         "settings.offsite_notice": "dismissed the reminder to copy backups elsewhere",
@@ -205,7 +213,6 @@ enum LogWords {
         "github.app.manifest": "started setting up the GitHub App",
         "github.app.create": "connected the GitHub App",
         "github.app.disconnect": "disconnected the GitHub App",
-        "signin.scim.token.delete": "turned off SCIM",
     ]
 
     /// What depends on what the entry recorded; nil: the table above has it.
@@ -254,7 +261,7 @@ enum LogWords {
             return !d.has("name") ? "changed the description of {t}" : !d.has("description") ? "renamed a project to \(d.text("name"))" : "changed {project}"
         case "project.github_build_logs": return d.on("on") ? "let GitHub show the build logs of {t}" : "took the build logs of {t} off GitHub"
         case "preview.create": return "made a preview of \(pull)"
-        case "preview.approve": return "allowed a preview of \(pull)"
+        case "preview.approve": return "ran the fork's \(pull)"
         case "preview.delete": return "removed the preview of \(pull)"
         case "preview.seed": return d.text("state") == "failed" ? "could not fill a preview with data" : "filled a preview with data"
         case "webhook.create": return d.text("url").isEmpty ? "added a webhook" : "added a webhook to \(d.text("url"))"
@@ -267,7 +274,11 @@ enum LogWords {
         case "registry.create": return "added the registry \(d.text("registry"))"
         case "registry.update": return "changed the registry \(d.text("registry"))"
         case "registry.delete": return "removed the registry \(d.text("registry"))"
-        case "auth.login": return d.text("provider").isEmpty ? "signed in" : "signed in with \(d.text("provider"))"
+        case "auth.login": return d.text("provider").isEmpty ? d.text("passkey").isEmpty ? "signed in" : "signed in with a passkey" : "signed in with \(d.text("provider"))"
+        case "auth.passkey.add": return "added the passkey \(d.text("passkey"))"
+        case "auth.passkey.rename": return "renamed the passkey \(d.text("was")) to \(d.text("passkey"))"
+        case "auth.passkey.remove": return "removed the passkey \(d.text("passkey"))"
+        case "auth.passkey.refused": return "was not let in with the passkey \(d.text("passkey")), which may have been copied"
         case "auth.two_step.reset": return "turned off two-step sign-in for \(person ?? "someone")"
         case "auth.password.reset": return "gave \(person ?? "someone") a new password"
         case "auth.sso.connect": return "connected \(d.text("provider")) to their account"
@@ -278,20 +289,29 @@ enum LogWords {
         case "device.pair": return "connected the app on \(d.text("name"))"
         case "device.revoke": return d.text("name").isEmpty ? "signed out an app" : "signed out the app on \(d.text("name"))"
         case "token.create": return d.text("via").hasPrefix("cli-login") ? "signed in \(d.text("name"))" : "created {token}"
+        case "token.update": return d.on("asks") ? "made {token} ask first" : "let {token} go ahead without asking"
+        case "approval.ask": return "asked to \(d.text("what"))"
+        case "approval.allow": return "allowed \(d.text("asker")) to \(d.text("what"))"
+        case "approval.refuse": return "did not allow \(d.text("asker")) to \(d.text("what"))"
+        case "approval.revoke": return "took back the yes for \(d.text("asker")) to \(d.text("what"))"
+        case "approval.expire": return "did not allow \(d.text("asker")) to \(d.text("what")), because nobody answered"
         case "node.update": return d.values["schedulable"] == .bool(false) ? "closed {t} to new services" : "opened {t} to new services"
         case "notification_channel.create": return "turned on notifications by \(channels[d.text("kind")] ?? d.text("kind"))"
         case "system.upgrade": return "updated Servera to \(d.text("to"))"
         case "system.upgrade_nodes": return "updated the servers to \(d.text("to"))"
+        case "system.auto_upgrade": return d.on("on") ? "let Servera update itself" : "stopped Servera from updating itself"
         case "installation.domains.stage": return "prepared a move to \(d.text("panel"))"
         case "installation.domains.move": return "moved this installation to \(d.text("panel"))"
         case "installation.domains.retire": return "let go of \(d.text("panel"))"
         case "git.connection.create": return "connected \(git[d.text("kind")] ?? "a Git server")"
+        case "git.connection.token": return "replaced the token of \(git[d.text("kind")] ?? "a Git server")"
         case "git.connection.delete": return "disconnected \(git[d.text("kind")] ?? "a Git server")"
         case "github.account.approve": return "let \(d.text("account")) use the GitHub App"
         case "signin.policy": return d.on("providersOnly") ? "left passwords to administrators" : "let everyone use a password"
         case "signin.provider.save": return d.on("new") ? "added \(d.text("name")) for signing in" : "changed how people sign in with \(d.text("name"))"
         case "signin.provider.delete": return d.text("name").isEmpty ? "removed a way to sign in" : "removed \(d.text("name")) from signing in"
         case "signin.scim.token": return "made a SCIM token for \(d.text("provider"))"
+        case "signin.scim.token.delete": return d.text("provider").isEmpty ? "turned off SCIM" : "turned off SCIM for \(d.text("provider"))"
         default: return nil
         }
     }
@@ -316,35 +336,45 @@ enum LogWords {
     private static let nameless = ["deployment": "a deleted service", "service": "a deleted service", "project": "a deleted project",
                                    "environment": "a deleted environment", "node": "a removed server"]
 
-    /// "created service api": what an entry says after who did it.
+    /// "created the service api": what an entry says after who did it.
     static func sentence(_ e: LogEntry) -> String {
         let name = e.targetName.flatMap { $0.isEmpty ? nil : $0 }
         return (says(e) ?? says[e.action] ?? byRule(e.action)).replacing(#/\{(\w+)\}/#) { found in
             let word = String(found.1)
             if word == "t" { return name ?? nameless[e.targetKind] ?? "something" }
-            return name.map { "\(word) \($0)" } ?? "\("aeiou".contains(word.first!) ? "an" : "a") \(word)"
+            return name.map { "the \(word) \($0)" } ?? "\("aeiou".contains(word.first!) ? "an" : "a") \(word)"
         }
+    }
+
+    /// An entry where everyone knows who it was: "Changed the password".
+    static func alone(_ e: LogEntry) -> String {
+        var said = sentence(e)
+        if let their = said.range(of: " their ") { said.replaceSubrange(their, with: " the ") }
+        return said.prefix(1).uppercased() + said.dropFirst()
     }
 
     private static let verbs = ["create": "created", "add": "added", "update": "changed", "delete": "deleted", "remove": "removed", "restore": "put back"]
 
-    /// An action this app has no words for yet: "widget.create" is "created widget".
+    /// An action this app has no words for yet: "widget.create" is "created the widget".
     private static func byRule(_ action: String) -> String {
         let parts = action.replacing("_", with: " ").split(separator: ".").map(String.init)
         let last = parts.last ?? "", thing = parts.dropLast().joined(separator: " ")
-        return verbs[last].map { "\($0) \(thing) {t}" } ?? "did \(thing) \(last) on {t}"
+        return verbs[last].map { "\($0) the \(thing) {t}" } ?? "did \(thing) \(last) on {t}"
     }
 
     private static let labels = [
         "ip": "IP address", "twoStep": "Second step", "cmd": "Command", "set": "Set", "remove": "Removed", "seal": "Sealed", "url": "Address", "baseUrl": "Address",
         "sha": "Commit", "expiresInDays": "Expires", "targetTime": "Restored to", "bytes": "Size", "with": "Together with", "requireTls": "Requires TLS",
+        "asks": "Asks first",
     ]
     private static let values = [
         "twoStep app": "A code from their app", "twoStep recovery-code": "A recovery code", "via cli-login": "The dashboard",
         "via cli-login-phone": "A connected phone", "via webhook": "A webhook", "via server": "The server’s own command",
     ]
+    /// What a token may do, by its role, in the words it was made with.
+    private static let access = ["viewer": "Read only", "member": "Deploy", "admin": "Full"]
     /// Yes or no of these is what the sentence says.
-    private static let said: Set = ["automatic", "dismissed", "install", "new", "on", "protected", "providersOnly", "proxied", "schedulable"]
+    private static let said: Set = ["approval.ask asker", "approval.ask token", "token.update asks", "automatic", "dismissed", "install", "new", "on", "protected", "providersOnly", "proxied", "schedulable"]
 
     /// What else an entry recorded: a line for each fact its sentence does not say, and what is no
     /// line (a service's settings) as it is stored.
@@ -352,10 +382,11 @@ enum LogWords {
         let sentence = sentence(e)
         var facts: [(String, String)] = []
         var more: [String: JSONValue] = [:]
-        for (key, value) in Recorded(e.data).values.sorted(by: { $0.key < $1.key }) where value != .null && value != .string("") && !said.contains(key) {
+        for (key, value) in Recorded(e.data).values.sorted(by: { $0.key < $1.key }) where value != .null && value != .string("") && !said.contains(key) && !said.contains("\(e.action) \(key)") {
             switch value {
             case .object: more[key] = value
             case .array(let list) where list.contains(where: { if case .object = $0 { true } else if case .array = $0 { true } else { false } }): more[key] = value
+            case .string(let role) where key == "role" && e.targetKind == "api_token": facts.append(("Access", access[role] ?? role))
             default:
                 let says = fact(key, value)
                 if !says.isEmpty, !sentence.contains(says) { facts.append((labels[key] ?? label(key), says)) }

@@ -33,6 +33,7 @@ struct Field: View {
     var focusesFirst = false
     var submit: (() -> Void)?
     @FocusState private var focused: Bool
+    @Environment(\.asked) private var asked
 
     /// `label` says what it is to a screen reader; what is shown above it is a `FormField`'s.
     init(_ label: String, text: Binding<String>, prompt: String = "", mono: Bool = false, secure: Bool = false, wrong: Bool = false,
@@ -64,7 +65,8 @@ struct Field: View {
         .frame(minHeight: Size.field)
         .contentShape(.rect)
         .onTapGesture { focused = true }
-        .modifier(FieldGround(focused: focused, wrong: wrong))
+        .modifier(FieldGround(focused: focused, wrong: wrong || asked > 0))
+        .modifier(TakesAsked(text: text, focused: $focused))
         .onAppear { if focusesFirst { focused = true } }
     }
 }
@@ -85,6 +87,7 @@ struct TextArea: View {
     var mono = false
     var lines: ClosedRange<Int> = 3...12
     @FocusState private var focused: Bool
+    @Environment(\.asked) private var asked
 
     init(_ label: String, text: Binding<String>, prompt: String = "", mono: Bool = false, lines: ClosedRange<Int> = 3...12) {
         self.label = label
@@ -103,10 +106,11 @@ struct TextArea: View {
             .focused($focused)
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .modifier(FieldGround(focused: focused))
+            .modifier(FieldGround(focused: focused, wrong: asked > 0))
             #if os(macOS)
             .modifier(ReturnBeginsLine(on: focused))
             #endif
+            .modifier(TakesAsked(text: text, focused: $focused))
     }
 }
 
@@ -138,24 +142,30 @@ struct FormField<Content: View>: View {
     let label: String
     var hint: String?
     var error: String?
+    /// What it still wants, said when the dialog's button is pressed.
+    var wants: String?
     @ViewBuilder var content: Content
 
-    init(_ label: String, hint: String? = nil, error: String? = nil, @ViewBuilder content: () -> Content) {
+    init(_ label: String, hint: String? = nil, error: String? = nil, wants: String? = nil, @ViewBuilder content: () -> Content) {
         self.label = label
         self.hint = hint
         self.error = error
+        self.wants = wants
         self.content = content()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(label).type(.body, .medium).foregroundStyle(.fg)
-            content
-            if let line = error ?? hint {
-                Text(line).type(.caption).foregroundStyle(error == nil ? .fgSubtle : .danger).fixedSize(horizontal: false, vertical: true)
+        Wanting(field: label, words: wants) { said in
+            let error = error ?? said
+            VStack(alignment: .leading, spacing: 8) {
+                Text(label).type(.body, .medium).foregroundStyle(.fg)
+                content
+                if let line = error ?? hint {
+                    Text(line).type(.caption).foregroundStyle(error == nil ? .fgSubtle : .danger).fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

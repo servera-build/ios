@@ -64,11 +64,14 @@ struct CopyButton: View {
 struct CopyField: View {
     let value: String
     var secret = false
+    /// Off where the dialog's own button copies it.
+    var copies = true
     @State private var shown = false
 
-    init(_ value: String, secret: Bool = false) {
+    init(_ value: String, secret: Bool = false, copies: Bool = true) {
         self.value = value
         self.secret = secret
+        self.copies = copies
     }
 
     var body: some View {
@@ -83,10 +86,10 @@ struct CopyField: View {
             if secret {
                 IconButton(shown ? .eyeOff : .eye, shown ? "Hide" : "Show", size: 16) { shown.toggle() }
             }
-            CopyButton(value, worded: true)
+            if copies { CopyButton(value, worded: true) }
         }
         .padding(.leading, 14)
-        .padding(.trailing, 6)
+        .padding(.trailing, copies ? 6 : 14)
         .frame(height: Size.field)
         .background(.field, in: .rect(cornerRadius: Corner.control, style: .continuous))
     }

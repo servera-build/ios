@@ -606,10 +606,14 @@ struct StorageProblem: Equatable {
             .replacing(#/ {2,}/#, with: " ")
     }
 
-    /// Why a copy did not arrive, where the storage has not been named.
+    /// What is wrong, where the storage has not been named: "The storage does not answer".
+    static func fault(_ answer: String) -> String {
+        StorageProblem(answer)?.summary.replacing(#/^It /#, with: "The storage ").replacing(#/^Its /#, with: "The storage’s ") ?? withoutFiles(answer)
+    }
+
+    /// The same with what to do about it.
     static func reason(_ answer: String) -> String {
         guard let known = StorageProblem(answer) else { return withoutFiles(answer) }
-        let said = known.summary.replacing(#/^It /#, with: "The storage ").replacing(#/^Its /#, with: "The storage’s ")
-        return known.fix.isEmpty ? "\(said)." : "\(said). \(known.fix)"
+        return "\(fault(answer)). \(known.fix)".trimmingCharacters(in: .whitespaces)
     }
 }

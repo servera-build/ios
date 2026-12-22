@@ -44,7 +44,7 @@ private struct SetUpTwoStep: View {
     @State private var starting: Error?
     @State private var refused: Error?
 
-    private struct Setup: Decodable, Sendable { let account: String; let secret: String; let uri: String }
+    private struct Setup: Decodable, Sendable { let secret: String; let uri: String }
 
     /// A phone cannot scan its own screen: its authenticator app is opened with a link instead.
     private var showsKey: Bool {
@@ -69,21 +69,21 @@ private struct SetUpTwoStep: View {
                     } else {
                         Skeleton(width: 196, height: 196, radius: Corner.card)
                     }
-                    VStack(spacing: 10) {
+                    WantsLine("Code", setup == nil || code.count == 6 ? nil : "Enter the 6 digits of the app", alignment: .center) {
                         DigitsField(code: $code, wrong: refused != nil, focuses: setup != nil && !showsKey) { Task { try? await enable() } }
                             .disabled(setup == nil)
                         if let refused { Text(refused.localizedDescription).type(.caption).foregroundStyle(.danger).multilineTextAlignment(.center) }
                     }
-                    Button(showsKey ? "Show QR Code" : "Enter Key by Hand") { withAnimation(.panel) { byHand = !showsKey } }
-                        .buttonStyle(.pill(.ghost, .small))
-                        .disabled(setup == nil)
-                        .padding(.vertical, -8)
                 }
                 .frame(maxWidth: .infinity)
             }
         } footer: {
+            Button(showsKey ? "Show QR Code" : "Enter Key by Hand") { withAnimation(.panel) { byHand = !showsKey } }
+                .buttonStyle(.pill(.ghost))
+                .disabled(setup == nil)
+                .modifier(AsideButton())
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
-            if starting == nil { WorkButton("Turn On", .primary) { try await enable() }.disabled(code.count != 6).keyboardShortcut(.defaultAction) }
+            if starting == nil { WorkButton("Turn On", .primary) { try await enable() }.keyboardShortcut(.defaultAction) }
         }
         .modifier(Asking(proof: $proof))
         .task {
@@ -94,15 +94,21 @@ private struct SetUpTwoStep: View {
     }
 
     private func key(_ setup: Setup) -> some View {
-        VStack(spacing: 16) {
-            #if os(iOS)
-            if let link = URL(string: setup.uri) { Button("Open Authenticator App") { openURL(link) }.buttonStyle(.pill()) }
-            #endif
-            VStack(alignment: .leading, spacing: 8) {
-                CopyField(setup.secret)
-                Text("\(setup.account) · time-based, 6 digits").type(.caption).foregroundStyle(.fgMuted)
+        VStack(spacing: 20) {
+            // In groups that can be read and typed.
+            Text(Self.grouped(setup.secret)).type(.subtitle, mono: true).foregroundStyle(.fg).lineSpacing(8).multilineTextAlignment(.center).textSelection(.enabled).frame(maxWidth: 216)
+            VStack(spacing: 8) {
+                #if os(iOS)
+                if let link = URL(string: setup.uri) { Button("Open Authenticator App") { openURL(link) }.buttonStyle(.pill()) }
+                #endif
+                WorkButton("Copy Key", done: "Copied") { Clipboard.copy(setup.secret) }
             }
         }
+        .frame(minHeight: 196)
+    }
+
+    private static func grouped(_ secret: String) -> String {
+        stride(from: 0, to: secret.count, by: 4).map { String(secret.dropFirst($0).prefix(4)) }.joined(separator: " ")
     }
 
     private func start() async {
@@ -143,13 +149,12 @@ private struct ConfirmTwoStep: View {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton(turnsOff ? "Turn Off" : "Make New Codes", turnsOff ? .danger : .primary) { await run() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!identity.ready)
         }
     }
 
     private func run() async {
         failure = nil
-        let sent = Identity(password: identity.password, code: identity.code.trimmingCharacters(in: .whitespaces))
+        let sent = identity.trimmed
         do {
             if turnsOff {
                 try await session.client.send("POST", "/me/two-step/disable", body: sent)
@@ -185,8 +190,8 @@ private struct RecoveryCodes: View {
             .fileExporter(isPresented: $saving, document: TextFile(text: text), contentType: .plainText, defaultFilename: "servera-recovery-codes-\(host)") { _ in }
         } footer: {
             WorkButton("Copy", done: "Copied") { Clipboard.copy(text) }
-            Button("Save as File…") { saving = true }.dialogButton()
-            Button("I Saved Them") { dismiss() }.modifier(MainDialogButton())
+            Button("Download") { saving = true }.dialogButton()
+            Button("I Saved Them") { dismiss() }.modifier(MainDialogButton(leaves: true))
         }
     }
 }
@@ -198,6 +203,7 @@ struct DigitsField: View {
     var focuses = false
     let complete: () -> Void
     @FocusState private var focused: Bool
+    @Environment(\.asked) private var asked
 
     private static let count = 6
 
@@ -232,6 +238,7 @@ struct DigitsField: View {
         .frame(maxWidth: 336)
         .frame(height: 52)
         .onTapGesture { focused = true }
+        .modifier(TakesAsked(text: code, focused: $focused))
         .onAppear { if focuses { focused = true } }
         .onChange(of: focuses) { _, now in if now { focused = true } }
         .onChange(of: code) { old, new in

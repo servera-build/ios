@@ -1,42 +1,67 @@
 import SwiftUI
 
-/// Approves a `servera login`: the code is read off the terminal and typed here, never taken from a
-/// link, and the approval asks for Face ID.
+/// Allows a `servera login`, a person's or an agent's: the code is read off the terminal and typed
+/// here, never taken from a link, and saying yes asks for Face ID.
 struct ApproveSignInDialog: View {
     let approved: () async -> Void
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var code = ""
     @State private var found: Waiting?
+    /// What it is for, once chosen: before that, an agent is for its project and a person for everything.
+    @State private var picked: Bool?
     @State private var problem: String?
 
     /// What waits for an answer (`GET /cli/login-info`).
-    private struct Waiting: Decodable, Sendable {
+    struct Waiting: Decodable, Sendable {
+        struct Project: Decodable, Sendable { let id: UUID; let name: String }
+
         let approved: Bool
         let client: String
         let createdAt: Date
         let ip: String
         let userCode: String
-        var name: String { client.isEmpty ? "The CLI" : client }
+        let requestedFromHere: Bool?
+        /// The coding agent it says it runs under, and the project of the folder it was started in.
+        let agent: String?
+        let project: Project?
+
+        /// Which terminal asks: the agent in it, when it says so, and its computer.
+        var who: String {
+            guard let agent, !agent.isEmpty else { return client.isEmpty ? "The Servera CLI" : client }
+            return client.isEmpty ? agent : "\(agent) on \(client)"
+        }
+
+        var address: String { ip.isEmpty ? "Not known" : requestedFromHere.map { "\(ip), \($0 ? "this" : "another") network" } ?? ip }
     }
-    private struct Answer: Encodable, Sendable { let userCode: String; let approve: Bool }
+    private struct Answer: Encodable, Sendable { let userCode: String; let approve: Bool; let projectId: UUID? }
 
     var body: some View {
         if let found {
-            DialogFrame("Sign In \(found.name)?", text: "It will do what you can do, until you sign it out.") {
+            let me = session.user?.email ?? "you"
+            DialogFrame("Allow This Terminal?", text: found.project == nil ? "\(found.who) asks to do everything \(me) can." : "\(found.who) asks to sign in as \(me).") {
                 VStack(alignment: .leading, spacing: 20) {
-                    FactList([("Code", found.userCode), ("Address", found.ip), ("Asked", Format.ago(found.createdAt))])
-                    if let problem { Text(problem).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true) }
+                    if let project = found.project {
+                        VStack(spacing: 8) {
+                            Choice("My agent, on this project", text: "Only \(project.name), for 30 days", on: onlyProject(found)) { picked = true }
+                            Choice("Me, everywhere", text: "Everything you can do", on: !onlyProject(found)) { picked = false }
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("What is it for?")
+                    }
+                    FactList([("Code", found.userCode), ("Address", found.address), ("Requested", Format.ago(found.createdAt))])
+                    Text(problem ?? "Did someone send you this code? Do not allow it.").type(.caption).foregroundStyle(problem == nil ? .fgMuted : .danger)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } footer: {
-                WorkButton("Deny") { await answer(false, found) }
-                WorkButton("Approve", .primary) { await answer(true, found) }.keyboardShortcut(.defaultAction)
+                WorkButton("Don’t Allow") { await answer(false, found) }
+                WorkButton("Allow", .primary) { await answer(true, found) }.keyboardShortcut(.defaultAction)
             }
             .dialogStep()
         } else {
-            DialogFrame("Approve a Sign-In", text: "Type the code that servera login shows.") {
-                FormField("Code", error: problem) {
-                    Field("Code", text: $code, prompt: "XXXX-XXXX", mono: true, wrong: problem != nil, focusesFirst: true) { Task { await look() } }
+            DialogFrame("Sign In a Terminal", text: "Enter the code it shows.") {
+                FormField("Code", error: problem, wants: code.count == 9 ? nil : "Enter the whole code") {
+                    Field("Code", text: $code, prompt: "XXXX-XXXX", mono: true, wrong: problem != nil, focusesFirst: true)
                         .autocorrectionDisabled()
                         #if os(iOS)
                         .textInputAutocapitalization(.characters)
@@ -49,11 +74,13 @@ struct ApproveSignInDialog: View {
                 }
             } footer: {
                 Button("Cancel") { dismiss() }.dialogButton(leaves: true)
-                WorkButton("Continue", .primary) { await look() }.disabled(code.count != 9).keyboardShortcut(.defaultAction)
+                WorkButton("Continue", .primary) { await look() }.keyboardShortcut(.defaultAction)
             }
             .dialogStep()
         }
     }
+
+    private func onlyProject(_ waiting: Waiting) -> Bool { waiting.project != nil && picked ?? (waiting.agent?.isEmpty == false) }
 
     /// The code as the CLI prints it, however it is typed: upper case, a dash after four characters.
     static func neat(_ text: String) -> String {
@@ -62,28 +89,31 @@ struct ApproveSignInDialog: View {
     }
 
     private func look() async {
-        guard code.count == 9 else { return }
         do {
             let answer: Waiting = try await session.client.get("/cli/login-info", query: ["code": code])
-            if answer.approved { problem = "This code was already approved" } else {
+            if answer.approved { problem = "This terminal is signed in already." } else {
                 problem = nil
                 withAnimation(.panel) { found = answer }
             }
         } catch let error as APIError where error.status == 404 {
-            problem = "No sign-in waits for this code. It may have expired: run servera login again"
-        } catch { problem = error.localizedDescription }
+            problem = "This code is not right, or it has expired."
+        } catch { problem = Unread.why(error) }
     }
 
     private func answer(_ approve: Bool, _ waiting: Waiting) async {
-        if approve { guard await OwnerCheck.confirm("Sign in \(waiting.name)", asked: true) else { return } }
+        if approve { guard await OwnerCheck.confirm("Sign in \(waiting.who)", asked: true) else { return } }
         problem = nil
         do {
-            try await session.client.send("POST", "/cli/login/approve", body: Answer(userCode: waiting.userCode, approve: approve))
+            try await session.client.send("POST", "/cli/login/approve",
+                                          body: Answer(userCode: waiting.userCode, approve: approve, projectId: approve && onlyProject(waiting) ? waiting.project?.id : nil))
             dismiss()
             await approved()
         } catch let error as APIError where error.status == 404 {
-            problem = "This sign-in has expired, or was answered elsewhere"
-        } catch { problem = error.localizedDescription }
+            // It ran out while they were reading: a new one is asked for.
+            code = ""
+            withAnimation(.panel) { found = nil }
+            problem = "This code has expired. Enter a new one."
+        } catch { problem = Unread.why(error) }
     }
 }
 

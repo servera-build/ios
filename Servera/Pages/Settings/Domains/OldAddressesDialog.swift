@@ -27,17 +27,19 @@ struct OldAddressesDialog: View {
                 switch step {
                 case .list: list(both, two)
                 case .back:
-                    confirmed("Move back to \(one)?",
-                              "Every name made since the move goes back too. The addresses in use now keep answering until you retire them.",
+                    let passkeys = old.panel != domains.panel && (domains.passkeys ?? 0) > 0 ? " Passkeys made at \(domains.panel) stop working; those from \(old.panel) work again." : ""
+                    confirmed("Move Back to \(one)?",
+                              "Every name made since the move goes back too. The addresses in use now keep answering until you retire them.\(passkeys)",
                               action: "Move Back", path: "move-back", name: old.panel)
                 case .retire:
                     let left = pending
                     let them = two ? "them" : "it"
-                    confirmed("Retire \(two ? "the old addresses" : both)?",
+                    confirmed("Retire \(two ? "the Old Addresses" : both)?",
                               "\(both) \(two ? "stop" : "stops") answering for good\(left == 0 ? "" : ", and \(Format.plural(left, "thing that still uses \(them) breaks", "things that still use \(them) break"))"). This cannot be undone.",
                               action: "Retire", path: "retire", name: old.panel, danger: true)
                 }
             }
+            .takesOnePress(step)
             .transition(.opacity)
             .animation(.surface, value: step)
         }
@@ -51,7 +53,7 @@ struct OldAddressesDialog: View {
     }
 
     private func list(_ both: String, _ two: Bool) -> some View {
-        DialogFrame("Old addresses", text: "\(both) still \(two ? "answer" : "answers"), so nothing that uses \(two ? "them" : "it") breaks.\(again ? " Retire \(two ? "them" : "it") before you change the addresses again." : "")") {
+        DialogFrame("Old Addresses", text: "\(both) still \(two ? "answer" : "answers"), so nothing that uses \(two ? "them" : "it") breaks.\(again ? " Retire \(two ? "them" : "it") before you change the addresses again." : "")") {
             DialogList {
                 VStack(spacing: 0) {
                     ForEach(todo) { t in
@@ -71,7 +73,8 @@ struct OldAddressesDialog: View {
         DialogFrame(title, text: text) {
             VStack(alignment: .leading, spacing: 20) {
                 if danger {
-                    FormField("Type \(name) to confirm") { Field("Name", text: $typed, focusesFirst: true).addressWords() }
+                    let written = typed.trimmingCharacters(in: .whitespaces)
+                    FormField("Type \(name) to confirm", wants: written == name ? nil : written.isEmpty ? "Type the name" : "That is another name") { Field("Name", text: $typed, focusesFirst: true).addressWords() }
                 }
                 OwnerFields(proof: $proof, focuses: !danger)
                 RedLine(failure)
@@ -79,7 +82,6 @@ struct OldAddressesDialog: View {
         } footer: {
             Button("Back") { (step, proof, typed, failure) = (.list, OwnerProof(), "", nil) }.dialogButton()
             WorkButton(action, danger ? .danger : .primary) { await run(path, name) }
-                .disabled(proof.password.isEmpty || (danger && typed.trimmingCharacters(in: .whitespaces) != name))
         }
     }
 
