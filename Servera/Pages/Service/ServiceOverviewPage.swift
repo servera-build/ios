@@ -47,7 +47,7 @@ struct ServiceOverviewPage: View {
         let open = { route.open(service: item.id, at: ServicePlace(address: a.tab) ?? .overview, section: a.section, target: a.target) }
         if let gone = a.deleted, session.isWorkspaceAdmin {
             // What it misses comes back from here; everything else is mended where it is set.
-            Row(a.title, lead: Dot(.warning), note: a.detail) {
+            Row(a.title, lead: Dot(.warning), note: a.detail, whole: true) {
                 WorkButton("Put Back", .secondary, .small) {
                     await model.putBack(gone.id, name: gone.name, toasts: toasts)
                     await project.loadServices()
@@ -56,16 +56,16 @@ struct ServiceOverviewPage: View {
         } else if a.kind == "port", session.canDeploy, let port = a.ports?.first, item.domains?.contains(where: { $0.targetPort == nil }) == true {
             // Nothing takes the requests it gets, and it listens somewhere else: one press sends them there.
             // Its button says where; of several, all are told.
-            Row(a.title, lead: Dot(.warning), note: a.ports?.count == 1 ? nil : a.detail) {
+            Row(a.title, lead: Dot(.warning), note: a.ports?.count == 1 ? nil : a.detail, whole: true) {
                 WorkButton("Use Port \(port)", .secondary, .small) { try await project.use(port: port, for: item, deploys: item.pending == 0, route: route) }
             }
         } else if a.tab == "variables", !session.canDeploy {
             // A viewer has no variables to be taken to.
-            Row(a.title, lead: Dot(.warning), note: a.detail)
+            Row(a.title, lead: Dot(.warning), note: a.detail, whole: true)
         } else if a.idea == true {
             Row(a.title, note: a.detail, value: a.place, action: open)
         } else {
-            Row(a.title, lead: Dot(.warning), note: a.detail, value: a.place, action: open)
+            Row(a.title, lead: Dot(.warning), note: a.detail, value: a.place, whole: true, action: open)
         }
     }
 }
@@ -271,10 +271,7 @@ struct ServiceReach: View {
                         VStack(alignment: .leading, spacing: 2) {
                             if domain.openable, let url = domain.url(project.installation) {
                                 Button { openURL(url) } label: {
-                                    HStack(spacing: 4) {
-                                        HostName(domain.shown)
-                                        Icon(.arrowUpRight, size: 16).foregroundStyle(.fgSubtle)
-                                    }
+                                    HostName(domain.shown, opens: true)
                                 }
                                 .buttonStyle(AddressStyle())
                                 .accessibilityLabel(domain.shown)
@@ -285,8 +282,6 @@ struct ServiceReach: View {
                             if under { state }
                         }
                         .multilineTextAlignment(.leading)
-                        .lineLimit(large ? 4 : 1)
-                        .truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         if !under { state }
                         CopyButton(domain.localHostname == nil ? domain.hostname : domain.url(project.installation)?.absoluteString ?? domain.shown,
@@ -294,28 +289,33 @@ struct ServiceReach: View {
                             .padding(.trailing, -10)
                     }
                     .padding(.horizontal, 20)
-                    .padding(.vertical, under ? 10 : 0)
+                    .padding(.vertical, 10)
                     .frame(minHeight: Size.row)
                 }
                 if domains.count > 3, !all { ActionRow("Show \(domains.count - 3) More") { withAnimation(.surface) { all = true } } }
                 if let signIn = item.signIn, session.canDeploy { signInRow(signIn, at: domains.primary) }
                 ForEach(proxies) { proxy in
-                    Row("\(proxy.domain):\(String(proxy.publicPort))") {
+                    let address = "\(proxy.domain):\(proxy.publicPort)"
+                    HStack(spacing: 16) {
+                        HostName(address).type(.body, .medium).foregroundStyle(.fg).frame(maxWidth: .infinity, alignment: .leading)
                         HStack(spacing: 6) {
                             Icon(.arrowRight, size: 14).foregroundStyle(.fgSubtle)
                             Text(String(proxy.applicationPort)).type(.body).monospacedDigit().foregroundStyle(.fgMuted)
-                            CopyButton("\(proxy.domain):\(proxy.publicPort)").padding(.trailing, -10)
+                            CopyButton(address).padding(.trailing, -10)
                         }
+                        .fixedSize()
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: Size.row)
                 }
                 if !open {
                     let host = "\(item.service.slug ?? item.service.name).servera.internal" + (item.config?.networking?.port.map { ":\($0)" } ?? "")
                     let generates = item.service.kind == "app" && session.canDeploy
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 16) {
-                            // An address is one word: its middle can go, its port cannot.
                             VStack(alignment: .leading, spacing: 2) {
-                                HostName(host).type(.body, .medium).foregroundStyle(.fg).lineLimit(large ? 4 : 1).truncationMode(.middle)
+                                HostName(host).type(.body, .medium).foregroundStyle(.fg)
                                 if under { Text("Private").type(.caption).foregroundStyle(.fgMuted) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -325,7 +325,7 @@ struct ServiceReach: View {
                                 CopyButton(host).padding(.trailing, -10)
                             }
                         }
-                        .padding(.vertical, under ? 10 : 0)
+                        .padding(.vertical, 10)
                         .frame(minHeight: Size.row)
                         if !wide, generates { WorkButton("Generate Domain", .secondary, .small) { try await generate() }.padding(.bottom, 16) }
                     }

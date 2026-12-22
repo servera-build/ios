@@ -182,7 +182,8 @@ private struct Addresses: View {
         var body: some View {
             let state = domain.condition, url = domain.isWildcard ? nil : settings.project.installation.url(domain.hostname, localHostname: domain.localHostname)
             let until = domain.dns?.certExpiresAt.map { ", certificate until \(Format.date($0))" } ?? ""
-            AddressLine(name: domain.shown, dot: Dot(state.tone, busy: state.busy, label: state.label + until),
+            // A local one works, as its name says: grey would mean that nobody can tell.
+            AddressLine(name: domain.shown, dot: domain.state == "local" ? nil : Dot(state.tone, busy: state.busy, label: state.label + until),
                         state: domain.isOff || domain.state == "unchecked" ? state : nil, facts: domain.facts, open: url.map { url in { openURL(url) } }) {
                 if domain.isOff {
                     Button(domain.toMake && domain.records?.isEmpty == false ? "Set Up" : "Details") { ask(.details(domain.id)) }.buttonStyle(.pill(.secondary, .small))
@@ -227,7 +228,8 @@ private struct Addresses: View {
 /// One address: how it is, its name, what is unusual about it, and what can be done with it.
 private struct AddressLine<Trail: View>: View {
     let name: String
-    let dot: Dot
+    /// Without one its place stays, and the names stay in line.
+    let dot: Dot?
     var state: (label: String, tone: Tone, busy: Bool)?
     let facts: String
     var open: (() -> Void)?
@@ -242,7 +244,7 @@ private struct AddressLine<Trail: View>: View {
         let stacks = type.isAccessibilitySize && state != nil
         (stacks ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 16))) {
             HStack(spacing: 16) {
-                dot.frame(width: 20).help(dot.label ?? "")
+                ZStack { dot }.frame(width: 20).help(dot?.label ?? "")
                 VStack(alignment: .leading, spacing: 2) {
                     Group {
                         if let open {
@@ -251,9 +253,6 @@ private struct AddressLine<Trail: View>: View {
                             HostName(name).type(.body, .medium).foregroundStyle(.fg)
                         }
                     }
-                    // Its dialog has all of a very long one.
-                    .lineLimit(type.isAccessibilitySize ? nil : 3)
-                    .truncationMode(.middle)
                     if let state {
                         (Text(state.label).foregroundStyle(state.tone == .neutral ? .fgMuted : state.tone.ink) + Text(under ? " · \(facts)" : "").foregroundStyle(.fgMuted)).type(.caption)
                     } else if under {
@@ -309,7 +308,7 @@ private struct AddDomain: View {
         if let added {
             DomainDetails(id: added)
         } else {
-            SettingForm("Add Custom Domain", submit: "Add", ready: !hostname.isEmpty, wrong: check(text) != nil || checkPort(port) != nil) {
+            SettingForm("Add Custom Domain", submit: "Add") {
                 // One that was typed at its end belongs there too.
                 let typed = SettingCheck.hasScheme(text) ? nil : SettingCheck.address(text).port, port = port.isEmpty ? typed ?? "" : port
                 let body = JSONValue.object(["hostname": .string(hostname), "targetPort": .number(Double(port))]), domain: ServiceDomain
@@ -342,8 +341,7 @@ private struct AddPort: View {
 
     var body: some View {
         let check = SettingCheck.whole(1...65535)
-        SettingForm("Add TCP Proxy", text: "For what does not speak HTTP. It gets a port of its own on the internet, open to everyone.", submit: "Add",
-                    ready: !port.isEmpty, wrong: check(port) != nil) {
+        SettingForm("Add TCP Proxy", text: "For what does not speak HTTP. It gets a port of its own on the internet, open to everyone.", submit: "Add") {
             addresses.put(try await settings.client.call("POST", "\(settings.path)/tcp-proxies", query: settings.query,
                                                          body: JSONValue.object(["applicationPort": .number(Double(port))])) as ServicePort)
             dismiss()
@@ -389,7 +387,7 @@ private struct RateLimitDialog: View {
 
     var body: some View {
         let check = SettingCheck.whole(1...1_000_000)
-        SettingForm("Rate Limit", text: "What one visitor may ask of \(domain.shown). More is answered with 429.", ready: !requests.isEmpty, wrong: check(requests) != nil,
+        SettingForm("Rate Limit", text: "What one visitor may ask of \(domain.shown). More is answered with 429.",
                     removal: domain.rateLimit == nil ? nil : ("Remove Limit", { try await set(0, 0) })) {
             try await set(Int(requests) ?? 0, per)
         } fields: {

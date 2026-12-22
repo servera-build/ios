@@ -28,7 +28,7 @@ struct DomainDetails: View {
         let make = domain.toMake || domain.state == "unchecked" && domain.kind == "custom"
         let byServera = make && domain.cloudflare != nil
         let byCloudflare = make && domain.cloudflare == nil && !(domain.cloudflareZone ?? "").isEmpty && settings.isAdmin
-        return DialogFrame(HostName.breaking(domain.shown)) {
+        return DialogFrame(domain.shown.breaking) {
             VStack(alignment: .leading, spacing: 20) {
                 let word = HStack(spacing: 10) {
                     Dot(state.tone, busy: state.busy)
@@ -85,7 +85,7 @@ struct DomainDetails: View {
             words.append("Its record was set up through Cloudflare \(Format.ago(cloudflare.appliedAt))\(cloudflare.isProxied ? ", proxied" : "").")
         }
         words.removeAll(where: \.isEmpty)
-        var text = AttributedString(words.joined(separator: " ").replacing(domain.shown, with: HostName.breaking(domain.shown)))
+        var text = AttributedString(words.joined(separator: " ").replacing(domain.shown, with: domain.shown.breaking))
         if unknown, settings.session.isAdmin {
             var link = AttributedString("Tell It")
             link.link = URL(string: "https://github.com/servera-build/servera/blob/main/docs/guides/domains.md#the-record-to-create")

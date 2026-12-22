@@ -221,60 +221,34 @@ private struct ServerWrong: View {
         if away && (named || meanwhile != nil) || paused || !found.isEmpty {
             Pane {
                 if away {
-                    WrongRow(tone: named ? .danger : nil, title: named ? now.word ?? "Offline" : meanwhile ?? "Offline", note: named ? meanwhile : nil) {
-                        if waits { Button("Move Services…", action: move).buttonStyle(.pill(.secondary, .small)) }
-                    }
+                    // Without its name its dot stands elsewhere already.
+                    if named { Row(now.word ?? "Offline", lead: Dot(.danger), note: meanwhile, whole: true) { if waits { elsewhere } } }
+                    else { Row(meanwhile ?? "Offline", whole: true) { if waits { elsewhere } } }
                 }
                 ForEach(found) { trouble in
-                    WrongRow(tone: trouble.tone, title: trouble.title, note: trouble.detail) { mend(trouble) }
+                    Row(trouble.title, lead: Dot(trouble.tone), note: trouble.detail, whole: true) { mend(trouble) }
                 }
                 if paused {
-                    WrongRow(tone: .neutral, title: "Takes no new services") { WorkButton("Take New Services", .secondary, .small, action: take) }
+                    Row("Takes no new services", lead: Dot(.neutral), whole: true) { WorkButton("Take New Services", .secondary, .small, action: take) }
                 }
             }
         }
     }
+
+    private var elsewhere: some View { Button("Move Services…", action: move).buttonStyle(.pill(.secondary, .small)) }
 
     @ViewBuilder
     private func mend(_ trouble: ServerTrouble) -> some View {
         switch trouble.kind {
         case .disk, .diskSoon: FreeButton(node: node, working: freeing, free: free)
         case .version: Button("Update…") { route.open(settings: .updates) }.buttonStyle(.pill(.secondary, .small))
-        case .failingDisk, .raid: if canMove { Button("Move Services…", action: move).buttonStyle(.pill(.secondary, .small)) }
+        case .failingDisk, .raid: if canMove { elsewhere }
         case .mesh, .memory: EmptyView()
         }
     }
 }
 
 /// One thing that is wrong, read to its end; on a phone its button stands under it.
-private struct WrongRow<Action: View>: View {
-    /// Without one its dot stands elsewhere already.
-    var tone: Tone?
-    let title: String
-    var note: String?
-    @ViewBuilder let action: Action
-    @Environment(\.isWide) private var wide
-
-    var body: some View {
-        let layout = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-        HStack(spacing: 16) {
-            if let tone { Dot(tone) }
-            layout {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).type(.body, .medium).foregroundStyle(.fg)
-                    if let note { Text(note).type(.caption).foregroundStyle(.fgMuted) }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                action
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .frame(minHeight: Size.row)
-    }
-}
-
 private struct FreeButton: View {
     let node: ServerNode
     let working: Bool
