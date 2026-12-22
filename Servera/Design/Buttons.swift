@@ -126,6 +126,7 @@ struct WorkButton: View {
     let action: () async throws -> Void
     @State private var working = false
     @State private var finished = false
+    @State private var latest = Latest()
     @Environment(Toasts.self) private var toasts: Toasts?
     @Environment(\.fillsActions) private var fills
     @Environment(\.returns) private var returns
@@ -143,7 +144,12 @@ struct WorkButton: View {
         self.action = action
     }
 
+    /// What it does as it is drawn now. A key that stands for it may call the button as it was first
+    /// drawn, with the values of then.
+    private final class Latest { var action: (() async throws -> Void)? }
+
     var body: some View {
+        let _ = latest.action = action
         Button(action: press) {
             HStack(spacing: scale == .small ? 6 : 8) {
                 if working { Spinner(size: 14) } else if finished { DrawnCheck(size: 14) } else if let icon { Icon(icon, size: 16) }
@@ -163,7 +169,7 @@ struct WorkButton: View {
         working = true
         Task {
             do {
-                try await action()
+                try await (latest.action ?? action)()
                 working = false
                 if done != nil {
                     withAnimation(.surface) { finished = true }
