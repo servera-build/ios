@@ -48,9 +48,13 @@ hand. It has no ground of its own; what scrolls under it fades out.
   buttons stand in line with it, and full screen works as in any app.
 - **On a phone** the places float at the foot in one pill of glass, where the thumb is. The logo
   stands at the root only; everywhere else an arrow stands in its place.
-  A terminal has no pill: it would lie on the last lines and on the keys.
+  A terminal has no pill: it would lie on the last lines and on the keys. Where the words do not fit,
+  they scroll and fade at the edge, and the place in view is always there.
 - Where a window is narrower than `Size.roomy`, an arrow stands for the names above the open one and the
-  state is a dot with its count.
+  state is a dot with its count. An environment that is not the usual one then stands under the
+  service's name.
+- What is short of room gives it up in this order: a menu's arrow, the end of a name's middle, the
+  places. Search, **+**, the state and the person always stay. A viewer has no **+**.
 - Menus are the system's own, with words and no icons.
 - The list behind the state, and Search, lie over the page on a wide window
   (`FloatLayer`) and are sheets on a phone. Behind Search and Add the page steps back (`dims`); a Mac's
@@ -63,8 +67,8 @@ hand. It has no ground of its own; what scrolls under it fades out.
 
 ## Pages
 
-A page is a column in the middle: 720 points where it is read or set, 1,120 where cards or charts
-stand side by side, the whole window for lines and tables. It has no title: the bar names it.
+A page is a column in the middle: 656 points where it is read or set, 1,056 where cards or charts
+stand side by side (the dashboard's 720 and 1,120 less their margins), the whole window for lines and tables. It has no title: the bar names it.
 
 | Part | For |
 |---|---|
@@ -76,11 +80,18 @@ stand side by side, the whole window for lines and tables. It has no title: the 
 | `Closer` | A page one step closer than the one it covers: a deployment, a terminal |
 | `StateHead` | How something is, large, what else there is to know, and what to do. In one line where it fits, under each other where not |
 | `EmptyState`, `PageError`, `SkeletonRows`, `Loaded` | Nothing yet, could not be read, on its way. `PageError` says what the server gave as the reason, and "Servera did not answer" only when nobody did (`Unread`) |
-| `.dialog`, `.confirm` | A question or a form over the page: a sheet with the dashboard's inside |
+| `.dialog`, `.confirm` | A question or a form over the page: a sheet with the dashboard's inside, as high as what it says |
 | `Field`, `SwitchRow`, `Segmented`, `Choice`, `PickerButton` | Controls |
 | `Trend` | One figure and its line |
 | `TimeChart` | One or several figures over time, with a reading under the pointer or a held finger. `bare`: one line from edge to edge of its pane, with only its height and its ends named, as a volume has it |
 | `LogView` | Lines of a log: it follows the newest, stays where someone reads, and scrolls thousands |
+
+**A dialog has one way out.** A footer with Cancel has no X (`.dialogButton(leaves: true)` says that a
+button closes it); one without has the X. Escape closes both. What went wrong is a line over its buttons
+(`DialogNotes`), never a note over its fields, and it is gone with the next try.
+
+**The largest text.** On a phone buttons as wide as the dialog grow with it, up to three lines. The bar
+and round buttons keep their height.
 
 Never a pane in a pane, a border around a pane, an icon on a tinted tile, or a sentence that explains
 what the title says.
@@ -123,6 +134,8 @@ first question to the last. It stands in four places, on what its host gives it:
   typed. `AddModel` moves, `AddViews` words, `AddCreate` makes and deploys and opens what it made.
 - **By keys** without leaving the field: arrows, ⌘ with an arrow, Page Up and Down, Return, Delete in
   an empty field and Escape go back.
+- **What was begun stays** when a phone is folded or turned, or a window becomes narrow: the page and
+  the sheet are two views of one `AddModel`, which the `Route` keeps until the place is left.
 - **On a phone** the keyboard comes when the field is touched, or where something has to be written.
   A link on the pasteboard is offered with the system's paste button; the app reads nothing unasked.
 
@@ -178,6 +191,10 @@ What was saved and not deployed is one pill at the foot, on the map and in a ser
 **Review**, **Deploy** (⇧↵). On a phone it stands over the places. Review lists every change by
 service: what runs now and what will, who made it, and a way to put it back. A service can be left out
 of the deploy, and the deploy given a note.
+
+There is one pill at a time. A page with changes of its own at the foot (rows of a table) says so with
+`OwnFoot`, and the deploy waits until they are saved. Services that Sync copied and that never ran are a
+pill too, "Not deployed yet": the server has no change to count for them.
 
 ## Actions
 
