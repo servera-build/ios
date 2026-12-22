@@ -58,7 +58,7 @@ struct DomainsPane: View {
                 case .panel, .base: AddressDialog(domains: d, base: ask == .base, changed: changed)
                 case .publish(let publishing): PublishDialog(publishing) { await load() }
                 case .stop:
-                    QuestionFrame("Stop Publishing?", text: "Your apps and the dashboard open on this computer only again, at the addresses they had. Servera removes their DNS records and the tunnel at Cloudflare.",
+                    QuestionFrame("Stop Publishing?", text: "Your apps and the dashboard open on this computer only again. What Servera made at Cloudflare is removed.",
                                   action: "Stop Publishing") {
                         try await session.client.post("/settings/publish/stop")
                         await session.load()
