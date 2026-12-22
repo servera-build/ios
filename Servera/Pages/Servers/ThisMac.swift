@@ -25,7 +25,7 @@ struct ThisMac: View {
                         }
                     }
                 } else if let status, status.mode != .installation, status.phase != .none, status.serves(model.installation) {
-                    Pane { line(status) }
+                    Pane { if left(status, ServersModel.of(model.installation)) { goneLine } else { line(status) } }
                 }
             }
         }
@@ -41,6 +41,12 @@ struct ThisMac: View {
                 let moving = [.creating, .starting, .joining, .stopping, .removing].contains(host.status?.phase ?? .none)
                 try? await Task.sleep(for: .seconds(moving ? 1 : 5))
             }
+        }
+    }
+
+    private var goneLine: some View {
+        Row("This Mac", lead: Dot(.neutral), note: "Not a server here any more. What it ran is still on this Mac.") {
+            Button("Remove…") { removing = true }.buttonStyle(.pill(.secondary, .small))
         }
     }
 
@@ -89,6 +95,13 @@ struct ThisMac: View {
     }
 }
 
+/// It was taken off the installation's list, there or on another device, and is still set up here.
+@MainActor
+private func left(_ status: HostStatus, _ servers: ServersModel) -> Bool {
+    guard let list = servers.list, let id = status.nodeID, [.running, .stopped].contains(status.phase) || (status.phase == .failed && status.joined) else { return false }
+    return !list.contains { $0.id == id }
+}
+
 /// What the VM may take of this Mac, and the one button; or why this Mac cannot be a server here.
 struct ThisMacForm: View {
     let servers: ServersModel
@@ -113,6 +126,10 @@ struct ThisMacForm: View {
                 }
             } else if let status = host.status, status.phase != .none, !status.serves(servers.installation) {
                 taken("This Mac is a server of \(URL(string: status.installationURL ?? "")?.host() ?? "another Servera").") {
+                    Button("Remove…") { removing = true }.dialogButton()
+                }
+            } else if let status = host.status, left(status, servers) {
+                taken("This Mac was a server here before. Remove what is left of it first.") {
                     Button("Remove…") { removing = true }.dialogButton()
                 }
             } else if let status = host.status, ![.none, .failed].contains(status.phase) || status.joined {
@@ -209,7 +226,7 @@ struct ThisMacForm: View {
     }
 }
 
-private extension HostStatus {
+extension HostStatus {
     /// It is a server of this installation, not of another.
     func serves(_ installation: Installation) -> Bool {
         guard let installationURL else { return true }
@@ -217,7 +234,7 @@ private extension HostStatus {
     }
 }
 
-private extension HostClient {
+extension HostClient {
     /// The server leaves the installation first: one that still runs services or holds volumes cannot,
     /// and then its VM stays too.
     func leave(_ servers: ServersModel?) async throws {

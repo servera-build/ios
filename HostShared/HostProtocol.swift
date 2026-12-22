@@ -141,6 +141,13 @@ struct HostStatus: Codable, Sendable, Equatable {
 
     init() {}
 
+    /// The installation elsewhere this Mac is a server of, as people name it: also one that has taken
+    /// this Mac off its list meanwhile, which the helper is not told.
+    var elsewhere: String? {
+        guard mode == .node, phase != .none, phase != .removing else { return nil }
+        return installationURL.flatMap { URL(string: $0)?.host() } ?? "another Servera"
+    }
+
     /// Every field may be missing: the app and a helper of another version (one still running while
     /// the app updates) read each other's, and the helper its older saved state.
     init(from decoder: Decoder) throws {

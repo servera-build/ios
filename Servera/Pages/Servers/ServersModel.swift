@@ -129,6 +129,12 @@ final class ServersModel {
         changes += 1
         withAnimation(.panel) { list?.removeAll { $0.id == node.id } }
         contents[node.id] = nil
+        #if os(macOS)
+        // This Mac itself: nothing of it stays behind. Its row says how far that is.
+        let host = HostClient.shared
+        await host.refresh()
+        if host.status?.mode == .node, host.status?.nodeID == node.id { Task { try? await host.leave(nil) } }
+        #endif
     }
 
     /// Removes at once what Servera removes by itself in time: old images, and volumes nobody can put

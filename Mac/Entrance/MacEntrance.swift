@@ -19,6 +19,7 @@ struct WelcomeView: View {
     @State private var form = MacDoor()
     @State private var size = CGSize.zero
     @State private var pasteFailed = false
+    @State private var freeing = false
     /// How tall the page in the hollow is, and how tall it is with nothing wrong on it.
     @State private var tall: CGFloat = 0
     @State private var calm: CGFloat = 0
@@ -40,6 +41,7 @@ struct WelcomeView: View {
         if stage == .signIn { return form.page(.signIn) }
         if home.isRemoving { return .removing }
         if home.needsApproval { return .approve }
+        if stage == .thisMac, home.elsewhere != nil { return .taken }
         if home.settingUp, !home.dismissed { return .settingUp }
         if home.stopped, !home.dismissed { return .stopped }
         // Made but not connected: the app was closed before the account, or signed out.
@@ -134,6 +136,7 @@ struct WelcomeView: View {
                     case .account: account(plan)
                     case .approve: approve(plan)
                     case .waiting: waiting(plan)
+                    case .taken: taken(plan)
                     case .removing:
                         VStack(spacing: 24) {
                             StageTitle("Removing Servera", size: plan.title).rise(0)
@@ -250,6 +253,30 @@ struct WelcomeView: View {
                 .rise(2)
             BackWord { leave() }.padding(.top, 14).rise(3)
         }
+    }
+
+    /// It serves another installation, or did: one that was only taken off that one's list is still here.
+    private func taken(_ plan: MacStagePlan) -> some View {
+        VStack(spacing: 0) {
+            StageTitle("This Mac is in use", size: plan.title).fixedSize().accessibilityAddTraits(.isHeader).rise(0)
+            Text("It is a server of \(elsewhere).").type(.subtitle).foregroundStyle(.fgMuted).multilineTextAlignment(.center).padding(.top, 10).rise(1)
+            Button("Remove It…") { freeing = true }
+                .buttonStyle(.pill(.primary, .tall))
+                .keyboardShortcut(.defaultAction)
+                .padding(.top, 28)
+                .rise(2)
+                .confirm("Stop serving \(elsewhere)?", isPresented: $freeing,
+                         text: "What it runs on this Mac stops, and the data here is deleted. This cannot be undone.",
+                         action: "Remove", typing: "This Mac") { try await home.leaveElsewhere() }
+            BackWord { leave() }.padding(.top, 14).rise(3)
+        }
+    }
+
+    private var elsewhere: String {
+        #if DEBUG
+        if let staged = run.staged { return staged.reason }
+        #endif
+        return home.elsewhere ?? "another Servera"
     }
 
     /// This Mac's Servera is on its way, or stands still, before its account can be made or signed in to.

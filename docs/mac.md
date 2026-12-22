@@ -109,6 +109,11 @@ the main repository). A Mac is either this or a server of another installation, 
   installer run inside with `--private`, the dashboard answering. Each step looks whether it is done
   before doing it, so a helper that was killed goes on when launchd starts it again.
   `Host/HostDownload.swift` downloads with ranges and continues a part file.
+- Removing the server on the installation's dashboard does not reach this Mac: the helper keeps the VM
+  and the installation's address. Whoever then wants another Servera here gets out of it in the app:
+  **Use This Mac** in the entrance says whose server it is and removes it (typed, since its data goes),
+  the page of servers shows it as "Not a server here any more", and removing this Mac on that page
+  deletes the VM as well.
 - A mark beside the VM's disk says that it holds an installation. Only **Remove** deletes such a VM;
   losing `state.json` does not.
 - The dashboard and the apps are forwarded to two free ports of the Mac's loopback, from 4081 and

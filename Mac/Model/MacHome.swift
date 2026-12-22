@@ -39,11 +39,14 @@ final class MacHome {
     var exists: Bool { status?.mode == .installation && status?.phase != HostStatus.Phase.none }
     var running: Bool { exists && status?.installed == true && status?.phase == .running }
     var paired: Installation? { model?.installations.first { $0.local != nil } }
+    /// The installation elsewhere this Mac is a server of, by its address. The helper keeps that until
+    /// it is removed here: a dashboard takes the server off its list and cannot reach this Mac.
+    var elsewhere: String? { status?.elsewhere }
 
     /// Setting up needs the person's OK in Login Items first.
     var needsApproval: Bool { asked && host.agent == .requiresApproval }
     /// The helper is deleting it.
-    var isRemoving: Bool { exists && status?.phase == .removing }
+    var isRemoving: Bool { status?.phase == .removing }
     var settingUp: Bool {
         guard failure == nil else { return false }
         if asked || connecting { return true }
@@ -156,6 +159,12 @@ final class MacHome {
         return nil
     }
 
+    /// Ends serving another installation, whatever that one still thinks: its VM goes, and this Mac is free.
+    func leaveElsewhere() async throws {
+        try await host.leave(nil)
+        poke()
+    }
+
     /// Remove was asked for and the helper is still registered. Kept, for an app that is closed while
     /// the helper deletes: the next start finishes what is left.
     @ObservationIgnored private var removing: Bool {
@@ -236,9 +245,11 @@ final class MacHome {
             try? await Task.sleep(for: .seconds(1))
             return register()
         }
-        if status.mode == .node, status.phase != .none {
-            let other = status.installationURL.flatMap { URL(string: $0)?.host() } ?? "another installation"
-            return stop("This Mac is already a server of \(other). Remove it there first, on the Servers page.")
+        // The entrance says so, with the way out of it.
+        if status.elsewhere != nil {
+            asked = false
+            account = nil
+            return
         }
         if status.mode == .installation, status.installed || status.phase == .installing {
             asked = false

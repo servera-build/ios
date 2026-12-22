@@ -35,7 +35,7 @@ enum MacSetupStep: Int, CaseIterable, Comparable {
 @MainActor
 @Observable
 final class MacFirstRun {
-    enum Page: Equatable { case choose, signIn, code, recovery, lockedOut, account, accountOnThisMac, waiting, approve, settingUp, stopped, removing }
+    enum Page: Equatable { case choose, signIn, code, recovery, lockedOut, account, accountOnThisMac, waiting, taken, approve, settingUp, stopped, removing }
 
     let stage = MacStage()
     /// The entrance is over the window, and the window's own page is under it.
@@ -244,6 +244,7 @@ extension MacFirstRun {
         case "starting": words(.waiting)
         case "off": words(.waiting, .form, "Linux did not start: the disk is full.")
         case "removing": words(.removing)
+        case "taken": words(.taken, .form, "servera.example.com")
         case "download":
             making(.download)
             part = (number ?? 42) / 100
