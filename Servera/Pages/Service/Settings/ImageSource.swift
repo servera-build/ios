@@ -96,7 +96,7 @@ struct ImageUpdateSetting: View {
                 if settings.canEdit {
                     WorkButton("Update", .secondary, .small) {
                         if settings.isDatabase { asking = true } else {
-                            do { try await apply(); problem = nil } catch { problem = error.localizedDescription }
+                            do { try await apply(); problem = nil } catch { problem = error.said }
                         }
                     }
                 }

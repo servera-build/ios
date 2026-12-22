@@ -103,7 +103,7 @@ struct DomainDetails: View {
 
     private func check() async {
         do { try await addresses.change(id, "POST", "/check"); failure = nil } catch is CancellationError {
-        } catch { failure = error.localizedDescription }
+        } catch { failure = error.said }
     }
 
     private func watch() async {
@@ -126,7 +126,7 @@ struct DomainDetails: View {
             let plan: CloudflarePlan = try await settings.client.get("/domains/\(id.uuidString)/cloudflare")
             failure = plan.done ? "The records in Cloudflare already lead here." : nil
             withAnimation(.panel) { self.plan = plan }
-        } catch { failure = error.localizedDescription }
+        } catch { failure = error.said }
     }
 }
 
@@ -223,7 +223,7 @@ private struct ApplyPlan: View {
             Button("Back", action: back).dialogButton()
             WorkButton("Apply", .primary) {
                 do { try await addresses.change(domain, "POST", "/cloudflare", .object(["hash": .string(plan.hash)])); back() } catch {
-                    failure = error.localizedDescription
+                    failure = error.said
                     if (error as? APIError)?.status == 409 { await again() }
                 }
             }

@@ -124,6 +124,7 @@ private struct Addresses: View {
                     }
                     .foregroundStyle(.fgMuted)
                     .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
                     .frame(minHeight: Size.row)
                     .contentShape(.rect)
                 }

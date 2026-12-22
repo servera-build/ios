@@ -170,7 +170,7 @@ private struct ScaleMove: View {
                 // Nothing is deployed that could show where it went.
                 if !deployed { toasts.show("\(settings.name) will run on \(server.name)") }
                 await settings.project.loadServices()
-            } catch { refused(error.localizedDescription) }
+            } catch { refused(error.said) }
             dismiss()
         }
     }

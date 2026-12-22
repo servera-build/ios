@@ -113,7 +113,7 @@ private struct RepositorySetting: View {
                     do {
                         try await settings.save { $0["source.repo"] = .text(chosen); $0["source.branch"] = .text(branch ?? "") }
                         problem = nil
-                    } catch { problem = error.localizedDescription }
+                    } catch { problem = error.said }
                 }
             }
         }
@@ -151,7 +151,7 @@ private struct BranchSetting: View {
             SettingRow("Branch", waiting: settings.waiting("source.branch"), problem: problem, stacks: true) {
                 BranchField(repo: SvcRepo.name(settings["source.repo"].string), value: branch) { next in
                     Task {
-                        do { try await settings.save("source.branch", .text(next)); problem = nil } catch { problem = error.localizedDescription }
+                        do { try await settings.save("source.branch", .text(next)); problem = nil } catch { problem = error.said }
                     }
                 }
             }
@@ -209,7 +209,7 @@ private struct BuilderRow: View {
     var body: some View {
         ChoiceRow(title: "Builder", waiting: settings.waiting("build.builder"), problem: problem, value: value, options: options) { next in
             Task {
-                do { try await settings.save("build.builder", .text(next == "automatic" ? "" : next)); problem = nil } catch { problem = error.localizedDescription }
+                do { try await settings.save("build.builder", .text(next == "automatic" ? "" : next)); problem = nil } catch { problem = error.said }
             }
         }
         .anchored("build.builder")
@@ -264,7 +264,7 @@ private struct RuntimeSetting: View {
         SettingRow("Runtime", waiting: settings.waiting("source.runtimeVersion"), problem: problem, value: "\(runtime?.name ?? key.capitalized) \(own(version))") {
             if settings.canEdit, let runtime, !version.isEmpty, runtime.version != version {
                 WorkButton("Use \(own(runtime.version))", .secondary, .small) {
-                    do { try await settings.save("source.runtimeVersion", .string(runtime.version)); problem = nil } catch { problem = error.localizedDescription }
+                    do { try await settings.save("source.runtimeVersion", .string(runtime.version)); problem = nil } catch { problem = error.said }
                 }
             }
         }

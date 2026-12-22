@@ -382,7 +382,7 @@ private extension QuestionFrame {
         withAnimation(.panel) { failure = nil }
         do { try await perform() } catch {
             guard !(error is CancellationError) else { throw error }
-            withAnimation(.panel) { failure = error.localizedDescription }
+            withAnimation(.panel) { failure = error.said }
             throw CancellationError()
         }
     }

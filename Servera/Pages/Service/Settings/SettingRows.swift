@@ -413,7 +413,7 @@ struct SettingField: View {
                 withAnimation(.surface) { saved = false }
             } catch {
                 saving = nil
-                if presence.here { problem = error.localizedDescription } else { toasts.fail("\(settings.name): \(error.localizedDescription)") }
+                if presence.here { problem = error.said } else { toasts.fail("\(settings.name): \(error.localizedDescription)") }
             }
         }
     }
@@ -546,7 +546,7 @@ struct SwitchControlRow: View {
                 Toggle(title, isOn: Binding(get: { on }, set: { now in
                     next = now
                     Task {
-                        do { try await save(now); problem = nil } catch { problem = error.localizedDescription }
+                        do { try await save(now); problem = nil } catch { problem = error.said }
                         next = nil
                     }
                 }))
@@ -639,7 +639,7 @@ struct SavedChoiceRow: View {
     var body: some View {
         ChoiceRow(title: title ?? SettingRules.labels[path] ?? path, waiting: settings.waiting(path), problem: problem, value: value, options: options) { next in
             Task {
-                do { try await settings.save(path, .text(next)); problem = nil } catch { problem = error.localizedDescription }
+                do { try await settings.save(path, .text(next)); problem = nil } catch { problem = error.said }
             }
         }
         .anchored(path)
@@ -700,6 +700,7 @@ struct Advanced<Content: View>: View {
                     Icon(.chevronDown, size: 16).foregroundStyle(.fgSubtle).rotationEffect(.degrees(open ? 180 : 0)).padding(.trailing, -4)
                 }
                 .padding(.horizontal, 20)
+                .padding(.vertical, 10)
                 .frame(minHeight: Size.row)
                 .contentShape(.rect)
             }
@@ -775,7 +776,7 @@ struct SettingForm<Fields: View>: View {
             try await work()
             problem = nil
         } catch is CancellationError {
-        } catch { withAnimation(.panel) { problem = error.localizedDescription } }
+        } catch { withAnimation(.panel) { problem = error.said } }
     }
 }
 
