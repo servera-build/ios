@@ -247,6 +247,8 @@ struct RowMenu<Content: View>: View {
         .buttonStyle(QuietRound())
         .fixedSize()
         .padding(.trailing, -10)
+        // As large as a finger, in a row no taller for it.
+        .padding(.vertical, -6)
         .accessibilityLabel(label)
         .help(label)
     }

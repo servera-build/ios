@@ -45,7 +45,7 @@ struct TextRow<Lead: View, Trail: View>: View {
             if Trail.self == EmptyView.self {
                 if action != nil { Chevron() } else if inLine { Color.clear.frame(width: 12, height: 1) }
             } else if action == nil {
-                trail
+                trail.padding(.vertical, -6)
             }
         }
         .padding(.horizontal, 20)
