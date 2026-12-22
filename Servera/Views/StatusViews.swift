@@ -1,26 +1,5 @@
 import SwiftUI
 
-/// The dotted ground of a canvas: 1 pt dots every 11 pt, as the dashboard draws it.
-struct DottedGround: View {
-    var spacing: CGFloat = 11
-
-    var body: some View {
-        SwiftUI.Canvas { context, size in
-            let dot = Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2))
-            var y = spacing / 2
-            while y < size.height {
-                var x = spacing / 2
-                while x < size.width {
-                    context.fill(dot.offsetBy(dx: x, dy: y), with: .color(Theme.canvasDot))
-                    x += spacing
-                }
-                y += spacing
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 /// A dot in its tone, with a soft halo, as the canvas cards show state.
 struct StatusDot: View {
     let tone: Color

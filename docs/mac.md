@@ -124,7 +124,7 @@ the main repository). A Mac is either this or a server of another installation, 
   4080 up. They can change at a start; the app takes them from the helper's status.
 - `Mac/Model/MacHome.swift` is the app's side: it follows the helper, creates the owner's account with
   the setup token, pairs the Mac and keeps the recovery keys in the Keychain.
-  `Mac/Views/MacWelcomeView.swift` and `MacHomeSetup.swift` are the screens until then;
+  `Mac/Entrance/` holds the screens until then ([design.md](design.md#the-entrance));
   `Mac/Screens/MacHomeGate.swift` stands in the window's place while the installation is stopped, and
   Settings → This Mac (`Servera/Pages/Settings/ThisMacPane.swift`) shows what the VM may use, keeps
   the Mac awake, stops the installation and removes it.

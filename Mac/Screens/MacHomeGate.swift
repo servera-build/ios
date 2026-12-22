@@ -139,25 +139,3 @@ struct MacHomeRemove: View {
         }
     }
 }
-
-/// Connecting another installation, in a sheet over whatever is there.
-struct MacConnectAnother: View {
-    let close: () -> Void
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        WelcomeView(onLink: { link in
-            close()
-            MacLinks.shared.offered = link
-        }, onDemo: {
-            close()
-            model.startDemo()
-        })
-        .frame(width: 620, height: 700)
-        .overlay(alignment: .topTrailing) {
-            Button("Cancel", action: close)
-                .keyboardShortcut(.cancelAction)
-                .padding(16)
-        }
-    }
-}

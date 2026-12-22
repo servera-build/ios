@@ -7,28 +7,33 @@ struct MacRootView: View {
     @Environment(AppModel.self) private var app
     @State private var links = MacLinks.shared
 
+    /// The way in, for as long as it is over the window (docs/design.md, "The entrance").
+    @State private var run = MacFirstRun()
+
     var body: some View {
-        Group {
-            if let installation = app.current {
+        ZStack {
+            if let installation = app.current, run.through || !run.shows {
                 MacHomeGate(installation: installation) {
                     // Everything below keeps the address it was made with.
                     InstallationFrame(installation).id(installation.server)
                 }
                 .id(installation.id)
-            } else {
-                // The entrance runs up under a clear title bar.
-                WelcomeView(onLink: { links.offered = $0 }, onDemo: { app.startDemo() })
+            }
+            if run.shows {
+                // It runs up under a clear title bar.
+                WelcomeView(onLink: { links.offered = $0 }, onDemo: { app.startDemo() }, given: run)
                     .navigationTitle("Servera")
                     .toolbar(removing: .title)
                     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
                     .ignoresSafeArea(.container, edges: .top)
+                    .transition(.opacity)
             }
         }
+        .environment(run)
+        .onChange(of: app.current?.id, initial: true) { run.follow(app.current) }
         .frame(minWidth: 800, minHeight: 520)
         .macWindowRoot()
-        .sheet(item: $links.offered) { link in
-            ConnectSheet(link: link).frame(width: 460, height: 380)
-        }
+        .dialog(item: $links.offered, size: .small) { ConnectSheet(link: $0) }
     }
 }
 
@@ -77,6 +82,7 @@ struct MacWindowParts: ViewModifier {
                 (entry.route, entry.session, entry.model, entry.toasts) = (route, session, model, toasts)
                 entry.openLink = { openingLink = true }
             })
+            .modifier(UnderEntrance())
             // The menu bar says the places of the window in front.
             .focusedSceneValue(\.macPlaces, places?.words.map(\.label) ?? [])
             .focusedSceneValue(\.macInProject, route.place.project != nil)

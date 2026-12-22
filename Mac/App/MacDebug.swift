@@ -21,6 +21,11 @@ import UserNotifications
 ///   pointer drag a folder while it is over the page, to look at the liquid without Finder, and
 ///   `-macDropPath "1000,300;720,830"` drags one along points and lets go, with nobody's pointer
 ///   (`-macDropWhat node` for another of the folders).
+/// - `-macSetup "step,percent"` holds the entrance in one state (MacFirstRun): `welcome`, `signin`, `signin-here`,
+///   `code`, `recovery`, `account`, `allow`, `starting`, `off`, `removing`, `download,42`, `start,12`,
+///   `install,37` (seconds), `owner`, `stopped`, `stopped-install`, `ready`; and over an installation `drop`,
+///   `dragging`, `over`, `building`, `live`, `failed`. `moving` after it lets the field breathe; `play` walks through all
+///   of it. `-macSetupDrop static|node` lets a folder named `try-entrance` go onto `drop`: a real deploy.
 /// - `-macDeliveredNotifications YES` logs the notifications Notification Center holds for the app
 ///   (title and text, public), to check what the notification extension made of them.
 @MainActor
@@ -208,7 +213,8 @@ enum MacDriver {
 
     /// The main window: points are given in its content, whatever sheet is in front of it.
     private static var window: NSWindow? {
-        let key = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
+        // Not the system's own little panels, such as the one that offers a password.
+        let key = [NSApp.keyWindow, NSApp.mainWindow].compactMap(\.self).first { $0.frame.height > 160 } ?? NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
         return sequence(first: key, next: { $0?.sheetParent }).compactMap { $0 }.last
     }
 
@@ -284,7 +290,7 @@ enum MacDriver {
     /// "cmd+k", "escape", "return", "a"…
     static func key(_ text: String) {
         // Keys go where the person types: a sheet, when one is in front.
-        guard let window = NSApp.keyWindow ?? window else { return }
+        guard let window = NSApp.keyWindow.flatMap({ $0.frame.height > 160 ? $0 : nil }) ?? window else { return }
         var flags: NSEvent.ModifierFlags = []
         var name = text
         let prefixes: [(String, NSEvent.ModifierFlags)] = [("cmd+", .command), ("shift+", .shift), ("opt+", .option), ("ctrl+", .control)]

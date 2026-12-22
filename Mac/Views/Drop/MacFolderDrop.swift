@@ -58,8 +58,14 @@ private struct MacFolderDrop: ViewModifier {
     @Environment(Toasts.self) private var toasts
     @Environment(\.colorScheme) private var scheme
 
+    /// The entrance hands over a folder that needs an answer first.
+    @Environment(MacFirstRun.self) private var entrance: MacFirstRun?
+
     func body(content: Content) -> some View {
         content
+            .onChange(of: entrance?.handed, initial: true) { old, url in
+                if case .projects = place, let url, old != url { dropped(url, cardID: nil) }
+            }
             .overlayPreferenceValue(MacDropCardKey.self) { anchors in
                 GeometryReader { proxy in
                     if active {
