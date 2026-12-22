@@ -6,22 +6,32 @@ enum TermMode: String, Hashable, Sendable {
     case shell, db
 }
 
-/// Where a terminal session is: not started, on its way, open, over (with its exit code), or refused.
-enum TermState: Equatable, Sendable {
-    /// Not shown yet: a session connects the first time it is on screen.
-    case idle
-    case connecting
-    case open
-    /// noShell: the shell could not start (exit 127 before anything was typed): the image has none.
-    case ended(code: Int?, noShell: Bool)
-    case failed(String)
+/// How a session came to its end.
+enum TermEnd: Equatable, Sendable {
+    case exit(Int)
+    /// The image has no shell to open.
+    case noShell
+    /// The connection broke; the shell went with it.
+    case lost
+    case error(String)
 
-    var isOver: Bool {
-        switch self {
-        case .ended, .failed: true
-        default: false
-        }
+    /// Why nothing runs in the terminal any more, in one line.
+    func line(_ name: String, running: Bool, replaced: Bool) -> String {
+        if self == .noShell { return "This image has no shell" }
+        if !running { return "\(name) is not running any more" }
+        if case .error(let message) = self { return message.prefix(1).uppercased() + message.dropFirst() }
+        if replaced { return "A newer deployment took its place" }
+        if case .exit(let code) = self { return code == 0 ? "The session ended" : "The session ended with exit code \(code)" }
+        return "The connection was lost"
     }
+}
+
+/// Where a terminal session is: not on screen yet, on its way, open, or over.
+enum TermState: Equatable, Sendable {
+    case idle, connecting, open
+    case over(TermEnd)
+
+    var end: TermEnd? { if case .over(let end) = self { end } else { nil } }
 }
 
 /// The exec WebSocket's messages (internal/server/exec.go): stdin, resize and eof go up; stdout,
@@ -157,6 +167,7 @@ final class TermConnection {
             case 13, 10:
                 let command = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespaces)
                 line = []
+                if command == "exit" { output([13, 10]); return finish(.exit(0)) }
                 var answer = Self.demoAnswer(command)
                 if !answer.isEmpty { answer += "\r\n" }
                 output(Array("\r\n\(answer)\(Self.prompt)".utf8))
@@ -184,8 +195,7 @@ final class TermConnection {
         case "hostname": "worker-7c9f6d"
         case "uptime": " 11:42:07 up 3 days,  4:18,  load average: 0.08, 0.05, 0.01"
         case "ps": "PID   USER     TIME  COMMAND\r\n    1 root      0:12 node server.js\r\n   42 root      0:00 sh"
-        case "env": "NODE_ENV=production\r\nPORT=8080\r\nRAILWAY_PRIVATE_DOMAIN=worker.railway.internal"
-        case "exit": "This is the demo: connect your own installation for a shell in its containers."
+        case "env": "NODE_ENV=production\r\nPORT=8080\r\nSERVERA_PRIVATE_DOMAIN=worker.servera.internal"
         default: "\(command.split(separator: " ")[0]): this is the demo's shell (try ls, ps or env); your own installation opens a real one."
         }
     }
@@ -209,36 +219,40 @@ final class TermConnection {
             if let data = m.data, let bytes = Data(base64Encoded: data) { output(Array(bytes)) }
         case "exit":
             let code = m.code ?? 0
-            #if os(macOS)
-            // Bright black, the palette's grey: SwiftTerm on the Mac draws "dim" at full strength.
-            output(Array("\r\n\u{1b}[90m[session ended, exit code \(code)]\u{1b}[0m\r\n".utf8))
-            #else
-            output(Array("\r\n\u{1b}[2m[session ended, exit code \(code)]\u{1b}[0m\r\n".utf8))
-            #endif
-            finish(.ended(code: code, noShell: mode == .shell && code == 127 && !typed))
+            finish(mode == .shell && [126, 127].contains(code) && !typed ? .noShell : .exit(code))
         case "error":
-            finish(.failed(m.message.flatMap { $0.isEmpty ? nil : $0 } ?? "The terminal could not start."))
+            finish(.error(m.message.flatMap { $0.isEmpty ? nil : $0 } ?? "The terminal could not start"))
         default:
             break
         }
     }
 
     private func closed() {
-        if opened {
-            finish(.ended(code: nil, noShell: false))
-        } else {
-            // The server refuses before the upgrade (no running deployment, a database client for
-            // someone who is not an admin, a replica that is gone): say what it most likely was.
-            finish(.failed(mode == .db
-                ? "Could not open the database client: it needs a project admin and a running database."
-                : "Could not open a shell: the service may not be running, or you may not have access."))
+        guard !finished else { return }
+        guard !opened else { return finish(.lost) }
+        // What a refused WebSocket was answered is not told: the same request without the upgrade is
+        // answered the same.
+        var request = request
+        var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+        components.scheme = components.scheme == "wss" ? "https" : "http"
+        request.url = components.url
+        request.timeoutInterval = 10
+        let plain = request
+        Task { [weak self] in
+            var why = "Servera did not answer"
+            if let (data, response) = try? await URLSession.shared.data(for: plain) {
+                struct Refusal: Decodable { let error: String }
+                if (response as? HTTPURLResponse)?.statusCode == 426 { why = "A proxy in front of Servera does not let the terminal through" }
+                else if let refusal = try? JSONDecoder().decode(Refusal.self, from: data) { why = refusal.error }
+            }
+            self?.finish(.error(why))
         }
     }
 
-    private func finish(_ state: TermState) {
+    private func finish(_ end: TermEnd) {
         guard !finished else { return }
         finished = true
-        onState(state)
+        onState(.over(end))
     }
 
     /// Frames go out in the order they were made: the completion-handler send queues them.
