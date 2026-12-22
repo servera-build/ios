@@ -177,6 +177,16 @@ struct StorageDraft: Equatable {
         }
     }
 
+    /// An endpoint as it was pasted: what stands before the address says whether it speaks HTTPS.
+    mutating func write(endpoint typed: String) {
+        guard let scheme = typed.firstMatch(of: #/^\s*(https?):\/\//#.ignoresCase()) else { place = typed; return }
+        place = String(typed[scheme.range.upperBound...].replacing(#/\/+\s*$/#, with: ""))
+        insecure = scheme.1.lowercased() == "http"
+    }
+
+    /// Something under Advanced is not as it usually is: it is then open.
+    var unusual: Bool { insecure || pathStyle || !["servera", ""].contains(prefix) }
+
     private static func trim(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
     private static func some(_ s: String) -> String? { trim(s).isEmpty ? nil : trim(s) }
 

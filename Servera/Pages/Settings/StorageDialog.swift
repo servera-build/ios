@@ -24,6 +24,7 @@ struct StorageDialog: View {
     @State private var busy = false
     @State private var failure: (stage: Stage, answer: String)?
     @State private var tried = false
+    @State private var advanced: Bool
     @State private var gate = IdentityGate()
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -35,6 +36,7 @@ struct StorageDialog: View {
         self.remove = remove
         first = StorageDraft(current)
         _draft = State(initialValue: first)
+        _advanced = State(initialValue: first.unusual)
         _step = State(initialValue: current == nil ? .pick : .details)
     }
 
@@ -49,6 +51,8 @@ struct StorageDialog: View {
             }
         }
         .onChange(of: draft) { if !busy { failure = nil } }
+        .onChange(of: draft.provider) { advanced = draft.unusual }
+        .onChange(of: draft.insecure) { if draft.insecure { withAnimation(.panel) { advanced = true } } }
     }
 
     // MARK: Which one
@@ -81,7 +85,7 @@ struct StorageDialog: View {
                     }
                 }
                 StorageFields(draft: $draft, stored: draft.keepsSecret(of: current), fresh: current == nil)
-                StorageAdvanced(draft: $draft).id(draft.provider)
+                StorageAdvanced(draft: $draft, open: $advanced).id(draft.provider)
                 if let problem { problem }
                 if draft.moves(from: current) {
                     Text("The backups of the last two weeks are copied there. What is at the old place stays there.").type(.body).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
@@ -169,7 +173,10 @@ struct StorageDialog: View {
         } catch {
             busy = false
             // Who it is has been settled: what is wrong now is mended in the form.
-            withAnimation(.panel) { step = .details }
+            withAnimation(.panel) {
+                step = .details
+                if StorageProblem.speaksPlain(error.localizedDescription) { advanced = true }
+            }
             guard draft.provider.isSFTP, error.localizedDescription.contains("does not match the pinned key") else { return fail(.saving, error) }
             changed = true
             await ask()
@@ -307,7 +314,7 @@ private struct StorageFields: View {
     @ViewBuilder private var bucket: some View {
         if draft.provider == .s3 {
             FormField("Endpoint") {
-                Field("Endpoint", text: Binding(get: { draft.place }, set: { draft.place = $0.replacing(#/^https?:\/\//#.ignoresCase(), with: "") }), prompt: "s3.example.com", focusesFirst: fresh)
+                Field("Endpoint", text: Binding(get: { draft.place }, set: { draft.write(endpoint: $0) }), prompt: "s3.example.com", focusesFirst: fresh)
             }
         } else {
             let name = draft.provider == .r2 ? "Account ID" : "Region"
@@ -324,13 +331,18 @@ private struct StorageFields: View {
 /// What most storages leave alone. It is open where something in it is not as usual.
 private struct StorageAdvanced: View {
     @Binding var draft: StorageDraft
-    @State private var open: Bool
+    @Binding var open: Bool
+    /// It was already without the protection when the form opened.
+    @State private var without: Bool
 
-    init(draft: Binding<StorageDraft>) {
+    init(draft: Binding<StorageDraft>, open: Binding<Bool>) {
         _draft = draft
-        let d = draft.wrappedValue
-        _open = State(initialValue: d.insecure || d.pathStyle || !["servera", ""].contains(d.prefix))
+        _open = open
+        _without = State(initialValue: draft.wrappedValue.insecure)
     }
+
+    /// Only what stands on one's own network is ever tried without it: a provider always has it.
+    private var own: Bool { [.sftp, .s3].contains(draft.provider) || without }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -342,10 +354,12 @@ private struct StorageAdvanced: View {
                         FormField("Region") { Field("Region", text: $draft.region, prompt: "Found by itself") }
                         toggle("Path-style addresses", nil, $draft.pathStyle)
                     }
-                    if draft.provider.isSFTP {
-                        toggle("Skip the identity check", "For tests on your own network only: anyone in between could read the password.", $draft.insecure)
-                    } else {
-                        toggle("Plain HTTP", "For tests on your own network only: anyone in between could read the access key.", $draft.insecure)
+                    if own {
+                        if draft.provider.isSFTP {
+                            toggle("Skip the identity check", "For tests on your own network only: anyone in between could read the password.", $draft.insecure)
+                        } else {
+                            toggle("Plain HTTP", "For tests on your own network only: anyone in between could read the access key.", $draft.insecure)
+                        }
                     }
                 }
                 .transition(.opacity)
@@ -369,6 +383,7 @@ private struct StorageAdvanced: View {
 struct RemoveStorageQuestion: View {
     let target: StorageTarget
     let removed: () async -> Void
+    @Environment(Toasts.self) private var toasts
     @State private var gate = IdentityGate()
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -379,6 +394,7 @@ struct RemoveStorageQuestion: View {
                 let client = session.client
                 try await gate.run { try await client.delete("/settings/backup-target") }
                 dismiss()
+                toasts.show("\(target.name) removed")
                 await removed()
             }
         }

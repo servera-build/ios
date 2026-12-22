@@ -8,6 +8,8 @@ struct InstallationBackupsPane: View {
     @Environment(\.isWide) private var wide
     @State private var model = InstallationBackups()
     @State private var open: Ask?
+    /// The storage has just taken a test file.
+    @State private var connected = 0
 
     private enum Ask: String, Identifiable {
         case storage, remove, kit, coverage, own
@@ -38,12 +40,21 @@ struct InstallationBackupsPane: View {
         .dialog(item: $open, size: open == .coverage ? .large : open == .remove ? .small : .medium) { ask in
             switch ask {
             case .storage:
-                StorageDialog(current: model.target, trouble: (model.overview?.failed ?? 0) > 0 ? model.overview?.failedReason : nil, saved: { await model.load(session.client) }, remove: { open = .remove })
+                StorageDialog(current: model.target, trouble: model.overview?.note.bad == true ? model.overview?.failedReason : nil, saved: saved, remove: { open = .remove })
             case .remove: if let target = model.target { RemoveStorageQuestion(target: target) { await model.load(session.client) } }
             case .kit: RecoveryKitDialog(savedAt: model.overview?.kitSavedAt, target: model.target) { model.overview?.kitSavedAt = $0 }
             case .coverage: CoverageDialog(title: CoverageSummary(model.covered).title, rows: model.covered)
             case .own: OwnBackupsDialog(model: model)
             }
+        }
+    }
+
+    private func saved() async {
+        await model.load(session.client)
+        withAnimation(.surface) { connected += 1 }
+        Task {
+            try? await Task.sleep(for: .seconds(2.4))
+            withAnimation(.surface) { connected -= 1 }
         }
     }
 
@@ -69,7 +80,7 @@ struct InstallationBackupsPane: View {
         let note = o.note
         return Line(id: .storage, bad: note.bad, row: AnyView(
             Row("Copies elsewhere", note: note.text, tone: note.bad ? .danger : nil,
-                value: (wide ? target.name : target.short) + (wide ? o.lastOffsite.map { ", \(Format.ago($0))" } ?? "" : "")) { open = .storage }
+                value: connected > 0 ? "Connected" : (wide ? target.name : target.short) + (wide ? o.lastOffsite.map { ", \(Format.ago($0))" } ?? "" : "")) { open = .storage }
         ))
     }
 
@@ -79,7 +90,7 @@ struct InstallationBackupsPane: View {
                 Button("Save…") { open = .kit }.buttonStyle(.pill(.primary, .small))
             }))
         }
-        return Line(id: .kit, row: AnyView(Row("Recovery kit", value: o.kitSavedAt.map { "Saved \(Format.shortDate($0))" } ?? "Not saved") { open = .kit }))
+        return Line(id: .kit, row: AnyView(Row("Recovery kit", value: o.kitSavedAt.map { "Saved \(Format.date($0))" } ?? "Not saved") { open = .kit }))
     }
 
     private func own() -> Line {
@@ -107,15 +118,20 @@ final class InstallationBackups {
         var lastOffsite: Date?
         let waiting: Int?
         let failed: Int?
+        /// Databases whose latest changes did not arrive; an older installation does not say.
+        let logsFailed: Int?
         /// Why the newest of those failed; an older installation does not say.
         let failedReason: String?
         var kitSavedAt: Date?
 
         /// Whether the backups arrive at the storage, when there is something to say.
         var note: (text: String?, bad: Bool) {
-            if let failed, failed > 0 {
-                let missing = "\(Format.plural(failed, "backup")) did not arrive"
-                return (StorageProblem(failedReason ?? "").map { "\($0.summary): \(missing)" } ?? missing, true)
+            var missing: [String] = []
+            if let failed, failed > 0 { missing.append(Format.plural(failed, "backup")) }
+            if let logsFailed, logsFailed > 0 { missing.append("the latest changes of \(Format.plural(logsFailed, "database"))") }
+            if !missing.isEmpty {
+                let why = StorageProblem(failedReason ?? "").map { "\($0.summary): " } ?? ""
+                return (BackupTime.sentence("\(why)\(missing.joined(separator: " and ")) did not arrive"), true)
             }
             if let waiting, waiting > 0 { return ("\(Format.plural(waiting, "backup")) \(waiting == 1 ? "is" : "are") on the way", false) }
             return (lastOffsite == nil ? "Nothing was copied yet" : nil, false)
@@ -137,8 +153,12 @@ final class InstallationBackups {
     @ObservationIgnored private var client: APIClient?
 
     var covered: [Covered] { Covered.all(coverage ?? [], elsewhere: target != nil) }
-    /// Copies are on their way.
-    var waits: Bool { (overview?.waiting ?? 0) > 0 }
+    /// Copies are on their way; the newest of Servera's own follows to a new storage within a minute.
+    var waits: Bool {
+        guard target != nil else { return false }
+        if overview?.note.text != nil { return true }
+        return own?.first(where: \.good)?.offsite.map { $0 != "uploaded" } == true
+    }
 
     func load(_ client: APIClient) async {
         self.client = client
