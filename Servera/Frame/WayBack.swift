@@ -7,7 +7,7 @@ enum WayBack: Equatable {
     /// What a question before a delete says of it.
     var words: String {
         switch self {
-        case .until(let date): "You can put it back until \(Format.shortDate(date))."
+        case .until(let date): "You can put it back until \(Format.shortDate(date).replacingOccurrences(of: " ", with: "\u{a0}"))."
         case .none: "It cannot be put back."
         case .unknown: "You can put it back later."
         }

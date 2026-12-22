@@ -188,7 +188,7 @@ struct Row<Trail: View, Lead: View>: View {
                 }
             }
             .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
+            Spacer(minLength: 0).layoutPriority(-1)
             if let value {
                 Text(value).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
             }
