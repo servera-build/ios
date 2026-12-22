@@ -99,11 +99,13 @@ struct ServiceState: Decodable, Sendable, Hashable {
     /// What a newer deployment is doing, if one is on its way.
     var doing: String?
     var lastFailed: Bool?
+    /// Beside `lastFailed`: it did not fail by itself, it was held back (ADR 0105).
+    var lastHeld: Bool?
 
     /// In one word: what a newer deployment is doing, else what the service is.
     var word: Word { doing.map(Words.deployment) ?? Words.service(self.is) }
     /// Beside the word, when the newest deployment failed and an older one still serves.
-    var note: Word? { lastFailed == true && doing == nil ? Words.lastFailed : nil }
+    var note: Word? { lastFailed == true && doing == nil ? lastHeld == true ? Words.lastHeld : Words.lastFailed : nil }
     /// Visitors, or whoever uses it, get an answer.
     var serves: Bool { ["online", "scheduled", "idle", "asleep"].contains(self.is) }
 }
@@ -407,6 +409,8 @@ struct Deployment: Decodable, Sendable, Hashable, Identifiable {
     let changeMessage: String?
     /// What it changed against the one before it; not for the first one, and not from older installations.
     var changes: DeploymentChanges?
+    /// What was seen when its pages were opened beside those of the version before; not where nothing was compared.
+    let check: DeploymentCheck?
     /// The configuration it was deployed with: the deployment sheet's Configuration.
     let config: JSONValue?
     let createdAt: Date
@@ -444,6 +448,24 @@ struct DeploymentChanges: Decodable, Sendable, Hashable {
     let settings: [Setting]
     /// Only for those who may read variables.
     let variables: [Variable]?
+}
+
+/// The first visit to a version, before it goes live (ADR 0105).
+struct DeploymentCheck: Decodable, Sendable, Hashable {
+    struct Page: Decodable, Sendable, Hashable {
+        let path: String
+        var broken: Bool?
+        /// What the app printed while the page was opened.
+        var lines: [String]?
+    }
+    /// A secret that everybody can read; the source code is ".git".
+    struct Leak: Decodable, Sendable, Hashable {
+        let name, path: String
+        /// The version before shows it too.
+        var before: Bool?
+    }
+    var pages: [Page]?
+    var leaks: [Leak]?
 }
 
 enum DeploymentStatus: String, Decodable, Sendable {

@@ -157,7 +157,7 @@ final class VariableStore {
         struct Held: Decodable, Sendable {
             let variables: [ListedVariable]
             let resolved: [String: String]?
-            let sealed, warnings, provided: [String]?
+            let sealed, warnings, provided, `public`: [String]?
         }
         struct Changes: Decodable, Sendable {
             let deploymentId: UUID?
@@ -171,7 +171,7 @@ final class VariableStore {
         return Read(
             list: VariableList(
                 variables: held.variables, resolved: held.resolved ?? [:], unreadable: Set(held.sealed ?? []), provided: held.provided ?? [], warnings: held.warnings ?? [],
-                changes: Dictionary((changes?.variables ?? []).map { ($0.key, $0) }, uniquingKeysWith: { $1 })),
+                isPublic: Set(held.public ?? []), changes: Dictionary((changes?.variables ?? []).map { ($0.key, $0) }, uniquingKeysWith: { $1 })),
             deployed: changes?.deploymentId != nil, restorable: changes?.variablesRestorable == true)
     }
 
@@ -378,6 +378,20 @@ final class VariableStore {
             await project.loadServices()
         }
         mark(\.saved, [key], for: 1.6)
+    }
+
+    /// Takes back that everybody may read it.
+    func noLongerPublic(_ key: String) {
+        guard let service else { return }
+        Task { [project, toasts] in
+            do {
+                try await project.set([key], public: false, of: service)
+                await load()
+                toasts?.show("\(key) is not meant to be public any more", tone: .neutral, action: "Put Back") {
+                    Task { do { try await project.set([key], public: true, of: service); await self.load() } catch { toasts?.fail(error) } }
+                }
+            } catch { toasts?.fail(error) }
+        }
     }
 
     // MARK: Copying

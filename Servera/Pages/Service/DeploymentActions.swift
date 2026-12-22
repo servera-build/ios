@@ -8,6 +8,8 @@ enum DeployAct: Hashable {
     case redeploy
     /// Its code and its settings, as they were.
     case putBack
+    /// One that was held back, as it is and without another look (ADR 0105): nothing is built.
+    case anyway
     case cancel
 }
 
@@ -22,15 +24,16 @@ extension ProjectModel {
     func act(_ act: DeployAct, on deployment: Deployment?, of item: CanvasService, route: Route) async throws -> Deployment? {
         let name = item.service.name
         #if os(iOS)
-        guard await OwnerCheck.confirm(act == .cancel ? "Stop the deployment of \(name)" : act == .putBack ? "Put back a deployment of \(name)" : "Deploy \(name)")
+        guard await OwnerCheck.confirm(act == .cancel ? "Stop the deployment of \(name)" : act == .putBack ? "Put back a deployment of \(name)"
+            : act == .anyway ? "Deploy \(name) anyway" : "Deploy \(name)")
         else { return nil }
         #endif
         let began: Deployment?
         switch act {
         case .latest: return try await begin(item, route: route)
-        case .redeploy, .putBack:
+        case .redeploy, .putBack, .anyway:
             guard let deployment else { return nil }
-            began = try await client.call("POST", "/deployments/\(deployment.id.uuidString)/redeploy", query: act == .putBack ? ["rollback": "true"] : [:])
+            began = try await again(deployment, act == .putBack ? ["rollback": "true"] : act == .anyway ? ["unchecked": "true"] : [:])
         case .cancel:
             guard let deployment else { return nil }
             try await client.post("/deployments/\(deployment.id.uuidString)/cancel")
@@ -43,6 +46,39 @@ extension ProjectModel {
     func begin(_ item: CanvasService, route: Route) async throws -> Deployment? {
         let began: Deployment = try await client.call("POST", "/services/\(item.id.uuidString)/deployments", query: query)
         return await self.began(began, item, route)
+    }
+
+    private func again(_ deployment: Deployment, _ how: [String: String]) async throws -> Deployment {
+        try await client.call("POST", "/deployments/\(deployment.id.uuidString)/redeploy", query: how)
+    }
+
+    /// The variables of a service that somebody said are meant to be public; nil on an installation that
+    /// is older than that.
+    func publicVariables(of service: UUID) async throws -> [String]? {
+        struct Answer: Decodable, Sendable { let `public`: [String]? }
+        let answer: Answer = try await client.get("/services/\(service.uuidString)/variables", query: query)
+        return answer.public
+    }
+
+    /// Whether variables are meant to be public, in every environment: then nothing is held back for them.
+    func set(_ names: [String], public isPublic: Bool, of service: UUID) async throws {
+        struct Meant: Encodable, Sendable { let name: String; let `public`: Bool }
+        defer { SvcEvents.post() }
+        for name in names { try await client.send("POST", "/services/\(service.uuidString)/public-variables", body: Meant(name: name, public: isPublic)) }
+    }
+
+    /// Says once and for good that everybody may read these, with the way back in the message; what was
+    /// held back for them goes live.
+    func publish(_ names: [String], of item: CanvasService, held: Deployment? = nil, route: Route, toasts: Toasts) async throws -> Deployment? {
+        #if os(iOS)
+        if held != nil { guard await OwnerCheck.confirm("Deploy \(item.service.name)") else { return nil } }
+        #endif
+        try await set(names, public: true, of: item.id)
+        toasts.show("\(listed(names)) \(names.count > 1 ? "are" : "is") meant to be public", action: "Put Back") {
+            Task { do { try await self.set(names, public: false, of: item.id) } catch { toasts.fail(error) } }
+        }
+        guard let held else { return nil }
+        return await began(try await again(held, ["unchecked": "true"]), item, route)
     }
 
     private func began(_ deployment: Deployment?, _ item: CanvasService, _ route: Route) async -> Deployment? {
@@ -102,6 +138,8 @@ struct DeploymentItems: View {
     let newest: Bool
     /// The service's settings today, once read.
     let today: JSONValue?
+    /// It was held back, and can still go live as it is.
+    var anyway = false
     var beside: DeployAct?
     let began: (Deployment) -> Void
     @Environment(Route.self) private var route
@@ -118,6 +156,7 @@ struct DeploymentItems: View {
                 if past, beside != .putBack { button("Put This One Back", .putBack, hint: same ? nil : "With the settings it had") }
                 if !(past && same), beside != .redeploy { button(again, .redeploy, hint: same ? nil : "With the settings of today") }
                 if !past, !same { button("\(again) as It Was", .putBack, hint: "With the settings it had") }
+                if anyway, beside != .anyway { button("Deploy Anyway", .anyway) }
                 if newest, !type.isEmpty, type != "code" { button(type == "image" ? "Deploy Latest Image" : "Deploy Latest Commit", .latest) }
             }
         }

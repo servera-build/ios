@@ -5,7 +5,7 @@ import UserNotifications
 /// What the Mac knows of each installation between screens, asked every 20 seconds: what needs
 /// someone (GET /needs) and the projects, for the menu bar and for notifications. Where the
 /// installation does not send its notifications here (ADR 0082), the Mac watches for itself and says
-/// it: a deploy that went live or failed, a service that is down.
+/// it: a deploy that went live, failed or was held back, a service that is down.
 @MainActor
 @Observable
 final class LiveNotifier {
@@ -27,7 +27,8 @@ final class LiveNotifier {
 
     private(set) var authorization: UNAuthorizationStatus = .notDetermined
 
-    @ObservationIgnored private var statuses: [UUID: String] = [:]
+    /// How each service was at the last look.
+    @ObservationIgnored private var seen: [UUID: ServicePreview] = [:]
     /// Services with a deploy that was started here.
     @ObservationIgnored private var followed: Set<UUID> = []
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -126,11 +127,8 @@ final class LiveNotifier {
             projects[installation.id] = list
             for project in list {
                 for service in project.preview ?? [] {
-                    let now = service.status ?? ""
-                    let before = statuses[service.id]
-                    statuses[service.id] = now
-                    guard !first, let before, before != now, !installation.isDemo else { continue }
-                    changed(service, in: project, installation: installation, from: before, to: now)
+                    guard let before = seen.updateValue(service, forKey: service.id), !first, before.status != service.status, !installation.isDemo else { continue }
+                    changed(service, in: project, installation: installation, since: before)
                 }
             }
         }
@@ -142,24 +140,19 @@ final class LiveNotifier {
         silent[installation] = nil
     }
 
-    private static let moving: Set<String> = ["waiting", "moving", "queued", "building", "deploying"]
-
-    private func changed(_ service: ServicePreview, in project: ProjectSummary, installation: Installation, from before: String, to now: String) {
+    private func changed(_ service: ServicePreview, in project: ProjectSummary, installation: Installation, since before: ServicePreview) {
         // With notifications through the relay on (ADR 0082), the installation says it itself,
         // with every kind of event chosen in Settings: this guess would say it twice.
         if PushBox.grant(for: installation.id) != nil { return }
-        let ended = Self.moving.contains(before) && !Self.moving.contains(now)
-        let asked = ended && followed.remove(service.id) != nil
+        let asked = before.moves && !service.moves && followed.remove(service.id) != nil
         guard asked || !Self.isQuiet(installation.id) else { return }
         let destination = Destination(installationID: installation.id, projectID: project.id, serviceID: service.id, tab: .deployments)
-        if ended, now == "active" {
-            post(title: "\(service.name) is live", body: project.name, destination: destination)
-        } else if ["failed", "crashed"].contains(now) {
-            // The list of what needs someone says why, once it has it.
-            let why = needs[installation.id]?.rows.first { $0.rank == "broken" && $0.action.url.localizedCaseInsensitiveContains(service.id.uuidString) }?.detail
-            post(title: "\(service.name) \(now == "crashed" ? "is down" : "failed")", body: [why.map(Words.brief), project.name].compactMap { $0 }.joined(separator: " · "),
-                 destination: destination)
-        }
+        guard let news = service.news(since: before) else { return }
+        // The list of what needs someone says why, once it has it.
+        let why = news == .live ? nil : needs[installation.id]?.rows.first {
+            ($0.rank == "broken" || $0.id.hasPrefix("deploy-failed:")) && $0.action.url.localizedCaseInsensitiveContains(service.id.uuidString)
+        }?.detail
+        post(title: "\(service.name) \(news.rawValue)", body: [why.map(Words.brief), project.name].compactMap { $0 }.joined(separator: " · "), destination: destination)
     }
 
     private func post(title: String, body: String, destination: Destination) {

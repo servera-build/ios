@@ -171,7 +171,12 @@ private struct StepPage: View {
         if let id = place.project {
             let project = model.open(id)
             Group {
-                if let item = project.item(place.service) { page(project, item) } else { Color.clear }
+                if let item = project.item(place.service) {
+                    page(project, item)
+                } else if let near = place.near {
+                    // Why it is not here, or its shape until it is.
+                    NearStage(project: project, near: near)
+                }
             }
             .modifier(loads(id, place))
         }

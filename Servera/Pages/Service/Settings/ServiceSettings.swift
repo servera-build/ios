@@ -161,7 +161,7 @@ enum SettingRules {
     private static let defaults: [String: JSONValue] = [
         "deploy.replicas": .number(1), "deploy.restartPolicy": .string("on-failure"), "deploy.maxRestarts": .number(10),
         "deploy.healthcheckTimeout": .number(300), "deploy.drainSeconds": .number(10), "deploy.shmSizeMB": .number(64),
-        "backup.retentionDays": .number(14), "source.mode": .string("http"),
+        "backup.retentionDays": .number(14), "source.mode": .string("http"), "deploy.pageCheck": .bool(true),
     ]
 
     static let labels: [String: String] = [
@@ -173,6 +173,7 @@ enum SettingRules {
         "deploy.workingDir": "Working directory", "deploy.shmSizeMB": "Shared memory", "deploy.maxRestarts": "Maximum restarts",
         "deploy.replicas": "Replicas", "deploy.resources.cpus": "CPU limit", "deploy.resources.memoryMB": "Memory limit",
         "deploy.drainSeconds": "Draining", "deploy.overlapSeconds": "Overlap", "networking.port": "Port",
+        "deploy.pageCheck": "Check pages before going live",
     ]
 
     private static let units: [String: String] = [
@@ -184,7 +185,9 @@ enum SettingRules {
 
     private static func unset(_ path: String, _ value: JSONValue) -> Bool {
         switch value {
-        case .null, .bool(false): true
+        case .null: true
+        // One that is on by itself says something when it is off.
+        case .bool(let on): !on && defaults[path] != .bool(true)
         case .string(let text): text.isEmpty
         // No overlap at all is a choice; any other zero is none.
         case .number(let n): n == 0 && path != "deploy.overlapSeconds"
@@ -194,6 +197,9 @@ enum SettingRules {
         default: false
         }
     }
+
+    /// Whether a switch is on; one that is on by itself needs nobody to say so.
+    static func isOn(_ path: String, _ value: JSONValue) -> Bool { value.bool ?? (defaults[path] == .bool(true)) }
 
     static func isSet(_ config: JSONValue, _ path: String) -> Bool {
         let value = config[path]
@@ -206,6 +212,7 @@ enum SettingRules {
 
     /// A setting's value in words; nil when it is not set.
     static func words(_ path: String, _ value: JSONValue) -> String? {
+        if defaults[path] == .bool(true) { return isOn(path, value) ? "on" : "off" }
         if switches.contains(path) { return value.bool == true ? "on" : "off" }
         guard !unset(path, value) else { return nil }
         switch value {
@@ -217,10 +224,11 @@ enum SettingRules {
     }
 
     /// A default that was edited and put back is written as the deployment has it (set to 10, or not
-    /// set), so that it is no change.
+    /// set), so that it is no change. A switch that is on by itself is said to be on: the server takes
+    /// silence for "leave it as it is".
     static func putBack(_ config: inout JSONValue, deployed: JSONValue?) {
         guard let deployed else { return }
-        for path in defaults.keys where same(config, deployed, path) { config[path] = deployed[path] }
+        for path in defaults.keys where same(config, deployed, path) && (defaults[path] != .bool(true) || config[path].isNull) { config[path] = deployed[path] }
     }
 
     /// Drops what is empty or has no meaning for the source, and keeps the rest.

@@ -596,7 +596,7 @@ private struct CodePill: View {
             DrawnCheck(size: 16).foregroundStyle(.success)
             words("Live")
         case .failed:
-            Dot(.danger)
+            Dot(flight?.problem?.tone ?? .danger)
             words(flight?.problem?.reason ?? "").help(flight?.problem?.reason ?? "")
             Button("View Log", action: log).buttonStyle(.pill(.ghost, .small))
         }

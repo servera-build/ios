@@ -235,13 +235,21 @@ struct DeployProblem: Equatable {
     /// The app's own words that say why.
     var line: String?
     var fix: Fix?
+    /// Nothing broke: it was not put live, and visitors have the version before (ADR 0105).
+    var held = false
 
-    /// In one line, for a row: what the app said itself, else what is known.
-    var reason: String { line ?? (detail.map { "\(title). \($0)" } ?? title) }
+    var tone: Tone { held ? .warning : .danger }
+
+    /// In one line, for a row: what the app said itself, else what is known. Of one that was held back,
+    /// that it is not live comes first.
+    var reason: String { (held ? nil : line) ?? (detail.map { "\(title). \($0)" } ?? title) }
 }
 
 extension Deployment {
     var problem: DeployProblem? {
+        if let held = Words.held(detail) {
+            return DeployProblem(title: "Held back", detail: sentence(held), line: Self.telling(check?.pages?.first { $0.broken == true }?.lines ?? []), held: true)
+        }
         let checks = status == .skipped && has("^(CI |Servera cannot read)", detail)
         guard status == .failed || status == .crashed || checks else { return nil }
         for (pattern, say) in Self.rules {
@@ -249,6 +257,34 @@ extension Deployment {
         }
         if let m = parts(#"^(\S+\.(?:json|toml|ya?ml)): ([\s\S]+)$"#, of: detail) { return DeployProblem(title: "\(m[1] ?? "") has a mistake", detail: sentence(m[2])) }
         return DeployProblem(title: status == .crashed ? "It stopped by itself" : "The deployment failed", detail: sentence(detail.replacing(#/^deployment failed: /#, with: "")))
+    }
+
+    /// The line that names an error, among what the app printed while a page was opened.
+    static func telling(_ lines: [String]) -> String? {
+        (lines.first { has(#"^(?:Uncaught )?[\w$.:]*(?:Error|Exception): ."#, $0) } ?? lines.first { has("error|exception|panic|fatal", $0, ignoresCase: true) })?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Whether it was held back and can still go live as it is: nothing newer is live or on its way.
+    func canGoAnyway(_ all: [Deployment]) -> Bool {
+        Words.held(detail) != nil && !all.contains { $0.createdAt > createdAt && ([.active, .crashed].contains($0.status) || $0.inProgress && $0.status != .waiting) }
+    }
+
+    /// The secrets a person can say are meant to be public, when they are all it was held back for. Three of
+    /// them at once are a mistake, not a choice, and the source code is no variable.
+    var meantPublic: [String] {
+        let names = Self.names((check?.leaks ?? []).filter { $0.before != true })
+        return names.count > 2 || names.contains(".git") || check?.pages?.contains { $0.broken == true } == true ? [] : names
+    }
+
+    /// The secrets everybody can read of the version that serves, but for those meant to be public.
+    func shownSecrets(_ meant: [String]) -> [DeploymentCheck.Leak] {
+        status == .active ? (check?.leaks ?? []).filter { !meant.contains($0.name) } : []
+    }
+
+    /// Whose they are, each once.
+    static func names(_ leaks: [DeploymentCheck.Leak]) -> [String] {
+        leaks.map(\.name).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
     /// A function is mended in its code, and an image has no build.
@@ -366,7 +402,7 @@ extension [Deployment] {
 
 struct DeployStep: Identifiable, Equatable {
     enum Kind: String { case move, build, prepare, start, check, live }
-    enum State { case done, now, later, failed, stopped }
+    enum State { case done, now, later, failed, held, stopped }
     let id: Kind
     let label: String
     var state: State
@@ -405,7 +441,7 @@ extension Deployment {
         // The step it is in, or where it ended: the last one that began.
         let last = all.last { $0.from != nil }?.id
         if !inProgress {
-            let end: DeployStep.State = status == .failed ? .failed : status == .cancelled ? .stopped : .done
+            let end: DeployStep.State = Words.held(detail) != nil ? .held : status == .failed ? .failed : status == .cancelled ? .stopped : .done
             return all.compactMap { part in
                 guard let from = part.from else { return nil }
                 return DeployStep(id: part.id, label: part.label, state: part.id == last && liveAt == nil ? end : .done,

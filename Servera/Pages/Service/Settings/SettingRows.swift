@@ -561,7 +561,7 @@ struct SwitchSetting: View {
     }
 
     var body: some View {
-        SwitchControlRow(title: SettingRules.labels[path] ?? path, hint: hint, waiting: settings.waiting(path), isOn: settings[path].bool == true) {
+        SwitchControlRow(title: SettingRules.labels[path] ?? path, hint: hint, waiting: settings.waiting(path), isOn: SettingRules.isOn(path, settings[path])) {
             try await settings.save(path, .bool($0))
         }
         .anchored(path)

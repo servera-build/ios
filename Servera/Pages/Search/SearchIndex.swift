@@ -77,7 +77,8 @@ struct SearchIndex {
         let cron = live == nil ? s.state?.is == "scheduled" : deploy?.cronSchedule?.isEmpty == false
         let worker = code && live?.config?.source?.mode == "worker"
         return .init(kind: s.kind, template: s.template, source: s.sourceType, standby: live?.service.standbyOf != nil, cron: cron, worker: worker,
-                     serverless: code && !cron && !worker && (live == nil || deploy?.scale != nil))
+                     serverless: code && !cron && !worker && (live == nil || deploy?.scale != nil),
+                     volume: live?.volumes.map { !$0.isEmpty } ?? (s.volume == true || s.volumes?.isEmpty == false))
     }
 
     private static func to(_ project: UUID, _ environment: UUID? = nil, _ change: (inout Place) -> Void = { _ in }) -> SearchLine.Lead {

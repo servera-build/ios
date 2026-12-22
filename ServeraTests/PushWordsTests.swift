@@ -7,6 +7,8 @@ struct PushWordsTests {
     @Test(arguments: [
         ("deployment.succeeded", "Deployed · api", "api (shop/production) deployed", "api is live", "shop"),
         ("deployment.failed", "Failed · api", "api (shop/staging) failed to deploy: the build failed: npm ci exited with 1.", "api failed", "The build failed: npm ci exited with 1 · shop, staging"),
+        ("deployment.failed", "Failed · api", "api (shop/production) failed to deploy: Held back. /checkout answers 500 on the new version.", "api was held back", "/checkout answers 500 on the new version · shop"),
+        ("deployment.failed", "Failed · api", "api (shop/production) failed to deploy: Held back. MAPS_KEY can be read in /app.js.", "api was held back", "MAPS_KEY can be read in /app.js · shop"),
         ("deployment.crashed", "Crashed · api", "api (shop/production) crashed: out of memory", "api is down", "Out of memory · shop"),
         ("backup.failed", "Backup failed · postgres", "Backup of postgres (shop/production) failed: no space left", "The last backup of postgres failed", "No space left · shop"),
         ("node.offline", "Offline · fra1", "🔴 fra1 is offline: it has not answered for 2m0s. Services on it may be down.", "fra1 is offline", "It has not answered for 2 min. Services on it may be down."),
