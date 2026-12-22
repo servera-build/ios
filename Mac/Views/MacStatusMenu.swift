@@ -24,7 +24,7 @@ struct MacStatusMenu: View {
             }
             .padding(6)
         }
-        .frame(width: 320)
+        .frame(width: 360)
         .onOver()
     }
 
@@ -214,7 +214,7 @@ extension MacStatusMenu {
             MacStatusMenu().background(.surface, in: .rect(cornerRadius: 14, style: .continuous))
         }
         .padding(20)
-        .frame(width: 360, alignment: .topTrailing)
+        .frame(width: 400, alignment: .topTrailing)
         .frame(height: 460, alignment: .top)
         .background(.bgSubtle)
         .environment(model)
