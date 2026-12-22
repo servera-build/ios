@@ -40,9 +40,9 @@ as a Developer ID–signed, notarized disk image.
   it posts a local notification when a deploy goes live, fails, or a service crashes.
 - **Notifications** come as the iPhone's do (ADR 0077, and 0082 in the main repository): through
   the relay, sealed to a key only this Mac holds, delivered by Apple even while the app is closed.
-  `ServeraMacNotifications` (`build.servera.mac.notifications`) opens them. Settings → This Mac →
-  Notifications lists the installation's catalog with a switch for each kind and a test; opening
-  it the first time asks macOS for permission and turns them on once.
+  `ServeraMacNotifications` (`build.servera.mac.notifications`) opens them. Settings →
+  Notifications has the switch for this Mac first; **What it gets** lists the installation's catalog
+  with a switch for each kind and a test. macOS is asked for permission when the switch goes on.
 
 A shared view that needs a Mac hook reads it under `#if os(macOS)`: the service panel offers
 itself to the Service menu, the add menu opens the form the palette asks for, and the terminal and
@@ -124,9 +124,10 @@ the main repository). A Mac is either this or a server of another installation, 
   4080 up. They can change at a start; the app takes them from the helper's status.
 - `Mac/Model/MacHome.swift` is the app's side: it follows the helper, creates the owner's account with
   the setup token, pairs the Mac and keeps the recovery keys in the Keychain.
-  `Mac/Views/MacWelcomeView.swift` and `MacHomeSetup.swift` are the screens until then;
-  `Mac/Screens/MacHomePage.swift` is This Mac in the sidebar, and what stands in the window's place
-  while the installation is stopped.
+  `Mac/Entrance/` holds the screens until then ([design.md](design.md#the-entrance));
+  `Mac/Screens/MacHomeGate.swift` stands in the window's place while the installation is stopped, and
+  Settings → This Mac (`Servera/Pages/Settings/ThisMacPane.swift`) shows what the VM may use, keeps
+  the Mac awake, stops the installation and removes it.
 - `Installation.local` marks this installation in the app: its addresses open under `.localhost`.
 
 ### Trying it without touching the real helper
@@ -175,15 +176,19 @@ dashboard address of a paired installation (`http://localhost:8080/projects/<id>
 
 ### UI tests
 
-`ServeraMacUITests` walks the shell through the demo, so no installation is needed: the sidebar's
-places, ⌘1–⌘4 and ⌘,, New Project, both ⌘K palettes (opening, closing, choosing), the project's bar
-popovers and sections, and the service panel's tabs. The run keeps a list of installations of its
+`ServeraMacUITests` walks the frame through the demo, so no installation is needed: closer and back
+by Esc, ⌘↑, ⌘[ and the path, every place and every pane of Settings, Search, the state and Add. The
+run keeps a list of installations of its
 own (`-macStore uitest`), so the Mac's own pairing stays as it was. XCUITest takes the pointer and
 the keyboard while it runs, and the first run asks for Automation Mode (an administrator's password).
 
 ```sh
 xcodebuild -project Servera.xcodeproj -scheme ServeraMac -derivedDataPath build/mac-test test
 ```
+
+The tests run in the `DebugHost` build, under names of its own, never as the installed app.
+`ServeraMacTests` (words, numbers, addresses, and a walk through every page of the demo inside the
+app) needs neither the pointer nor a window in front: add `-only-testing:ServeraMacTests`. `-macMenu YES` shows the menu bar's menu alone in a window.
 
 `-macDrive "<steps>"` drives the window with events without XCUITest: `wait:2`, `click:x,y` and `drag:x1,y1,x2,y2` (in the
 main window's content, top left origin, delivered to whichever of the app's windows is on top

@@ -111,7 +111,7 @@ enum Format {
     static func shortDate(_ date: Date) -> String { date.formatted(Date.FormatStyle(locale: locale).day().month(.abbreviated)) }
     /// "16 Dec 2026, 11:40:25"
     static func dateTime(_ date: Date, seconds: Bool = true) -> String {
-        date.formatted(Date.FormatStyle(date: .abbreviated, time: seconds ? .standard : .shortened, locale: locale))
+        "\(Format.date(date)), \(time(date, seconds: seconds))"
     }
     /// "17:21:54"
     static func time(_ date: Date, seconds: Bool = true) -> String {
@@ -119,7 +119,7 @@ enum Format {
     }
     /// A day and a time without the year: "4 Mar, 17:05".
     static func dayTime(_ date: Date) -> String {
-        date.formatted(Date.FormatStyle(locale: locale).day().month(.abbreviated).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        "\(shortDate(date)), \(time(date, seconds: false))"
     }
 
     /// "Today", "Yesterday", or the date: the heading of a day in a list of events.

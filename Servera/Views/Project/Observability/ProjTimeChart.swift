@@ -172,7 +172,7 @@ struct ProjTimeChart: View {
     private var readout: some View {
         if let i = index, hasData {
             VStack(alignment: .leading, spacing: 4) {
-                Text(ProjLogFormat.absolute(times[i])).font(.ui.caption2.monospacedDigit()).foregroundStyle(Theme.fgMuted)
+                Text("\(times[i].formatted(Date.FormatStyle(locale: Format.locale).day().month(.abbreviated).year())), \(Clock.time(times[i], seconds: true))").font(.ui.caption2.monospacedDigit()).foregroundStyle(Theme.fgMuted)
                 ForEach(series) { item in
                     HStack(spacing: 6) {
                         Circle().fill(ProjPalette.series(item.slot)).frame(width: 7, height: 7)

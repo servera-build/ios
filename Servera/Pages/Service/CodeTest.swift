@@ -72,7 +72,7 @@ struct CodeTest: View {
         if covers {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    if wide { IconButton(.arrowLeft, "Back", action: close).keyboardShortcut(.cancelAction) }
+                    if wide { IconButton(.chevronLeft, "Back", action: close).keyboardShortcut(.cancelAction) }
                     Text("Test").type(wide ? .subtitle : .title, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                     Spacer()
                     if !wide { IconButton(.x, "Close", size: 20, action: close).padding(.trailing, -8) }

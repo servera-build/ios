@@ -53,8 +53,6 @@ struct DropPlan: Sendable, Equatable {
         let key: String
         /// The example's value, shown as a hint, never used as the value.
         let hint: String?
-        /// Where it was found: ".env.example", "schema.prisma", "the Compose file".
-        let source: String
     }
 
     /// A database the plan can add for variables that want one (DATABASE_URL, REDIS_URL…).
@@ -95,18 +93,6 @@ struct DropPlan: Sendable, Equatable {
     var databases: [Database] = []
 
     static func == (a: DropPlan, b: DropPlan) -> Bool { a.name == b.name && a.services == b.services }
-}
-
-extension DropPlan.Kind {
-    var summary: String {
-        switch self {
-        case .compose: "Compose file"
-        case .apps: "Several apps"
-        case .app: "App"
-        case .staticSite: "Static site"
-        case .unclear: "Not recognised"
-        }
-    }
 }
 
 /// Reads a dropped tree into a plan. Pure: no network, no writing.
@@ -216,7 +202,7 @@ enum DropPlanner {
             var services: [DropPlan.Service] = []
             var warnings: [String] = []
             for (service, build) in builds.sorted(by: { $0.key < $1.key }) {
-                let context = build.context == "." ? "" : build.context.trimmingCharacters(in: CharacterSet(charactersIn: "./"))
+                let context = build.context.split(separator: "/").filter { $0 != "." }.joined(separator: "/")
                 let list = under(context)
                 if list.isEmpty {
                     warnings.append("\(service) builds from \(build.context), which is not in the folder")
@@ -259,7 +245,7 @@ enum DropPlanner {
             }
             return DropPlan(name: name, kind: .apps, services: services, compose: nil, composeBuilds: [:],
                             leftOutSecrets: secretWords, leftOutDirs: leftDirs.sorted(),
-                            warnings: workspace ? ["A workspace: every app is uploaded with the whole folder."] : [], staticFallback: nil)
+                            warnings: [], staticFallback: nil)
         }
 
         // 3. One app at the root.
@@ -294,8 +280,10 @@ enum DropPlanner {
 
     /// The unclear drop served as static files from the folder with its HTML.
     static func asStatic(_ plan: DropPlan, tree: any DropTree, dir: String) -> DropPlan {
-        let all = plan.leftOutSecrets.isEmpty ? tree.entries : tree.entries.filter { !isSecret($0.path) }
-        let list = all.filter { e in !e.path.split(separator: "/").dropLast().contains { prunedDirs.contains(String($0)) } }
+        let ignore = IgnoreRules(tree)
+        let list = tree.entries.filter { e in
+            !isSecret(e.path) && !ignore.ignores(e.path) && !e.path.split(separator: "/").dropLast().contains { prunedDirs.contains(String($0)) }
+        }
         let service = DropPlan.Service(name: plan.name, dir: "", stack: "Static site", builder: "static",
                                        staticDir: dir.isEmpty ? nil : dir, dockerfile: nil, files: list.map(\.path), stripPrefix: "",
                                        rootDir: nil, bytes: list.reduce(0) { $0 + $1.size }, variables: [])
@@ -510,7 +498,7 @@ enum Needs {
         func join(_ dir: String, _ name: String) -> String { dir.isEmpty ? name : dir + "/" + name }
 
         if plan.kind == .compose, let compose = plan.compose {
-            plan.composeNeeded = composeVariables(compose).map { .init(key: $0, hint: nil, source: "the Compose file") }
+            plan.composeNeeded = composeVariables(compose).map { .init(key: $0, hint: nil) }
             return
         }
         var prismaProvider: [String: String] = [:]
@@ -518,21 +506,21 @@ enum Needs {
             let s = plan.services[i]
             let have = Set(s.variables.map(\.key))
             var needed: [DropPlan.Needed] = []
-            func add(_ key: String, _ hint: String?, _ source: String) {
+            func add(_ key: String, _ hint: String?) {
                 guard !have.contains(key), !needed.contains(where: { $0.key == key }) else { return }
-                needed.append(.init(key: key, hint: hint.flatMap { $0.isEmpty ? nil : $0 }, source: source))
+                needed.append(.init(key: key, hint: hint.flatMap { $0.isEmpty ? nil : $0 }))
             }
             // The app's own example first, then the folder's.
             for dir in Set([s.dir, ""]).sorted(by: { $0.count > $1.count }) {
                 for name in examples {
                     guard let body = text(join(dir, name)) else { continue }
-                    for v in DotEnv.parse(body) { add(v.key, v.value, name) }
+                    for v in DotEnv.parse(body) { add(v.key, v.value) }
                 }
             }
             for dir in Set([s.dir, ""]) {
                 for path in [join(dir, "prisma/schema.prisma"), join(dir, "schema.prisma")] {
                     guard let body = text(path) else { continue }
-                    for key in matches(#"env\(\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*\)"#, in: body) { add(key, nil, "schema.prisma") }
+                    for key in matches(#"env\(\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*\)"#, in: body) { add(key, nil) }
                     if let provider = matches(#"provider\s*=\s*"(postgresql|postgres|mysql|mongodb|sqlite|sqlserver|cockroachdb)""#, in: body).first {
                         prismaProvider[s.id] = provider
                     }

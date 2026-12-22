@@ -25,7 +25,7 @@ Everything after `installation` is optional: the app goes as far as the link nam
 
 ## Notifications
 
-Settings → Phone notifications turns them on for the installation in view
+Settings → Notifications turns them on for the installation in view
 ([ADR 0077](https://github.com/servera-build/servera/blob/main/docs/adr/0077-phone-notifications.md)):
 the app asks Apple for a token, takes a grant from the relay ([servera-build/push](https://github.com/servera-build/push)),
 makes an X25519 key for the installation and hands it the grant and the public half. The
@@ -57,15 +57,21 @@ service's name stays in the activity's attributes, on the phone. A development b
 `-activityCheck <base64 of the relay's payload>` to apply what the relay would send, as the
 simulator cannot receive it.
 
+`-activityDemo <phase>` starts one for a picture.
+
 ## Widgets
 
-`ServeraWidgets` is a WidgetKit extension. **Status** (Home Screen small and medium, Lock Screen)
-shows what the dashboard's status shows for the installation the app is on: operational, or the
-projects with a failing service and the servers that are offline. It asks the installation itself
-with the phone's device token, which the app keeps in the Keychain group it shares with its
-extensions (`Shared/Keychain.swift`), with the list of installations beside it. The app asks the
-widgets to look again when that list or the installation in view changes; otherwise they refresh
-every 15 to 30 minutes.
+`ServeraWidgets` is a WidgetKit extension. **Status** (Home Screen small, medium and large, the Lock
+Screen and StandBy) says what the app's bar says of the installation it shows: "All fine" and what
+makes that true, or what needs you, the broken things first; one thing alone is said itself. Each
+opens the place where it is mended. It asks the installation (`GET /needs`) with the phone's device
+token, which the app keeps in the Keychain group it shares with its extensions
+(`Shared/Keychain.swift`), with the list of installations beside it. The app asks the widgets to look
+again when that list or the installation in view changes; otherwise they refresh every 15 to 30
+minutes, and what is older than two hours is not claimed any more.
+
+A development build draws every state on one page for a picture: `-widgets home|large|tinted|standby|
+lock|activity|island`.
 
 ## Building
 
@@ -92,15 +98,21 @@ installation (`/api/v1/stacks/<key>/icon.svg`) once, draws it, and keeps it on d
 
 ## Tests
 
-The UI tests drive the app against a running installation:
-
-- `PairingUITests` pairs with the link in `PAIR_LINK` and opens a project;
-- `ScreensUITests` walks a paired app and keeps a screenshot of each screen in `SHOTS`.
+`ServeraTests` runs inside both apps (the targets `ServeraTests` and `ServeraMacTests`): the words and
+the numbers against every case of `Shared/words.json`, and every address a place has, today's and
+earlier ones, with the way back from it. `ServeraUITests` and `ServeraMacUITests` walk the frame
+through the demo: closer and back by every way there is, every place and pane, search, the state and
+Add. They test that each page shows something of its own, not what. `ServeraMacTests` walks the Mac's
+pages once more inside the app, without the pointer.
 
 ```sh
-TEST_RUNNER_PAIR_LINK='servera://pair?…' TEST_RUNNER_SHOTS=/tmp/shots \
-  xcodebuild test -scheme Servera -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+xcodebuild test -scheme Servera -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+xcodebuild test -scheme ServeraMac -destination 'platform=macOS' -only-testing:ServeraMacTests
 ```
+
+`TEST_RUNNER_SHOTS=<folder>` keeps a picture of each page, `TEST_RUNNER_PAIR_LINK='servera://pair?…'`
+lets `PairingUITests` connect to a running installation; without it, that one is skipped. The Mac's
+UI tests take the pointer ([docs/mac.md](docs/mac.md)).
 
 ## License
 

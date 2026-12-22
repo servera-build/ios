@@ -19,6 +19,8 @@ final class Route {
     var asking: ServiceQuestion?
     /// The list of what needs someone is open.
     var showingState = false
+    /// A dialog that belongs to no page (FrameDialog).
+    var dialog: FrameDialog?
     /// The list of shortcuts is open.
     var showingShortcuts = false
 
@@ -126,7 +128,7 @@ final class Route {
 
     /// The project's Logs, showing what `query` asks for.
     func open(logs query: String?) {
-        go { $0.leaveService(); $0.projectPlace = .logs; $0.logs = query }
+        go { $0.leaveService(); $0.projectPlace = .logs; $0.asked.q = query ?? "" }
     }
 
     func open(deployment id: UUID) { go { $0.servicePlace = .deployments; $0.deployment = id } }

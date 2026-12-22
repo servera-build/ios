@@ -239,3 +239,34 @@ func homeMessage(_ error: Error) -> String {
     let text = error.localizedDescription
     return text.prefix(1).uppercased() + text.dropFirst()
 }
+
+/// The dashboard's size="md" buttons in a row of actions: the accent for the primary one, a quiet
+/// surface for the rest, no surface at all for a ghost.
+struct HomeCompactButton: ButtonStyle {
+    var primary = false
+    var quiet = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.ui.subheadline.weight(.medium))
+            .foregroundStyle(primary ? Theme.accentFg : quiet ? Theme.fgMuted : Theme.fg)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background {
+                if primary {
+                    RoundedRectangle(cornerRadius: Theme.control).fill(Theme.accent.opacity(configuration.isPressed ? 0.85 : 1))
+                } else if !quiet || configuration.isPressed {
+                    RoundedRectangle(cornerRadius: Theme.control).fill(configuration.isPressed ? Theme.surface3 : Theme.surface2)
+                }
+            }
+            .overlay {
+                if !primary, !quiet { RoundedRectangle(cornerRadius: Theme.control).strokeBorder(Theme.border, lineWidth: 1) }
+            }
+            .fixedSize()
+    }
+}
+
+extension String {
+    /// The string, or nil when it is empty.
+    var homeNonEmpty: String? { isEmpty ? nil : self }
+}

@@ -2,18 +2,20 @@ import Foundation
 import Observation
 import UserNotifications
 
-/// What the Mac knows of each installation between screens: its projects as GET /projects gives
-/// them, asked every 20 seconds, for the menu bar's status and for notifications. The iPhone hears
-/// of a failed deploy through Apple's push service; the Mac watches for itself and says so with a
-/// local notification: a deploy that went live or failed, a service that crashed.
+/// What the Mac knows of each installation between screens, asked every 20 seconds: what needs
+/// someone (GET /needs) and the projects, for the menu bar and for notifications. Where the
+/// installation does not send its notifications here (ADR 0082), the Mac watches for itself and says
+/// it: a deploy that went live or failed, a service that is down.
 @MainActor
 @Observable
 final class LiveNotifier {
     static let shared = LiveNotifier()
 
-    /// Each installation's projects, as last asked.
+    /// Each installation's projects and its list of what needs someone, as last asked.
     private(set) var projects: [UUID: [ProjectSummary]] = [:]
-    private(set) var checkedAt: [UUID: Date] = [:]
+    private(set) var needs: [UUID: NeedsList] = [:]
+    /// The installations that gave no answer last time.
+    private(set) var unanswered: Set<UUID> = []
 
     /// Notifications on this Mac: deploys that finish, and services that fail.
     var notifyDeploys: Bool {
@@ -45,6 +47,10 @@ final class LiveNotifier {
                 await self?.pause()
             }
         }
+        #if DEBUG
+        // A run for pictures or tests asks nobody at this Mac anything.
+        if MacDebug.quiet { return }
+        #endif
         Task {
             await refreshAuthorization()
             // Ask once, when there is something to tell: an installation is paired.
@@ -88,14 +94,27 @@ final class LiveNotifier {
             // This Mac's own answers only while its VM runs; what is at its port otherwise is not it.
             guard installation.local == nil || MacHome.shared.running else {
                 projects[installation.id] = nil
-                checkedAt[installation.id] = nil
+                needs[installation.id] = nil
+                unanswered.remove(installation.id)
                 continue
             }
-            guard let rows: [HomeProjectRow] = try? await installation.client().get("/projects") else { continue }
-            let list = rows.map(\.summary)
+            let client = installation.client()
+            guard let list: [ProjectSummary] = try? await client.get("/projects") else {
+                unanswered.insert(installation.id)
+                continue
+            }
+            do {
+                needs[installation.id] = try await client.get("/needs") as NeedsList
+                unanswered.remove(installation.id)
+            } catch let error as APIError where error.status == 404 {
+                // An installation from before it kept the list: what its projects say of themselves.
+                needs[installation.id] = NeedsList(projects: list)
+                unanswered.remove(installation.id)
+            } catch {
+                unanswered.insert(installation.id)
+            }
             let first = projects[installation.id] == nil
             projects[installation.id] = list
-            checkedAt[installation.id] = .now
             for project in list {
                 for service in project.preview ?? [] {
                     let now = service.status ?? ""
@@ -116,26 +135,30 @@ final class LiveNotifier {
         if PushBox.grant(for: installation.id) != nil { return }
         let destination = Destination(installationID: installation.id, projectID: project.id, serviceID: service.id, tab: .deployments)
         if Self.moving.contains(before), now == "active", notifyDeploys {
-            post(title: "\(service.name) is live", body: "Deployed in \(project.name).", destination: destination)
+            post(title: "\(service.name) is live", body: project.name, destination: destination)
         } else if ["failed", "crashed"].contains(now), notifyFailures || Self.moving.contains(before) {
-            let what = now == "crashed" ? "crashed" : "failed to deploy"
-            post(title: "\(service.name) \(what)", body: project.name, destination: destination, failure: true)
+            // The list of what needs someone says why, once it has it.
+            let why = needs[installation.id]?.rows.first { $0.rank == "broken" && $0.action.url.localizedCaseInsensitiveContains(service.id.uuidString) }?.detail
+            post(title: "\(service.name) \(now == "crashed" ? "is down" : "failed")", body: why ?? project.name, destination: destination)
         }
     }
 
-    private func post(title: String, body: String, destination: Destination, failure: Bool = false) {
+    private func post(title: String, body: String, destination: Destination) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.sound = failure ? .defaultCritical : .default
+        content.sound = .default
         content.userInfo = ["link": destination.url.absoluteString]
         content.threadIdentifier = destination.projectID?.uuidString ?? ""
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 
-    /// For the menu bar: how many projects have a failing service, and how many are deploying.
-    func summary(for installation: UUID) -> (failing: Int, deploying: Int, total: Int)? {
-        guard let list = projects[installation] else { return nil }
-        return (list.filter { $0.failing > 0 }.count, list.filter { $0.deploying > 0 }.count, list.count)
+    /// How an installation is, as the bar of its window says it; nil until it was asked.
+    func word(_ installation: UUID) -> Word? {
+        if unanswered.contains(installation) { return Words.needs("unknown", count: 0, broken: false) }
+        return needs[installation]?.word
     }
+
+    /// Something needs someone, in any of them.
+    var needsSomeone: Bool { needs.contains { !unanswered.contains($0.key) && $0.value.state == "needs" } }
 }

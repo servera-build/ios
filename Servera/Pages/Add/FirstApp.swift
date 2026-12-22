@@ -1,21 +1,32 @@
 import SwiftUI
 
-/// An empty installation, or an empty workspace: one way in.
+/// An empty installation, or an empty workspace of someone with projects elsewhere: the first thing
+/// can be added right here.
 struct FirstApp: View {
     var workspace: String?
-    @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
+    @Environment(InstallationModel.self) private var model
     @Environment(\.isWide) private var wide
 
     var body: some View {
-        VStack(spacing: 32) {
-            Text(workspace.map { "Nothing in \($0) yet" } ?? "Put your first app online")
+        let mayAdd = AddSurface.mayAdd(nil, session, model)
+        VStack(spacing: wide ? 32 : 24) {
+            Text(workspace.map { "Nothing in \($0) yet" } ?? (mayAdd ? "Put your first app online" : "No projects yet"))
                 .type(wide ? .display : .heading, .semibold)
                 .foregroundStyle(.fg)
                 .multilineTextAlignment(.center)
-            Button { route.show(.newProject) } label: { Label("New Project", .plus) }
-                .buttonStyle(.pill(.primary, .tall))
+                .accessibilityAddTraits(.isHeader)
+            if mayAdd { AddSurface().onPane(radius: Corner.dialog) }
         }
+        .frame(maxWidth: 640)
         .frame(maxWidth: .infinity)
-        .containerRelativeFrame(.vertical) { height, _ in height * 0.7 }
+        .modifier(InTheMiddle(on: !mayAdd))
+    }
+}
+
+private struct InTheMiddle: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.containerRelativeFrame(.vertical) { height, _ in height * 0.7 } } else { content }
     }
 }

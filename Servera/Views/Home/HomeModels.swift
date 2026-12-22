@@ -21,14 +21,6 @@ struct HomeProjectRow: Decodable, Sendable {
     }
 }
 
-/// A server as GET /nodes lists it to anyone: enough for the status in the bar.
-struct HomeNodeGlance: Decodable, Sendable, Identifiable, Equatable {
-    let id: UUID
-    let name: String
-    let online: Bool?
-    let status: String?
-}
-
 /// GET /system/version: the release this installation runs, and newer ones.
 struct HomeVersionInfo: Decodable, Sendable, Equatable {
     struct Release: Decodable, Sendable, Equatable {

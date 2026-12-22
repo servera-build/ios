@@ -35,6 +35,8 @@ struct EnvironmentSummary: Decodable, Sendable, Identifiable, Hashable {
     let running: Int
     let failing: Int
     let deploying: Int
+    /// A pull request's, which comes and goes with it.
+    var preview: Bool?
 }
 
 struct ProjectSummary: Decodable, Sendable, Identifiable, Hashable {
@@ -79,6 +81,14 @@ struct ServicePreview: Decodable, Sendable, Identifiable, Hashable {
     /// It keeps a volume, which hangs under its card.
     let volume: Bool?
     let state: ServiceState?
+    /// Its volumes in every environment.
+    var volumes: [Volume]?
+
+    struct Volume: Decodable, Sendable, Identifiable, Hashable {
+        let id: UUID
+        let name: String
+        let environmentId: UUID?
+    }
 }
 
 /// A service as the server says it is (ADR 0101): no screen works this out for itself.
@@ -111,9 +121,9 @@ struct Connection: Decodable, Sendable, Hashable {
 struct CanvasService: Decodable, Sendable, Identifiable {
     let service: Service
     let config: ServiceConfig?
-    let deployment: Deployment?
+    private(set) var deployment: Deployment?
     /// A newer deployment on its way, while one runs.
-    let next: Deployment?
+    private(set) var next: Deployment?
     let domains: [DomainSummary]?
     let volumes: [VolumeSummary]?
     let replicas: [Replica]?
@@ -122,14 +132,14 @@ struct CanvasService: Decodable, Sendable, Identifiable {
     let idle: Bool?
     let asleep: Bool?
     /// What waits for a deploy: settings or variables edited since the live deployment.
-    let settingsChanged: Bool?
-    let variablesChanged: Bool?
-    let changes: Int?
+    private(set) var settingsChanged: Bool?
+    private(set) var variablesChanged: Bool?
+    private(set) var changes: Int?
     /// What works but needs a person (a domain not pointing here, a reference that resolves to nothing).
     let attention: [ProjAttention]?
     /// The deployment that failed while an older one still serves.
     let failed: Deployment?
-    private let state: ServiceState?
+    private var state: ServiceState?
     var id: UUID { service.id }
 
     /// How it is. An installation from before the server said so (1.12) leaves it to its deployments.
@@ -154,6 +164,17 @@ struct CanvasService: Decodable, Sendable, Identifiable {
         guard let deployment, deployment.status != .removed, service.kind != "bucket" else { return 0 }
         let settings = settingsChanged == true, variables = variablesChanged == true
         return settings || variables ? max(changes ?? 0, (settings ? 1 : 0) + (variables ? 1 : 0)) : 0
+    }
+
+    /// With a deployment that just started, as the server will tell of it: at work, and what was changed
+    /// goes along. The one that runs stays its deployment until the new one is live.
+    func with(started d: Deployment) -> CanvasService {
+        var item = self
+        if let deployment, deployment.status != .removed { item.next = d } else { item.deployment = d }
+        item.state?.doing = d.status.rawValue
+        // An older one deployed again takes only some of the changes; which, the server says.
+        if d.trigger != "redeploy", d.trigger != "rollback" { (item.settingsChanged, item.variablesChanged, item.changes) = (false, false, 0) }
+        return item
     }
 }
 
@@ -202,8 +223,19 @@ struct Service: Decodable, Sendable, Hashable {
     let icon: String?
     /// The database this one follows as a standby, when it is one.
     let standbyOf: UUID?
+    /// What it can do as a database; only databases have it.
+    let database: DatabaseAbilities?
     let canvasX: Double?
     let canvasY: Double?
+}
+
+struct DatabaseAbilities: Decodable, Sendable, Hashable {
+    /// What it speaks: postgres, mysql (MariaDB too), redis (Valkey too) or mongo.
+    let engine: String
+    let importFromUrl: Bool?
+    let pointInTimeRecovery: Bool?
+    /// Whether a backup can be put back in place. An installation from before it said so can, but for Redis.
+    let restore: Bool?
 }
 
 struct ServiceConfig: Decodable, Sendable {
@@ -221,6 +253,7 @@ struct ServiceConfig: Decodable, Sendable {
         }
         let cronSchedule: String?
         let resources: Resources?
+        let startCommand: String?
         /// Set when a function scales with its requests (serverless): its instances come and go.
         let scale: JSONValue?
     }
@@ -228,9 +261,28 @@ struct ServiceConfig: Decodable, Sendable {
         let port: Int?
         let aliases: [String]?
     }
+    /// How it is backed up: everything left out is as Servera does it by itself.
+    struct Backup: Decodable, Sendable, Equatable {
+        /// Cron, in UTC; without one it is not backed up by itself.
+        var schedule: String?
+        var retentionDays: Int?
+        /// A volume: its service pauses while it is copied.
+        var pause: Bool?
+        /// Postgres: false turns point-in-time recovery off.
+        var pitr: Bool?
+        var pitrDays: Int?
+        /// How often a restore is tested; below zero, never.
+        var drillIntervalDays: Int?
+    }
+    struct Database: Decodable, Sendable {
+        /// Extensions that need more than the database itself to load.
+        let extensions: [String]?
+    }
     let source: Source?
     let deploy: Deploy?
     let networking: Networking?
+    let backup: Backup?
+    let database: Database?
 }
 
 struct DomainSummary: Decodable, Sendable, Identifiable {
@@ -308,6 +360,9 @@ struct Deployment: Decodable, Sendable, Hashable, Identifiable {
         let authorName: String?
         let authorLogin: String?
         let image: String?
+        /// The exact image it runs, and the files it was made of when they came from a computer.
+        let digest: String?
+        let upload: String?
     }
     let id: UUID
     let status: DeploymentStatus

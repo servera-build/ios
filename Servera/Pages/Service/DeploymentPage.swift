@@ -28,7 +28,7 @@ struct DeploymentPage: View {
                 page(d)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    if wide { IconButton(.arrowLeft, "Back") { route.farther() }.padding(.leading, 14).padding(.top, 16) }
+                    if wide { IconButton(.chevronLeft, "Back") { route.farther() }.padding(.leading, 14).padding(.top, 16) }
                     if let failure = stream.failure {
                         PageError(failure, title: "This deployment could not be read") { await stream.open(deployment, on: project.client) }.frame(maxHeight: .infinity)
                     }
@@ -81,7 +81,7 @@ struct DeploymentPage: View {
 
     private func bar(_ d: Deployment) -> some View {
         HStack(alignment: wide ? .center : .top, spacing: 6) {
-            if wide { IconButton(.arrowLeft, "Back") { route.farther() } }
+            if wide { IconButton(.chevronLeft, "Back") { route.farther() } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.name).type(.subtitle, .semibold).foregroundStyle(.fg).lineLimit(wide ? 1 : 2).accessibilityAddTraits(.isHeader)
                     .help(d.pulled ?? d.name)
@@ -193,7 +193,7 @@ struct DeploymentPage: View {
     private func head(_ d: Deployment, steps: [DeployStep], problem: DeployProblem?) -> some View {
         let word = d.word
         return HStack(alignment: .top, spacing: 12) {
-            DeployRing(tone: problem == nil ? word.tone : .danger, busy: word.busy, reach: d.reach(steps)).frame(height: 36)
+            StateRing(tone: problem == nil ? word.tone : .danger, busy: word.busy, reach: d.reach(steps)).frame(height: 36)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 12) {
                     TimelineView(.periodic(from: .now, by: word.busy ? 1 : 30)) { time in
@@ -338,10 +338,13 @@ final class DeploymentStream {
     func refresh(on client: APIClient) async {
         guard let id else { return }
         do {
-            let d: Deployment = try await client.get("/deployments/\(id.uuidString)")
-            if self.id == id { take(d) }
+            let told: Told = try await client.get("/deployments/\(id.uuidString)")
+            if self.id == id { take(told.deployment) }
         } catch is CancellationError {} catch let error as URLError where error.code == .cancelled {} catch { if deployment == nil { failure = error.localizedDescription } }
     }
+
+    /// The answer has its containers beside it.
+    private struct Told: Decodable { let deployment: Deployment }
 
     /// The newest word on it counts, whichever way it came.
     private func take(_ d: Deployment) {
@@ -353,7 +356,7 @@ final class DeploymentStream {
 
 /// How a deployment is, in one sign: the amber light that goes around its card on the map goes around
 /// here; live closes the ring in green and draws the check; a failure stops where it was and turns red.
-private struct DeployRing: View {
+private struct StateRing: View {
     let tone: Tone
     let busy: Bool
     /// How far around it is; nil while there is no end in sight.
