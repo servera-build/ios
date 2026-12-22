@@ -111,9 +111,8 @@ private struct FolderReview: View {
             }
         } footer: {
             if let instead {
-                WorkButton(asks.update ? work.place.project == nil ? "Make a New Project" : "Add It as Another App" : "Make It a New Version", .ghost) { instead() }
+                InsteadButton(title: asks.update ? work.place.project == nil ? "Make a New Project" : "Add It as Another App" : "Make It a New Version", action: instead)
                     .disabled(deploying)
-                    .modifier(AsideButton())
             }
             WorkButton(deploying ? "Deploy" : FolderQuestions.deploys(missing: missing, of: asks.needed.count), missing == 0 ? .primary : .secondary, action: deploy)
                 // Return puts something new online, but does not replace what is there: that is read first.
@@ -214,6 +213,17 @@ private struct FolderReview: View {
         deploying = true
         defer { deploying = false }
         try await work.deploy(asks.answers(values: values, start: start, databases: databases))
+    }
+}
+
+/// Turns the question round; nothing is sent, so there is nothing to wait for.
+private struct InsteadButton: View {
+    let title: String
+    let action: () -> Void
+    @Environment(\.fillsActions) private var fills
+
+    var body: some View {
+        Button(title, action: action).buttonStyle(.pill(.ghost, fills ? .tall : .regular, fill: fills)).modifier(AsideButton())
     }
 }
 

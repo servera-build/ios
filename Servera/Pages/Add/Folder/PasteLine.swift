@@ -86,7 +86,12 @@ extension PasteLine: NSViewRepresentable {
     private static func began(_ field: NSTextField) {
         (field.currentEditor() as? NSTextView)?.insertionPointColor = NSColor(Ink.fg.color())
         // Not while the view is being drawn.
-        DispatchQueue.main.async { [weak field] in (field?.delegate as? Coordinator)?.of.focus(true) }
+        DispatchQueue.main.async { [weak field] in
+            guard let field else { return }
+            (field.delegate as? Coordinator)?.of.focus(true)
+            // With its name over it and what the folder says under it.
+            NSAnimationContext.runAnimationGroup { $0.allowsImplicitAnimation = true; field.scrollToVisible(field.bounds.insetBy(dx: 0, dy: -56)) }
+        }
     }
 
     /// The field's editor asks it before anything changes, a paste with its lines still in it.
