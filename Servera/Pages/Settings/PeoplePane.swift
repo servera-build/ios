@@ -11,6 +11,8 @@ struct PeoplePane: View {
                 if session.isWorkspaceAdmin || session.isAdmin { WorkspaceRows(workspace: workspace) }
             }
             .id(workspace.id)
+        } else {
+            UnknownPerson()
         }
     }
 }
@@ -197,7 +199,7 @@ private struct WorkspaceRows: View {
     var body: some View {
         Pane {
             // Workspaces run on the installation's servers: its administrator makes them. Owners delete theirs.
-            Row("Workspace", value: workspace.name, chevron: false, action: session.isWorkspaceAdmin ? { open = .edit } : nil) {
+            NamedRow("Workspace", value: workspace.name, isLabel: true, action: session.isWorkspaceAdmin ? { open = .edit } : nil) {} trail: {
                 if session.isAdmin || workspace.role == "owner" {
                     RowMenu("More for the workspace") {
                         if session.isWorkspaceAdmin { Button("Name and Picture…") { open = .edit } }

@@ -57,6 +57,7 @@ struct AccountMenu: View {
         }
         .menuIndicator(.hidden)
         .menuStyle(.button)
+        .toggleStyle(.automatic)
         .buttonStyle(QuietRound())
         .accessibilityLabel("Account")
         .accessibilityIdentifier("account")

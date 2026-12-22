@@ -26,7 +26,7 @@ struct SignedInPane: View {
         let shown = all || list.count <= Self.first + 1 ? list : Array(list.prefix(Self.first))
         Pane("Where you are signed in") {
             ForEach(shown) { place in
-                NamedRow(place.name, value: value(place)) {
+                NamedRow(place.name, value: value(place), at: place.lastSeen) {
                     RowLead { Icon(place.shape == .laptop ? .laptop : place.shape == .tablet ? .tablet : .smartphone, size: 20) }
                 } trail: {
                     FactsMenu("More for \(place.name)", facts: place.facts) {
@@ -62,8 +62,13 @@ struct SignedInPane: View {
                 QuestionFrame("Sign Out Everywhere Else?",
                               text: "\(Format.plural(others, "other browser or app is", "other browsers and apps are")) signed out. Agents and tokens keep working.",
                               action: "Sign Out", danger: false) {
-                    try await session.client.delete("/me/sessions/others")
-                    for device in devices where device.id != session.installation.deviceID { try await session.client.delete("/account/devices/\(device.id.uuidString)") }
+                    do {
+                        try await session.client.delete("/me/sessions/others")
+                        for device in devices where device.id != session.installation.deviceID { try await session.client.delete("/account/devices/\(device.id.uuidString)") }
+                    } catch {
+                        await reload()
+                        throw error
+                    }
                     open = nil
                     await reload()
                 }

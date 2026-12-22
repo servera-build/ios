@@ -35,6 +35,8 @@ struct InstallationFrame: View {
         shared
         .task { model.signedOut = { app.forget(installation.id) } }
         .task { await session.load() }
+        // Started without a network: the installation answers now, so it can say who this is.
+        .task(id: live.connected) { if live.connected, session.user == nil { await session.load() } }
         #if DEBUG
         .task { await DebugStart.follow(route, model) }
         #endif

@@ -244,6 +244,8 @@ struct RowMenu<Content: View>: View {
         }
         .menuIndicator(.hidden)
         .menuStyle(.button)
+        // The Mac's own switches draw nothing in a menu: what can be chosen there is the menu's.
+        .toggleStyle(.automatic)
         .buttonStyle(QuietRound())
         .fixedSize()
         .padding(.trailing, -10)

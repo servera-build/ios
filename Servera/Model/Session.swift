@@ -41,6 +41,8 @@ final class Session {
 
     let installation: Installation
     private(set) var user: User?
+    /// Why it is not known who is signed in, once that was asked.
+    private(set) var failure: String?
     private(set) var workspaces: [Workspace] = []
     private(set) var invitations: [Invitation] = []
     private(set) var baseDomain: String?
@@ -66,7 +68,12 @@ final class Session {
     var isWorkspaceAdmin: Bool { role == "owner" || role == "admin" }
 
     func load() async {
-        guard let me: Me = try? await client.get("/me") else { return }
+        let me: Me
+        do { me = try await client.get("/me") } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
+            return
+        }
+        failure = nil
         user = me.user
         workspaces = me.workspaces ?? []
         invitations = me.invitations ?? []

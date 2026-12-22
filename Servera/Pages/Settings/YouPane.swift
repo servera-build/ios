@@ -37,6 +37,8 @@ struct YouPane: View {
                 } else if let failure, (failure as? APIError)?.onlyInDashboard != true {
                     Pane { EmptyRow(failure.localizedDescription) { WorkButton("Try Again", .secondary, .small) { await load() } } }
                 }
+            } else if let failure {
+                PageError(failure.localizedDescription, retry: load)
             } else {
                 SkeletonRows(4)
                 SkeletonRows(3, marks: true)
@@ -126,8 +128,14 @@ private struct ConnectProvider: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Button("Connect in Dashboard") { openURL(session.installation.dashboardURL.appending(path: "settings/you")) }
-            .buttonStyle(.pill(.secondary, .small))
-            .accessibilityLabel("Connect \(provider.name) in the dashboard")
+        Button { openURL(session.installation.dashboardURL.appending(path: "settings/you")) } label: {
+            HStack(spacing: 6) {
+                Text("Connect")
+                Icon(.arrowUpRight, size: 14)
+            }
+        }
+        .buttonStyle(.pill(.secondary, .small))
+        .help("Opens the dashboard")
+        .accessibilityLabel("Connect \(provider.name) in the dashboard")
     }
 }
