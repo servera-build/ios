@@ -76,26 +76,29 @@ struct HealthBlockView<Actions: View>: View {
     @ViewBuilder var actions: Actions
     @Environment(Route.self) private var route
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var size
 
     static var tall: CGFloat { 212 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if block.kind == HealthBlock.lines, !editing {
-                        Button { route.open(logs: view.place(block)) } label: {
-                            HStack(spacing: 2) { name; Chevron() }.contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                    } else { name }
-                    if !block.description.isEmpty {
-                        Text(block.description).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 12) {
+                    Group {
+                        if block.kind == HealthBlock.lines, !editing {
+                            Button { route.open(logs: view.place(block)) } label: {
+                                HStack(spacing: 2) { name; Chevron() }.contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        } else { name }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // It is easy to hit and takes no more room than the name.
+                    actions.frame(height: 0)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                // It is easy to hit and takes no more room than the name.
-                actions.padding(.vertical, (20 - Size.target) / 2)
+                if !block.description.isEmpty {
+                    Text(block.description).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
@@ -112,9 +115,11 @@ struct HealthBlockView<Actions: View>: View {
     }
 
     private var name: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(block.shownTitle).type(.body, .medium).foregroundStyle(.fg).lineLimit(1)
-            if let aside { Text(aside).type(.body).foregroundStyle(.fgMuted) }
+        // Very large letters have no room for both on one line.
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        return layout {
+            Text(block.shownTitle).type(.body, .medium).foregroundStyle(.fg).lineLimit(size.isAccessibilitySize ? 2 : 1)
+            if let aside { Text(aside).type(.body).foregroundStyle(.fgMuted).lineLimit(1) }
         }
         .accessibilityAddTraits(.isHeader)
     }
@@ -133,9 +138,9 @@ struct HealthBlockView<Actions: View>: View {
         let ask = view.ask(block)
         let shown = model.shown[ask]
         Group {
-            if shown == nil, model.unread.contains(ask) {
+            if shown == nil, let why = model.unread[ask] {
                 VStack(spacing: 12) {
-                    Text("Servera did not answer").type(.caption).foregroundStyle(.fgMuted)
+                    Text(why).multilineTextAlignment(.center).type(.caption).foregroundStyle(.fgMuted)
                     WorkButton("Try Again", .secondary, .small) { await model.read(ask, hours: view.hours) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -18,8 +18,8 @@ struct LogToolbar<Lead: View, Search: View, Trail: View>: View {
                     search.frame(maxWidth: .infinity, alignment: .leading)
                     trail
                 }
-                .padding(.horizontal, 32)
-                .padding(.top, 20)
+                .padding(.horizontal, 20)
+                .frame(minHeight: 60)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     lead
@@ -86,6 +86,7 @@ struct LogPlaces<Head: View, Lines: View, Detail: View>: View {
     @ViewBuilder var detail: (Int, Bool) -> Detail
     @State private var width: CGFloat = 0
     @Environment(\.isWide) private var wide
+    @Environment(Route.self) private var route
 
     var body: some View {
         let beside = width >= 1000
@@ -105,7 +106,10 @@ struct LogPlaces<Head: View, Lines: View, Detail: View>: View {
         }
         .overlay {
             if wide, !beside, let open {
-                detail(open, false).padding(.top, 8).background { Rectangle().fill(.bg) }.transition(.opacity)
+                detail(open, false).padding(.top, 8)
+                    // The lines go to the very edge, so what covers them does too.
+                    .background { Rectangle().fill(.bg).ignoresSafeArea(edges: .bottom) }
+                    .transition(.opacity)
             }
         }
         .animation(.surface, value: open == nil)
@@ -113,7 +117,7 @@ struct LogPlaces<Head: View, Lines: View, Detail: View>: View {
         .background(.bg)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         #if os(macOS)
-        .background { if open != nil { Color.clear.macKey(53, modifiers: []) { open = nil } } }
+        .background { if open != nil, !route.showingState { Color.clear.macKey(53, modifiers: []) { open = nil } } }
         #else
         .modifier(DetailSheet(open: $open, active: !wide, detail: detail))
         #endif
@@ -163,7 +167,7 @@ struct LogShapes: View {
                 .frame(height: stacked ? 48 : 24)
             }
         }
-        .padding(.horizontal, wide ? 32 : 20)
+        .padding(.horizontal, 20)
         .padding(.top, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .opacity(shown ? 1 : 0)
@@ -178,6 +182,10 @@ struct LogPlace: Hashable {
     var q = ""
     var span: LogSpan?
     var line: Int?
+    /// A service's requests instead of its output: "http" for all of them, "5xx" for some.
+    var requests: String?
+    /// The open request, by its key.
+    var request: String?
 }
 
 /// The lines of a project's environment, or of one of its services: a search, how much was written
@@ -221,9 +229,9 @@ struct LogStream<Lead: View>: View {
             toolbar
             LogHistogram(bars: bars) { span in push(LogPlace(q: place.q, span: span)) }
                 .opacity(view?.records.isEmpty == false ? 1 : 0)
-                .padding(.horizontal, wide ? 32 : 20)
+                .padding(.horizontal, 20)
                 .padding(.top, wide ? 20 : 14)
-                .padding(.bottom, 4)
+                .padding(.bottom, wide ? 16 : 4)
                 .zIndex(1)
         } list: { _ in
             lines
@@ -283,7 +291,7 @@ struct LogStream<Lead: View>: View {
     private var lines: some View {
         if let failure = project.failure, project.services == nil {
             PageError(failure) { await project.load() }.frame(maxHeight: .infinity)
-        } else if let view {
+        } else if let view, item != nil || project.services != nil {
             switch view.status {
             case .loading: LogShapes(stacks: !columns.isEmpty)
             case .failed(let message, let unreadable):

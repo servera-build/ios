@@ -67,7 +67,7 @@ stand side by side, the whole window for lines and tables. It has no title: the 
 | `ActionRow`, `EmptyRow` | The line that adds something; the line that says there is nothing |
 | `SettingsFrame` | A list of words and the chosen pane beside it; on a phone a list that leads to it |
 | `Closer` | A page one step closer than the one it covers: a deployment, a terminal |
-| `EmptyState`, `PageError`, `SkeletonRows`, `Loaded` | Nothing yet, not reachable, on its way |
+| `EmptyState`, `PageError`, `SkeletonRows`, `Loaded` | Nothing yet, could not be read, on its way. `PageError` says what the server gave as the reason, and "Servera did not answer" only when nobody did (`Unread`) |
 | `.dialog`, `.confirm` | A question or a form over the page: a sheet with the dashboard's inside |
 | `Field`, `SwitchRow`, `Segmented`, `Choice`, `PickerButton` | Controls |
 | `Trend` | One figure and its line |

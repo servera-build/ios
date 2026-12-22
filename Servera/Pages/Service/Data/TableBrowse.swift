@@ -3,10 +3,10 @@ import SwiftUI
 // Browse, for PostgreSQL, MySQL and MariaDB: the tables, and the rows of the one that is open.
 
 extension DataScene {
-    /// The table that shows: the one asked for, or on a laptop the last one, or the first that is not a view.
+    /// The table that shows: the one asked for, or on a laptop the last one, or the first.
     func table(wide: Bool) -> DBTable? {
         func named(_ id: String?) -> DBTable? { desk.tables?.first { $0.id == id } }
-        return named(open) ?? (wide ? named(desk.last) ?? desk.tables?.first { $0.kind == "table" } ?? desk.tables?.first : nil)
+        return named(open) ?? (wide ? named(desk.last) ?? desk.tables?.first : nil)
     }
 }
 
@@ -54,7 +54,7 @@ struct TableBrowse: View {
         } else {
             let table = scene.table(wide: wide)
             DataSplit(pushed: scene.pushed) {
-                NamesList(label: "Tables", find: "Find a table", tables: desk.tables, open: wide ? table?.id : nil, edited: Set(desk.edits.keys), reload: desk.loadTables) { next in
+                NamesList(label: "Tables", find: "Search tables", tables: desk.tables, open: wide ? table?.id : nil, edited: Set(desk.edits.keys), reload: desk.loadTables) { next in
                     if wide { route.settle { $0.section = DataPlace.browse.rawValue; $0.open = next.id } } else { route.go { $0.section = DataPlace.browse.rawValue; $0.open = next.id } }
                 }
             } content: {
@@ -230,7 +230,8 @@ struct RowWork {
 
     func reference(_ col: Int, _ value: String) -> (label: String, open: () -> Void)? {
         guard let to = rows.reference(col), let table = scene.desk.tables?.first(where: { $0.id == to.table }), let route else { return nil }
-        return ("Open \(to.table.withoutPublic)", {
+        let own = rows.table.schema + "."
+        return ("Open \(to.table.hasPrefix(own) ? String(to.table.dropFirst(own.count)) : to.table)", {
             rows.reading = nil
             scene.desk.rows(table).filter([DBFilter(c: to.column, op: "eq", v: value)])
             route.go { $0.section = DataPlace.browse.rawValue; $0.open = table.id }

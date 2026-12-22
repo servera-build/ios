@@ -33,18 +33,19 @@ extension EmptyState where Action == EmptyView {
 
 /// A page, or a large part of one, that could not be read: what happened, and one way on.
 struct PageError: View {
-    var title = "Servera did not answer"
+    let title: String
     let message: String
     let retry: () async -> Void
 
-    init(_ message: String, title: String = "Servera did not answer", retry: @escaping () async -> Void) {
+    init(_ message: String, title: String = "This could not be read", retry: @escaping () async -> Void) {
         self.message = message
         self.title = title
         self.retry = retry
     }
 
     var body: some View {
-        EmptyState(title, text: message) { WorkButton("Try Again") { await retry() } }
+        let saysAll = Unread.saysAll(message)
+        EmptyState(saysAll ? message : title, text: saysAll ? nil : message) { WorkButton("Try Again") { await retry() } }
     }
 }
 

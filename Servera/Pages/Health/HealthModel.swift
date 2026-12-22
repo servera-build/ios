@@ -50,12 +50,22 @@ final class HealthModel {
     private let environment: [String: String]
 
     private(set) var shown: [HealthAsk: Shown] = [:]
-    private(set) var unread: Set<HealthAsk> = []
+    /// What could not be read, and why.
+    private(set) var unread: [HealthAsk: String] = [:]
     private(set) var failures: [HealthFailure] = []
     /// Servers that did not answer, by name.
     private(set) var silent: [String] = []
+    /// Some of what went wrong could not be read, so having nothing here says nothing.
+    private(set) var troubleUnread = false
     /// Everything has been answered once, or waited for long enough: it comes in one piece.
     private(set) var ready = false
+
+    /// What trouble is told from, each with the range it is of: it stays when a later answer is missing.
+    @ObservationIgnored private var written: (hours: Int, failures: [HealthFailure])?
+    @ObservationIgnored private var counted: (hours: Int, requests: Series, errors: Series)?
+    /// Trouble stands above the charts and would push them down, so it is waited for longer than they are.
+    @ObservationIgnored private var troubleSettled = false
+    @ObservationIgnored private var late = false
 
     /// As many lines as stand in the height of a chart.
     static let lines = 9
@@ -75,22 +85,30 @@ final class HealthModel {
     }
 
     private func read(_ asks: Set<HealthAsk>, hours: Int, services: [UUID], domains: Bool) async {
-        let patience = Task { try await Task.sleep(for: .milliseconds(600)); if !ready { withAnimation(.surface) { ready = true } } }
+        let patience = Task {
+            try await Task.sleep(for: .milliseconds(600))
+            late = true
+            if troubleSettled { show() }
+            try await Task.sleep(for: .milliseconds(3400))
+            show()
+        }
         async let wrong: Void = trouble(hours: hours, services: services, domains: domains)
         await withTaskGroup(of: Void.self) { group in
             for ask in asks { group.addTask { await self.read(ask, hours: hours) } }
         }
         await wrong
         patience.cancel()
-        if !Task.isCancelled, !ready { withAnimation(.surface) { ready = true } }
+        if !Task.isCancelled { show() }
     }
 
-    var isWrong: Bool { !failures.isEmpty || !silent.isEmpty }
+    private func show() { if !ready { withAnimation(.surface) { ready = true } } }
+
+    var isWrong: Bool { troubleUnread || !failures.isEmpty || !silent.isEmpty }
 
     /// None of the charts could be read: that is said once.
-    func isUnread(_ blocks: [HealthAsk]) -> Bool {
+    func whyUnread(_ blocks: [HealthAsk]) -> String? {
         let charts = blocks.filter { if case .series = $0 { true } else { false } }
-        return !charts.isEmpty && charts.allSatisfy { unread.contains($0) && shown[$0] == nil }
+        return charts.allSatisfy { unread[$0] != nil && shown[$0] == nil } ? charts.first.flatMap { unread[$0] } : nil
     }
 
     func again(_ asks: [HealthAsk], hours: Int) async {
@@ -103,9 +121,9 @@ final class HealthModel {
             let answer = try await answer(ask, hours: hours)
             guard !Task.isCancelled else { return }
             shown[ask] = Shown(answer: answer, hours: hours)
-            unread.remove(ask)
+            unread[ask] = nil
         } catch {
-            if !Task.isCancelled, shown[ask] == nil { unread.insert(ask) }
+            if !Task.isCancelled, shown[ask] == nil { unread[ask] = Unread.why(error) }
         }
     }
 
@@ -145,22 +163,32 @@ final class HealthModel {
 
     private func trouble(hours: Int, services: [UUID], domains: Bool) async {
         async let lines = failedLines(hours: hours, services: services)
-        var requests: Series?, errors: Series?
         if domains {
             async let asked = client.get("\(path)/observability", query: query(hours, [], ["metric": "requests"])) as Series
             async let failed = client.get("\(path)/observability", query: query(hours, [], ["metric": "errors"])) as Series
-            requests = try? await asked
-            errors = try? await failed
+            if let requests = try? await asked, let errors = try? await failed { counted = Task.isCancelled ? counted : (hours, requests, errors) }
         }
-        let written = await lines
-        guard !Task.isCancelled, written != nil || errors != nil else { return }
-        let all = HealthFailure.together((requests.flatMap { r in errors.map { HealthFailure.requests(r, $0) } } ?? []) + (written ?? []))
-        let quiet = Set(((requests?.warnings ?? []) + (errors?.warnings ?? [])).compactMap { $0.split(separator: ":").first.map { $0.trimmingCharacters(in: .whitespaces) } }).sorted()
+        let fresh = await lines
+        guard !Task.isCancelled else { return }
+        if let fresh { written = (hours, fresh) }
+        // What was read for another range says nothing about this one.
+        if written?.hours != hours { written = nil }
+        if !domains || counted?.hours != hours { counted = nil }
+        let all = HealthFailure.together((counted.map { HealthFailure.requests($0.requests, $0.errors) } ?? []) + (written?.failures ?? []))
+        let quiet = Set(((counted?.requests.warnings ?? []) + (counted?.errors.warnings ?? [])).compactMap { $0.split(separator: ":").first.map { $0.trimmingCharacters(in: .whitespaces) } }).sorted()
+        let missing = written == nil || (domains && counted == nil)
+        defer {
+            troubleSettled = true
+            if late { show() }
+        }
         withAnimation(.panel) {
+            if troubleUnread != missing { troubleUnread = missing }
             if failures != all { failures = all }
             if silent != quiet { silent = quiet }
         }
     }
+
+    func troubleAgain(hours: Int, services: [UUID], domains: Bool) async { await trouble(hours: hours, services: services, domains: domains) }
 
     /// The newest errors of every service. One that writes a page of them would hide the others, so
     /// they are asked again without it; how many there are in all is then counted by the server.
@@ -264,11 +292,14 @@ final class HealthBoard {
     private let path: String
     private let environment: [String: String]
     private(set) var saved: [HealthBlock]?
-    private(set) var failed = false
+    /// Why it could not be read.
+    private(set) var failure: String?
     /// Whether anything here can be asked for over the web.
     var domains = false
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var changes = 0
+    /// What the messages say that offer to put one back.
+    @ObservationIgnored private var offers: Set<String> = []
 
     init(_ client: APIClient, project: UUID, environment: [String: String]) {
         self.client = client
@@ -287,8 +318,8 @@ final class HealthBoard {
             let document: Document = try await client.get(path, query: environment)
             guard turn == changes else { return }
             saved = (document.blocks ?? []).map(HealthBlock.init(raw:))
-            failed = false
-        } catch { if !Task.isCancelled, saved == nil { failed = true } }
+            failure = nil
+        } catch { if !Task.isCancelled, saved == nil { failure = Unread.why(error) } }
     }
 
     func change(_ toasts: Toasts?, offer: String? = nil, _ next: ([HealthBlock]) -> [HealthBlock]) { put(next(blocks ?? []), toasts, offer: offer) }
@@ -306,7 +337,7 @@ final class HealthBoard {
                 try await client.send("PUT", path, query: environment, body: Document(blocks: blocks.map(\.raw)))
             } catch {
                 // It is undone already.
-                if let offered = toasts?.notes.last(where: { $0.actionTitle != nil && $0.text == offer }) { toasts?.remove(offered.id) }
+                if let offer { withdraw([offer], toasts) }
                 toasts?.fail(error)
                 if turn == changes { withAnimation(.panel) { saved = before }; await load() }
             }
@@ -325,17 +356,25 @@ final class HealthBoard {
         let words = "\(block.shownTitle) removed"
         change(toasts, offer: words) { $0.filter { $0.id != block.id } }
         let turn = changes
-        toasts?.show(words, action: "Undo") { [weak self] in
+        offers.insert(words)
+        toasts?.show(words, action: "Put Back") { [weak self] in
             guard let self else { return }
             // Everything as it was, or only this one when more was changed since.
             if changes == turn { put(before, toasts) } else { change(toasts) { var all = $0; all.insert(block, at: min(at, all.count)); return all } }
         }
     }
 
+    private func withdraw(_ offers: Set<String>, _ toasts: Toasts?) {
+        for note in toasts?.notes ?? [] where note.actionTitle != nil && offers.contains(note.text) { toasts?.remove(note.id) }
+    }
+
     func reset(_ toasts: Toasts?) {
         let before = saved ?? []
         let words = "Default charts are back"
         put([], toasts, offer: words)
-        toasts?.show(words, action: "Undo") { [weak self] in self?.put(before, toasts) }
+        // They are all back: one more would stand there twice.
+        withdraw(offers, toasts)
+        offers = []
+        toasts?.show(words, action: "Put Back") { [weak self] in self?.put(before, toasts) }
     }
 }

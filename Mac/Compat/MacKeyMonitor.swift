@@ -79,6 +79,9 @@ private struct MacKeyCatcher: NSViewRepresentable {
         var character: String?
         var action: (() -> Void)?
         private var monitor: Any?
+        /// Of two that wait for one key, what was opened last has it: Esc closes a line before it leaves the page.
+        private static var waiting: [Waiting] = []
+        private struct Waiting { weak var view: CatcherView? }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -86,6 +89,7 @@ private struct MacKeyCatcher: NSViewRepresentable {
             super.viewDidMoveToWindow()
             stop()
             guard window != nil else { return }
+            Self.waiting.append(Waiting(view: self))
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, let window = self.window, event.window === window, window.attachedSheet == nil,
                       self.matches(event), !Self.typing(in: window), event.keyCode != 53 || !MacEscape.isKept(in: window)
@@ -96,6 +100,10 @@ private struct MacKeyCatcher: NSViewRepresentable {
         }
 
         private func matches(_ event: NSEvent) -> Bool {
+            answers(event) && Self.waiting.last { $0.view?.window === window && $0.view?.answers(event) == true }?.view === self
+        }
+
+        private func answers(_ event: NSEvent) -> Bool {
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
             if let character {
                 return event.characters == character && flags.isDisjoint(with: [.command, .control, .option])
@@ -106,6 +114,7 @@ private struct MacKeyCatcher: NSViewRepresentable {
         func stop() {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
+            Self.waiting.removeAll { $0.view == nil || $0.view === self }
         }
 
         /// A field, an editor or the terminal has the keyboard.
@@ -120,7 +129,4 @@ private struct MacKeyCatcher: NSViewRepresentable {
         }
     }
 }
-#endif
-
-#if os(macOS)
 #endif

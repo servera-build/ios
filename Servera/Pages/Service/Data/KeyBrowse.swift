@@ -47,7 +47,7 @@ struct KeyBrowse: View {
                 let open = scene.key(wide: wide)
                 DataSplit(pushed: scene.pushed, width: 360) {
                     VStack(spacing: 0) {
-                        FindField("Find a key or a pattern", text: $keys.typed) { Task { if let first = await keys.find() { show(first) } } }
+                        FindField("Search keys", prompt: "Search, or user:*", text: $keys.typed) { Task { if let first = await keys.find() { show(first) } } }
                             .padding(.leading, 20).padding(.trailing, wide ? 12 : 20).padding(.bottom, 8)
                         KeyList(keys: keys, open: wide ? open : nil, edited: Set(scene.desk.edits.keys.map { String($0.split(separator: " ").last ?? "") }), choose: show)
                     }
@@ -132,8 +132,8 @@ private struct KeyList: View {
     private func line(_ key: DBRedisKey) -> some View {
         HStack(spacing: 12) {
             name(key).frame(maxWidth: .infinity, alignment: .leading)
-            if let left = DBRedisKey.left(key.ttl) { Text(left).type(.micro).foregroundStyle(.fgSubtle).monospacedDigit().fixedSize() }
             if edited.contains(key.hex) { Dot(.change, label: "Changed") }
+            if let left = DBRedisKey.left(key.ttl) { Text(left).type(.micro).foregroundStyle(.fgSubtle).monospacedDigit().fixedSize() }
             Text(DBRedisKey.word(key.type)).type(.micro).foregroundStyle(.fgSubtle).fixedSize().frame(minWidth: 62, alignment: .trailing)
         }
         .lineLimit(1)
@@ -165,6 +165,7 @@ private struct KeyView: View {
     @State private var wrong: Refusal?
     @Environment(Route.self) private var route
     @Environment(Toasts.self) private var toasts
+    @Environment(\.dynamicTypeSize) private var size
     @Environment(\.isWide) private var wide
     @Environment(\.foot) private var foot
 
@@ -192,7 +193,7 @@ private struct KeyView: View {
             if key.draft == nil { await key.load() }
         }
         .dialog(isPresented: $expiring) { SetExpiry(keys: scene.desk.keys, key: key) }
-        .confirm("Discard what you wrote?", isPresented: $discarding, action: "Discard") { stop() }
+        .confirm("Discard What You Wrote?", isPresented: $discarding, action: "Discard") { stop() }
         .confirm("Delete \(key.address)?", isPresented: $deleting, text: "Only a backup brings it back.", action: "Delete") {
             // The one after it opens, so that several can be deleted one after the other.
             let next = wide ? scene.desk.keys.beside(key.address) : nil
@@ -203,10 +204,24 @@ private struct KeyView: View {
         }
     }
 
+    private var name: some View {
+        Text(verbatim: key.address).type(.body, .medium, mono: true).foregroundStyle(.fg).truncationMode(.middle).textSelection(.enabled)
+    }
+
+    @ViewBuilder
+    private var facts: some View {
+        if let detail = key.detail { Text(detail.facts).type(.caption).foregroundStyle(.fgMuted).lineLimit(size.isAccessibilitySize ? 4 : 1).fixedSize(horizontal: false, vertical: true).help(key.goes.map { "Expires \(Format.dateTime($0))" } ?? "") }
+    }
+
     private var line: some View {
         HStack(spacing: 8) {
-            if wide { Text(verbatim: key.address).type(.body, .medium, mono: true).foregroundStyle(.fg).truncationMode(.middle).textSelection(.enabled) }
-            if let detail = key.detail { Text(detail.facts).type(.caption).foregroundStyle(.fgMuted).layoutPriority(wide ? 1 : 0).padding(.leading, wide ? 4 : 0).help(key.goes.map { "Expires \(Format.dateTime($0))" } ?? "") }
+            if wide {
+                // What it is goes under a name that needs the line.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { name; facts }
+                    VStack(alignment: .leading, spacing: 1) { name; facts }
+                }
+            } else { facts }
             Spacer(minLength: 0)
             if let detail = key.detail {
                 if key.draft != nil {
@@ -348,6 +363,7 @@ private struct AddKey: View {
     @State private var first: [String: String] = [:]
     @State private var amount = "1"
     @State private var unit: Int64 = 0
+    @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
 
     private static let types = [("string", "String"), ("hash", "Hash"), ("list", "List"), ("set", "Set"), ("zset", "Sorted Set")]
@@ -382,6 +398,7 @@ private struct AddKey: View {
                     }
                 }
                 FormField("Expires after") { Expiry(amount: $amount, unit: $unit) }
+                if let failure { Trouble(failure) }
             }
             .autocorrectionDisabled()
             #if os(iOS)
@@ -390,7 +407,8 @@ private struct AddKey: View {
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton("Add", .primary) {
-                try await keys.create(name, type, first, ttl: Expiry.ms(amount, unit))
+                failure = nil
+                do { try await keys.create(name, type, first, ttl: Expiry.ms(amount, unit)) } catch { return failure = Refusal(error.localizedDescription).text }
                 dismiss()
                 added(name)
             }
@@ -404,6 +422,7 @@ private struct SetExpiry: View {
     let key: KeyDesk
     @State private var amount: String
     @State private var unit: Int64
+    @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
 
     init(keys: KeysDesk, key: KeyDesk) {
@@ -416,10 +435,14 @@ private struct SetExpiry: View {
     }
 
     var body: some View {
-        DialogFrame("Set Expiry") { Expiry(amount: $amount, unit: $unit) } footer: {
+        DialogFrame("Set Expiry") {
+            Expiry(amount: $amount, unit: $unit)
+            if let failure { Trouble(failure).padding(.top, 16) }
+        } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton("Set", .primary) {
-                try await keys.write("expire", key.hex, ttl: Expiry.ms(amount, unit))
+                failure = nil
+                do { try await keys.write("expire", key.hex, ttl: Expiry.ms(amount, unit)) } catch { return failure = Refusal(error.localizedDescription).text }
                 await key.load()
                 dismiss()
             }

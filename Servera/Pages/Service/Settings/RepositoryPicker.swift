@@ -7,8 +7,9 @@ struct GitMark: View {
     var size: CGFloat = 18
 
     var body: some View {
+        let provider = provider ?? (repo.isEmpty ? "github" : Self.provider(of: repo))
         Group {
-            if provider.map({ $0 == "github" }) ?? (repo.isEmpty || SvcRepo.isGitHub(repo)) {
+            if provider == "github" {
                 Image("logo-github").resizable().renderingMode(.template).scaledToFit().padding(1)
             } else if let provider, TemplateMark.has(provider) {
                 TemplateMark(icon: provider, size: size)
@@ -19,6 +20,15 @@ struct GitMark: View {
         .foregroundStyle(.fg)
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+
+    static let names = ["github": "GitHub", "gitlab": "GitLab", "gitea": "Gitea", "forgejo": "Forgejo"]
+
+    /// The provider a repository's address points at, when the address says it; nil for plain Git.
+    static func provider(of repo: String) -> String? {
+        if SvcRepo.isGitHub(repo) { return "github" }
+        let host = URL(string: repo)?.host()?.lowercased() ?? ""
+        return host == "codeberg.org" ? "forgejo" : host.split(whereSeparator: { ".-".contains($0) }).map(String.init).first { names[$0] != nil && $0 != "github" }
     }
 }
 
@@ -303,6 +313,33 @@ struct SourceDialogs: ViewModifier {
     }
 }
 
+/// An image's name, until it can be one.
+struct ImageForm: View {
+    let title: String
+    var text: String?
+    let save: (String) async throws -> Void
+    @State private var image: String
+    @Environment(\.dismiss) private var dismiss
+
+    init(_ title: String, text: String? = nil, now: String = "", save: @escaping (String) async throws -> Void) {
+        self.title = title
+        self.text = text
+        self.save = save
+        _image = State(initialValue: now)
+    }
+
+    var body: some View {
+        let check = { (typed: String) in SettingCheck.image(typed.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        let image = image.trimmingCharacters(in: .whitespacesAndNewlines)
+        SettingForm(title, text: text, submit: "Use Image", ready: !image.isEmpty && check(image) == nil) {
+            try await save(image)
+            dismiss()
+        } fields: {
+            FormInput(label: "Image", text: $image, prompt: "ghcr.io/owner/app:latest", mono: true, focusesFirst: true, check: check, patient: true)
+        }
+    }
+}
+
 /// First which one, then its branch.
 private struct ConnectRepository: View {
     @Environment(ServiceSettings.self) private var settings
@@ -349,21 +386,14 @@ private struct ConnectRepository: View {
 
 private struct ConnectImage: View {
     @Environment(ServiceSettings.self) private var settings
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
 
     var body: some View {
-        let image = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        SettingForm("Use an Image", submit: "Use Image", ready: !image.isEmpty && SettingCheck.image(image) == nil) {
+        ImageForm("Use an Image") { image in
             try await settings.save {
                 $0["source.type"] = .string("image")
                 $0["source.image"] = .string(image)
                 $0["source.autoDeploy"] = .bool(false)
             }
-            dismiss()
-        } fields: {
-            FormInput(label: "Image", text: $text, prompt: "ghcr.io/owner/app:latest", mono: true, focusesFirst: true,
-                      check: { SettingCheck.image($0.trimmingCharacters(in: .whitespacesAndNewlines)) }, patient: true)
         }
     }
 }

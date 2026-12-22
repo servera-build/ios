@@ -18,7 +18,7 @@ final class LogLayout {
         var words: [String] = []
         /// The words before the message stand above it, for a page as narrow as a phone.
         var stacks = false
-        var inset: CGFloat = 32
+        var inset: CGFloat = 20
         var width: CGFloat = 0
         var size: CGFloat = 13
     }

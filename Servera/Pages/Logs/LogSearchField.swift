@@ -154,6 +154,8 @@ struct LogSearchField: View {
         }
         .frame(width: 288)
         .frame(height: min(320, CGFloat(offers.count) * (Size.target > 40 ? 40 : 34) + 12))
+        // On a phone what scrolls goes on under the keyboard, past its own frame.
+        .clipShape(.rect(cornerRadius: Corner.menu, style: .continuous))
         .background { RoundedRectangle(cornerRadius: Corner.menu, style: .continuous).fill(.surface).depth(.float, radius: Corner.menu) }
         .onOver()
         .accessibilityElement(children: .contain)

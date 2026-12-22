@@ -93,13 +93,13 @@ struct LogView: View {
 
     private var look: LogLayout.Look {
         LogLayout.Look(columns: cols, wrap: wraps, most: brief ? 6 : .max, fields: showsFields,
-                       words: search.isEmpty ? words : [search.trimmingCharacters(in: .whitespaces)], stacks: !wide, inset: inset ?? (wide ? 32 : 20), size: LogView.size(typeSize))
+                       words: search.isEmpty ? words : [search.trimmingCharacters(in: .whitespaces)], stacks: !wide, inset: inset ?? 20, size: LogView.size(typeSize))
     }
 
     var body: some View {
         VStack(spacing: 0) {
             if searches, !lines.isEmpty {
-                LogFilter(text: $search).padding(.horizontal, inset ?? (wide ? 32 : 20)).padding(.vertical, 12)
+                LogFilter(text: $search).padding(.horizontal, inset ?? 20).padding(.vertical, 12)
             }
             if shown.isEmpty {
                 Text(search.isEmpty ? empty : "Nothing matches").type(.body).foregroundStyle(.fgMuted).padding(.vertical, 24)
@@ -143,7 +143,7 @@ struct LogView: View {
                 }
             }
             .animation(.surface, value: note)
-            .padding(.trailing, inset ?? (wide ? 32 : 20))
+            .padding(.trailing, inset ?? 20)
             .padding(.bottom, wide ? 24 : 12)
         }
     }

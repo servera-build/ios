@@ -220,8 +220,9 @@ struct DatabaseWay: Identifiable {
             own.url = "\(kind.scheme)://\(quoted(user)):\(quoted(password))@\(own.host):\(own.port)\(database.map { "/\($0)" } ?? "")"
         }
         var ways = [own]
-        if let pooled = value("\(kind.prefix)_POOL_URL"), let at = URLComponents(string: pooled), let host = at.host {
-            ways.append(way(.pooled, "\(kind.prefix)_POOL_URL", host, at.port.map(String.init) ?? ""))
+        // Not read as a URL: the password stands in it as it is, with whatever it holds.
+        if let at = value("\(kind.prefix)_POOL_URL")?.groups(#"@([^@:/]+):(\d+)(?:/[^@]*)?$"#), let host = at[1], let port = at[2] {
+            ways.append(way(.pooled, "\(kind.prefix)_POOL_URL", host, port))
         }
         if let host = value("SERVERA_TCP_PROXY_DOMAIN"), let port = value("SERVERA_TCP_PROXY_PORT") { ways.append(way(.outside, "\(kind.prefix)_PUBLIC_URL", host, port)) }
         return ways
@@ -251,9 +252,9 @@ struct PasswordRow: View {
                         .help(settings.running ? "" : "The database has to be running")
                 }
             }
-            .confirm("Reset the password of \(settings.service.name)?", isPresented: $asking,
+            .confirm("Reset the Password of \(settings.service.name)?", isPresented: $asking,
                      text: "The services that use it are deployed again with the new one. Open connections stay; new ones fail until then, usually for less than a minute.",
-                     action: "Reset Password", danger: false) {
+                     action: "Reset", danger: false) {
                 try await owner("Reset the password of \(settings.service.name)")
                 try await settings.resetPassword()
             }

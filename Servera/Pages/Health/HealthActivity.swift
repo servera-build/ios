@@ -49,7 +49,8 @@ final class HealthActivity {
     private let path: String
     private let environment: [String: String]
     private(set) var all: [Happening]?
-    private(set) var failed = false
+    /// Why it could not be read.
+    private(set) var failure: String?
     private(set) var more = false
     private(set) var reading = false
     private var oldest: Date?
@@ -74,11 +75,11 @@ final class HealthActivity {
                 self.all = fresh + kept
                 if kept.isEmpty { (oldest, more) = (last, full) }
             } else { all = fresh; (oldest, more) = (last, full) }
-            failed = false
+            failure = nil
         } catch let error as APIError where error.status == 404 && !isOld {
             isOld = true
             await load(services)
-        } catch { if !Task.isCancelled, all == nil { failed = true } }
+        } catch { if !Task.isCancelled, all == nil { failure = Unread.why(error) } }
     }
 
     func older(_ services: [CanvasService]) async {
@@ -257,8 +258,8 @@ struct HealthActivityList: View {
                         }
                     }
                 }
-            } else if activity?.failed == true {
-                Pane("Activity") { EmptyRow("Servera did not answer") { WorkButton("Try Again", .secondary, .small) { await activity?.load(project.services ?? []) } } }
+            } else if let failure = activity?.failure {
+                Pane("Activity") { Row("Activity", note: failure, tone: .danger) { WorkButton("Try Again", .secondary, .small) { await activity?.load(project.services ?? []) } } }
             } else { SkeletonRows(5) }
         }
         .task(id: phase == .background) {

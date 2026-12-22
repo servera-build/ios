@@ -145,8 +145,6 @@ struct DBFinding: Decodable, Sendable, Hashable {
 }
 
 struct DBPGHealth: Decodable, Sendable {
-    struct Connections: Decodable, Sendable { let total: Int; let active: Int; let idle: Int }
-    struct Cache: Decodable, Sendable { let hit: Int64; let read: Int64; let commits: Int64; let rollbacks: Int64 }
     struct Statement: Decodable, Sendable { let query: String; let calls: Int64; let totalMs: Double; let meanMs: Double }
     struct Table: Decodable, Sendable {
         let schema: String
@@ -158,13 +156,7 @@ struct DBPGHealth: Decodable, Sendable {
         let lastVacuum: String?
     }
     struct Index: Decodable, Sendable { let schema: String; let name: String; let table: String; let bytes: Int64 }
-    let version: String
-    let startedAt: String
-    let database: String
     let databaseBytes: Int64
-    let maxConnections: Int
-    let connections: Connections
-    let cache: Cache
     let tables: [Table]
     let unusedIndexes: [Index]?
     let statements: [Statement]?
@@ -178,7 +170,6 @@ struct DBRedisHealth: Decodable, Sendable {
 
 /// MySQL, MariaDB and MongoDB health: the server's numbers and its largest tables or collections.
 struct DBEngineHealth: Decodable, Sendable {
-    struct Connections: Decodable, Sendable { let current: Int64; let max: Int64 }
     struct Number: Decodable, Sendable { let label: String; let value: String; let hint: String? }
     struct Object: Decodable, Sendable {
         let schema: String
@@ -189,10 +180,7 @@ struct DBEngineHealth: Decodable, Sendable {
         let hasPk: Bool
     }
     let engine: String
-    let version: String
-    let uptimeSeconds: Int64
     let sizeBytes: Int64
-    let connections: Connections
     let numbers: [Number]
     let objects: [Object]
     let findings: [DBFinding]?

@@ -51,8 +51,8 @@ private struct Health: View {
         let view = HealthView(project, hours: hours, chosen: chosen)
         let blocks = project.services == nil ? nil : board.blocks
         Group {
-            if board.failed {
-                EmptyState("Servera did not answer") { WorkButton("Try Again") { await board.load() } }.frame(maxHeight: .infinity)
+            if let failure = board.failure {
+                PageError(failure, title: Self.unread) { await board.load() }.frame(maxHeight: .infinity)
             } else { page(view, blocks) }
         }
         .environment(\.chartClock, clock)
@@ -63,7 +63,7 @@ private struct Health: View {
             await model.run(Set(blocks.map(view.ask)), hours: hours, services: (project.services ?? []).map(\.id), domains: domains)
         }
         #if os(macOS)
-        .background { if editing { Color.clear.macKey(53, modifiers: []) { withAnimation(.surface) { editing = false } } } }
+        .background { if editing, !route.showingState { Color.clear.macKey(53, modifiers: []) { withAnimation(.surface) { editing = false } } } }
         #endif
     }
 
@@ -74,12 +74,19 @@ private struct Health: View {
                     if editing, let blocks { editBar(blocks, reader) } else { head(view, blocks) }
                     if model.ready, let blocks {
                         VStack(alignment: .leading, spacing: 0) {
-                            HealthTrouble(model: model, view: view) { if model.isWrong { legend(view, blocks).padding(.bottom, 12) } }.modifier(Aside(on: editing))
+                            HealthTrouble(model: model, view: view, again: { await model.troubleAgain(hours: hours, services: (project.services ?? []).map(\.id), domains: domains) }) {
+                                if model.isWrong { legend(view, blocks).padding(.bottom, 12) }
+                            }
+                            .modifier(Aside(on: editing))
                             let asks = blocks.map(view.ask)
-                            if model.isUnread(asks), !editing {
-                                EmptyState("Servera did not answer") { WorkButton("Try Again") { await model.again(asks, hours: hours) } }
+                            // The charts it chose itself stand only where they have something to draw; those a person put there stay.
+                            let drawn = editing || board.isArranged ? blocks : blocks.filter { !isEmpty(view, $0) }
+                            if let why = model.whyUnread(asks), !editing {
+                                PageError(why, title: Self.unread) { await model.again(asks, hours: hours) }
+                            } else if drawn.isEmpty, !editing {
+                                Text("Nothing measured in this range").type(.body).foregroundStyle(.fgMuted).frame(maxWidth: .infinity, minHeight: 160)
                             } else {
-                                HealthBoardView(blocks: blocks, view: view, model: model, board: board, editing: editing)
+                                HealthBoardView(blocks: drawn, view: view, model: model, board: board, editing: editing)
                             }
                             HealthActivityList(project: project).padding(.top, 40).modifier(Aside(on: editing))
                         }
@@ -88,6 +95,14 @@ private struct Health: View {
                 }
             }
         }
+    }
+
+    private static let unread = "The charts could not be read"
+
+    /// A chart that was read and has nothing to draw.
+    private func isEmpty(_ view: HealthView, _ block: HealthBlock) -> Bool {
+        guard let metric = block.metric, case .series(let series)? = model.shown[view.ask(block)]?.answer else { return false }
+        return view.drawn(series, metric).isEmpty
     }
 
     // MARK: Above the blocks
@@ -100,29 +115,29 @@ private struct Health: View {
         if wide {
             HStack(alignment: .top, spacing: 24) {
                 ZStack(alignment: .leading) { if named { legend(view, blocks ?? []) } }.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                HStack(spacing: 8) { range; more(blocks) }
+                HStack(spacing: 8) { range; edit(blocks) }
             }
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                HStack { range; Spacer(minLength: 0); more(blocks) }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                HStack { range; Spacer(minLength: 0); edit(blocks) }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 if named { legend(view, blocks ?? []) }
             }
         }
     }
 
     @ViewBuilder
-    private func more(_ blocks: [HealthBlock]?) -> some View {
-        if session.role != "viewer", blocks != nil {
-            LogMenu {
-                Button("Edit") { withAnimation(.surface) { editing = true } }
-                if board.isArranged { Button("Default Charts") { board.reset(toasts) } }
-            }
+    private func edit(_ blocks: [HealthBlock]?) -> some View {
+        if session.role != "viewer" {
+            Button("Edit") { withAnimation(.surface) { editing = true } }.buttonStyle(.pill()).disabled(blocks == nil)
+                .accessibilityIdentifier("health-edit")
         }
     }
 
     private func editBar(_ blocks: [HealthBlock], _ reader: ScrollViewProxy) -> some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
+            // There is nothing to bring back while they stand.
+            if board.isArranged { Button("Default Charts") { board.reset(toasts) }.buttonStyle(.pill()) }
             Menu {
                 ForEach(HealthBlock.kinds, id: \.self) { kind in
                     Button(HealthBlock.inMenu(HealthBlock.name(kind))) {
@@ -146,7 +161,7 @@ private struct Health: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         // As high as what it takes the place of.
-        .frame(height: 36)
+        .frame(height: Size.button)
     }
 
     @ViewBuilder
@@ -245,6 +260,7 @@ private struct HealthLegend: View {
 private struct HealthTrouble<Under: View>: View {
     let model: HealthModel
     let view: HealthView
+    let again: () async -> Void
     /// Stands under it.
     @ViewBuilder var under: Under
     @State private var all = false
@@ -264,6 +280,7 @@ private struct HealthTrouble<Under: View>: View {
                 ForEach(model.silent, id: \.self) { Row($0, note: "This server did not answer, its requests are missing here", tone: .warning) }
                 ForEach(shown) { row($0) }
                 if shown.count < model.failures.count { ActionRow("Show \(rest) More", icon: .chevronDown) { withAnimation(.panel) { all = true } } }
+                if model.troubleUnread { Row("Errors cannot be read") { WorkButton("Try Again", .secondary, .small) { await again() } } }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Errors")

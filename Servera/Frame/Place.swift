@@ -43,6 +43,13 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
         }
     }
 
+    /// Whoever only looks has none where there is nothing but secrets, or the rows of a database.
+    static func of(_ item: CanvasService, reads: Bool) -> [ServicePlace] { of(item).filter { reads || !$0.hidden } }
+    static func of(_ preview: ServicePreview, reads: Bool) -> [ServicePlace] { of(preview).filter { reads || !$0.hidden } }
+
+    /// Not a viewer's to open.
+    var hidden: Bool { self == .data || self == .variables }
+
     /// A volume's. A database's is backed up as the database, in its own Backups.
     static func ofVolume(database: Bool) -> [ServicePlace] { database ? [.overview, .settings] : [.overview, .backups, .settings] }
 
@@ -149,6 +156,8 @@ struct Place: Hashable, Codable, Sendable {
         var line: Int?
         /// A service's requests instead of its output: all of them ("http") or some ("5xx").
         var requests: String?
+        /// The request that is open, by its key.
+        var request: String?
     }
 
     /// How close it is: 0 everything, 1 a project, 2 one of its services or volumes.
@@ -253,7 +262,7 @@ extension Place {
                 let asked = value("tab").flatMap(ServicePlace.init(address:))
                 servicePlace = asked ?? (deployment != nil ? .deployments : section != nil ? .settings : .overview)
             }
-            self.asked = Look(q: value("q") ?? "", from: value("from"), until: value("until"), line: value("log").flatMap(Int.init), requests: value("target"))
+            self.asked = Look(q: value("q") ?? "", from: value("from"), until: value("until"), line: value("log").flatMap(Int.init), requests: value("target"), request: value("request"))
         case "servers", "nodes":
             home = .servers
             server = parts.count > 1 ? UUID(uuidString: parts[1]) : nil
