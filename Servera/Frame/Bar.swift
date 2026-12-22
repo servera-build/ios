@@ -179,7 +179,7 @@ struct PlaceWords: View {
                         .foregroundStyle(on ? .fg : .fgMuted)
                         .lineLimit(1)
                         .fixedSize()
-                        .padding(.horizontal, floats ? 10 : !tight ? 12 : words.count > 5 ? 5 : 8)
+                        .padding(.horizontal, floats ? (words.count > 5 ? 5 : words.count > 4 ? 8 : 10) : !tight ? 12 : words.count > 5 ? 5 : 8)
                         .frame(height: floats ? 40 : 36)
                         .background {
                             if on {
@@ -268,7 +268,8 @@ struct BarPlaces: View {
     @Environment(InstallationModel.self) private var model
 
     var body: some View {
-        if let places = Places(place, route: route, session: session, model: model) {
+        // Floating, they would lie on the last lines of a terminal and on its keys.
+        if !(floats && place.terminal), let places = Places(place, route: route, session: session, model: model) {
             PlaceWords(words: places.words, current: places.current, level: places.level, floats: floats, choose: places.choose)
         } else if !floats {
             // The middle of a Mac's toolbar keeps its ends apart.

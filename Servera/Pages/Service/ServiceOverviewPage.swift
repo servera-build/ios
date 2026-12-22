@@ -110,19 +110,19 @@ struct ServiceHead: View {
 
     var body: some View {
         let word = item.condition.word
-        // One line where it fits; on a phone a long word has a line of its own.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 0) {
-                title(word).lineLimit(1)
-                Spacer(minLength: 16)
-                actions
+        StateHead(tone: word.tone, busy: word.busy) {
+            Text(word.label).type(.heading, .semibold).foregroundStyle(.fg).contentTransition(.opacity)
+        } aside: {
+            TimelineView(.periodic(from: .now, by: word.busy ? 1 : 30)) { time in
+                if let aside = aside(word, now: time.date) {
+                    let says = Text(aside.says).type(.lead).monospacedDigit().foregroundStyle(.fgMuted)
+                    if let open = aside.open { Button(action: open) { says }.buttonStyle(.plain) } else { says.help(aside.exactly ?? "") }
+                }
             }
-            VStack(alignment: .leading, spacing: 16) {
-                title(word)
-                actions
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } actions: {
+            actions
         }
+        .animation(.surface, value: word)
         .task(id: item.condition.is == "unknown" ? item.deployment?.nodeId : nil) {
             guard item.condition.is == "unknown", let node = item.deployment?.nodeId else { silent = nil; return }
             while !Task.isCancelled {
@@ -138,28 +138,6 @@ struct ServiceHead: View {
                 try? await Task.sleep(for: .seconds(5))
             }
         }
-    }
-
-    private func title(_ word: Word) -> some View {
-        HStack(spacing: 14) {
-            Dot(word.tone, busy: word.busy, size: 12)
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(word.label)
-                    .type(.heading, .semibold)
-                    .foregroundStyle(.fg)
-                    .contentTransition(.opacity)
-                TimelineView(.periodic(from: .now, by: word.busy ? 1 : 30)) { time in
-                    if let aside = aside(word, now: time.date) {
-                        let says = Text(aside.says).type(.lead).monospacedDigit().foregroundStyle(.fgMuted)
-                        if let open = aside.open { Button(action: open) { says }.buttonStyle(.plain) } else { says.help(aside.exactly ?? "") }
-                    }
-                }
-            }
-        }
-        .animation(.surface, value: word)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("service-state")
     }
 
     /// Beside the state: how long it has been so, or what there is to know instead. `open` leads to where it is seen to.
@@ -285,6 +263,9 @@ struct ServiceReach: View {
     /// Its password is sealed, or was taken away since: nobody is told of an account they cannot use.
     @State private var noAccount = false
     @Environment(Session.self) private var session
+    @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var size
+    private var large: Bool { size.isAccessibilitySize }
 
     var body: some View {
         let domains = (item.domains ?? []).ordered
@@ -310,7 +291,8 @@ struct ServiceReach: View {
                                 Text(domain.hostname).type(.body, .medium).foregroundStyle(.fg)
                             }
                         }
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(large ? 4 : 1)
                         .truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         if let word { Text(word.label).type(.body).foregroundStyle(word.tone.ink).lineLimit(1).fixedSize() }
@@ -334,12 +316,22 @@ struct ServiceReach: View {
                 }
                 if !open {
                     let host = "\(item.service.slug ?? item.service.name).servera.internal" + (item.config?.networking?.port.map { ":\($0)" } ?? "")
-                    Row(host, value: "Private") {
-                        HStack(spacing: 8) {
-                            if item.service.kind == "app", session.canDeploy { WorkButton("Generate Domain", .secondary, .small) { try await generate() } }
-                            CopyButton(host).padding(.trailing, -10)
+                    let generates = item.service.kind == "app" && session.canDeploy
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 16) {
+                            // An address is one word: its middle can go, its port cannot.
+                            Text(host).type(.body, .medium).foregroundStyle(.fg).lineLimit(large ? 4 : 1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                            if !large { Text("Private").type(.body).foregroundStyle(.fgMuted).fixedSize() }
+                            HStack(spacing: 8) {
+                                if wide, generates { WorkButton("Generate Domain", .secondary, .small) { try await generate() } }
+                                CopyButton(host).padding(.trailing, -10)
+                            }
                         }
+                        .padding(.vertical, large ? 10 : 0)
+                        .frame(minHeight: Size.row)
+                        if !wide, generates { WorkButton("Generate Domain", .secondary, .small) { try await generate() }.padding(.bottom, 16) }
                     }
+                    .padding(.horizontal, 20)
                 }
             }
             .task(id: item.id) {
@@ -354,18 +346,24 @@ struct ServiceReach: View {
     private func signInRow(_ signIn: FirstSignIn, at domain: DomainSummary?) -> some View {
         if !noAccount {
             HStack(spacing: 16) {
-                Group {
-                    if let path = signIn.path, let url = domain?.url(project.installation).flatMap({ URL(string: path, relativeTo: $0) }) {
-                        Button("First sign-in at \(path)") { openURL(url) }.buttonStyle(AddressStyle())
-                    } else { Text("First sign-in").type(.body, .medium).foregroundStyle(.fg) }
+                // On a phone the two are too long for one line.
+                (wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: -4))) {
+                    Group {
+                        if let path = signIn.path, let url = domain?.url(project.installation).flatMap({ URL(string: path, relativeTo: $0) }) {
+                            Button("First sign-in at \(path)") { openURL(url) }.buttonStyle(AddressStyle())
+                        } else { Text("First sign-in").type(.body, .medium).foregroundStyle(.fg) }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(large ? 2 : 1)
+                    if wide { Spacer(minLength: 0) }
+                    if let account {
+                        Text([account.user, DatabaseWay.dots].compactMap(\.self).joined(separator: "  ")).type(wide ? .body : .caption).foregroundStyle(.fgMuted)
+                            .lineLimit(large ? 2 : 1).truncationMode(.middle).accessibilityLabel(account.user ?? "")
+                            .padding(.bottom, wide ? 0 : 10)
+                    }
                 }
-                .lineLimit(1)
-                Spacer(minLength: 0)
-                if let account {
-                    Text([account.user, DatabaseWay.dots].compactMap(\.self).joined(separator: "  ")).type(.body).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle)
-                        .accessibilityLabel(account.user ?? "")
-                    CopyButton(account.password, label: "Copy Password").padding(.trailing, -10)
-                }
+                if !wide { Spacer(minLength: 0) }
+                if let account { CopyButton(account.password, label: "Copy Password").padding(.trailing, -10) }
             }
             .padding(.horizontal, 20)
             .frame(minHeight: Size.row)
@@ -440,6 +438,7 @@ struct ServiceUsage: View {
     @State private var failure: String?
     @State private var now = Date.now
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var size
 
     private var answers: Bool { item.service.kind != "database" && !(item.domains ?? []).isEmpty }
 
@@ -462,7 +461,7 @@ struct ServiceUsage: View {
             } else {
                 VStack(spacing: 12) {
                     if answers { requests }
-                    HStack(spacing: 12) { cpu; memory }
+                    if size.isAccessibilitySize { cpu; memory } else { HStack(spacing: 12) { cpu; memory } }
                 }
             }
         }

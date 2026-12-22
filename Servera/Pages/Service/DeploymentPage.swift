@@ -95,7 +95,7 @@ struct DeploymentPage: View {
             // In a small window the bar has the way back, and the title stands over what is under it.
             if wide, !tight { IconButton(.chevronLeft, "Back") { route.farther() } }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).type(.subtitle, .semibold).foregroundStyle(.fg).lineLimit(wide ? 1 : 2).accessibilityAddTraits(.isHeader)
+                Text(title).type(.subtitle, .semibold).foregroundStyle(.fg).lineLimit(wide ? 1 : 2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                     .help(d.pulled ?? title)
                 if wide { facts(d, under: title) }
             }
@@ -125,17 +125,25 @@ struct DeploymentPage: View {
             let sha = d.shortSHA.flatMap { $0.isEmpty ? nil : $0 }
             // While it runs its clock says it, unless the line would be empty until then.
             let when = !d.inProgress || who == title
-            (large.isAccessibilitySize ? AnyLayout(FlowRow(spacing: 0, lines: 0)) : AnyLayout(HStackLayout(spacing: 0))) {
-                Text(parts.joined(separator: " · ")).lineLimit(1)
-                if let sha {
-                    if !parts.isEmpty { Text(" · ") }
-                    if let url = d.commitURL {
-                        Button { openURL(url) } label: { Text(sha).type(wide ? .caption : .body, mono: true) }.buttonStyle(.plain).help(d.commitHint)
-                    } else {
-                        Text(sha).type(wide ? .caption : .body, mono: true)
+            let ago = when ? Format.ago(d.createdAt, now: time.date) : nil
+            Group {
+                if large.isAccessibilitySize {
+                    // Too long for one line: words that go on under each other. Its commit can be copied from the menu.
+                    Text((parts + [sha, ago].compactMap { $0 }).joined(separator: " · ")).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    HStack(spacing: 0) {
+                        Text(parts.joined(separator: " · ")).lineLimit(1)
+                        if let sha {
+                            if !parts.isEmpty { Text(" · ") }
+                            if let url = d.commitURL {
+                                Button { openURL(url) } label: { Text(sha).type(wide ? .caption : .body, mono: true) }.buttonStyle(.plain).help(d.commitHint)
+                            } else {
+                                Text(sha).type(wide ? .caption : .body, mono: true)
+                            }
+                        }
+                        if let ago { Text((parts.isEmpty && sha == nil ? "" : " · ") + ago).lineLimit(1).help(Format.dateTime(d.createdAt)) }
                     }
                 }
-                if when { Text((parts.isEmpty && sha == nil ? "" : " · ") + Format.ago(d.createdAt, now: time.date)).lineLimit(1).help(Format.dateTime(d.createdAt)) }
             }
             .type(wide ? .caption : .body)
             .foregroundStyle(.fgMuted)
@@ -217,21 +225,18 @@ struct DeploymentPage: View {
         return HStack(alignment: .top, spacing: 12) {
             StateRing(tone: problem == nil ? word.tone : .danger, busy: word.busy, reach: d.reach(steps)).frame(height: 36)
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center, spacing: 12) {
-                    TimelineView(.periodic(from: .now, by: word.busy ? 1 : 30)) { time in
-                        let aside = word.busy ? Format.stopwatch(time.date.timeIntervalSince(d.runningSince)) : problem == nil || d.status == .crashed ? d.aside : nil
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(problem?.title ?? word.label).type(.heading, .semibold).foregroundStyle(.fg).contentTransition(.opacity)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if let aside { Text(aside).type(.lead).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(word.busy ? 1 : 2) }
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("deployment-state")
+                if wide || problem != nil {
+                    state(d, problem, HStackLayout(alignment: .firstTextBaseline, spacing: 12)).frame(minHeight: 36)
+                } else {
+                    // On a phone what else its word leaves open goes under it, and the button under both as a last way.
+                    let under = VStackLayout(alignment: .leading, spacing: 2)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { state(d, nil, HStackLayout(alignment: .firstTextBaseline, spacing: 12)).lineLimit(1); Spacer(minLength: 0); main(d) }
+                        HStack(alignment: .top, spacing: 12) { state(d, nil, under).lineLimit(1); Spacer(minLength: 0); main(d) }
+                        VStack(alignment: .leading, spacing: 12) { state(d, nil, under); main(d) }
                     }
-                    Spacer(minLength: 0)
-                    if !wide { main(d) }
+                    .frame(minHeight: 36)
                 }
-                .frame(minHeight: 36)
                 if let waits = d.waitsFor { Text(waits).type(.lead).monospacedDigit().foregroundStyle(.fgMuted).padding(.top, 4) }
                 if let problem {
                     if let detail = problem.detail { Text(detail).type(.lead).lineSpacing(3).foregroundStyle(.fg).textSelection(.enabled).padding(.top, 4) }
@@ -247,6 +252,20 @@ struct DeploymentPage: View {
         .padding(.top, wide ? 12 : 4)
         .padding(.bottom, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func state(_ d: Deployment, _ problem: DeployProblem?, _ layout: some Layout) -> some View {
+        let word = d.word
+        return TimelineView(.periodic(from: .now, by: word.busy ? 1 : 30)) { time in
+            let aside = word.busy ? Format.stopwatch(time.date.timeIntervalSince(d.runningSince)) : problem == nil || d.status == .crashed ? d.aside : nil
+            layout {
+                Text(problem?.title ?? word.label).type(.heading, .semibold).foregroundStyle(.fg).contentTransition(.opacity)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let aside { Text(aside).type(.lead).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(word.busy ? 1 : 2) }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("deployment-state")
+        }
     }
 
     /// The way to what mends it, then another try.
@@ -447,8 +466,19 @@ private struct DeploymentSteps: View {
     /// The times come all at once when it is over: one after the other they would push the steps to come aside.
     private var over: Bool { steps.allSatisfy { $0.state != .now && $0.state != .later } }
 
+    @Environment(\.dynamicTypeSize) private var size
+
     var body: some View {
-        FlowRow(spacing: 0, lines: 0) {
+        // Very large, they would take the log's place line by line: they stay one line that scrolls.
+        if size.isAccessibilitySize {
+            ScrollView(.horizontal) { row(HStackLayout(spacing: 0)) }.scrollIndicators(.hidden)
+        } else {
+            row(FlowRow(spacing: 0, lines: 0))
+        }
+    }
+
+    private func row(_ layout: some Layout) -> some View {
+        layout {
             ForEach(steps) { step in
                 Button { if let seq = step.seq { show(seq) } } label: {
                     HStack(spacing: 6) {
@@ -492,11 +522,17 @@ struct FlowRow: Layout {
     var spacing: CGFloat = 8
     var lines: CGFloat = 8
 
+    /// What is wider than a whole line gets the line and breaks its own words.
+    private func size(of view: LayoutSubview, in width: CGFloat) -> CGSize {
+        let own = view.sizeThatFits(.unspecified)
+        return own.width > width + 1 ? view.sizeThatFits(ProposedViewSize(width: width, height: nil)) : own
+    }
+
     private func arrange(_ width: CGFloat, _ subviews: Subviews) -> (CGSize, [CGPoint]) {
         var x: CGFloat = 0, y: CGFloat = 0, tall: CGFloat = 0, widest: CGFloat = 0
         var points: [CGPoint] = []
         for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
+            let size = size(of: view, in: width)
             // Its own width comes back rounded to the pixel: less than that is no reason for another line.
             if x > 0, x + size.width > width + 1 { x = 0; y += tall + lines; tall = 0 }
             points.append(CGPoint(x: x, y: y))
@@ -511,7 +547,7 @@ struct FlowRow: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (view, point) in zip(subviews, arrange(bounds.width, subviews).1) {
-            view.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+            view.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: ProposedViewSize(size(of: view, in: bounds.width)))
         }
     }
 }

@@ -140,39 +140,16 @@ private struct BucketState<Action: View>: View {
     @ViewBuilder var action: Action
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 0) {
-                title.lineLimit(1)
-                Spacer(minLength: 16)
-                actions
-            }
-            VStack(alignment: .leading, spacing: 16) {
-                title
-                actions
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(minHeight: Size.button)
-    }
-
-    private var actions: some View {
-        HStack(spacing: 8) {
-            action
-            ServiceMore(project: project, item: item)
-        }
-    }
-
-    private var title: some View {
-        HStack(spacing: 14) {
-            Dot(tone, busy: busy, size: 12)
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                if let word { Text(word).type(.heading, .semibold).foregroundStyle(.fg) } else { Skeleton(width: 112, height: 24) }
-                if let aside { Text(aside).type(.lead).monospacedDigit().foregroundStyle(.fgMuted) }
+        StateHead(tone: tone, busy: busy) {
+            if let word { Text(word).type(.heading, .semibold).foregroundStyle(.fg) } else { Skeleton(width: 112, height: 24) }
+        } aside: {
+            if let aside { Text(aside).type(.lead).monospacedDigit().foregroundStyle(.fgMuted) }
+        } actions: {
+            HStack(spacing: 8) {
+                action
+                ServiceMore(project: project, item: item)
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("service-state")
     }
 }
 

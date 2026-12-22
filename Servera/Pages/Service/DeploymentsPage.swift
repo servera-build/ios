@@ -157,6 +157,7 @@ private struct DeploymentRow<Items: View>: View {
     let open: () -> Void
     @ViewBuilder let menu: Items
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         let d = deployment, problem = d.problem
@@ -165,11 +166,11 @@ private struct DeploymentRow<Items: View>: View {
                 HStack(spacing: 16) {
                     mark
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(wide ? 1 : 2)
+                        Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(size.isAccessibilitySize ? 5 : wide ? 1 : 2)
                         if !wide { when(failed: problem != nil).type(.caption) }
                         if let problem {
-                            Text(problem.reason).type(.caption).foregroundStyle(broken ? .danger : .fgMuted).lineLimit(2)
-                        } else if let who {
+                            Text(problem.reason).type(.caption).foregroundStyle(broken ? .danger : .fgMuted).lineLimit(size.isAccessibilitySize ? 6 : 2)
+                        } else if let who, wide || who != "Deployed" {
                             Text(who).type(.caption).foregroundStyle(.fgMuted).lineLimit(1)
                         }
                     }

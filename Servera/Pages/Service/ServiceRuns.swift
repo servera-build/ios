@@ -137,20 +137,23 @@ private struct RunFold<Title: View, Value: View>: View {
     let press: () -> Void
     @ViewBuilder var title: Title
     @ViewBuilder var value: Value
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
+        let under = size.isAccessibilitySize
         Button(action: press) {
             HStack(spacing: 16) {
                 if let tone { Dot(tone, busy: busy) } else { NoDot() }
                 VStack(alignment: .leading, spacing: 2) {
                     title.type(.body, .medium).foregroundStyle(.fg)
+                    if under { value.type(.body).monospacedDigit().foregroundStyle(.fgMuted) }
                     if let note {
                         Text(note).type(.caption).foregroundStyle(tone == .danger ? .danger : .fgMuted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                value.type(.body).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(1).fixedSize()
+                if !under { value.type(.body).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(1).fixedSize() }
                 Icon(.chevronDown, size: 16).foregroundStyle(.fgSubtle).rotationEffect(.degrees(open ? 180 : 0)).padding(.trailing, -4)
             }
             .padding(.horizontal, 20)
