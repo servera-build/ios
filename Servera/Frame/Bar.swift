@@ -216,7 +216,8 @@ struct Places {
         let place = place.page == .newProject ? Place() : place
         guard place.page == nil else { return nil }
         if place.distance == 2, let id = place.project {
-            let project = model.open(id), places: [ServicePlace]
+            let project = model.open(id)
+            var places: [ServicePlace]
             if let item = project.item(place.service) {
                 places = ServicePlace.of(item)
             } else if let item = project.item(volume: place.volume) {
@@ -226,6 +227,7 @@ struct Places {
             } else {
                 return nil
             }
+            if session.role(in: project) == "viewer" { places.removeAll(where: \.holdsSecrets) }
             words = places.map { .init(id: $0.rawValue, label: place.volume != nil && $0 == .overview ? "Usage" : $0.label) }
             current = (places.contains(place.servicePlace) ? place.servicePlace : .overview).rawValue
             level = place.near

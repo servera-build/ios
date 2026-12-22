@@ -56,19 +56,19 @@ struct YouPane: View {
         let password = security?.password != false
         if password {
             Row("Password", value: changed ? "Changed" : nil) { open = .password }
-            SwitchRow("Two-Step Sign-In", isOn: Binding(get: { user.twoStep == true }, set: { open = $0 ? .twoStepOn : .twoStepOff }))
+            SwitchRow("Two-step sign-in", isOn: Binding(get: { user.twoStep == true }, set: { open = $0 ? .twoStepOn : .twoStepOff }))
         }
         if password, user.twoStep == true {
             let left = security?.recoveryCodesLeft ?? 10
             if left <= Self.fewCodes {
-                Row("Recovery Codes", action: { open = .codes }) {
+                Row("Recovery codes", action: { open = .codes }) {
                     HStack(spacing: 6) {
                         Text(left == 0 ? "None left" : "\(left) left").type(.body).foregroundStyle(.warning)
                         Chevron()
                     }
                 }
             } else {
-                Row("Recovery Codes") { open = .codes }
+                Row("Recovery codes") { open = .codes }
             }
         }
         ForEach(security?.providers ?? []) { provider in

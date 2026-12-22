@@ -25,7 +25,7 @@ struct DomainsPane: View {
         Loaded(found, failure: failure, rows: 3, retry: load) { d in
             Pane {
                 HostRow(title: "Dashboard", address: d.panel, note: panelNote(d), action: opens(d, .panel))
-                HostRow(title: "New Services", address: "*.\(d.base)", note: d.moveNote(base: true), action: opens(d, .base))
+                HostRow(title: "New services", address: "*.\(d.base)", note: d.moveNote(base: true), action: opens(d, .base))
                 if let old = d.previous {
                     let left = (d.todo ?? []).count { $0.state == "pending" }
                     HostRow(title: "Old Addresses", address: old.panel != d.panel ? old.panel : "*.\(old.base)",

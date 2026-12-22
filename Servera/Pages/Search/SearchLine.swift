@@ -68,6 +68,8 @@ struct SearchWorld {
     var admin = false
     /// In the workspace in view.
     var role: String?
+    /// The person signs in with a second step.
+    var twoStep = false
     var projects: [ProjectSummary] = []
     var servers: [(id: UUID, name: String)] = []
     var workspaces: [Session.Workspace] = []

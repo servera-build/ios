@@ -79,8 +79,8 @@ private struct NamesStep: View {
                     FormField("Dashboard", error: problem("panel")) {
                         Field("Dashboard", text: $ownPanel, prompt: "servera.example.com", wrong: problem("panel") != nil, focusesFirst: !base).addressWords()
                     }
-                    FormField("New Services", error: problem("base")) {
-                        Field("New Services", text: $ownBase, prompt: "*.apps.example.com", wrong: problem("base") != nil, focusesFirst: base).addressWords()
+                    FormField("New services", error: problem("base")) {
+                        Field("New services", text: $ownBase, prompt: "*.apps.example.com", wrong: problem("base") != nil, focusesFirst: base).addressWords()
                     }
                     .overlay(alignment: .topTrailing) { takes }
                 } else {
@@ -119,7 +119,7 @@ private struct NamesStep: View {
         VStack(alignment: .leading, spacing: 6) {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 8) {
                 line("Dashboard", target.panel.isEmpty ? "servera.example.com" : target.panel)
-                line("New Services", "*.\(target.base.isEmpty ? "apps.example.com" : target.base)", services: true)
+                line("New services", "*.\(target.base.isEmpty ? "apps.example.com" : target.base)", services: true)
             }
             .type(.body)
             // On a phone the foot has no room beside its two buttons.

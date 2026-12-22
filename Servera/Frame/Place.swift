@@ -24,6 +24,9 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
     var id: Self { self }
     var label: String { rawValue.capitalized }
 
+    /// Whoever may only look has none of these (ADR 0042).
+    var holdsSecrets: Bool { self == .data || self == .variables }
+
     /// The first one always answers "is it all right?".
     static func of(_ item: CanvasService) -> [ServicePlace] {
         of(kind: item.service.kind, code: item.config?.source?.type == "code", standby: item.service.standbyOf != nil)
