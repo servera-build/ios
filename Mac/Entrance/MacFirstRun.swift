@@ -35,7 +35,7 @@ enum MacSetupStep: Int, CaseIterable, Comparable {
 @MainActor
 @Observable
 final class MacFirstRun {
-    enum Page: Equatable { case choose, signIn, code, recovery, account, accountOnThisMac, waiting, approve, settingUp, stopped, removing }
+    enum Page: Equatable { case choose, signIn, code, recovery, lockedOut, account, accountOnThisMac, waiting, approve, settingUp, stopped, removing }
 
     let stage = MacStage()
     /// The entrance is over the window, and the window's own page is under it.
@@ -140,6 +140,7 @@ final class MacFirstRun {
 
     private func go(to next: MacSetupStep, began: Date? = nil) {
         withAnimation(.surface) { step = next }
+        AccessibilityNotification.Announcement(next.title).post()
         self.began = began ?? .now
         shownAt = CACurrentMediaTime()
         stage.begin(next)
@@ -151,6 +152,7 @@ final class MacFirstRun {
         part = home.status?.progress
         stage.downloaded(part ?? 0)
         stage.stop(at: step)
+        AccessibilityNotification.Announcement("Setting up stopped").post()
     }
 
     // MARK: Landing
@@ -160,6 +162,7 @@ final class MacFirstRun {
     func land(_ installation: Installation) {
         address = installation.local?.publicURL.host().flatMap { $0 == "localhost" || $0.hasPrefix("127.") ? nil : $0 }
         stage.enter(.ready)
+        AccessibilityNotification.Announcement("This Mac is a server.").post()
         let slow = stage.reduced ? 0.0 : 1.0
         landing = Task {
             try? await Task.sleep(for: .seconds(1.0 * slow))
@@ -208,6 +211,9 @@ final class MacFirstRun {
 extension MacFirstRun {
     static let asked: [String] = (UserDefaults.standard.string(forKey: "macSetup") ?? "").split(separator: ",").map(String.init)
 
+    /// `reduced` after a state: as with Reduce Motion.
+    static let reduced = asked.contains("reduced")
+
     private func stagedRun(_ installation: Installation?) -> Bool {
         guard let what = Self.asked.first else { return false }
         there = installation
@@ -215,7 +221,7 @@ extension MacFirstRun {
         guard !shows, !over || installation != nil else { return true }
         shows = true
         let number = Self.asked.dropFirst().first.flatMap(Double.init)
-        stage.frozen = what != "play" && !Self.asked.contains("moving")
+        stage.frozen = what != "play" && !Self.asked.contains("moving") && !Self.reduced
         func words(_ page: Page, _ scene: MacStage.Scene = .form, _ reason: String = "") {
             staged = (page, reason)
             stage.enter(scene)
@@ -232,6 +238,7 @@ extension MacFirstRun {
         case "signin": words(.signIn)
         case "signin-here": words(.accountOnThisMac)
         case "code": words(.code)
+        case "locked": words(.lockedOut)
         case "recovery": words(.recovery)
         case "allow": words(.approve)
         case "starting": words(.waiting)

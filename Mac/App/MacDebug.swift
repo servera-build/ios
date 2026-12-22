@@ -19,10 +19,11 @@ import UserNotifications
 ///   on the projects page, as if from Finder (MacFolderDrop); `-macDropSimulate YES` makes the
 ///   pointer drag a folder while it is over the page, to look at the liquid without Finder.
 /// - `-macSetup "step,percent"` holds the entrance in one state (MacFirstRun): `welcome`, `signin`, `signin-here`,
-///   `code`, `recovery`, `account`, `allow`, `starting`, `off`, `removing`, `download,42`, `start,12`,
+///   `code`, `recovery`, `locked`, `account`, `allow`, `starting`, `off`, `removing`, `download,42`, `start,12`,
 ///   `install,37` (seconds), `owner`, `stopped`, `stopped-install`, `ready`; and over an installation `drop`,
-///   `dragging`, `over`, `building`, `live`, `failed`. `moving` after it lets the field breathe; `play` walks through all
-///   of it. `-macSetupDrop static|node` lets a folder named `try-entrance` go onto `drop`: a real deploy.
+///   `dragging`, `over`, `building`, `live`, `failed`. `moving` after it lets the field breathe, `reduced`
+///   shows it as with Reduce Motion; `play` walks through all of it. `-macSetupDrop static|node` lets a
+///   folder named `try-entrance` go onto `drop`: a real deploy.
 /// - `-macDeliveredNotifications YES` logs the notifications Notification Center holds for the app
 ///   (title and text, public), to check what the notification extension made of them.
 @MainActor

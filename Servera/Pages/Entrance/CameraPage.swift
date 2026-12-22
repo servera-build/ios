@@ -93,6 +93,8 @@ private final class LensStage: EntranceScene {
         var p = EntrancePicture()
         p.set(size: size, scale: scale, time: reduced ? 6 : t + 30, dark: dark, shown: 1)
         var f = EntrancePicture.Field()
+        // The clock stands on quiet ground.
+        f.top = size.height > size.width ? 1 : 0
         f.sun = -2.2 + (reduced ? 0 : 0.2 * sin(t * 0.31))
         p.set(hole: centre, radius: lens.width / 2 + 3, field: f)
         let s = now - answered

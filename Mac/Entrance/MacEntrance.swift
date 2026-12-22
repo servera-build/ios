@@ -19,6 +19,12 @@ struct WelcomeView: View {
     @State private var form = MacDoor()
     @State private var size = CGSize.zero
     @State private var pasteFailed = false
+    /// How tall the page in the hollow is, and how tall it is with nothing wrong on it.
+    @State private var tall: CGFloat = 0
+    @State private var calm: CGFloat = 0
+    @State private var measuredPage: MacFirstRun.Page?
+    /// The entrance lies over the window's own page and its toasts.
+    @State private var toasts = Toasts()
 
     /// Where the person went; what is under way on this Mac comes first (`page`).
     enum Stage { case choose, signIn, thisMac }
@@ -67,6 +73,8 @@ struct WelcomeView: View {
         .onChange(of: reduced, initial: true) { run.stage.reduced = reduced }
         .onChange(of: page, initial: true) { old, now in turn(from: old, to: now) }
         .onAppear { if given == nil { run.follow(nil) } }
+        .modifier(ToastLayer())
+        .environment(toasts)
         .dialog(isPresented: $pasteFailed, size: .small) {
             DialogFrame("No link to paste", text: "Copy the link under the code your dashboard shows, then paste it here.") {
                 EmptyView()
@@ -116,6 +124,7 @@ struct WelcomeView: View {
                     case .accountOnThisMac: signIn(plan, here: true)
                     case .code: code(plan)
                     case .recovery: recovery(plan)
+                    case .lockedOut: lockedOut(plan)
                     case .account: account(plan)
                     case .approve: approve(plan)
                     case .waiting: waiting(plan)
@@ -127,19 +136,32 @@ struct WelcomeView: View {
                     case .settingUp, .stopped: EmptyView()
                     }
                 }
-                .frame(width: 320)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { run.stage.content = $0 }
+                .frame(width: plan.column)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured($0, page) }
                 .id(page)
                 .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.22))))
             }
             .animation(.surface, value: page)
-            .position(x: plan.ask.x, y: plan.ask.y)
+            .position(x: plan.ask.x, y: middle(plan))
+            .animation(.surface, value: tall)
             .transition(.opacity.animation(.easeOut(duration: 0.25)))
         case .setup, .stopped:
             MacSetupWords(run: run, home: home, plan: plan) { leave(goesOn: run.stage.scene == .setup) }
                 .transition(.opacity.animation(.easeOut(duration: 0.25)))
         default: EmptyView()
         }
+    }
+
+    /// A page stands in the middle by its height with nothing wrong on it: words about what is wrong move
+    /// only what is under them, as far as the window has room.
+    private func middle(_ plan: MacStagePlan) -> CGFloat {
+        min(plan.ask.y + (tall - calm) / 2, max(plan.size.height / 2, plan.size.height - 20 - tall / 2))
+    }
+
+    private func measured(_ height: CGFloat, _ page: MacFirstRun.Page) {
+        if form.troubles.isEmpty || page != measuredPage { calm = height }
+        (tall, measuredPage) = (height, page)
+        run.stage.content = max(calm, 2 * height - calm)
     }
 
     @ViewBuilder
@@ -202,7 +224,7 @@ struct WelcomeView: View {
             stage = .thisMac
             home.setUp(email: email, password: password)
         } foot: {
-            Button("Back") { leave() }.buttonStyle(QuietWord())
+            BackWord { leave() }
         }
         .onAppear { if form.email.isEmpty { form.email = home.email } }
     }
@@ -216,7 +238,7 @@ struct WelcomeView: View {
                 .keyboardShortcut(.defaultAction)
                 .padding(.top, 28)
                 .rise(2)
-            Button("Back") { leave() }.buttonStyle(QuietWord()).padding(.top, 14).rise(3)
+            BackWord { leave() }.padding(.top, 14).rise(3)
         }
     }
 
@@ -237,7 +259,7 @@ struct WelcomeView: View {
                 Spinner(size: 20).foregroundStyle(.fgMuted).padding(.top, 28).rise(1)
             }
             HStack(spacing: 8) {
-                Button("Back") { leave() }.buttonStyle(QuietWord())
+                BackWord { leave() }
                 if down { RemoveThisMac(home: home) }
             }
             .padding(.top, 14)
@@ -252,7 +274,7 @@ struct WelcomeView: View {
                     fields: here ? [.email, .password] : [.address, .email, .password], button: "Sign In", offered: onLink) {
             await form.signIn(here: here, home: home, model: model, done: onDone)
         } foot: {
-            Button("Back") { leave() }.buttonStyle(QuietWord())
+            BackWord { leave() }
             if here {
                 RemoveThisMac(home: home)
             } else {
@@ -266,14 +288,14 @@ struct WelcomeView: View {
         VStack(spacing: 0) {
             StageTitle("Enter Your Code", size: plan.title).fixedSize().accessibilityAddTraits(.isHeader).rise(0)
             Text("Six digits from your authenticator app.").type(.lead).foregroundStyle(.fgMuted).padding(.top, 10).rise(1)
-            CodeSlots(code: Bindable(form).code, wrong: form.trouble != nil, busy: form.busy) { finish() }
+            CodeSlots(code: Bindable(form).code, wrong: !form.troubles.isEmpty, busy: form.busy) { finish() }
                 .padding(.top, 28)
                 .rise(2)
-                .onChange(of: form.code) { if !form.code.isEmpty { form.trouble = nil } }
+                .onChange(of: form.code) { if !form.code.isEmpty { form.troubles = [] } }
             // The line keeps its height, so that a wrong code moves nothing.
-            Text(form.trouble?.text ?? " ").type(.caption).foregroundStyle(.danger).padding(.top, 10)
+            Text(form.troubles.first?.text ?? " ").type(.caption).foregroundStyle(.danger).padding(.top, 10)
             HStack(spacing: 8) {
-                Button("Back") { form.back() }.buttonStyle(QuietWord())
+                BackWord { form.back() }
                 Button("Use a Recovery Code") { form.turn(recovery: true) }.buttonStyle(QuietWord())
             }
             .padding(.top, 14)
@@ -285,14 +307,38 @@ struct WelcomeView: View {
         MacDoorForm(title: "Use a Recovery Code", size: plan.title, form: form, fields: [.recovery], button: "Sign In") {
             await form.finish(home: home, model: model, done: onDone)
         } foot: {
-            Button("Back") { form.back() }.buttonStyle(QuietWord())
-            Button("Use the App’s Code") { form.turn(recovery: false) }.buttonStyle(QuietWord())
+            BackWord { form.turn(recovery: false) }
+            // The command runs on a server that has a terminal; this Mac's own Linux gives none.
+            if stage == .signIn { Button("Lost Your Codes?") { form.locked(out: .codes) }.buttonStyle(QuietWord()) }
+        }
+    }
+
+    /// The way back in: a command for the server, with the account already in it.
+    private func lockedOut(_ plan: MacStagePlan) -> some View {
+        let codes = form.lost == .codes
+        return VStack(spacing: 0) {
+            StageTitle(codes ? "Lost Your Codes?" : "Reset Your Password", size: plan.title).fixedSize().accessibilityAddTraits(.isHeader).rise(0)
+            Text("Run this on the server, or ask\nsomeone who can. \(codes ? "It turns two-step sign-in off." : "It prints a new one.")")
+                .type(.lead).lineSpacing(3).foregroundStyle(.fgMuted).multilineTextAlignment(.center).fixedSize().padding(.top, 10).rise(1)
+            // Broken between its words, not at the hyphens in them.
+            Text(form.command.replacingOccurrences(of: "-", with: "\u{2011}")).type(.caption, mono: true).lineSpacing(4).foregroundStyle(.fg)
+                .accessibilityLabel(form.command)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(.field, in: .rect(cornerRadius: Corner.card, style: .continuous))
+                .padding(.top, 28)
+                .rise(2)
+            WorkButton("Copy Command", .primary, .tall, fill: true, done: "Copied") { Clipboard.copy(form.command) }
+                .keyboardShortcut(.defaultAction)
+                .padding(.top, 20)
+                .rise(3)
+            BackWord("Back to Sign In") { form.back() }.padding(.top, 14).rise(4)
         }
     }
 
     private func finish() {
-        guard !form.busy else { return }
-        Task { await form.finish(home: home, model: model, done: onDone) }
+        form.send { await form.finish(home: home, model: model, done: onDone) }
     }
 
     private func paste() {

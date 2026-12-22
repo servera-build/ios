@@ -50,6 +50,7 @@ struct WelcomeView: View {
         .onChange(of: reduced, initial: true) { stage.reduced = reduced }
         .onAppear { stage.begin() }
         .onDisappear { stage.end() }
+        .onChange(of: scanning) { stage.covered = scanning }
         .fullScreenCover(isPresented: $scanning) {
             CameraPage { link in
                 scanning = false
@@ -97,7 +98,7 @@ struct WelcomeView: View {
             Text("Connect to Servera").type(.display, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                 .minimumScaleFactor(0.7).lineLimit(type.isAccessibilitySize ? 2 : 1)
                 .rise(0, after: 1.3)
-            Text("On your dashboard, choose\nConnect an App in Account.").type(.subtitle).foregroundStyle(.fgMuted)
+            Text("In your dashboard’s Settings,\nchoose Connect iPhone or Mac.").type(.subtitle).foregroundStyle(.fgMuted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
                 .rise(1, after: 1.3)

@@ -7,28 +7,64 @@ import SwiftUI
 final class MacDoor {
     enum Field: Hashable { case address, email, password, newPassword, recovery }
     /// What went wrong, and the field it stands under; without one it stands under the form.
-    struct Trouble: Equatable { var field: Field?; let text: String }
+    struct Trouble: Equatable {
+        var field: Field?
+        let text: String
+        /// The way back in stands after the words.
+        var forgot = false
+    }
+    enum Lost { case password, codes }
 
     var address = ""
     var email = ""
     var password = ""
     /// The six digits, or a recovery code.
     var code = ""
-    var trouble: Trouble?
+    var troubles: [Trouble] = []
     private(set) var busy = false
     private(set) var challenge: MacSignIn.Challenge?
     private(set) var recovering = false
+    /// What there is no way to type any more.
+    private(set) var lost: Lost?
+    @ObservationIgnored private var work: Task<Void, Never>?
 
     /// The second step stands in the place of the first.
-    func page(_ first: MacFirstRun.Page) -> MacFirstRun.Page { challenge == nil ? first : recovering ? .recovery : .code }
+    func page(_ first: MacFirstRun.Page) -> MacFirstRun.Page { lost != nil ? .lockedOut : challenge == nil ? first : recovering ? .recovery : .code }
 
-    func reset() { (password, code, trouble, challenge, recovering) = ("", "", nil, nil, false) }
+    /// Whoever goes back is not signed in behind their back: what was sent is given up.
+    func reset() {
+        work?.cancel()
+        (password, code, troubles, challenge, recovering, lost, busy) = ("", "", [], nil, false, nil, false)
+    }
 
-    func turn(recovery: Bool) { (recovering, code, trouble) = (recovery, "", nil) }
+    func turn(recovery: Bool) {
+        work?.cancel()
+        (recovering, code, troubles, busy) = (recovery, "", [], false)
+    }
+
+    func locked(out lost: Lost) { self.lost = lost }
 
     func back(_ why: String? = nil) {
         reset()
-        trouble = why.map { Trouble(field: .password, text: $0) }
+        troubles = why.map { [Trouble(field: .password, text: $0)] } ?? []
+    }
+
+    /// One thing at a time.
+    func send(_ action: @escaping () async -> Void) {
+        guard !busy else { return }
+        busy = true
+        troubles = []
+        work = Task {
+            await action()
+            if !Task.isCancelled { busy = false }
+        }
+    }
+
+    /// Resets what was lost, on the server: an installation has no mail it can count on. Only an address
+    /// that a shell takes as one word goes into it.
+    var command: String {
+        let typed = email.trimmingCharacters(in: .whitespaces), who = typed.wholeMatch(of: /[\w.+-]+@[\w.-]+/) == nil ? "you@example.com" : typed
+        return "docker exec servera-server servera-server account \(lost == .codes ? "reset-two-step" : "reset-password") \(who)"
     }
 
     func value(_ field: Field) -> Binding<String> {
@@ -41,19 +77,21 @@ final class MacDoor {
     }
 
     /// What is wrong with what stands there, before it is sent.
-    func check(_ fields: [Field]) -> Trouble? {
-        for field in fields {
+    func check(_ fields: [Field]) -> [Trouble] {
+        fields.compactMap { field in
             let text: String? = switch field {
             case .address: address.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter the address of its dashboard." : MacSignIn.server(from: address) == nil ? "This is not an address." : nil
-            case .email: email.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter your email." : email.trimmingCharacters(in: .whitespaces).wholeMatch(of: /[^@\s]+@[^@\s]+/) == nil ? "This is not an email address." : nil
+            case .email: email.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter your email." : email.trimmingCharacters(in: .whitespaces).wholeMatch(of: Self.address(new: fields.contains(.newPassword))) == nil ? "This is not an email address." : nil
             case .password: password.isEmpty ? "Enter your password." : nil
             case .newPassword: password.utf8.count < 12 ? "Use at least 12 characters." : nil
             case .recovery: code.filter { $0.isLetter || $0.isNumber }.count < 10 ? "A recovery code has ten letters and digits." : nil
             }
-            if let text { return Trouble(field: field, text: text) }
+            return text.map { Trouble(field: field, text: $0) }
         }
-        return nil
     }
+
+    /// What the server asks of a new account; one that an identity provider made may do without the dot.
+    private static func address(new: Bool) -> Regex<Substring> { new ? /[^@\s]+@[^@\s]+\.[^@\s]+/ : /[^@\s]+@[^@\s]+/ }
 
     // MARK: Signing in
 
@@ -64,33 +102,33 @@ final class MacDoor {
     }
 
     func signIn(here: Bool, home: MacHome, model: AppModel, done: (() -> Void)?) async {
-        guard !busy, let server = target(here: here, home) else { return }
-        busy = true
-        trouble = nil
-        defer { busy = false }
+        guard let server = target(here: here, home) else { return }
         do {
-            switch try await MacSignIn.start(server: server, email: email.trimmingCharacters(in: .whitespaces), password: password) {
+            let outcome = try await MacSignIn.start(server: server, email: email.trimmingCharacters(in: .whitespaces), password: password)
+            try Task.checkCancellation()
+            switch outcome {
             case .paired(let link): try await enter(link, server, home, model, done)
             case .needsCode(let next): (challenge, code, recovering) = (next, "", false)
             }
         } catch {
-            trouble = explain(error, here: here)
+            guard !Task.isCancelled else { return }
+            troubles = [explain(error, here: here)]
         }
     }
 
     func finish(home: MacHome, model: AppModel, done: (() -> Void)?) async {
-        guard !busy, let challenge else { return }
-        busy = true
-        trouble = nil
-        defer { busy = false }
+        guard let challenge else { return }
         do {
-            try await enter(MacSignIn.finish(challenge, code: code.trimmingCharacters(in: .whitespaces)), challenge.server, home, model, done)
+            let link = try await MacSignIn.finish(challenge, code: code.trimmingCharacters(in: .whitespaces))
+            try Task.checkCancellation()
+            try await enter(link, challenge.server, home, model, done)
         } catch {
+            guard !Task.isCancelled else { return }
             // The password's answer is good for five minutes: after that the first step is done again.
             if error.localizedDescription.localizedCaseInsensitiveContains("the sign-in expired") { return back("That took a while. Enter your password again.") }
-            let recovery = recovering
-            trouble = explain(error, here: true)
-            if !recovery { code = "" } else if trouble?.field == .recovery { trouble = Trouble(field: .recovery, text: "This code is not right, or it was used before.") }
+            let trouble = explain(error, here: true)
+            if !recovering { code = "" }
+            troubles = [recovering && trouble.field == .recovery ? Trouble(field: .recovery, text: "This code is not right, or it was used before.") : trouble]
         }
     }
 
@@ -105,12 +143,13 @@ final class MacDoor {
         guard let error = error as? APIError else { return Trouble(text: error.localizedDescription) }
         let text = error.message ?? ""
         func says(_ part: String) -> Bool { text.localizedCaseInsensitiveContains(part) }
+        if says("is offline") || says("certificate") { return Trouble(field: here || says("offline") ? nil : .address, text: text) }
         if [404, 502, 503, 504].contains(error.status) || says("could not be reached") {
             if here { return Trouble(text: "Cannot reach Servera. Try again in a moment.") }
             return Trouble(field: .address, text: error.status == 0 ? "Nothing answers at this address." : error.status == 404 ? "This is not a Servera." : "Cannot reach Servera. Try again in a moment.")
         }
         if error.status == 429 { return Trouble(text: says("15 minutes") ? "Too many tries for this account. Try again in 15 minutes." : "Too many tries. Try again in a minute.") }
-        if says("email or password") { return Trouble(field: .password, text: "The email or the password is not right.") }
+        if says("email or password") { return Trouble(field: .password, text: "The email or the password is not right.", forgot: !here) }
         if says("disabled") { return Trouble(field: .email, text: "This account is disabled. Ask your administrator.") }
         if says("identity provider") { return Trouble(text: "Only administrators sign in with a password here. Paste a pairing link instead.") }
         if says("the code is not right") { return Trouble(field: .recovery, text: "This code is not right.") }
@@ -142,7 +181,7 @@ struct MacDoorForm<Foot: View>: View {
             StageTitle(title, size: size).fixedSize().accessibilityAddTraits(.isHeader).rise(0)
             VStack(spacing: 18) {
                 ForEach(Array(fields.enumerated()), id: \.element) { index, field in
-                    line(field, last: index == fields.count - 1).rise(Double(index + 1))
+                    line(field).rise(Double(index + 1))
                 }
             }
             .padding(.top, 28)
@@ -158,26 +197,36 @@ struct MacDoorForm<Foot: View>: View {
             .keyboardShortcut(.defaultAction)
             .padding(.top, 24)
             .rise(Double(fields.count + 1))
-            if let trouble = form.trouble, trouble.field == .password || !fields.contains(where: { $0 == trouble.field }) {
-                Text(trouble.text).type(.caption).foregroundStyle(.danger).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 12)
-                    .transition(.opacity)
+            if let trouble = form.troubles.first(where: standsBelow) {
+                HStack(spacing: 5) {
+                    Text(trouble.text).foregroundStyle(.danger).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    if trouble.forgot {
+                        Button { form.locked(out: .password) } label: { Text("Forgot it?").fontWeight(.medium).underline().foregroundStyle(.fg) }.buttonStyle(.plain)
+                    }
+                }
+                .type(.caption)
+                .padding(.top, 12)
+                .transition(.opacity)
             }
             HStack(spacing: 8) { foot }.padding(.top, 14).rise(Double(fields.count + 2))
         }
-        .animation(.surface, value: form.trouble)
+        .animation(.surface, value: form.troubles)
         .onAppear { focus = fields.first { form.value($0).wrappedValue.isEmpty } ?? fields.last }
-        .onChange(of: form.trouble) { _, now in if let field = now?.field, fields.contains(field) { focus = field } }
+        .onChange(of: form.troubles) { _, now in if let field = fields.first(where: { field in now.contains { $0.field == field } }) { focus = field } }
     }
 
-    private func line(_ field: MacDoor.Field, last: Bool) -> some View {
-        DoorField(label: Self.label(field), name: field, text: value(field), prompt: Self.prompt(field), hint: field == .newPassword ? "At least 12 characters" : nil,
-                  // The system's own offer of a password hangs where a word under that field would stand.
-                  error: form.trouble?.field == field && field != .password ? form.trouble?.text : nil, wrong: form.trouble?.field == field, secret: [.password, .newPassword].contains(field), mono: field == .recovery,
-                  labelled: fields.count > 1, type: Self.type(field), focus: $focus) {
-            if last { go() } else if let i = fields.firstIndex(of: field) { focus = fields[i + 1] }
-        }
+    /// What is about no field stands under the button. So does what is wrong with the password alone: the
+    /// keyboard is there then, and the system hangs its offer of a password where the words would be.
+    private func standsBelow(_ trouble: MacDoor.Trouble) -> Bool {
+        guard let field = trouble.field, fields.contains(field) else { return true }
+        return field == .password && form.troubles.count == 1
+    }
+
+    private func line(_ field: MacDoor.Field) -> some View {
+        let trouble = form.troubles.first { $0.field == field }
+        return DoorField(label: Self.label(field), name: field, text: value(field), prompt: Self.prompt(field), hint: field == .newPassword ? "At least 12 characters" : nil,
+                  error: trouble.flatMap { standsBelow($0) ? nil : $0.text }, wrong: trouble != nil, secret: [.password, .newPassword].contains(field), mono: field == .recovery,
+                  labelled: fields.count > 1, type: Self.type(field), focus: $focus, submit: go)
     }
 
     private func value(_ field: MacDoor.Field) -> Binding<String> {
@@ -186,18 +235,14 @@ struct MacDoorForm<Foot: View>: View {
             guard text != value.wrappedValue else { return }
             if field == .address, let offered, let link = PairingLink(text: text) { return offered(link) }
             value.wrappedValue = text
-            if form.trouble?.field == nil || form.trouble?.field == field { form.trouble = nil }
+            form.troubles.removeAll { $0.field == nil || $0.field == field }
         }
     }
 
     private func go() {
         guard !form.busy else { return }
-        if let wrong = form.check(fields) {
-            form.trouble = wrong
-            focus = wrong.field
-            return
-        }
-        Task { await send() }
+        form.troubles = form.check(fields)
+        if form.troubles.isEmpty { form.send(send) }
     }
 
     private static func label(_ field: MacDoor.Field) -> String {

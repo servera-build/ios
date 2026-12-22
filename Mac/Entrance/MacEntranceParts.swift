@@ -63,6 +63,15 @@ struct DoorField<Name: Hashable>: View {
     }
 }
 
+/// One step back, also with Escape.
+struct BackWord: View {
+    let title: String
+    let action: () -> Void
+    init(_ title: String = "Back", action: @escaping () -> Void) { (self.title, self.action) = (title, action) }
+
+    var body: some View { Button(title, action: action).buttonStyle(QuietWord()).keyboardShortcut(.cancelAction) }
+}
+
 /// Six digits in two halves: they go by themselves once the last is typed or all are pasted.
 struct CodeSlots: View {
     @Binding var code: String
@@ -96,7 +105,7 @@ struct CodeSlots: View {
                     if digits != now { code = digits } else if digits.count == 6 { done() }
                 }
         }
-        .frame(width: 6 * 44 + 6 * 8 + 8, height: 52)
+        .frame(height: 52)
         .contentShape(.rect)
         .onTapGesture { focused = true }
         .onAppear { focused = true }
@@ -118,7 +127,8 @@ struct CodeSlots: View {
                     Caret()
                 }
             }
-            .frame(width: 44, height: 52)
+            .frame(maxWidth: .infinity)
+            .frame(height: 52)
             .animation(.press, value: here)
     }
 

@@ -115,7 +115,10 @@ final class MacFirstDrop {
                 made?.serviceID = item.id
                 let how = item.condition
                 if how.serves, how.doing == nil { return await live(item, on: stage) }
-                if how.is == "down" || how.lastFailed == true, how.doing == nil { return state = .failed("The build did not finish.") }
+                if how.is == "down" || how.lastFailed == true, how.doing == nil {
+                    let why = (item.failed ?? item.deployment)?.statusDetail ?? ""
+                    return state = .failed(why.isEmpty ? "It stopped without a message." : why)
+                }
             }
             try? await Task.sleep(for: .seconds(1.5))
         }
