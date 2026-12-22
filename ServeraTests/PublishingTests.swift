@@ -80,6 +80,12 @@ struct PublishingTests {
         #expect(mac.dashboardURL == mac.ownDashboardURL)
     }
 
+    @Test func theFreeNameWaits() {
+        #expect(Publishing.waiting("k7f3q.servera.run") == "\("k7f3q.servera.run".breaking) opens when you publish")
+        #expect(Publishing.waiting("apps.acme.dev") == nil)
+        #expect(Publishing.waiting(nil) == nil)
+    }
+
     @Test func waitingForCloudflare() {
         #expect(ImportWords.dns("ready", "Cloudflare") == "Waiting for Cloudflare")
         #expect(ImportWords.dns("ready", nil) == "Waiting for certificate")

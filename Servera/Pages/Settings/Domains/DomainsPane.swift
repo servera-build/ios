@@ -36,7 +36,7 @@ struct DomainsPane: View {
     var body: some View {
         Loaded(found, failure: failure, rows: 3, retry: load) { d in
             Pane {
-                PublishRow { asking = .publish($0) }
+                PublishRow(names: true) { asking = .publish($0) }
                 // Its names lead nowhere until it is published.
                 if !session.isPrivate {
                     HostRow(title: "Dashboard", address: d.panel, note: panelNote(d), action: opens(d, .panel))

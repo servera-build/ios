@@ -3,6 +3,8 @@ import SwiftUI
 /// Says that nothing here is open to anyone yet, and opens it (ADR 0112): only while the installation
 /// is private, the button for its administrators.
 struct PublishRow: View {
+    /// Says which name waits: where the addresses of the installation itself would be.
+    var names = false
     let publish: (Publishing) -> Void
     @Environment(Session.self) private var session
     /// Not on an installation from before it could be published from here.
@@ -10,7 +12,7 @@ struct PublishRow: View {
 
     var body: some View {
         if session.isPrivate {
-            EmptyRow("On this computer only") {
+            EmptyRow("On this computer only", note: names && can ? Publishing.waiting(session.baseDomain) : nil) {
                 if can {
                     // As it is now: Cloudflare may have been connected since.
                     WorkButton("Publish…", .primary, .small) { publish(try await session.client.get("/settings/publish")) }

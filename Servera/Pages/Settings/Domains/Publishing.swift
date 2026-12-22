@@ -60,6 +60,12 @@ struct Publishing: Decodable, Sendable, Equatable {
             .map { Line(id: $0.offset, name: $0.element.name, address: $0.element.address, teamOnly: $0.element.teamOnly) }
     }
 
+    /// The free name it was given leads nowhere until then; one of its own is not promised.
+    static func waiting(_ name: String?) -> String? {
+        guard let name, name.hasSuffix(".servera.run") else { return nil }
+        return "\(name.breaking) opens when you publish"
+    }
+
     /// Cloudflare's form for a token with what publishing needs chosen.
     static let newToken: String = {
         let keys = #"[{"key":"zone","type":"read"},{"key":"dns","type":"edit"},{"key":"argotunnel","type":"edit"}]"#
