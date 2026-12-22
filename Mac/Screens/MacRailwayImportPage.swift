@@ -572,3 +572,24 @@ private struct MacRailwayImportPage: View {
         }
     }
 }
+
+extension View {
+    /// A page of the whole window: Back and its title where the sidebar's toggle and the window's
+    /// title were, the bar on the page's own ground.
+    func macPageBar(title: String, back: @escaping () -> Void) -> some View {
+        toolbar {
+            ToolbarItem(placement: .navigation) {
+                HStack(spacing: 12) {
+                    DSButton("Back", variant: .ghost, size: .sm, icon: .arrowLeft, action: back)
+                        .keyboardShortcut("[", modifiers: .command)
+                    Text(title).ds(DS.Text.subtitle, .semibold).foregroundStyle(DS.fg).fixedSize()
+                }
+                .padding(.leading, 4)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        .navigationTitle(title)
+        .toolbar(removing: .title)
+        .macToolbarGround()
+    }
+}

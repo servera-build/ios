@@ -15,7 +15,7 @@ struct MapPage: View {
                 Rectangle().fill(.bg)
                 if let services = project.services {
                     ServiceMap(project: project, services: services, room: room, refit: refit)
-                    if services.isEmpty { EmptyProject() }
+                    if services.isEmpty { EmptyProject(project: project).safeAreaPadding(geo.safeAreaInsets) }
                 } else if let failure = project.failure {
                     PageError(failure) { await project.load() }
                 } else {

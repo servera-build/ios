@@ -97,6 +97,28 @@ The dashboard's, drawn as shapes: `Icon(.search)`. Using a new name is enough:
 `scripts/sync-icons.py ../servera` finds it in the code and adds the drawing. System symbols are used
 only where the system draws them itself (share sheet, Live Activity).
 
+## Add
+
+One surface (`Pages/Add/AddSurface.swift`): a field, and under it a list that keeps its size from the
+first question to the last. It stands in four places, on what its host gives it: `NewProjectPage`
+(a pane; on a phone a sheet), `AddLayer` in a project (over the page like Search; on a phone a sheet),
+`FirstApp` and `EmptyProject`.
+
+- **What is typed is understood** as the dashboard understands it: `AddUnderstand`, `AddFind`,
+  `AddNames` and `AddSchedule` are its `web/src/features/add`, and `tools/add/check.sh ../servera`
+  holds them to its test cases. The first row says what Return will do.
+- **A step** (`AddStep`) is shown by one `AddView` and leads one step closer; Back returns to what was
+  typed. `AddModel` moves, `AddViews` words, `AddCreate` makes and deploys and opens what it made.
+- **By keys** without leaving the field: arrows, ⌘ with an arrow, Page Up and Down, Return, Delete in
+  an empty field and Escape go back.
+- **On a phone** the keyboard comes when the field is touched, or where something has to be written.
+  A link on the pasteboard is offered with the system's paste button; the app reads nothing unasked.
+
+**A folder dropped on the Mac app** becomes the same things ([mac.md](mac.md)). While it is dragged,
+ink in the colour of the main button gathers at the foot of the window and round a project's card; one
+target holds it at a time. Then one dialog: what it becomes, what only a person can decide, Deploy.
+The same rows say how far each is.
+
 ## The map
 
 The project's services as cards on a grid of dots, the same positions as on the dashboard. A trackpad
