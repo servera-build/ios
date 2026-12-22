@@ -6,7 +6,7 @@ import SwiftUI
 @Observable
 final class Upgrades {
     private(set) var version: SetVersion?
-    /// How it upgrades; its administrators are told.
+    /// How it upgrades.
     private(set) var upgrade: SetUpgrade?
     private(set) var failure: String?
     /// Servera does not answer: it restarts on the new version.
@@ -37,7 +37,7 @@ final class Upgrades {
         let client = session.client
         do {
             async let v: SetVersion = client.get("/system/version")
-            async let u: SetUpgrade? = session.isAdmin ? client.get("/system/upgrade") : nil
+            async let u: SetUpgrade = client.get("/system/upgrade")
             let (version, upgrade) = try await (v, u)
             withAnimation(.surface) {
                 self.version = version
@@ -66,7 +66,7 @@ final class Upgrades {
             // The rest of the app hears of the new version.
             if greets { await changed() }
         }
-        if !checked, session.isAdmin, version.checkEnabled, Version.isRelease(version.current), version.checkedAt.map({ -$0.timeIntervalSinceNow > Self.fresh }) ?? true {
+        if !checked, version.checkEnabled, Version.isRelease(version.current), version.checkedAt.map({ -$0.timeIntervalSinceNow > Self.fresh }) ?? true {
             checked = true
             try? await check(session, byHand: false)
         }

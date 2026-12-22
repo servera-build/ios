@@ -181,7 +181,7 @@ private struct SourceRow: View {
         HStack(spacing: 16) {
             BrandLogo(source.logo)
             VStack(alignment: .leading, spacing: 2) {
-                NameLine(source.name) { if action == nil { Text(source.place) } }
+                NameLine(source.name) { if action == nil { Text(source.place.breaking) } }
                 if let trouble = source.trouble { Text(trouble.text).type(.caption).foregroundStyle(trouble.tone.ink) }
                 if !wide, let action { action.padding(.top, 4) }
             }

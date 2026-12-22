@@ -118,7 +118,6 @@ struct HostRow: View {
     let address: String
     var note: (text: String, tone: Tone)?
     var action: (() -> Void)?
-    @Environment(\.isWide) private var wide
 
     var body: some View {
         if let action {
@@ -129,16 +128,12 @@ struct HostRow: View {
     private var line: some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).type(.body, .medium).foregroundStyle(.fg)
-                if !wide { value.lineLimit(3) }
+                NameLine(title) { Text(address.breaking) }
                 if let note {
-                    Text(note.text).type(.caption).foregroundStyle(note.tone.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(note.text.breaking).type(.caption).foregroundStyle(note.tone.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .multilineTextAlignment(.leading)
-            .layoutPriority(note == nil ? 1 : 0)
-            Spacer(minLength: 0)
-            if wide { value.lineLimit(1).truncationMode(.middle) }
             // Where the others have a chevron, so that every address ends at one line.
             Chevron().opacity(action == nil ? 0 : 1)
         }
@@ -147,6 +142,4 @@ struct HostRow: View {
         .frame(minHeight: Size.row)
         .accessibilityElement(children: .combine)
     }
-
-    private var value: some View { Text(address).type(.body).foregroundStyle(.fgMuted) }
 }

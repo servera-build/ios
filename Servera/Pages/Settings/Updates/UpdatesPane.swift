@@ -12,7 +12,6 @@ struct UpdatesPane: View {
     @State private var asking: Ask?
     /// A press starts the watching anew, at the pace of what it started.
     @State private var round = 0
-    private struct Round: Equatable { let admin: Bool, n: Int }
 
     private enum Ask: String, Identifiable {
         case upgrade, servers, news, terminal, last, auto
@@ -22,8 +21,8 @@ struct UpdatesPane: View {
 
     var body: some View {
         Group {
-            if let v = upgrades.version, upgrades.upgrade != nil || !session.isAdmin {
-                Groups { content(v, upgrades.upgrade) }
+            if let v = upgrades.version, let u = upgrades.upgrade {
+                Groups { content(v, u) }
             } else if let failure = upgrades.failure {
                 PageError(failure) { round += 1 }
             } else {
@@ -33,45 +32,43 @@ struct UpdatesPane: View {
                         Skeleton(width: 208, height: 20)
                     }
                     .frame(height: 36)
-                    if session.isAdmin { SkeletonRows(1) }
+                    SkeletonRows(1)
                 }
             }
         }
-        .task(id: Round(admin: session.isAdmin, n: round)) { await upgrades.watch(session) { await model.loadVersion() } }
+        .task(id: round) { await upgrades.watch(session) { await model.loadVersion() } }
         .refreshable { await upgrades.read(session) }
         .dialog(item: $asking, size: asking?.size ?? .large) { ask in if let v = upgrades.version, let u = upgrades.upgrade { dialog(ask, v, u) } }
     }
 
-    @ViewBuilder private func content(_ v: SetVersion, _ u: SetUpgrade?) -> some View {
+    @ViewBuilder private func content(_ v: SetVersion, _ u: SetUpgrade) -> some View {
         let at = UpgradeStanding(v, u)
         UpdatesHead(says: upgrades.checking ? Says(tone: .neutral, busy: true, title: "Checking for updates", aside: Version.plain(v.current)) : says(at, v, u)) {
-            if let u { action(at, u) }
+            action(at, u)
         } menu: {
-            if let u, hasMenu(at, v, u) { RoundMenu { menu(at, v, u) } }
+            if hasMenu(at, v, u) { RoundMenu { menu(at, v, u) } }
         }
-        if let u {
-            switch at {
-            case .upgrading(let to, let serversOnly):
-                // A server alone is in the head already.
-                if serversOnly { if u.ownServers(v).count > 1 { ServerSteps(v: v, u: u) } } else {
-                    UpgradeSteps(u: u, step: UpgradeStep(u, away: upgrades.away, to: to))
-                    LogPane(text: u.status?.log)
-                }
-            case .failed(_, _, let log): LogPane(text: log)
-            case .behind(let servers) where servers.count > 1:
-                Pane {
-                    ForEach(servers) { n in
-                        Row(n.name, note: n.online ? u.why(n.name) : "Offline", tone: n.online ? .danger : nil, value: "\(Version.plain(n.version)) → \(Version.plain(v.current))")
-                    }
-                }
-            // Servera cannot move itself to the release: what to do instead is on the page.
-            case .new where !u.available: UpgradeCommands(v: v, own: true, others: u.others.count)
-            default: EmptyView()
+        switch at {
+        case .upgrading(let to, let serversOnly):
+            // A server alone is in the head already.
+            if serversOnly { if u.ownServers(v).count > 1 { ServerSteps(v: v, u: u) } } else {
+                UpgradeSteps(u: u, step: UpgradeStep(u, away: upgrades.away, to: to))
+                LogPane(text: u.status?.log)
             }
+        case .failed(_, _, let log): LogPane(text: log)
+        case .behind(let servers) where servers.count > 1:
+            Pane {
+                ForEach(servers) { n in
+                    Row(n.name, note: n.online ? u.why(n.name) : "Offline", tone: n.online ? .danger : nil, value: "\(Version.plain(n.version)) → \(Version.plain(v.current))")
+                }
+            }
+        // Servera cannot move itself to the release: what to do instead is on the page.
+        case .new where !u.available: UpgradeCommands(v: v, own: true, others: u.others.count)
+        default: EmptyView()
         }
         if case .new(let release) = at { NewsPanes(releases: v.behind.isEmpty ? [release] : v.behind) }
         if case .current = at, upgrades.greets, let installed = v.installed { NewsPanes(releases: [installed], before: false) }
-        if let u, Version.isRelease(v.current), !u.underWay, v.checkEnabled || u.auto != nil {
+        if Version.isRelease(v.current), !u.underWay, v.checkEnabled || u.auto != nil {
             let line = AutoLine(v, u)
             Pane { AutoRow(line: line) { asking = .auto } }
         }
@@ -79,24 +76,20 @@ struct UpdatesPane: View {
 
     // MARK: The head
 
-    private func says(_ at: UpgradeStanding, _ v: SetVersion, _ u: SetUpgrade?) -> Says {
+    private func says(_ at: UpgradeStanding, _ v: SetVersion, _ u: SetUpgrade) -> Says {
         let version = Version.plain(v.current)
         switch at {
         case .upgrading(let to, let serversOnly):
-            let own = serversOnly ? u?.ownServers(v) ?? [] : []
+            let own = serversOnly ? u.ownServers(v) : []
             return Says(tone: .warning, busy: true, title: serversOnly ? "Upgrading \(own.count == 1 ? own[0] : "the servers")" : "Upgrading to \(Version.plain(to))",
-                        since: serversOnly ? nil : u?.plan?.startedAt ?? u?.status.flatMap { Version.date($0.startedAt) },
+                        since: serversOnly ? nil : u.plan?.startedAt ?? u.status.flatMap { Version.date($0.startedAt) },
                         why: upgrades.away ? "Servera is restarting. This page comes back by itself." : "Apps keep running, and you can leave this page.")
         case .failed(let to, let why, _): return Says(tone: .danger, title: "The upgrade to \(Version.plain(to)) failed", aside: "still on \(version)", why: why)
         case .new(let release):
-            let why: String? = switch u {
-            case nil: "An administrator of this Servera upgrades it."
-            case let u? where !u.available: u.reason
-            default: v.mustUpdate ? v.urgency : nil
-            }
+            let why = !u.available ? u.reason : v.mustUpdate ? v.urgency : nil
             return Says(tone: v.mustUpdate ? .warning : .success, title: "\(Version.plain(release.version)) is available", aside: "you run \(version)", why: why)
         case .behind(let servers):
-            let why = servers.lazy.compactMap { $0.online ? u?.why($0.name) : nil }.first
+            let why = servers.lazy.compactMap { $0.online ? u.why($0.name) : nil }.first
             let tone: Tone = why == nil ? .warning : .danger
             guard servers.count == 1 else { return Says(tone: tone, title: "\(servers.count) servers run an older Servera") }
             return Says(tone: tone, title: "\(servers[0].name) runs an older Servera", aside: "\(Version.plain(servers[0].version)) → \(version)",
@@ -245,7 +238,7 @@ private struct UpdatesHead<Action: View, More: View>: View {
             }
             if let why = says.why {
                 Text(why).type(.body).lineSpacing(3).foregroundStyle(says.tone == .danger ? .danger : .fgMuted).fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 26).padding(.top, 4)
+                    .padding(.leading, 26).padding(.top, wide ? 4 : 8)
             }
             if !wide, Action.self != EmptyView.self { action.padding(.leading, 26).padding(.top, 20) }
         }

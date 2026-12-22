@@ -45,7 +45,6 @@ private struct CloudflareDialog: View {
     @Environment(Session.self) private var session
     @Environment(Route.self) private var route
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.isWide) private var wide
     @State private var step: Step
     @State private var all = false
     @State private var token = ""
@@ -122,7 +121,7 @@ private struct CloudflareDialog: View {
                 if !domains.isEmpty {
                     DialogList { VStack(spacing: 0) {
                         ForEach(shown) { d in
-                            Row(d.hostname, note: note(d), tone: d.live ? nil : .warning, value: wide ? place(d) : nil) {
+                            HostRow(title: d.hostname, address: place(d), note: note(d)) {
                                 dismiss()
                                 route.go { $0.leaveProject(); $0.home = .projects; $0.project = d.projectId; $0.environment = d.environmentId
                                     $0.projectPlace = .services; $0.service = d.serviceId; $0.servicePlace = .settings }
@@ -156,9 +155,9 @@ private struct CloudflareDialog: View {
         "\(d.projectName) / \(d.serviceName)\(d.environmentName == "production" ? "" : " · \(d.environmentName)")"
     }
 
-    private func note(_ d: SetCloudflareDomain) -> String? {
-        guard !d.live else { return wide ? nil : place(d) }
-        if d.setUpByServera { return "Set up by Servera, waiting for DNS" }
-        return ["elsewhere": "Points elsewhere", "missing": "No DNS record yet", "error": "Could not be checked"][d.dnsState] ?? "Not checked yet"
+    private func note(_ d: SetCloudflareDomain) -> (text: String, tone: Tone)? {
+        guard !d.live else { return nil }
+        let states = ["elsewhere": "Points elsewhere", "missing": "No DNS record yet", "error": "Could not be checked"]
+        return (d.setUpByServera ? "Set up by Servera, waiting for DNS" : states[d.dnsState] ?? "Not checked yet", .warning)
     }
 }

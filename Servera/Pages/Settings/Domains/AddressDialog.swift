@@ -160,6 +160,8 @@ private struct RecordsStep: View {
     let changed: (InstallationDomains?) async -> Void
     @Environment(\.isWide) private var wide
     @Environment(\.dismiss) private var dismiss
+    /// Where the column of names begins.
+    @State private var nameEdge: CGFloat = 0
 
     private var names: [InstallationDomains.NewName] { domains.newNames }
     private var recorded: Bool { names.contains { !$0.records.isEmpty } }
@@ -184,7 +186,15 @@ private struct RecordsStep: View {
     /// The words of the form they go into, over their columns.
     private var table: some View {
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 0) {
-            if recorded { GridRow { Text("Type"); Text("Name"); Text("Value"); Text("") }.type(.caption).foregroundStyle(.fgSubtle).padding(.bottom, 8) }
+            if recorded {
+                GridRow {
+                    Text("Type")
+                    Text("Name").onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("records")).minX } action: { nameEdge = $0 }
+                    Text("Value")
+                    Text("")
+                }
+                .type(.caption).foregroundStyle(.fgSubtle).padding(.bottom, 8)
+            }
             ForEach(names) { name in
                 if recorded || name.id != names.first?.id { Hairline().gridCellUnsizedAxes(.horizontal).padding(.bottom, 6) }
                 ForEach(Array(name.records.enumerated()), id: \.offset) { i, record in
@@ -203,18 +213,14 @@ private struct RecordsStep: View {
                     .frame(minHeight: 32)
                 }
                 if let fix = name.standing.fix {
-                    let line = Text(fix).type(.caption).foregroundStyle(.warning).fixedSize(horizontal: false, vertical: true)
-                    if name.records.isEmpty { line } else {
-                        // Under the name it is about.
-                        GridRow {
-                            Text("")
-                            line.gridCellColumns(3).gridCellUnsizedAxes(.horizontal)
-                        }
-                    }
+                    // Under the name it is about.
+                    Text(fix).type(.caption).foregroundStyle(.warning).fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, name.records.isEmpty ? 0 : nameEdge).padding(.top, 2).gridCellUnsizedAxes(.horizontal)
                 }
-                Color.clear.frame(height: 6).gridCellUnsizedAxes(.horizontal)
+                Color.clear.frame(height: 10).gridCellUnsizedAxes(.horizontal)
             }
         }
+        .coordinateSpace(.named("records"))
     }
 
     private var list: some View {
@@ -251,7 +257,7 @@ struct CopiedValue: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            Text(text).type(.body).foregroundStyle(.fg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Text(text.breaking).type(.body).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
             CopyButton(text, label: "Copy \(text)")
         }
     }

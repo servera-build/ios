@@ -73,7 +73,7 @@ struct NameLine<Value: View>: View {
         }
     }
 
-    private var title: some View { Text(name).type(.body, .medium).foregroundStyle(.fg) }
+    private var title: some View { Text(name.breaking).type(.body, .medium).foregroundStyle(.fg) }
     private var end: some View { value.type(.body).foregroundStyle(.fgMuted) }
 }
 
@@ -243,8 +243,7 @@ struct FoldRow<Lead: View, Content: View>: View {
                 HStack(spacing: 16) {
                     if Lead.self != EmptyView.self { lead }
                     Text(title).type(.body, .medium).foregroundStyle(quiet ? .fgMuted : .fg).multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
+                        .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                     if let value { Text(value).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1) }
                     Icon(.chevronDown, size: 16).foregroundStyle(.fgSubtle).rotationEffect(.degrees(open ? 180 : 0)).padding(.trailing, -4)
                 }
@@ -336,6 +335,9 @@ struct RedLine: View {
 extension String {
     /// The server's words as a sentence.
     var asSentence: String { prefix(1).uppercased() + dropFirst() }
+
+    /// Long addresses in it break after their own marks. Without this, a line may end in a hyphen that is not in the address.
+    var breaking: String { replacing(/[.@\/:_+-](?=[^\s.])/) { "\($0.output)\u{200B}" } }
 }
 
 /// A long list inside a dialog scrolls by itself, so that what follows it stays near.
@@ -379,7 +381,8 @@ struct DialogList<Content: View>: View {
 
     var body: some View {
         #if os(macOS)
-        CappedList(cap: cap) { content }
+        // What stands over and under it has to fit in a small window too.
+        CappedList(cap: min(cap, (NSApp.windows.filter { $0.isVisible && $0.sheetParent == nil }.map(\.frame.height).max() ?? 900) - 250)) { content }
         #else
         content
         #endif

@@ -12,9 +12,10 @@ enum UpgradeStanding {
 
     /// What stands above everything else, first: an upgrade under way, one that failed, a newer
     /// release, servers left behind, and why nobody can say whether there is a newer release.
-    init(_ v: SetVersion, _ u: SetUpgrade?, now: Date = .now) {
-        let failed = u.flatMap { Self.failure(v, $0, now) }
-        if let u, failed == nil, u.underWay {
+    init(_ v: SetVersion, _ u: SetUpgrade, now: Date = .now) {
+        let failed = Self.failure(v, u, now)
+        let behind = u.lagging(v)
+        if failed == nil, u.underWay {
             // The servers' own upgrade has no part of Servera's in it.
             let serversOnly = u.nodesRunning && !(u.plan?.phase == "servera" || u.plan?.phase == "servers")
             self = .upgrading(to: serversOnly ? v.current : u.plan?.version ?? u.status?.version ?? v.current, serversOnly: serversOnly)
@@ -23,8 +24,8 @@ enum UpgradeStanding {
             self = .failed(to: failed.to, why: failed.why, log: failed.log)
         } else if v.updateAvailable, let release = v.latest {
             self = .new(release)
-        } else if let servers = u?.lagging(v), !servers.isEmpty {
-            self = .behind(servers)
+        } else if !behind.isEmpty {
+            self = .behind(behind)
         } else if !Version.isRelease(v.current) {
             self = .source
         } else if !v.checkEnabled {
