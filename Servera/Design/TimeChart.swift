@@ -252,7 +252,7 @@ struct TimeChart: View {
                         .position(x: x, y: plot.y(v))
                 }
             }
-            if clock.chart == id { Reading(plot: plot, x: x) { reading(i, plot) } }
+            if clock.chart == id { ChartReading(plot: plot, x: x) { reading(i, plot) } }
         }
     }
 
@@ -330,7 +330,7 @@ private struct Plot {
 }
 
 /// The values of a moment, on the side of it that has more room.
-private struct Reading<Content: View>: View {
+private struct ChartReading<Content: View>: View {
     let plot: Plot
     let x: CGFloat
     @ViewBuilder var content: Content

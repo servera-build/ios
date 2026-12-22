@@ -77,25 +77,6 @@ struct NameLine<Value: View>: View {
     private var end: some View { value.type(.body).foregroundStyle(.fgMuted) }
 }
 
-/// What to do somewhere else, in order.
-struct NumberedSteps: View {
-    let steps: [String]
-    init(_ steps: [String]) { self.steps = steps }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("\(i + 1)").type(.caption, .medium).monospacedDigit().foregroundStyle(.fg)
-                        .frame(minWidth: 20, minHeight: 20).background(.surface2, in: .circle)
-                    LinkedText(step).type(.body).foregroundStyle(.fgMuted).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .accessibilityElement(children: .combine)
-            }
-        }
-    }
-}
-
 /// What a check found, in words, what to do about it, and the other side's own answer folded away.
 struct TroubleNote: View {
     let summary: String

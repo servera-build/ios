@@ -70,7 +70,7 @@ private struct SetUpTwoStep: View {
                         Skeleton(width: 196, height: 196, radius: Corner.card)
                     }
                     VStack(spacing: 10) {
-                        CodeField(code: $code, wrong: refused != nil, focuses: setup != nil && !showsKey) { Task { try? await enable() } }
+                        DigitsField(code: $code, wrong: refused != nil, focuses: setup != nil && !showsKey) { Task { try? await enable() } }
                             .disabled(setup == nil)
                         if let refused { Text(refused.localizedDescription).type(.caption).foregroundStyle(.danger).multilineTextAlignment(.center) }
                     }
@@ -192,7 +192,7 @@ private struct RecoveryCodes: View {
 }
 
 /// Six digits, a box each. The sixth one sends them.
-struct CodeField: View {
+struct DigitsField: View {
     @Binding var code: String
     var wrong = false
     var focuses = false

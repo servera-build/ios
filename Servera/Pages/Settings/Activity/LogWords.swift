@@ -1,7 +1,7 @@
 import Foundation
 
 /// Who did what to what, and when (ADR 0054).
-struct LogPage: Decodable, Sendable {
+struct ActivityPage: Decodable, Sendable {
     let entries: [LogEntry]
     let actors: [LogActor]?
     let next: String?

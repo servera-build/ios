@@ -163,11 +163,11 @@ private struct ScheduleSetting: View {
         let schedule = settings["deploy.cronSchedule"].string ?? "", preset = Schedule.preset(schedule)
         SettingRow("Cron schedule", waiting: settings.waiting("deploy.cronSchedule"), value: schedule.isEmpty ? "None" : preset ?? schedule,
                    mono: !schedule.isEmpty && preset == nil, action: settings.canEdit ? { open = true } : nil)
-            .dialog(isPresented: $open) { ScheduleDialog(stored: schedule).environment(settings) }
+            .dialog(isPresented: $open) { CronDialog(stored: schedule).environment(settings) }
     }
 }
 
-private struct ScheduleDialog: View {
+private struct CronDialog: View {
     let stored: String
     @State private var schedule: String
     @State private var custom: Bool

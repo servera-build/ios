@@ -64,7 +64,7 @@ enum Clocks {
 }
 
 /// Something that may have changed the data, or a backup of it.
-struct Happening: Equatable, Identifiable {
+struct MomentEvent: Equatable, Identifiable {
     enum Kind { case deploy, restore, imported, backup }
     let id: String
     /// Data written up to here is untouched by it.
@@ -123,22 +123,22 @@ struct DeployedAround: Equatable {
     }
 
     /// What happened to a database in a span, newest first.
-    func happenings(_ backups: [KeptBackup], in span: MomentSpan) -> [Happening] {
-        var out: [Happening] = []
+    func happenings(_ backups: [KeptBackup], in span: MomentSpan) -> [MomentEvent] {
+        var out: [MomentEvent] = []
         for (name, deployments) in services {
             for d in deployments {
                 guard let at = d.ranAt else { continue }
                 let note = [d.changeMessage, d.source?.message?.split(separator: "\n").first.map(String.init)].compactMap { $0 }.first { !$0.isEmpty }
-                out.append(Happening(id: d.id, at: at, kind: .deploy, service: name, detail: note, failed: ["failed", "crashed"].contains(d.status)))
+                out.append(MomentEvent(id: d.id, at: at, kind: .deploy, service: name, detail: note, failed: ["failed", "crashed"].contains(d.status)))
             }
         }
         for b in backups where b.good && b.own {
             // A backup taken before a restore or an import ends where that begins.
-            let kind: Happening.Kind = b.trigger == "pre-restore" ? .restore : b.trigger == "pre-import" ? .imported : .backup
-            out.append(Happening(id: b.id, at: kind == .backup ? b.createdAt : b.finishedAt ?? b.createdAt, kind: kind))
+            let kind: MomentEvent.Kind = b.trigger == "pre-restore" ? .restore : b.trigger == "pre-import" ? .imported : .backup
+            out.append(MomentEvent(id: b.id, at: kind == .backup ? b.createdAt : b.finishedAt ?? b.createdAt, kind: kind))
         }
         let calendar = Calendar.current
-        let within = out.filter { Happening(id: "", at: $0.at, kind: .deploy).moment >= span.from && $0.at <= span.to }.sorted { $0.at > $1.at }
+        let within = out.filter { MomentEvent(id: "", at: $0.at, kind: .deploy).moment >= span.from && $0.at <= span.to }.sorted { $0.at > $1.at }
         // Backups with nothing between them say the same: the newest of a day stands for them.
         return within.enumerated().filter { i, h in
             !(i > 0 && h.kind == .backup && within[i - 1].kind == .backup && calendar.isDate(h.at, inSameDayAs: within[i - 1].at))
@@ -154,7 +154,7 @@ struct MomentTimeline: Equatable {
             case end(now: Bool)
             /// A day's name, above what happened on it.
             case day(String)
-            case happening(Happening)
+            case happening(MomentEvent)
             /// Deployments before this are more than the server lists.
             case gap
             /// The first moment there is to go back to.
@@ -179,7 +179,7 @@ struct MomentTimeline: Equatable {
     let lines: [Line]
 
     /// The span reaches to now, unless it `ends`.
-    init(_ list: [Happening], in span: MomentSpan, since: Date?, now: Date, ends: Bool) {
+    init(_ list: [MomentEvent], in span: MomentSpan, since: Date?, now: Date, ends: Bool) {
         var lines: [Line] = []
         let calendar = Calendar.current
         var day: Date?
@@ -225,7 +225,7 @@ struct MomentTimeline: Equatable {
     }
 }
 
-extension [Happening] {
+extension [MomentEvent] {
     /// Where the picker opens: just before the newest thing of the last day that changed something,
     /// else an hour ago.
     func firstMoment(in span: MomentSpan) -> Date {

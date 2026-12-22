@@ -266,12 +266,12 @@ private struct KeyView: View {
     private var collection: some View {
         DataGrid(GridContent(label: key.address, columns: key.look, count: key.rows.count, row: { key.rows.indices.contains($0) ? key.rows[$0] : nil }, menu: { spot in
             let copies: MenuEntry = .item(spot.to == nil ? "Copy Value" : "Copy \(Format.plural(spot.span.count, "Row"))") { copy(spot) }
-            return spot.to == nil ? [copies, .item("Copy as JSON") { KeyRow.copy(key, spot.row, toasts) }, .item("Open Row") { key.reading = spot.row }] : [copies]
+            return spot.to == nil ? [copies, .item("Copy as JSON") { KeyDetail.copy(key, spot.row, toasts) }, .item("Open Row") { key.reading = spot.row }] : [copies]
         }, onOpen: { key.reading = $0 }, onCopy: copy), handle: key.handle, foot: wide ? 24 : foot + 60)
             .overlay { if key.rows.isEmpty { EmptyState("Nothing in it") } }
             .ignoresSafeArea(edges: .bottom)
             #if os(iOS)
-            .sheet(item: wide ? .constant(nil) : Binding { key.reading.map(Reading.init) } set: { key.reading = $0?.index }) { _ in KeyRow(key: key).modifier(TallSheet()) }
+            .sheet(item: wide ? .constant(nil) : Binding { key.reading.map(Reading.init) } set: { key.reading = $0?.index }) { _ in KeyDetail(key: key).modifier(TallSheet()) }
             #endif
     }
 
@@ -287,7 +287,7 @@ private struct KeyView: View {
 }
 
 /// A field, an item or an entry, read whole.
-struct KeyRow: View {
+struct KeyDetail: View {
     let key: KeyDesk
     @Environment(Toasts.self) private var toasts
     @Environment(\.isWide) private var wide
@@ -314,7 +314,7 @@ struct KeyOver: View {
     var body: some View {
         if let open = scene.key(wide: true) {
             let key = scene.desk.keys.key(open)
-            ZStack { if key.reading != nil { KeyRow(key: key).background(.bg).transition(.opacity) } }.animation(.surface, value: key.reading == nil)
+            ZStack { if key.reading != nil { KeyDetail(key: key).background(.bg).transition(.opacity) } }.animation(.surface, value: key.reading == nil)
         }
     }
 }

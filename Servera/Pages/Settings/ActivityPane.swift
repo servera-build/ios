@@ -83,13 +83,13 @@ struct ActivityPane: View {
         HStack(spacing: 12) {
             Text(day).type(.body, .medium).foregroundStyle(.fgMuted).accessibilityAddTraits(.isHeader).fixedSize()
             Spacer(minLength: 0)
-            if filter { LogFilter(narrowed: $narrowed, people: people, kinds: kinds) }
+            if filter { ActivityFilter(narrowed: $narrowed, people: people, kinds: kinds) }
         }
         .frame(minHeight: Size.smallButton)
         .padding(.horizontal, 4)
     }
 
-    private func page(_ before: String?) async throws -> LogPage {
+    private func page(_ before: String?) async throws -> ActivityPage {
         guard let workspace = session.workspace else { throw CancellationError() }
         var query = ["category": kinds.first { $0.id == narrowed.kind }?.actions ?? "", "actor": narrowed.who?.uuidString.lowercased() ?? "", "before": before ?? ""]
         if session.isAdmin { query["installation"] = "true" }
@@ -127,7 +127,7 @@ struct ActivityPane: View {
 }
 
 /// The log by person and by kind. While it is narrowed, the button says to what.
-private struct LogFilter: View {
+private struct ActivityFilter: View {
     @Binding var narrowed: ActivityPane.Narrowed
     let people: [LogActor]
     let kinds: [LogKind]
