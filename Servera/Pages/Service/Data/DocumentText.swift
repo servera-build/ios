@@ -116,7 +116,7 @@ struct DocumentText {
             i += number.count
             let plain = number.swapping(#"^\+"#, "").swapping(#"^(-?)\."#, "$10.").swapping(#"\.(?=[eE]|$)"#, "").swapping(#"^(-?)0+(?=\d)"#, "$1")
             // More digits than a double holds are a 64-bit number.
-            if plain.has(#"^-?\d+$"#), Int64(plain).map({ abs($0) > 9_007_199_254_740_991 }) ?? true { return "{\"$numberLong\":\(DBJSON.quote(plain))}" }
+            if plain.has(#"^-?\d+$"#), Int64(plain).map({ $0.magnitude > 9_007_199_254_740_991 }) ?? true { return "{\"$numberLong\":\(DBJSON.quote(plain))}" }
             return plain
         }
         guard let found = rest.groups(#"^(?:new\s+)?([A-Za-z_$][\w$]*)"#), let whole = found[0], let name = found[1] else { throw stop("A value is missing here") }
