@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Servera
 
@@ -21,5 +22,20 @@ struct PushWordsTests {
         let words = PushWords(type: type, title: title, body: body)
         #expect(words.title == says)
         #expect(words.body == under)
+    }
+
+    /// A tap opens where it is mended: the server, or the service's deployments.
+    @Test func link() throws {
+        let installation = UUID(), one = UUID(), two = UUID()
+        func place(_ type: String, _ ids: String) throws -> Destination {
+            let payload = try JSONDecoder().decode(PushPayload.self, from: Data("""
+            {"v":1,"type":"\(type)","severity":"critical","title":"","body":"","installation":"\(installation)",\(ids)}
+            """.utf8))
+            return try #require(URL(string: payload.link).flatMap(Destination.init))
+        }
+        let server = try place("node.offline", "\"node\":\"\(one)\"")
+        #expect(server.address.flatMap { URL(string: $0) }.flatMap(Place.init(address:))?.server == one)
+        let service = try place("deployment.failed", "\"project\":\"\(one)\",\"service\":\"\(two)\",\"node\":\"\(one)\"")
+        #expect(service.address == nil && service.serviceID == two && service.tab == .deployments)
     }
 }
