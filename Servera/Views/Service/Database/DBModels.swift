@@ -140,6 +140,8 @@ struct DBFinding: Decodable, Sendable, Hashable {
     let title: String
     let detail: String?
     let action: String?
+    /// Where it is mended or looked at: indexes, slow-log, or a pane of the service's Settings.
+    let place: String?
 }
 
 struct DBPGHealth: Decodable, Sendable {
@@ -247,11 +249,13 @@ struct DBSupportWindow: Decodable, Sendable {
 struct DBRebuild: Decodable, Sendable {
     struct Doc: Decodable, Sendable {
         let fromMajor: String
+        let fromVersion: String?
         let toMajor: String
         let sizeBytes: Int64
         let tables: Int
         let rows: Int64
     }
+    let id: String?
     let status: String
     let step: String
     let detail: String
@@ -280,6 +284,7 @@ struct DBPGVersion: Decodable, Sendable {
 struct DBRedisVersion: Decodable, Sendable {
     let server: String
     let version: String
+    let image: String?
     let modules: [String]
     let updateImage: String
     let support: DBSupportWindow?
@@ -288,13 +293,14 @@ struct DBRedisVersion: Decodable, Sendable {
 struct DBMySQLVersion: Decodable, Sendable {
     let flavor: String
     let version: String
+    let image: String?
     let upgrades: [String]
     let support: DBSupportWindow?
 }
 
 struct DBStandby: Decodable, Sendable {
     struct Voter: Decodable, Sendable, Hashable {
-        let nodeId: UUID
+        let nodeId: String
         let name: String
         let online: Bool
         let voting: Bool
@@ -311,7 +317,7 @@ struct DBStandby: Decodable, Sendable {
         let voters: [Voter]
     }
     struct Previous: Decodable, Sendable, Hashable { let name: String; let node: String; let docker: String }
-    struct Named: Decodable, Sendable { let name: String }
+    struct Named: Decodable, Sendable { let id: UUID?; let name: String }
     let state: String
     let lagBytes: Int64
     let node: String?
@@ -342,9 +348,5 @@ struct DBPasswordRotation: Decodable, Sendable {
     let steps: [String]?
     let error: String?
     let startedAt: Date
-}
-
-struct DBVariables: Decodable, Sendable {
-    struct Variable: Decodable, Sendable { let key: String; let value: String }
-    let variables: [Variable]
+    let finishedAt: Date?
 }

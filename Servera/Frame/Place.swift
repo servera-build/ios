@@ -132,6 +132,8 @@ struct Place: Hashable, Codable, Sendable {
     var servicePlace: ServicePlace = .overview
     /// A pane of the service's Settings, or a group on another of its pages, that was asked for.
     var section: String?
+    /// What is open in a database's Data: a table, a key, a collection, a list of its Health.
+    var open: String?
     var deployment: UUID?
     /// A shell in the service, over its page.
     var terminal = false
@@ -176,6 +178,7 @@ extension Place {
         volume = nil
         deployment = nil
         section = nil
+        open = nil
         terminal = false
     }
 
@@ -220,6 +223,7 @@ extension Place {
                 volume = id("volume")
                 deployment = id("deployment")
                 section = value("section")
+                open = value("open")
                 terminal = service != nil && (value("terminal") == "true" || value("tab") == "terminal")
                 let asked = value("tab").flatMap(ServicePlace.init(address:))
                 servicePlace = asked ?? (deployment != nil ? .deployments : section != nil ? .settings : .overview)

@@ -54,7 +54,10 @@ struct BarPath: View {
     private var title: String? {
         if place.terminal { return "Terminal" }
         if place.deployment != nil { return "Deployment" }
-        if place.distance == 2 { return place.servicePlace == .settings ? place.section?.capitalized : nil }
+        if place.distance == 2 {
+            if place.servicePlace == .data { return place.open.map { DataPlace.title($0, in: place.section, of: place.project.flatMap { model.open($0).services }?.first { $0.id == place.service }?.service.template) } }
+            return place.servicePlace == .settings ? place.section?.capitalized : nil
+        }
         if place.distance == 1 { return place.projectPlace == .settings ? place.projectPane?.label : nil }
         if let server = place.server { return route.names[server] ?? "Server" }
         return place.home == .settings ? place.pane?.label : nil
@@ -226,7 +229,7 @@ struct Places {
             level = place.near
             choose = { id in
                 guard let to = ServicePlace(rawValue: id) else { return }
-                route.go { $0.servicePlace = to; $0.section = nil; $0.deployment = nil }
+                route.go { $0.servicePlace = to; $0.section = nil; $0.open = nil; $0.deployment = nil }
             }
         } else if let id = place.project {
             words = ProjectPlace.allCases.map { .init(id: $0.rawValue, label: $0.label) }

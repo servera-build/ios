@@ -263,10 +263,15 @@ struct ServiceConfig: Decodable, Sendable {
         /// How often a restore is tested; below zero, never.
         var drillIntervalDays: Int?
     }
+    struct Database: Decodable, Sendable {
+        /// Extensions that need more than the database itself to load.
+        let extensions: [String]?
+    }
     let source: Source?
     let deploy: Deploy?
     let networking: Networking?
     let backup: Backup?
+    let database: Database?
 }
 
 struct DomainSummary: Decodable, Sendable, Identifiable {
