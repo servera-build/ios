@@ -184,8 +184,11 @@ private struct MomentRail: View {
 
     #if os(macOS)
     private let line: CGFloat = 40
-    /// The dialog fits in the smallest window.
-    static let height: CGFloat = 240
+    /// The dialog fits in the smallest window: there the rail gives up what is missing.
+    static var height: CGFloat {
+        let window = NSApp.windows.first { $0.isVisible && $0.canBecomeMain && $0.sheetParent == nil }
+        return min(240, max(160, (window?.frame.height ?? 900) - 420))
+    }
     #else
     private let line: CGFloat = 46
     static let height: CGFloat = 320
