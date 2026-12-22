@@ -68,6 +68,7 @@ enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
         switch self {
         case .signIn: "Sign-In"
         case .activity: "Activity Log"
+        case .agents, .tokens: "Agents and Tokens"
         case .thisMac: "This Mac"
         default: rawValue.capitalized
         }

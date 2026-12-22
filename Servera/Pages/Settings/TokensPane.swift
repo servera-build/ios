@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Keys for programs that work for you.
+/// Tokens are on one page with the agents that hold them.
 struct TokensPane: View {
-    var body: some View { OldPane(pane: .tokens) }
+    var body: some View { AgentsPane() }
 }
