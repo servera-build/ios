@@ -68,7 +68,7 @@ private struct WatchPathsDialog: View {
                 }
             }
         } label: { FieldEnd(icon: .folder) }
-            .menuIndicator(.hidden).menuStyle(.button).buttonStyle(QuietRound()).fixedSize()
+            .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(QuietRound()).fixedSize()
             .accessibilityLabel("Patterns from the repository")
             .help("Patterns from the repository")
     }

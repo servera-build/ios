@@ -194,7 +194,7 @@ struct BranchField: View {
                             Toggle(branch == first ? "\(branch) (default)" : branch, isOn: chosen(branch == shown) { pick(branch) })
                         }
                     } label: { face(shown) }
-                        .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.plain)
+                        .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(.plain)
                         .accessibilityLabel("Branch").accessibilityValue(shown)
                 }
             } else {

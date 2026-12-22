@@ -111,7 +111,7 @@ private struct Addresses: View {
                 EmptyRow("Not reachable from the internet") {
                     if settings.canEdit {
                         Menu { choices } label: { Text("Add Address") }
-                            .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.pill(.primary, .small)).fixedSize()
+                            .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(.pill(.primary, .small)).fixedSize()
                     }
                 }
             } else if settings.canEdit, failures.count < 2 {
@@ -126,7 +126,7 @@ private struct Addresses: View {
                     .frame(minHeight: Size.row)
                     .contentShape(.rect)
                 }
-                .menuIndicator(.hidden).menuStyle(.button).buttonStyle(RowPressStyle())
+                .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(RowPressStyle())
             }
         }
     }
@@ -371,7 +371,7 @@ private struct RateLimitDialog: View {
                 FormField("Per") { PickerButton("Per", selection: $per, options: windows, asField: true) }
             }
         } extra: {
-            if domain.rateLimit != nil { WorkButton("Remove Limit", .danger) { try await set(0, 0) } }
+            if domain.rateLimit != nil { WorkButton("Remove Limit", .destructive) { try await set(0, 0) } }
         }
     }
 
