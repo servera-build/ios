@@ -128,7 +128,6 @@ struct SearchIndex {
         case .code: .icon(.code)
         case .data: .icon(.table2)
         case .deployments: .icon(.history)
-        case .files: .icon(.files)
         case .backups: .icon(.databaseBackup)
         case .logs: .icon(.scrollText)
         case .variables: .icon(.braces)

@@ -187,11 +187,10 @@ enum SearchSettings {
 
     /// What else the places of a service or a volume are called.
     static let places: [ServicePlace: String] = [
-        .overview: "metrics status usage cpu memory requests address connection string",
+        .overview: "metrics status usage cpu memory requests address connection string objects upload download browse",
         .code: "files editor function source",
         .data: "tables rows query sql browse keys collections",
         .deployments: "history builds releases rollback roll back previous version",
-        .files: "objects upload download browse",
         .backups: "restore point in time recovery pitr snapshot dump",
         .logs: "output errors stdout stderr tail",
         .variables: "env environment variables secrets config",
