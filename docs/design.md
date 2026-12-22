@@ -85,6 +85,7 @@ stand side by side (the dashboard's 720 and 1,120 less their margins), the whole
 | `Groups` and `Pane` | One grey ground with rows, and a heading only where two need telling apart |
 | `Row` | One line: a title, and at its end a value, a control or a menu. `whole`: read to its end, as what is wrong is; on a phone its button stands under the words |
 | `HostName` | An address: never cut, it goes on in the next line between its parts |
+| `WorkButton` | A button whose press takes a while: it takes one press at a time, and keeps its width while a spinner stands where its words were |
 | `ActionRow`, `EmptyRow` | The line that adds something; the line that says there is nothing |
 | `SettingsFrame` | A list of words and the chosen pane beside it; on a phone a list that leads to it |
 | `Closer` | A page one step closer than the one it covers: a deployment, a terminal |
