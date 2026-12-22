@@ -184,7 +184,7 @@ struct AddressRow: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).type(.body, .medium).foregroundStyle(.fg)
-                    Text(address).type(.caption, mono: true).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    HostName(address).type(.caption, mono: true).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                     if let note { Text(note).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 0)
