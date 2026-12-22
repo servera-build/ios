@@ -217,7 +217,8 @@ struct TimeChart: View {
             }
             guard measured else { return }
             say(self.say(plot.axis.top), CGPoint(x: plot.width - 20, y: plot.top - 5), .bottomTrailing)
-            let name = plot.until.timeIntervalSince(plot.from) > 95_000 ? Format.dayTime : { Format.time($0, seconds: false) }
+            // Over a day both ends have the same time: only their days tell them apart.
+            let name = plot.until.timeIntervalSince(plot.from) > 80_000 ? Format.dayTime : { Format.time($0, seconds: false) }
             say(name(plot.from), CGPoint(x: 20, y: plot.top + plot.tall + 8), .topLeading)
             say(name(plot.until), CGPoint(x: plot.width - 20, y: plot.top + plot.tall + 8), .topTrailing)
         }

@@ -157,6 +157,7 @@ struct ImportDataDialog: View {
     let subject: BackupSubject
     let load: (String) -> Void
     @State private var address = ""
+    @State private var wrong = false
     @Environment(\.dismiss) private var dismiss
 
     /// Where each engine's data comes from most often, as its address is written.
@@ -173,12 +174,15 @@ struct ImportDataDialog: View {
 
     var body: some View {
         DialogFrame("Import Data", text: "Copies a database that runs elsewhere into \(subject.name), in place of what it holds now. That is backed up first.") {
-            FormField("Its address", hint: subject.service.template == "mariadb" ? "It is used once and not kept." : "On Railway it is the variable \(source.railway). It is used once and not kept.") {
-                Field("Its address", text: $address, prompt: source.address, mono: true, secure: true, focusesFirst: true)
+            FormField("Its address", hint: subject.service.template == "mariadb" ? "It is used once and not kept." : "On Railway it is the variable \(source.railway). It is used once and not kept.",
+                      error: wrong ? "Write it like \(source.address)" : nil) {
+                Field("Its address", text: $address, prompt: source.address, mono: true, secure: true, wrong: wrong, focusesFirst: true)
+                    .onChange(of: address) { wrong = false }
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton("Import", .danger) {
+                guard written.contains(/^[a-z+]+:\/\/\S+$/.ignoresCase()) else { return wrong = true }
                 guard await confirmsRestore(subject.name) else { return }
                 dismiss()
                 load(written)
