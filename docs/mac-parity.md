@@ -435,14 +435,8 @@ The server takes a paired app's token for them once it confirms the password (AD
 - **Project access** (in Create Token):
   - **Partial:** the row of removable selected-project chips is missing.
   - The same gap applies to API Tokens.
-- **Git providers** (`GitHubSection.tsx` vs `SetGitPane.swift`):
-  - **Missing: Create GitHub App.** Organization field, "Other accounts can install it", and the manifest form POST to GitHub (`POST /github/manifest`).
-    - *Mac note:* this needs a browser hand-off.
-  - **Missing:** the `?github=installed|error|invalid-state` return toast.
-- **Git servers:** no gaps.
-- **Registries:** no gaps.
-- **Cloudflare:** no gaps.
-- **Notifications:** no gaps. **Nits:** absolute-time tooltips.
+- **Domains, Sources, Notifications:** as the dashboard has them (`Servera/Pages/Settings/`).
+  - **Missing: the first GitHub App.** Its manifest is posted from a browser page, so the app opens the dashboard's Sources for it.
 - **Backups** (`backups/BackupsPane.tsx`, `Destination.tsx`, `RecoveryKit.tsx` vs `SetBackupsPane.swift`). Read-only on the iPhone; missing:
   - **Destination Test**: write, read back, delete, then "Works".
   - **Remove**, with confirmation.
@@ -469,9 +463,7 @@ The server takes a paired app's token for them once it confirms the password (AD
   - **The "Only through identity providers" switch** (`PUT /settings/sign-in/policy`).
 - **API tokens:** near parity. Missing the selected-project chips (see above).
 - **Audit log:** no gaps. **Nit:** no absolute-time tooltip.
-- **Updates** (`UpdatesSection.tsx`, `UpgradeFlow.tsx` vs `SetUpdatesPane.swift`):
-  - **Missing: Upgrade / Try Again and Upgrade N Servers.** Both are dashboard-only, because the web asks for the password (and a two-step or recovery code) first.
-  - **Partial: the celebration.** No confetti, and no **What's New** button that scrolls to the notes.
+- **Updates:** as the dashboard has them.
 
 ## 15. Servers / nodes
 
