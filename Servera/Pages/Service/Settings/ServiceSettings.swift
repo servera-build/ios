@@ -9,7 +9,6 @@ enum SettingPane: String, CaseIterable, Identifiable {
     /// Only those that mean something for what the service is.
     static func of(_ kind: String) -> [SettingPane] {
         switch kind {
-        case "bucket": [.general]
         // How Servera starts and restarts a database is in the pane of the database itself.
         case "database": [.general, .database, .networking, .scale, .storage, .alerts]
         default: [.general, .source, .networking, .deploy, .scale, .storage, .alerts]
@@ -136,9 +135,11 @@ final class ServiceSettings {
         guard let config, let deployed else { return nil }
         let waiting = paths.filter { !SettingRules.same(config, deployed, $0) }
         guard let first = waiting.first else { return nil }
-        let runs = waiting.count == 1 ? SettingRules.words(first, deployed[first]) : nil
-        return runs.map { "Not deployed yet · now \($0)" } ?? "Not deployed yet"
+        return Self.notDeployed(waiting.count == 1 ? SettingRules.words(first, deployed[first]) : nil)
     }
+
+    /// What the mark of a change says, with what runs now where that is one value.
+    static func notDeployed(_ runs: String?) -> String { runs.map { "Not deployed yet · now \($0)" } ?? "Not deployed yet" }
 }
 
 /// How settings are written, and what the server does with one that is not set.
@@ -228,9 +229,10 @@ enum SettingRules {
         drop("build.builder", "build.dockerfilePath", "build.buildCommand", unless: built)
         drop("build.staticDir", "build.spaFallback", unless: built && c["build.builder"].string == "static")
         drop("deploy.startCommand", "deploy.preDeployCommand", "deploy.user", "deploy.workingDir", "deploy.shmSizeMB", "deploy.cronSchedule",
-             "deploy.healthcheckPath", "deploy.healthcheckCommand", "deploy.restartPolicy", "deploy.maxRestarts", "deploy.drainSeconds",
+             "deploy.healthcheckPath", "deploy.healthcheckCommand", "deploy.healthcheckTimeout", "deploy.restartPolicy", "deploy.maxRestarts", "deploy.drainSeconds",
              "deploy.resources.cpus", "deploy.resources.memoryMB", "networking.port", "backup.schedule", "backup.retentionDays", unless: true)
-        drop("deploy.healthcheckTimeout", "deploy.liveness", unless: !empty("deploy.healthcheckPath") || !empty("deploy.healthcheckCommand"))
+        // Without a check of its own a new version is still waited for, until its port answers; nothing looks at it afterwards.
+        drop("deploy.liveness", unless: !empty("deploy.healthcheckPath") || !empty("deploy.healthcheckCommand"))
         for section in ["build", "networking", "backup", "deploy", "deploy.resources"] where c[section].isNull { c[section] = .object([:]) }
     }
 }

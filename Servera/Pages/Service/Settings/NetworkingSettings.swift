@@ -116,8 +116,8 @@ private struct Addresses: View {
                 }
             } else if settings.canEdit, failures.count < 2 {
                 Menu { choices } label: {
-                    HStack(spacing: 10) {
-                        Icon(.plus)
+                    HStack(spacing: 16) {
+                        Icon(.plus).frame(width: 20)
                         Text("Add Address").type(.body, .medium)
                         Spacer(minLength: 0)
                     }
@@ -234,7 +234,9 @@ private struct AddressLine<Trail: View>: View {
     @Environment(\.isWide) private var wide
 
     var body: some View {
-        HStack(spacing: 12) {
+        // They stand at the end of the row, unless it has a second line anyway or its name needs the room.
+        let under = !facts.isEmpty && (state != nil || !wide || name.count > 40), alone = facts.prefix(1).uppercased() + facts.dropFirst()
+        HStack(spacing: 16) {
             dot.frame(width: 20).help(dot.label ?? "")
             VStack(alignment: .leading, spacing: 2) {
                 if let open {
@@ -242,19 +244,16 @@ private struct AddressLine<Trail: View>: View {
                 } else {
                     HostName(name).type(.body, .medium).foregroundStyle(.fg)
                 }
-                let under = [wide || facts.isEmpty ? nil : facts].compactMap { $0 }
-                if state != nil || !under.isEmpty {
-                    HStack(spacing: 0) {
-                        if let state { Text(state.label).foregroundStyle(state.tone == .neutral ? .fgMuted : state.tone.ink) }
-                        if let first = under.first { Text(state == nil ? first : " · \(first)").foregroundStyle(.fgMuted) }
-                    }
-                    .type(.caption)
+                if let state {
+                    (Text(state.label).foregroundStyle(state.tone == .neutral ? .fgMuted : state.tone.ink) + Text(under ? " · \(facts)" : "").foregroundStyle(.fgMuted)).type(.caption)
+                } else if under {
+                    Text(alone).type(.caption).foregroundStyle(.fgMuted)
                 }
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if wide, !facts.isEmpty { Text(facts).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).fixedSize() }
+            if !under, !facts.isEmpty { Text(alone).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).fixedSize() }
             HStack(spacing: 4) { trail }
         }
         .padding(.leading, 20)
@@ -292,16 +291,23 @@ private struct AddDomain: View {
 
     var body: some View {
         let hostname = SettingCheck.asDomain(text), checkPort = SettingCheck.whole(1...65535)
+        let check = { (text: String) in
+            let name = SettingCheck.asDomain(text)
+            return SettingCheck.domain(name) ?? (addresses.domains?.contains { $0.hostname == name } == true ? "This service has it already." : nil)
+        }
         if let added {
             DomainDetails(id: added)
         } else {
-            SettingForm("Add Custom Domain", submit: "Add", ready: !hostname.isEmpty && SettingCheck.domain(hostname) == nil && checkPort(port) == nil) {
-                let body = JSONValue.object(["hostname": .string(hostname), "targetPort": .number(Double(port))])
-                let domain: ServiceDomain = try await settings.client.call("POST", "\(settings.path)/domains", query: settings.query, body: body)
+            SettingForm("Add Custom Domain", submit: "Add", ready: !hostname.isEmpty && check(hostname) == nil && checkPort(port) == nil) {
+                let body = JSONValue.object(["hostname": .string(hostname), "targetPort": .number(Double(port))]), domain: ServiceDomain
+                do { domain = try await settings.client.call("POST", "\(settings.path)/domains", query: settings.query, body: body) } catch {
+                    guard error.localizedDescription.lowercased() == "already exists" else { throw error }
+                    throw APIError(status: 409, message: "It is in use already, by another service or in another environment. Remove it there first.")
+                }
                 addresses.put(domain)
                 if ["live", "local"].contains(domain.state) { dismiss() } else { withAnimation(.panel) { added = domain.id } }
             } fields: {
-                FormInput(label: "Domain", text: $text, prompt: "app.example.com", focusesFirst: true, check: { SettingCheck.domain(SettingCheck.asDomain($0)) }, patient: true)
+                FormInput(label: "Domain", text: $text, prompt: "app.example.com", focusesFirst: true, check: check, patient: true)
                 FormInput(label: "Port", text: $port, prompt: "The one the service listens on", keys: .number, check: checkPort)
             }
         }
@@ -363,15 +369,14 @@ private struct RateLimitDialog: View {
 
     var body: some View {
         let check = SettingCheck.whole(1...1_000_000)
-        SettingForm("Rate Limit", text: "What one visitor may ask of \(domain.shown). More is answered with 429.", ready: !requests.isEmpty && check(requests) == nil) {
+        SettingForm("Rate Limit", text: "What one visitor may ask of \(domain.shown). More is answered with 429.", ready: !requests.isEmpty && check(requests) == nil,
+                    removal: domain.rateLimit == nil ? nil : ("Remove Limit", { try await set(0, 0) })) {
             try await set(Int(requests) ?? 0, per)
         } fields: {
             HStack(alignment: .top, spacing: 12) {
                 FormInput(label: "Requests", text: $requests, keys: .number, focusesFirst: true, check: check)
                 FormField("Per") { PickerButton("Per", selection: $per, options: windows, asField: true) }
             }
-        } extra: {
-            if domain.rateLimit != nil { WorkButton("Remove Limit", .destructive) { try await set(0, 0) } }
         }
     }
 

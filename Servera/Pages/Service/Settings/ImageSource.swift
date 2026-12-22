@@ -74,7 +74,7 @@ final class NewerImage {
 }
 
 /// The tag has a newer image: Update deploys it. A database restarts on it after the checks of ADR
-/// 0027, so it asks first. With an update window (ADR 0053) it says when that takes it.
+/// 0027, so it asks first.
 struct ImageUpdateSetting: View {
     let newer: NewerImage
     @Environment(ServiceSettings.self) private var settings
@@ -84,8 +84,8 @@ struct ImageUpdateSetting: View {
 
     var body: some View {
         if let update = newer.update {
-            SettingRow("Newer image", hint: update.foundAt.map { "Found \(Format.ago($0))" }, problem: problem,
-                       value: [update.change, when].compactMap { $0 }.joined(separator: " · ")) {
+            SettingRow("Newer image", hint: [update.foundAt.map { "Found \(Format.ago($0))." }, when.map { "It is deployed by itself \($0)." }].compactMap { $0 }.joined(separator: " "),
+                       problem: problem, value: update.change) {
                 if settings.canEdit {
                     WorkButton("Update", .secondary, .small) {
                         if settings.isDatabase { asking = true } else {
@@ -104,7 +104,7 @@ struct ImageUpdateSetting: View {
     private var when: String? {
         guard let window = UpdateWindow(settings["source.autoUpdate"]) else { return nil }
         let next = svcNextWindow(start: window.start, end: window.end, days: window.days)
-        return next == "now" ? "within minutes" : next
+        return next == "now" ? "within minutes" : "on \(next)"
     }
 
     private func apply() async throws {
@@ -137,10 +137,18 @@ struct UpdateWindow: Equatable {
         return .object(fields)
     }
 
+    /// The days in as few words as they take: "Weekdays", "Mon–Sat", "Mon, Wed, Fri".
+    private var dayWords: String {
+        let at = svcDays.indices.filter { days.contains(svcDays[$0].0) }, name = { (i: Int) in String(svcDays[i].2.prefix(3)) }
+        guard let first = at.first, let last = at.last, at.count < 7 else { return "Every day" }
+        if at == Array(0...4) { return "Weekdays" }
+        if at == [5, 6] { return "Weekends" }
+        return at.count > 2 && last - first == at.count - 1 ? "\(name(first))–\(name(last))" : at.map(name).joined(separator: ", ")
+    }
+
     /// "Every day, 02:00–05:00 UTC"; without the hours when it is open all day.
     var words: String {
-        let names = svcDays.filter { days.contains($0.0) }.map { String($0.2.prefix(3)) }
-        let when = names.isEmpty ? "Every day" : names.joined(separator: ", ")
+        let when = dayWords
         return start == end ? when : "\(when), \(svcHour(start))–\(svcHour(end)) UTC"
     }
 

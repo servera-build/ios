@@ -14,12 +14,12 @@ struct GeneralSettings: View {
                     try await settings.client.patch(settings.path, body: ["name": name])
                     await settings.project.loadServices()
                 }
-                // A database and a bucket are known by theirs.
+                // A database is known by its engine's.
                 if service.kind == "app" { IconSetting() }
             }
             if settings.isAdmin {
                 Pane {
-                    ActionRow(service.kind == "bucket" ? "Delete Bucket…" : "Delete Service…", danger: true) {
+                    ActionRow("Delete Service…", danger: true) {
                         route.asking = ServiceQuestion(kind: .delete, project: settings.project.id, service: service.id)
                     }
                 }

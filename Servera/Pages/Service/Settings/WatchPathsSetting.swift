@@ -7,9 +7,11 @@ struct WatchPathsSetting: View {
 
     var body: some View {
         let paths = (settings["source.watchPaths"].array ?? []).compactMap(\.string), root = RepositoryTree.root(settings["source.rootDir"].string)
+        // Without a pattern it is the directory that is built.
+        let only = paths.isEmpty ? (root.isEmpty ? nil : "/\(root)") : paths.count == 1 ? paths[0] : nil
         SettingRow("Watch paths", waiting: settings.waiting("source.watchPaths"),
-                   value: paths.isEmpty ? (root.isEmpty ? "Everything" : "/\(root)") : paths.count == 1 ? paths[0] : "\(paths.count) patterns",
-                   mono: paths.count == 1, action: settings.canEdit ? { open = true } : nil)
+                   value: only ?? (paths.isEmpty ? "Everything" : "\(paths.count) patterns"), mono: only != nil,
+                   action: settings.canEdit || paths.count > 1 ? { open = true } : nil)
             .dialog(isPresented: $open) { WatchPathsDialog(paths: paths, root: root).environment(settings) }
     }
 }
