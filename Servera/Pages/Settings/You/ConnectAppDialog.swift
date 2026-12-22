@@ -13,7 +13,7 @@ struct ConnectAppDialog: View {
     private struct Code: Decodable, Sendable { let link: String; let expiresAt: Date }
 
     var body: some View {
-        DialogFrame("Connect iPhone or Mac", text: "Scan it with an iPhone, or open its link on a Mac.") {
+        DialogFrame("Connect iPhone or Mac", text: "Scan the code with an iPhone, or open its link on a Mac.") {
             if let failure {
                 VStack(alignment: .leading, spacing: 16) {
                     Problem(failure)

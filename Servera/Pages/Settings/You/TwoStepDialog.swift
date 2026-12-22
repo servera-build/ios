@@ -44,7 +44,7 @@ private struct SetUpTwoStep: View {
     @State private var starting: Error?
     @State private var refused: Error?
 
-    private struct Setup: Decodable, Sendable { let account: String; let secret: String; let uri: String }
+    private struct Setup: Decodable, Sendable { let secret: String; let uri: String }
 
     /// A phone cannot scan its own screen: its authenticator app is opened with a link instead.
     private var showsKey: Bool {
@@ -74,14 +74,14 @@ private struct SetUpTwoStep: View {
                             .disabled(setup == nil)
                         if let refused { Text(refused.localizedDescription).type(.caption).foregroundStyle(.danger).multilineTextAlignment(.center) }
                     }
-                    Button(showsKey ? "Show QR Code" : "Enter Key by Hand") { withAnimation(.panel) { byHand = !showsKey } }
-                        .buttonStyle(.pill(.ghost, .small))
-                        .disabled(setup == nil)
-                        .padding(.vertical, -8)
                 }
                 .frame(maxWidth: .infinity)
             }
         } footer: {
+            Button(showsKey ? "Show QR Code" : "Enter Key by Hand") { withAnimation(.panel) { byHand = !showsKey } }
+                .buttonStyle(.pill(.ghost))
+                .disabled(setup == nil)
+                .modifier(AsideButton())
             Button("Cancel") { dismiss() }.dialogButton()
             if starting == nil { WorkButton("Turn On", .primary) { try await enable() }.disabled(code.count != 6).keyboardShortcut(.defaultAction) }
         }
@@ -94,15 +94,21 @@ private struct SetUpTwoStep: View {
     }
 
     private func key(_ setup: Setup) -> some View {
-        VStack(spacing: 16) {
-            #if os(iOS)
-            if let link = URL(string: setup.uri) { Button("Open Authenticator App") { openURL(link) }.buttonStyle(.pill()) }
-            #endif
-            VStack(alignment: .leading, spacing: 8) {
-                CopyField(setup.secret)
-                Text("\(setup.account) · time-based, 6 digits").type(.caption).foregroundStyle(.fgMuted)
+        VStack(spacing: 20) {
+            // In groups that can be read and typed.
+            Text(Self.grouped(setup.secret)).type(.subtitle, mono: true).foregroundStyle(.fg).lineSpacing(8).multilineTextAlignment(.center).textSelection(.enabled).frame(maxWidth: 216)
+            VStack(spacing: 8) {
+                #if os(iOS)
+                if let link = URL(string: setup.uri) { Button("Open Authenticator App") { openURL(link) }.buttonStyle(.pill()) }
+                #endif
+                WorkButton("Copy Key", done: "Copied") { Clipboard.copy(setup.secret) }
             }
         }
+        .frame(minHeight: 196)
+    }
+
+    private static func grouped(_ secret: String) -> String {
+        stride(from: 0, to: secret.count, by: 4).map { String(secret.dropFirst($0).prefix(4)) }.joined(separator: " ")
     }
 
     private func start() async {
@@ -185,7 +191,7 @@ private struct RecoveryCodes: View {
             .fileExporter(isPresented: $saving, document: TextFile(text: text), contentType: .plainText, defaultFilename: "servera-recovery-codes-\(host)") { _ in }
         } footer: {
             WorkButton("Copy", done: "Copied") { Clipboard.copy(text) }
-            Button("Save as File…") { saving = true }.dialogButton()
+            Button("Download") { saving = true }.dialogButton()
             Button("I Saved Them") { dismiss() }.modifier(MainDialogButton())
         }
     }

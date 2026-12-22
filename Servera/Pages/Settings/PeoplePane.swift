@@ -11,6 +11,8 @@ struct PeoplePane: View {
                 if session.isWorkspaceAdmin || session.isAdmin { WorkspaceRows(workspace: workspace) }
             }
             .id(workspace.id)
+        } else if session.user != nil {
+            EmptyState("You are in no workspace", text: "An invitation brings you into one.")
         } else {
             UnknownPerson()
         }
@@ -24,12 +26,13 @@ private struct PeopleList: View {
     @Environment(InstallationModel.self) private var model
     @Environment(Route.self) private var route
     @Environment(Toasts.self) private var toasts
-    @Environment(\.isWide) private var wide
     @State private var found: SetMembers?
     @State private var failure: String?
     @State private var all = false
     @State private var asking: Asked?
     @State private var fresh: UUID?
+    /// The invitation that gets a new link.
+    @State private var renewing: UUID?
 
     private enum Asked: Identifiable {
         case invite, link(SetCreatedInvite), remove(SetMember), leave
@@ -47,10 +50,16 @@ private struct PeopleList: View {
     private var mine: String { workspace.role ?? "viewer" }
 
     var body: some View {
-        Loaded(found, failure: failure, retry: load) { list($0) } waiting: { SkeletonRows(3, marks: true) }
-            .task { await load() }
-            .whenBack(load)
-            .dialog(item: $asking) { dialog($0) }
+        Group {
+            if let found { list(found) } else if let failure { Pane { UnreadRow("People", failure, retry: load) } } else { SkeletonRows(3, marks: true) }
+        }
+        .task { await load() }
+        .whenBack(load)
+        .readsAgain {
+            await session.load()
+            await load()
+        }
+        .dialog(item: $asking) { dialog($0) }
     }
 
     private func list(_ people: SetMembers) -> some View {
@@ -67,9 +76,7 @@ private struct PeopleList: View {
             }
             ForEach(invites) { row($0) }
             if session.isWorkspaceAdmin {
-                if members.count == 1, invites.isEmpty {
-                    EmptyRow("Nobody else yet") { Button("Invite People") { asking = .invite }.buttonStyle(.pill(.primary, .small)) }
-                } else {
+                if session.isPrivate { EmptyRow("People can be invited once this installation is published") } else {
                     ListAction("Invite People", .plus, width: 32) { asking = .invite }
                 }
             }
@@ -100,8 +107,7 @@ private struct PeopleList: View {
                 Button("Copy Email") { Clipboard.copy(member.email) }
                 if isMe {
                     Divider()
-                    if member.role == "owner", onlyOwner { Text("You are its only owner") }
-                    Button("Leave Workspace…", role: .destructive) { asking = .leave }.disabled(member.role == "owner" && onlyOwner)
+                    KeptButton("Leave Workspace…", why: member.role == "owner" && onlyOwner ? "You are its only owner" : nil) { asking = .leave }
                 } else if manages {
                     Divider()
                     Button("Remove…", role: .destructive) { asking = .remove(member) }
@@ -111,16 +117,18 @@ private struct PeopleList: View {
     }
 
     private func row(_ invite: SetInvite) -> some View {
-        NamedRow(invite.email, value: "Invited") {
+        let mailed = invite.notMailed != true
+        return NamedRow(invite.email, value: renewing == invite.id ? "Inviting again…" : mailed ? "Invited" : "Not mailed", valueTone: mailed || renewing == invite.id ? nil : .warning) {
             RowLead(width: 32) { Icon(.mail, size: 20) }
         } trail: {
             FactsMenu("More for \(invite.email)", facts: [
-                "As \(PeopleRules.label(invite.role).lowercased())\(invite.invitedBy.map { $0.isEmpty ? "" : ", by \($0)" } ?? "")",
-                "Invited \(Format.ago(invite.createdAt))", "Ends \(Format.ago(invite.expiresAt))",
+                PeopleRules.label(invite.role),
+                "Invited \(Format.ago(invite.createdAt))\(invite.invitedBy.map { $0.isEmpty ? "" : " by \($0)" } ?? "")",
+                "Works until \(Format.shortDate(invite.expiresAt))",
             ]) {
-                Button("New Link") { Task { await again(invite) } }
+                Button("New Link") { Task { await again(invite) } }.disabled(session.isPrivate || renewing != nil)
                 Divider()
-                Button("Revoke", role: .destructive) { Task { await revoke(invite) } }
+                Button("Withdraw", role: .destructive) { Task { await withdraw(invite) } }
             }
         }
         .fresh(fresh == invite.id)
@@ -157,7 +165,7 @@ private struct PeopleList: View {
             let people: SetMembers = try await session.client.get("\(path)/members")
             withAnimation(found == nil ? nil : .panel) { found = people }
             failure = nil
-        } catch { if found == nil, !Task.isCancelled { failure = error.localizedDescription } }
+        } catch { if found == nil, !Task.isCancelled { failure = Unread.why(error) } }
     }
 
     private func give(_ role: String, to member: SetMember) async {
@@ -165,13 +173,15 @@ private struct PeopleList: View {
         await load()
     }
 
-    private func revoke(_ invite: SetInvite) async {
+    private func withdraw(_ invite: SetInvite) async {
         do { try await session.client.delete("\(path)/invites/\(invite.id.uuidString)") } catch { toasts.fail(error) }
         await load()
     }
 
     /// Inviting the same address again replaces its link.
     private func again(_ invite: SetInvite) async {
+        renewing = invite.id
+        defer { renewing = nil }
         do {
             let sent: SetCreatedInvite = try await session.client.post("\(path)/invites", body: ["email": invite.email, "role": invite.role])
             fresh = sent.invite.id
@@ -192,7 +202,7 @@ private struct WorkspaceRows: View {
     @State private var open: Opened?
 
     private enum Opened: String, Identifiable {
-        case edit, new, delete
+        case edit, delete
         var id: Self { self }
     }
 
@@ -203,10 +213,10 @@ private struct WorkspaceRows: View {
                 if session.isAdmin || workspace.role == "owner" {
                     RowMenu("More for the workspace") {
                         if session.isWorkspaceAdmin { Button("Name and Picture…") { open = .edit } }
-                        if session.isAdmin { Button("New Workspace…") { open = .new } }
+                        if session.isAdmin { Button("New Workspace…") { route.dialog = .newWorkspace } }
                         if workspace.role == "owner" {
                             Divider()
-                            Button("Delete Workspace…", role: .destructive) { open = .delete }
+                            KeptButton("Delete Workspace…", why: kept) { open = .delete }
                         }
                     }
                 }
@@ -216,32 +226,23 @@ private struct WorkspaceRows: View {
         }
         .dialog(item: $open) { which in
             switch which {
-            case .edit: NamePictureDialog("Workspace", name: workspace.name, address: workspace.logo, longest: 60, save: save)
-            case .new: NewWorkspace { open = nil }
-            case .delete: deletion
+            case .edit: NamePictureDialog("Name and Picture", name: workspace.name, address: workspace.logo, longest: 60, save: save)
+            case .delete:
+                QuestionFrame("Delete \(workspace.name)?", text: "Everyone in it loses it. It cannot be put back.", action: "Delete", typing: workspace.name) {
+                    try await session.client.delete("/workspaces/\(workspace.id.uuidString)")
+                    open = nil
+                    await session.goElsewhere(from: workspace, model: model, route: route)
+                    toasts.show("\(workspace.name) deleted")
+                }
             }
         }
     }
 
-    @ViewBuilder
-    private var deletion: some View {
-        let only = session.workspaces.count < 2
+    /// What the server would refuse is said before anybody asks.
+    private var kept: String? {
+        if session.workspaces.count < 2 { return "It is your only one" }
         let projects = (model.projects ?? []).count { $0.workspaceId == workspace.id }
-        if !only, projects == 0, model.projects != nil {
-            QuestionFrame("Delete \(workspace.name)?", text: "Everyone in it loses it. It cannot be put back.", action: "Delete", typing: workspace.name) {
-                try await session.client.delete("/workspaces/\(workspace.id.uuidString)")
-                open = nil
-                await session.goElsewhere(from: workspace, model: model, route: route)
-                toasts.show("\(workspace.name) deleted")
-            }
-        } else {
-            DialogFrame("\(workspace.name) Cannot Be Deleted Yet", text: [
-                only ? "It is your only workspace. Make another one first." : nil,
-                projects > 0 ? "It has \(Format.plural(projects, "project")). Move or delete \(projects == 1 ? "it" : "them") first." : nil,
-            ].compactMap { $0 }.joined(separator: " "), closes: false) { EmptyView() } footer: {
-                Button("Done") { open = nil }.modifier(MainDialogButton())
-            }
-        }
+        return projects > 0 ? "It has \(Format.plural(projects, "project"))" : nil
     }
 
     private func save(name: String?, picture: NamePictureDialog.Picture) async throws {

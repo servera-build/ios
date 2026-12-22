@@ -7,7 +7,9 @@ struct YouPane: View {
     @Environment(\.isWide) private var wide
     @State private var security: AccountSecurity?
     @State private var devices: [SetDevice]?
-    @State private var failure: Error?
+    /// Why the browsers, and the apps, are not known.
+    @State private var noSecurity: Error?
+    @State private var noDevices: Error?
     @State private var open: Opened?
     @State private var locked = false
     @State private var changed = false
@@ -22,23 +24,18 @@ struct YouPane: View {
 
     var body: some View {
         Groups {
-            if let user = session.user, security != nil || failure != nil {
+            if let user = session.user, security != nil || noSecurity != nil, devices != nil || noDevices != nil {
                 Pane {
                     Row(user.name.isEmpty ? user.email : user.name, lead: PersonPicture(name: user.name.isEmpty ? user.email : user.name, address: user.avatar),
                         note: wide || user.name.isEmpty ? nil : user.email, value: wide && !user.name.isEmpty ? user.email : nil) { open = .picture }
-                    if security != nil { signIn(user) }
-                    if let failure, (failure as? APIError)?.onlyInDashboard == true {
+                    if inDashboard {
                         EmptyRow("Your password and second step are in the dashboard") { DashboardButton(pane: "you") }
-                    }
+                    } else { signIn(user) }
                     Row("Agents and Tokens") { route.open(settings: .agents) }
                 }
-                if let security, let devices {
-                    SignedInPane(security: security, devices: devices, reload: load)
-                } else if let failure, (failure as? APIError)?.onlyInDashboard != true {
-                    Pane { EmptyRow(failure.localizedDescription) { WorkButton("Try Again", .secondary, .small) { await load() } } }
-                }
-            } else if let failure {
-                PageError(failure.localizedDescription, retry: load)
+                SignedInPane(security: security, devices: devices, noBrowsers: inDashboard ? nil : noSecurity.map(Unread.why), noApps: noDevices.map(Unread.why), reload: load)
+            } else if session.user == nil, let failure = session.failure {
+                PageError(failure, retry: load)
             } else {
                 SkeletonRows(4)
                 SkeletonRows(3, marks: true)
@@ -47,36 +44,43 @@ struct YouPane: View {
         .animation(.surface, value: session.user?.twoStep)
         .task { await load() }
         .whenBack(load)
+        .readsAgain(load)
         .dialog(item: $open, locked: locked) { dialog($0) }
         .onChange(of: open) { if open == nil { locked = false } }
     }
+
+    /// An older installation shows none of it to an app.
+    private var inDashboard: Bool { security == nil && (noSecurity as? APIError)?.onlyInDashboard == true }
 
     @ViewBuilder
     private func signIn(_ user: Session.User) -> some View {
         let password = security?.password != false
         if password {
-            Row("Password", value: changed ? "Changed" : nil) { open = .password }
+            Row("Password", action: { open = .password }) {
+                HStack(spacing: 6) {
+                    if changed {
+                        Group {
+                            DrawnCheck(size: 14)
+                            Text("Changed").type(.body)
+                        }
+                        .foregroundStyle(.success)
+                        .transition(.opacity)
+                    }
+                    Chevron()
+                }
+            }
             SwitchRow("Two-step sign-in", isOn: Binding(get: { user.twoStep == true }, set: { open = $0 ? .twoStepOn : .twoStepOff }))
         }
         if password, user.twoStep == true {
             let left = security?.recoveryCodesLeft ?? 10
-            if left <= Self.fewCodes {
-                Row("Recovery codes", action: { open = .codes }) {
-                    HStack(spacing: 6) {
-                        Text(left == 0 ? "None left" : "\(left) left").type(.body).foregroundStyle(.warning)
-                        Chevron()
-                    }
-                }
-            } else {
-                Row("Recovery codes") { open = .codes }
-            }
+            Row("Recovery codes", value: left > Self.fewCodes ? nil : left == 0 ? "None left" : "\(left) left") { open = .codes }.valued(.warning)
         }
         ForEach(security?.providers ?? []) { provider in
             if provider.connected {
-                Row(provider.name, value: "Connected")
+                Row("Sign In with \(provider.name)", value: "Connected")
             } else {
                 // A provider answers a browser that is signed in, never an app.
-                Row(provider.name) { ConnectProvider(provider: provider) }
+                Row("Sign In with \(provider.name)") { ConnectProvider(provider: provider) }
             }
         }
     }
@@ -88,10 +92,10 @@ struct YouPane: View {
             NamePictureDialog("Name and Picture", name: session.user?.name ?? "", address: session.user?.avatar, person: true, longest: 80, save: save)
         case .password: PasswordDialog {
             Task {
-                changed = true
+                withAnimation(.surface) { changed = true }
                 await load()
                 try? await Task.sleep(for: .seconds(2.4))
-                changed = false
+                withAnimation(.surface) { changed = false }
             }
         }
         case .twoStepOn: TwoStepDialog(ask: .on, locked: $locked, changed: load)
@@ -102,13 +106,26 @@ struct YouPane: View {
 
     private func load() async {
         await session.load()
-        do {
-            async let security: AccountSecurity = session.client.get("/me/security")
-            async let devices: [SetDevice] = session.client.get("/account/devices")
-            let found = try await (security, devices)
-            withAnimation(.panel) { (self.security, self.devices) = found }
-            failure = nil
-        } catch is CancellationError {} catch { if security == nil { failure = error } }
+        let client = session.client
+        async let one: Result<AccountSecurity, Error> = Self.answer { try await client.get("/me/security") }
+        async let other: Result<[SetDevice], Error> = Self.answer { try await client.get("/account/devices") }
+        let (browsers, apps) = await (one, other)
+        guard !Task.isCancelled else { return }
+        withAnimation(.panel) {
+            // What was read stays when it cannot be read again.
+            switch browsers {
+            case .success(let found): (security, noSecurity) = (found, nil)
+            case .failure(let error): if security == nil { noSecurity = error }
+            }
+            switch apps {
+            case .success(let found): (devices, noDevices) = (found, nil)
+            case .failure(let error): if devices == nil { noDevices = error }
+            }
+        }
+    }
+
+    private static func answer<T: Sendable>(_ ask: @Sendable () async throws -> T) async -> Result<T, Error> {
+        do { return .success(try await ask()) } catch { return .failure(error) }
     }
 
     private func save(name: String?, picture: NamePictureDialog.Picture) async throws {
