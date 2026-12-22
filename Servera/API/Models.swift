@@ -245,6 +245,8 @@ struct ServiceConfig: Decodable, Sendable {
         let image: String?
         let branch: String?
         let runtime: String?
+        /// A function that only works in the background is a "worker": it answers no requests.
+        let mode: String?
     }
     struct Deploy: Decodable, Sendable {
         struct Resources: Decodable, Sendable {
