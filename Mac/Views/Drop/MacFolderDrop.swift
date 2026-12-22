@@ -68,6 +68,7 @@ private struct MacFolderDrop: ViewModifier {
                 }
                 .allowsHitTesting(false)
             }
+            .onChange(of: any, initial: true) { sim.anywhere = any }
             .onDrop(of: [.fileURL], delegate: MacDropCatcher(sim: sim, takes: place != nil, any: any, wake: { active = true }, drop: dropped))
             #if DEBUG
             // A click while simulating drops the fixture "my-site" where the pointer is, as a release
@@ -116,7 +117,7 @@ private struct MacFolderDrop: ViewModifier {
                     at = next
                     try? await Task.sleep(for: .milliseconds(600))
                 }
-                let card = sim.snappedCard, landed = sim.snappedDock || card != nil
+                let card = sim.snappedCard, landed = sim.lands
                 sim.end(landed: landed)
                 if landed, let url = try? MacDropFixtures.write(UserDefaults.standard.string(forKey: "macDropWhat") ?? "my-site") { dropped([url], cardID: card) }
             }
@@ -267,7 +268,7 @@ private struct MacDropCatcher: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         sim.cursor = info.location
         let card = sim.snappedCard
-        let landed = sim.rejection == nil && (sim.snappedDock || card != nil)
+        let landed = sim.lands
         sim.end(landed: landed)
         let providers = info.itemProviders(for: [.fileURL])
         guard landed, !providers.isEmpty else { return false }
@@ -338,6 +339,9 @@ final class DropSim {
     private var last: Date?
     private(set) var snappedDock = false
     private(set) var snappedCard: UUID?
+    /// A dialog asks before anything is made, so it may be let go beside the foot of the window too.
+    var anywhere = false
+    var lands: Bool { rejection == nil && (anywhere || snappedDock || snappedCard != nil) }
 
     static let dockFull = CGSize(width: 440, height: 60)
 
