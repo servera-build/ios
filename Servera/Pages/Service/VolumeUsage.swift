@@ -150,6 +150,7 @@ private struct VolumeChart: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Segmented("Time range", selection: $hours, options: VolumeUsagePage.ranges.map { ($0.value, $0.label) })
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
             .padding(.horizontal, 20)
             if let failure, history == nil {
@@ -162,6 +163,7 @@ private struct VolumeChart: View {
                 TimeChart("Usage over time", times: history?.times ?? [], series: [.init(id: "used", name: name, values: history?.values ?? [])], unit: .bytes, step: history?.step ?? 60,
                           height: 232, empty: "", bare: true)
                     .environment(\.chartClock, clock)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
         }
         .padding(.top, 16)
@@ -226,8 +228,8 @@ private struct DiskPane: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var title: some View { Text("The disk of \(server)").type(.body, .medium).foregroundStyle(.fg).lineLimit(1) }
-    private var left: some View { Text("\(Format.bytes(free)) free of \(Format.bytes(total))").type(.body).monospacedDigit().foregroundStyle(full?.ink ?? .fgMuted).lineLimit(1) }
+    private var title: some View { Text("The disk of \(server)").type(.body, .medium).foregroundStyle(.fg).lineLimit(3) }
+    private var left: some View { Text("\(Format.bytes(free)) free of \(Format.bytes(total))").type(.body).monospacedDigit().foregroundStyle(full?.ink ?? .fgMuted).lineLimit(3) }
 
     @ViewBuilder
     private func keys(_ rest: Double) -> some View {
