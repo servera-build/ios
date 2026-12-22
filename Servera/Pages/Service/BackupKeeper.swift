@@ -300,19 +300,39 @@ final class BackupKeeper {
         kind == "import" ? "The import into \(subject.name)" : "The restore of \(subject.name)"
     }
 
+    /// What did not reach the server at all.
+    private static let unsent: Set<URLError.Code> = [.notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .dataNotAllowed]
+
+    /// Whether what was asked for may go on all the same: only its answer did not come through.
+    static func isCut(_ error: Error) -> Bool {
+        if let error = error as? URLError { return !unsent.contains(error.code) }
+        let status = (error as? APIError)?.status
+        return status == 0 || (status ?? 0) >= 502
+    }
+
     private func failed(_ error: Error, before: Date?, _ subject: BackupSubject, _ toasts: Toasts) async {
-        let kind = bringing?.state.kind ?? "backup", what = Self.what(kind, subject)
-        let theirs: RecoveryState? = try? await project.client.get("\(path)/recovery", query: project.query)
+        let kind = bringing?.state.kind ?? "backup", what = Self.what(kind, subject), cut = Self.isCut(error)
+        var theirs: RecoveryState? = try? await project.client.get("\(path)/recovery", query: project.query)
+        // Until somebody answers, nobody knows whether it runs.
+        while cut, theirs == nil {
+            try? await Task.sleep(for: .seconds(2))
+            do { theirs = try await project.client.get("\(path)/recovery", query: project.query) } catch { if !Self.isCut(error), !(error is URLError) { break } }
+        }
         let state = theirs?.restore.flatMap { $0.startedAt == before ? nil : $0 }
         if let theirs { recovery = theirs }
         withAnimation(.surface) { bringing = nil }
-        let status = (error as? APIError)?.status, cut = error is URLError || status == 0 || (status ?? 0) >= 502
-        if let state, state.finishedAt == nil, cut {
-            // The answer did not come through; what was asked for goes on all the same.
+        if let state, cut {
             followed = state.startedAt
-            _ = try? await end(after: before)
+            if state.finishedAt == nil {
+                do { _ = try await end(after: before) } catch where recovery?.restore?.startedAt != state.startedAt {
+                    // A restart of Servera ended it and forgot it.
+                    followed = nil
+                    toasts.fail("\(what) failed: \((error as? APIError)?.message ?? error.localizedDescription)")
+                } catch {}
+            }
             follow(subject, toasts)
-        } else if state == nil, cut {
+        } else if theirs == nil, cut {
+            // An older installation cannot say.
             toasts.show("The server did not answer. \(what) may still be running.", tone: .warning, action: "Close") {}
         } else if !here || state?.error == nil {
             // On its page, the top says that it failed and why.

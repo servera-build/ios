@@ -262,4 +262,15 @@ struct BackupTests {
         #expect(name("20 Dec 05:20 UTC PostgreSQL", noon) == "12:00 PostgreSQL")
         #expect(name("\(name("PostgreSQL", Self.local(2026, 9, 3, 4, 5)))", noon) == "12:00 PostgreSQL")
     }
+
+    /// A restore goes on when only its answer was lost, and never began when the request did not arrive.
+    @Test @MainActor func theAnswerWasCutOff() {
+        #expect(BackupKeeper.isCut(URLError(.networkConnectionLost)))
+        #expect(BackupKeeper.isCut(URLError(.timedOut)))
+        #expect(BackupKeeper.isCut(APIError(status: 502, message: nil)))
+        #expect(!BackupKeeper.isCut(URLError(.cannotConnectToHost)))
+        #expect(!BackupKeeper.isCut(URLError(.notConnectedToInternet)))
+        #expect(!BackupKeeper.isCut(APIError(status: 409, message: "already restoring")))
+        #expect(!BackupKeeper.isCut(APIError(status: 500, message: nil)))
+    }
 }
