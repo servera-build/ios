@@ -390,7 +390,11 @@ struct SettingField: View {
         guard next != saving else { return }
         guard next != value else { return putBackQuietly() }
         problem = check?(next)
-        guard problem == nil else { return }
+        if let problem {
+            // Deploy can take the page away right under it.
+            if !presence.here { toasts.fail("\(title) was not saved. \(problem)") }
+            return
+        }
         saving = next
         Task {
             do {
