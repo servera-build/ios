@@ -51,10 +51,10 @@ struct BackupsOf: View {
                         if says != nil, member {
                             BackupMore {
                                 if let restore, lead != .restore { Button("Restore…", action: restore).disabled(!idle) }
-                                if lead != .backup { Button("Back Up Now") { take() }.disabled(!subject.running || keeper.backingUp || !idle) }
+                                if lead != .backup { Button { take() } label: { MenuWords("Back Up Now", why: subject.stopped) }.disabled(!subject.running || keeper.backingUp || !idle) }
                                 if !subject.isVolume { Button("Test Restores…") { asking = .tests } }
                                 if admin, subject.service.database?.importFromUrl == true {
-                                    Button("Import Data…") { asking = .load }.disabled(!subject.running || !idle)
+                                    Button { asking = .load } label: { MenuWords("Import Data…", why: subject.stopped) }.disabled(!subject.running || !idle)
                                 }
                             }
                         }
@@ -114,10 +114,10 @@ struct BackupsOf: View {
     /// What mends the page leads; where all is well, bringing something back does.
     private func lead(_ says: BackupHeadline?, _ state: Protection, _ can: BackupReach, restores: Bool) -> Lead? {
         guard let says, !says.busy, member else { return nil }
+        if says.trouble?.id == .base { return .base }
         if can.from == nil, can.good == nil { return state.rules.scheduled ? .backup : .daily }
         switch says.trouble?.id {
         case .backup: return .backup
-        case .base: return .base
         case .test: return .test
         case .copy where session.isAdmin, .log where session.isAdmin: return .settings
         default: return restores ? .restore : nil
@@ -205,7 +205,7 @@ struct BackupHead<Actions: View>: View {
     @ViewBuilder
     private func details(_ says: BackupHeadline) -> some View {
         if says.trouble != nil || !says.facts.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 if let reason = says.trouble?.reason {
                     Text(reason).type(.body).lineSpacing(3).foregroundStyle(.danger).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
@@ -269,6 +269,22 @@ struct BackupMore<Content: View>: View {
     }
 }
 
+/// A menu's words, and under them what keeps it from being done now.
+private struct MenuWords: View {
+    let words: String
+    let why: String?
+
+    init(_ words: String, why: String?) {
+        self.words = words
+        self.why = why
+    }
+
+    var body: some View {
+        Text(words)
+        if let why { Text(why) }
+    }
+}
+
 /// Everything else that is wrong, a line each.
 private struct OtherTroubles: View {
     let list: [BackupTrouble]
@@ -279,7 +295,7 @@ private struct OtherTroubles: View {
     var body: some View {
         Pane {
             ForEach(list) { t in
-                Row(t.words, lead: Dot(.danger), note: t.reason, tone: .danger, value: wide ? t.since.map { BackupTime.when($0, now: now) } : nil,
+                Row(t.words, lead: Dot(.danger), note: t.reason, tone: .danger, value: wide ? t.time(now: now) : nil,
                     action: t.id == .test ? tests : nil)
             }
         }
@@ -321,7 +337,8 @@ private struct BackupList: View {
                                 if !b.failed {
                                     if subject.restoresInPlace {
                                         let put = restore(b)
-                                        Button("Restore…") { put?() }.disabled(put == nil)
+                                        // While something else is going on, the page says so itself.
+                                        Button { put?() } label: { MenuWords("Restore…", why: put == nil ? subject.stopped : nil) }.disabled(put == nil)
                                     }
                                     Button("Download") { Task { await saver.save(b, of: subject, toasts: toasts) } }.disabled(saver.busy)
                                     Divider()

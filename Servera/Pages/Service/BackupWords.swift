@@ -234,11 +234,13 @@ struct BackupTrouble: Equatable, Identifiable {
         self.id = id
         self.words = words
         self.since = since
-        self.reason = reason.flatMap { $0.isEmpty ? nil : BackupTime.sentence($0) } ?? "The server gave no reason."
+        self.reason = reason.flatMap { $0.isEmpty ? nil : BackupTime.sentence(StorageProblem.withoutFiles($0)) } ?? "The server gave no reason."
     }
 
-    /// It goes on failing, rather than having failed once.
-    var lasts: Bool { [.changes, .copy, .log].contains(id) }
+    /// "3 hr ago"; of what goes on failing, "since today, 04:17": the last time it worked.
+    func time(now: Date = .now) -> String? {
+        since.map { [.changes, .copy, .log].contains(id) ? "since \(BackupTime.inSentence($0, now: now))" : BackupTime.when($0, now: now) }
+    }
 }
 
 /// From when the data can be brought back.
@@ -359,8 +361,7 @@ struct Protection: Equatable {
         }
         if let trouble = all.first {
             return BackupHeadline(tone: .danger, title: trouble.words,
-                                  aside: trouble.since.map { trouble.lasts ? "since \(BackupTime.inSentence($0, now: now))" : BackupTime.when($0, now: now) },
-                                  trouble: trouble, facts: [stillFact(trouble, can, now)].compactMap { $0 }, more: Array(all.dropFirst()))
+                                  aside: trouble.time(now: now), trouble: trouble, facts: [stillFact(trouble, can, now)], more: Array(all.dropFirst()))
         }
         if let span { return BackupHeadline(tone: can.to == nil ? .success : .neutral, title: span, facts: facts) }
         if let good = can.good { return BackupHeadline(tone: tone(of: good, now), title: "Backed up \(BackupTime.when(good.createdAt, now: now))", facts: facts) }
@@ -412,7 +413,7 @@ struct Protection: Equatable {
     }
 
     /// What still holds while something is wrong.
-    private func stillFact(_ t: BackupTrouble, _ can: BackupReach, _ now: Date) -> BackupFact? {
+    private func stillFact(_ t: BackupTrouble, _ can: BackupReach, _ now: Date) -> BackupFact {
         func still(_ text: String) -> BackupFact { BackupFact(id: .still, text: text) }
         if t.id == .test {
             if tests?.first?.running == true { return still("Testing again…") }
@@ -423,7 +424,7 @@ struct Protection: Equatable {
         }
         if let span = can.anySecond(now: now) { return still("You can still go back to \(span.prefix(1).lowercased())\(span.dropFirst()).") }
         if let good = can.good { return still("The newest good backup is from \(BackupTime.inSentence(good.createdAt, now: now)).") }
-        return t.id == .backup ? still("There is no good backup yet.") : nil
+        return still("There is no good backup yet.")
     }
 }
 
@@ -480,7 +481,8 @@ struct StorageProblem: Equatable {
         ("access denied|AccessDenied", "The key may not use this bucket", "It has to read, write, list and delete there."),
         ("permission denied", "The user may not write to this folder", "Choose another one under Advanced, or let the user write there."),
         ("no space left|quota", "It is full", "Make room there, or keep backups for fewer days."),
-        ("HTTP response to HTTPS client", "It does not speak HTTPS", "Copies are encrypted, but the access key would travel in the open."),
+        ("reduce your request rate|slow ?down|service unavailable|too many requests", "It is too busy right now", ""),
+        ("HTTP response to HTTPS client", "It does not speak HTTPS", "Turn on Plain HTTP under Advanced if it stands on your own network. The access key then travels in the open."),
         ("x509|certificate", "Its certificate is not valid", "Check the address: the certificate has to be for it."),
     ]
 
@@ -507,10 +509,19 @@ struct StorageProblem: Equatable {
         message.replacing(#/^(the target did not pass the write/read test|could not read the server's host key): /#.ignoresCase(), with: "")
     }
 
+    /// It was asked over HTTPS and answered without.
+    static func speaksPlain(_ answer: String) -> Bool { answer.localizedCaseInsensitiveContains("HTTP response to HTTPS client") }
+
+    /// An error without the names of the files a storage was asked for: they say nothing to a person.
+    static func withoutFiles(_ error: String) -> String {
+        error.replacing(#/^(upload \S+|binlog\.\d+): /#.ignoresCase(), with: "").replacing(#/\b(s3|sftp) (put|get|open) \S+: /#.ignoresCase(), with: "")
+            .replacing(#/ {2,}/#, with: " ")
+    }
+
     /// Why a copy did not arrive, where the storage has not been named.
     static func reason(_ answer: String) -> String {
-        guard let known = StorageProblem(answer) else { return answer }
+        guard let known = StorageProblem(answer) else { return withoutFiles(answer) }
         let said = known.summary.replacing(#/^It /#, with: "The storage ").replacing(#/^Its /#, with: "The storage’s ")
-        return "\(said). \(known.fix)"
+        return known.fix.isEmpty ? "\(said)." : "\(said). \(known.fix)"
     }
 }
