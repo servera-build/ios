@@ -98,11 +98,18 @@ struct SyncDialog: View {
     }
 
     private struct NamePress: ButtonStyle {
-        @State private var hovered = false
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .background(RoundedRectangle(cornerRadius: Corner.xs, style: .continuous).fill(.surface2).opacity(hovered || configuration.isPressed ? 1 : 0))
-                .onHover { hovered = $0 }
+        func makeBody(configuration: Configuration) -> some View { Press(configuration: configuration) }
+
+        private struct Press: View {
+            let configuration: Configuration
+            @State private var hovered = false
+
+            var body: some View {
+                configuration.label
+                    .background(RoundedRectangle(cornerRadius: Corner.xs, style: .continuous).fill(.surface2).opacity(hovered || configuration.isPressed ? 1 : 0))
+                    .onHover { hovered = $0 }
+                    .animation(.press, value: hovered)
+            }
         }
     }
 
@@ -317,54 +324,11 @@ private struct SyncPart: Identifiable {
             let id = s.serviceId.uuidString
             return SyncPart(service: s.serviceId, name: s.name, rows: s.settings.map { d in
                 // A function's code is known here by its fingerprint only.
-                d.path == "source.bundle" ? SyncRow(id: "\(id)/path/\(d.path)", name: SettingWords.label(d.path), path: d.path, word: "Edited", suggested: d.suggested)
-                    : SyncRow(id: "\(id)/path/\(d.path)", name: SettingWords.label(d.path), path: d.path, now: SettingWords.value(d.path, d.to), next: SettingWords.value(d.path, d.from),
-                              code: SettingWords.code.contains(d.path), suggested: d.suggested)
+                d.path == "source.bundle" ? SyncRow(id: "\(id)/path/\(d.path)", name: ChangeWords.label(d.path), path: d.path, word: "Edited", suggested: d.suggested)
+                    : SyncRow(id: "\(id)/path/\(d.path)", name: ChangeWords.label(d.path), path: d.path, now: ChangeWords.value(d.path, d.to), next: ChangeWords.value(d.path, d.from),
+                              code: ChangeWords.code.contains(d.path), suggested: d.suggested)
             } + variables(id, s.variables))
         }
         return (services + [SyncPart(service: nil, name: "Shared Variables", rows: variables("shared", c.shared))]).filter { !$0.rows.isEmpty }
-    }
-}
-
-/// A setting's path and its value, as the dashboard's lib/changes.ts says them.
-private enum SettingWords {
-    static func label(_ path: String) -> String { labels[path] ?? path }
-
-    private static let labels = [
-        "source.type": "Source", "source.repo": "Repository", "source.branch": "Branch", "source.rootDir": "Root directory", "source.watchPaths": "Watch paths",
-        "source.autoDeploy": "Deploy on push", "source.waitForCI": "Wait for checks", "source.image": "Image", "build.builder": "Builder",
-        "build.dockerfilePath": "Dockerfile path", "build.buildCommand": "Build command", "build.staticDir": "Directory to serve", "build.spaFallback": "Single-page app",
-        "deploy.startCommand": "Start command", "deploy.user": "User", "deploy.workingDir": "Working directory", "deploy.shmSizeMB": "Shared memory",
-        "deploy.preDeployCommand": "Pre-deploy command", "deploy.healthcheckPath": "Health check path", "deploy.healthcheckTimeout": "Health check timeout",
-        "deploy.healthcheckCommand": "Health check command", "deploy.liveness": "Keep checking", "deploy.restartPolicy": "Restart policy",
-        "deploy.maxRestarts": "Maximum restarts", "deploy.replicas": "Replicas", "deploy.cronSchedule": "Cron schedule", "deploy.resources.cpus": "CPU limit",
-        "deploy.resources.memoryMB": "Memory limit", "deploy.drainSeconds": "Draining", "deploy.overlapSeconds": "Overlap", "networking.port": "Port",
-        "networking.aliases": "Private names", "source.runtime": "Runtime", "source.runtimeVersion": "Runtime version", "source.mode": "Runs", "source.bundle": "Code",
-        "deploy.scale.minInstances": "Always running", "deploy.scale.maxInstances": "At most", "deploy.scale.concurrency": "Requests per instance",
-        "deploy.scale.pauseAfterSeconds": "Pause after", "deploy.scale.stopAfterSeconds": "Stop after", "deploy.scale.timeoutSeconds": "Request timeout",
-    ]
-    private static let units = [
-        "deploy.shmSizeMB": " MB", "deploy.healthcheckTimeout": " s", "deploy.drainSeconds": " s", "deploy.overlapSeconds": " s", "deploy.resources.memoryMB": " MB",
-        "deploy.resources.cpus": " vCPU", "deploy.scale.pauseAfterSeconds": " s", "deploy.scale.stopAfterSeconds": " s", "deploy.scale.timeoutSeconds": " s",
-    ]
-    /// Commands, paths and images: read character by character.
-    static let code: Set = [
-        "source.rootDir", "source.watchPaths", "source.image", "build.dockerfilePath", "build.buildCommand", "build.staticDir", "deploy.startCommand", "deploy.workingDir",
-        "deploy.preDeployCommand", "deploy.healthcheckPath", "deploy.healthcheckCommand", "deploy.cronSchedule",
-    ]
-    /// The server sends an unset one as null, which for them means off.
-    private static let switches: Set = ["source.autoDeploy", "source.waitForCI", "build.spaFallback", "deploy.liveness"]
-
-    /// Nil when it is not set.
-    static func value(_ path: String, _ value: JSONValue?) -> String? {
-        if switches.contains(path) { return value == .bool(true) ? "on" : "off" }
-        switch value ?? .null {
-        case .null: return nil
-        case .string(let s): return s.isEmpty ? nil : s
-        case .bool(let b): return b ? "on" : "off"
-        case .number(let n): return (n == n.rounded() ? String(Int(n)) : String(n)) + (units[path] ?? "")
-        case .array(let a): return a.isEmpty ? nil : a.map { $0.string ?? "\($0)" }.joined(separator: ", ")
-        case .object: return (try? JSONEncoder().encode(value)).map { String(decoding: $0, as: UTF8.self) }
-        }
     }
 }
