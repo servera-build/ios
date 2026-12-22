@@ -169,7 +169,7 @@ private struct DeploymentRow<Items: View>: View {
                         if !wide { when(failed: problem != nil).type(.caption) }
                         // Why it failed, what it waits for, or else who made it.
                         if let reason = d.reason {
-                            Text(reason).type(.caption).foregroundStyle(broken ? (problem?.tone ?? .danger).ink : .fgMuted).lineLimit(size.isAccessibilitySize ? 6 : 2)
+                            Text(reason).type(.caption).foregroundStyle(broken ? (problem?.tone ?? .danger).ink : .fgMuted).fixedSize(horizontal: false, vertical: true)
                         } else if let waits = d.waitsFor {
                             Text(waits).type(.caption).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(1)
                         } else if let who, wide || who != "Deployed" {
