@@ -186,22 +186,6 @@ struct ProviderForm {
         default: return issuer.trimmed
         }
     }
-
-    /// Whether everything the provider needs is there.
-    func complete(_ preset: ProviderPreset, saved: SignInProvider?) -> Bool {
-        func has(_ fields: String...) -> Bool { fields.allSatisfy { !$0.trimmed.isEmpty } }
-        guard has(name) else { return false }
-        let client = has(clientId) && (saved != nil || has(secret))
-        return switch preset {
-        case .google: client
-        case .microsoft: client && has(tenant)
-        case .okta: client && has(okta)
-        case .keycloak: client && has(keycloak, realm)
-        case .github: true
-        case .oidc: client && has(issuer)
-        case .saml: pasted ? saved?.hasSamlMetadata == true || has(metadata) : has(metadataUrl)
-        }
-    }
 }
 
 extension SignInProvider {

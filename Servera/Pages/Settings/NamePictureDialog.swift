@@ -54,14 +54,14 @@ struct NamePictureDialog: View {
                         }
                     }
                 }
-                FormField("Name") { Field("Name", text: $name, submit: { Task { await go() } }) }
+                FormField("Name", wants: typed.isEmpty ? "Enter a name" : nil) { Field("Name", text: $name) }
                     .onChange(of: name) { _, now in if now.count > longest { name = String(now.prefix(longest)) } }
                 if let failure { Problem(failure) }
             }
             .imagePicker(isPresented: $choosing) { read($0) }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Save", .primary) { await go() }.disabled(typed.isEmpty || same).keyboardShortcut(.defaultAction)
+            WorkButton("Save", .primary) { await go() }.keyboardShortcut(.defaultAction)
         }
         #if os(macOS)
         .dropDestination(for: PictureDrop.self) { files, _ in
@@ -100,7 +100,7 @@ struct NamePictureDialog: View {
     }
 
     private func go() async {
-        guard !typed.isEmpty, !same else { return }
+        guard !same else { return dismiss() }
         failure = nil
         do {
             try await save(typed == savedName ? nil : typed, picture)

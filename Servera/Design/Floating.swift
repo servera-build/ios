@@ -55,6 +55,7 @@ struct DialogFrame<Content: View, Footer: View>: View {
                 DialogActions { footer }.padding(.top, 24)
             }
         }
+        .modifier(GathersWants())
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -228,7 +229,7 @@ struct QuestionFrame: View {
         DialogFrame(title, text: text, warning: warning) {
             if let details { CodeBlock(details, copies: details) }
             if let typing {
-                FormField("Type \(typing) to confirm") { Field("Name", text: $typed, mono: true, focusesFirst: true) }.padding(.top, details == nil ? 0 : 16)
+                FormField("Type \(typing) to confirm", wants: typed == typing ? nil : typed.isEmpty ? "Type the name" : "That is another name") { Field("Name", text: $typed, mono: true, focusesFirst: true) }.padding(.top, details == nil ? 0 : 16)
             }
             if let failure {
                 Text(failure).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -238,7 +239,7 @@ struct QuestionFrame: View {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton(action, danger ? .danger : .primary, action: work)
                 .dialogButton()
-                .disabled(!ready || typing != nil && typed != typing)
+                .disabled(!ready)
                 // Return answers, except where something would be gone.
                 .keyboardShortcut(danger ? nil : .defaultAction)
         }

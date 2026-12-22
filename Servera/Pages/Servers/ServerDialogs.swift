@@ -362,7 +362,7 @@ struct AddServerDialog: View {
                     }
                 }
                 if kind != .mac {
-                    FormField("Name", error: wrong) {
+                    FormField("Name", error: wrong, wants: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter a name" : nil) {
                         Field("Name", text: $name, wrong: wrong != nil).asIdentifier()
                     }
                 } else {
@@ -380,7 +380,6 @@ struct AddServerDialog: View {
             if kind != .mac {
                 Button("Cancel") { dismiss() }.dialogButton()
                 WorkButton("Add", .primary) { try await add() }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             } else {
                 #if os(macOS)
                 EmptyView()

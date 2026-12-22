@@ -72,7 +72,8 @@ struct OldAddressesDialog: View {
         DialogFrame(title, text: text) {
             VStack(alignment: .leading, spacing: 20) {
                 if danger {
-                    FormField("Type \(name) to confirm") { Field("Name", text: $typed, focusesFirst: true).addressWords() }
+                    let written = typed.trimmingCharacters(in: .whitespaces)
+                    FormField("Type \(name) to confirm", wants: written == name ? nil : written.isEmpty ? "Type the name" : "That is another name") { Field("Name", text: $typed, focusesFirst: true).addressWords() }
                 }
                 OwnerFields(proof: $proof, focuses: !danger)
                 RedLine(failure)
@@ -80,7 +81,6 @@ struct OldAddressesDialog: View {
         } footer: {
             Button("Back") { (step, proof, typed, failure) = (.list, OwnerProof(), "", nil) }.dialogButton()
             WorkButton(action, danger ? .danger : .primary) { await run(path, name) }
-                .disabled(proof.password.isEmpty || (danger && typed.trimmingCharacters(in: .whitespaces) != name))
         }
     }
 

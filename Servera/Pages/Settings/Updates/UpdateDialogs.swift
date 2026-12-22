@@ -22,7 +22,6 @@ struct UpgradeQuestion: View {
                 failure = nil
                 do { try await run(proof) } catch { withAnimation(.surface) { failure = error.localizedDescription.asSentence } }
             }
-            .disabled(proof.password.isEmpty)
             .keyboardShortcut(.defaultAction)
         }
         .onChange(of: proof) { failure = nil }
@@ -95,7 +94,6 @@ struct AutoUpdateDialog: View {
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton(on ? "Save" : "Turn On", .primary) { await save() }
-                .disabled(proof.password.isEmpty)
                 .keyboardShortcut(.defaultAction)
         }
         .onChange(of: proof) { failure = nil }

@@ -140,9 +140,11 @@ struct ThisMacForm: View {
         }
     }
 
+    private static let form = "Lowercase letters, digits and dashes"
+
     private var form: some View {
         VStack(alignment: .leading, spacing: 20) {
-            FormField("Name", error: valid || name.isEmpty ? nil : "Lowercase letters, digits and dashes") { Field("Name", text: $name, wrong: !valid && !name.isEmpty) }
+            FormField("Name", error: valid || name.isEmpty ? nil : Self.form, wants: valid ? nil : name.isEmpty ? "Enter a name" : Self.form) { Field("Name", text: $name, wrong: !valid && !name.isEmpty) }
             HStack(alignment: .top, spacing: 12) {
                 FormField("CPU") {
                     PickerButton("CPU", selection: $cpus, options: (1...max(2, HostClient.cores)).map { ($0, "\($0) vCPU") }, asField: true)
@@ -161,7 +163,7 @@ struct ThisMacForm: View {
             }
             DialogActions {
                 Button("Cancel") { dismiss() }.dialogButton()
-                WorkButton("Use This Mac", .primary) { try await use() }.disabled(!valid).keyboardShortcut(.defaultAction)
+                WorkButton("Use This Mac", .primary) { try await use() }.keyboardShortcut(.defaultAction)
             }
             .padding(.top, 4)
         }

@@ -23,26 +23,31 @@ struct HintField<Content: View>: View {
     let label: String
     var hint: String?
     var error: String?
+    /// As a `FormField`'s.
+    var wants: String?
     @ViewBuilder var content: Content
 
-    init(_ label: String, hint: String? = nil, error: String? = nil, @ViewBuilder content: () -> Content) {
+    init(_ label: String, hint: String? = nil, error: String? = nil, wants: String? = nil, @ViewBuilder content: () -> Content) {
         self.label = label
         self.hint = hint
         self.error = error
+        self.wants = wants
         self.content = content()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(label).type(.body, .medium).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
-            content
-            if let error {
-                Text(error).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
-            } else if let hint {
-                LinkedText(hint).type(.caption).foregroundStyle(.fgSubtle)
+        Wanting(field: label, words: wants) { said in
+            VStack(alignment: .leading, spacing: 8) {
+                Text(label).type(.body, .medium).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
+                content
+                if let error = error ?? said {
+                    Text(error).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                } else if let hint {
+                    LinkedText(hint).type(.caption).foregroundStyle(.fgSubtle)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -279,20 +284,19 @@ struct OwnerProof: Encodable, Sendable, Equatable {
 struct OwnerFields: View {
     @Binding var proof: OwnerProof
     var focuses = true
-    var submit: (() -> Void)?
     @Environment(Session.self) private var session
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            FormField("Password") {
-                Field("Password", text: $proof.password, secure: true, focusesFirst: focuses, submit: submit)
+            FormField("Password", wants: proof.password.isEmpty ? "Enter your password" : nil) {
+                Field("Password", text: $proof.password, secure: true, focusesFirst: focuses)
                     #if os(iOS)
                     .textContentType(.password)
                     #endif
             }
             if session.user?.twoStep == true {
-                FormField("Code from your app, or a recovery code") {
-                    Field("Code", text: $proof.code, mono: true, submit: submit).plainWords()
+                FormField("Code from your app, or a recovery code", wants: proof.code.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter a code" : nil) {
+                    Field("Code", text: $proof.code, mono: true).plainWords()
                         #if os(iOS)
                         .textContentType(.oneTimeCode)
                         #endif

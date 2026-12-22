@@ -69,7 +69,7 @@ private struct SetUpTwoStep: View {
                     } else {
                         Skeleton(width: 196, height: 196, radius: Corner.card)
                     }
-                    VStack(spacing: 10) {
+                    WantsLine("Code", setup == nil || code.count == 6 ? nil : "Enter the 6 digits of the app", alignment: .center) {
                         DigitsField(code: $code, wrong: refused != nil, focuses: setup != nil && !showsKey) { Task { try? await enable() } }
                             .disabled(setup == nil)
                         if let refused { Text(refused.localizedDescription).type(.caption).foregroundStyle(.danger).multilineTextAlignment(.center) }
@@ -83,7 +83,7 @@ private struct SetUpTwoStep: View {
                 .disabled(setup == nil)
                 .modifier(AsideButton())
             Button("Cancel") { dismiss() }.dialogButton()
-            if starting == nil { WorkButton("Turn On", .primary) { try await enable() }.disabled(code.count != 6).keyboardShortcut(.defaultAction) }
+            if starting == nil { WorkButton("Turn On", .primary) { try await enable() }.keyboardShortcut(.defaultAction) }
         }
         .modifier(Asking(proof: $proof))
         .task {
@@ -149,13 +149,12 @@ private struct ConfirmTwoStep: View {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton(turnsOff ? "Turn Off" : "Make New Codes", turnsOff ? .danger : .primary) { await run() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!identity.ready)
         }
     }
 
     private func run() async {
         failure = nil
-        let sent = Identity(password: identity.password, code: identity.code.trimmingCharacters(in: .whitespaces))
+        let sent = identity.trimmed
         do {
             if turnsOff {
                 try await session.client.send("POST", "/me/two-step/disable", body: sent)
@@ -204,6 +203,7 @@ struct DigitsField: View {
     var focuses = false
     let complete: () -> Void
     @FocusState private var focused: Bool
+    @Environment(\.asked) private var asked
 
     private static let count = 6
 
@@ -238,6 +238,7 @@ struct DigitsField: View {
         .frame(maxWidth: 336)
         .frame(height: 52)
         .onTapGesture { focused = true }
+        .modifier(TakesAsked(text: code, focused: $focused))
         .onAppear { if focuses { focused = true } }
         .onChange(of: focuses) { _, now in if now { focused = true } }
         .onChange(of: code) { old, new in

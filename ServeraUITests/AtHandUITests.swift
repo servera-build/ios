@@ -138,7 +138,8 @@ final class AtHandUITests: XCTestCase {
         shot(app, "deleted-menu")
         app.buttons["Delete for Good…"].tap()
         XCTAssertTrue(app.buttons["Delete for Good"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Delete for Good"].isEnabled, "the name must be typed first")
+        app.buttons["Delete for Good"].tap()
+        XCTAssertTrue(app.staticTexts["Type the name"].waitForExistence(timeout: 5), "the name must be typed first")
         sleep(1)
         shot(app, "deleted-for-good")
     }

@@ -30,6 +30,11 @@ struct WebhookDialog: View {
         var value = ""
         /// The installation has it already; it never tells the value.
         var stored = false
+
+        var wants: String? {
+            let named = !name.trimmingCharacters(in: .whitespaces).isEmpty
+            return !value.isEmpty && !named ? "Enter its name" : !stored && named && value.isEmpty ? "Enter its value" : nil
+        }
     }
 
     init(project: ProjectModel, catalog: [Webhooks.Event], webhook: Webhook?, others: [Webhook], saved: @escaping (UUID) async -> Void) {
@@ -54,7 +59,6 @@ struct WebhookDialog: View {
     private var twin: Bool { taken.contains(title) }
     /// Only what reaches somewhere is worth a test: a new name saves at once.
     private var reaches: Bool { webhook == nil || !trimmed.isEmpty || !changedHeaders.isEmpty }
-    private var ready: Bool { (webhook != nil || !trimmed.isEmpty) && (which != .some || !events.isEmpty) && only?.isEmpty != true }
     /// What the server says is wrong with the address, to be read under its field.
     private var wrong: String? {
         guard let said = tried.problem?.summary, let named = said.firstMatch(of: /(?i)^url (destination )?/) else { return nil }
@@ -96,7 +100,6 @@ struct WebhookDialog: View {
             Button("Cancel") { dismiss() }.dialogButton()
             if tried.problem != nil, !tried.answer.isEmpty { WorkButton(webhook == nil ? "Add Anyway" : "Save Anyway") { try await run(test: false) } }
             WorkButton(webhook == nil ? "Test and Add" : reaches ? "Test and Save" : "Save", .primary, done: reaches ? "Delivered" : nil) { try await run(test: reaches) }
-                .disabled(!ready)
                 .keyboardShortcut(.defaultAction)
         }
         .onChange(of: address) { tried.clear() }
@@ -109,7 +112,7 @@ struct WebhookDialog: View {
     }
 
     private var destination: some View {
-        FormField("URL", hint: webhook == nil ? nil : "Leave it empty to keep this one.", error: wrong) {
+        FormField("URL", hint: webhook == nil ? nil : "Leave it empty to keep this one.", error: wrong, wants: webhook == nil && trimmed.isEmpty ? "Paste the URL" : nil) {
             Field("URL", text: $address, prompt: webhook?.url ?? "https://example.com/alerts", wrong: wrong != nil, focusesFirst: webhook == nil)
                 .addressWords()
                 .overlay(alignment: .trailing) {
@@ -120,7 +123,7 @@ struct WebhookDialog: View {
     }
 
     private var eventChoice: some View {
-        FormField("What it gets") {
+        FormField("What it gets", wants: which == .some && events.isEmpty ? "Choose an event" : nil) {
             Segmented("What it gets", selection: Binding { which } set: { next in
                 // The ticks start from what was sent until now.
                 if next == .some, which != .some { events = Set(which == .all ? catalog.map(\.type) : catalog.problems) }
@@ -152,7 +155,7 @@ struct WebhookDialog: View {
     private var environmentChoice: some View {
         let own = project.environments.filter { $0.preview == nil || only?.contains($0.id) == true }
         if own.count > 1 || only != nil {
-            FormField("Environments") {
+            FormField("Environments", wants: only?.isEmpty == true ? "Choose an environment" : nil) {
                 Segmented("Environments", selection: Binding { only != nil } set: { only = $0 ? only ?? [] : nil }, options: [(false, "All"), (true, "Only Some")])
                 if let only {
                     columns {
@@ -176,11 +179,15 @@ struct WebhookDialog: View {
             FormField("Headers") {
                 VStack(spacing: 8) {
                     ForEach($headers) { $header in
-                        HStack(spacing: 8) {
-                            Field("Header name", text: $header.name, prompt: "Name", mono: true, focusesFirst: !header.stored).asIdentifier().disabled(header.stored).frame(maxWidth: 200)
-                            Field("Value of \(header.name.isEmpty ? "the header" : header.name)", text: $header.value, prompt: header.stored ? "Leave empty to keep it" : "Value", mono: true, secure: true)
-                            IconButton(.x, "Remove \(header.name.isEmpty ? "header" : header.name)") { withAnimation(.surface) { headers.removeAll { $0.id == header.id } } }
-                                .padding(.trailing, -8)
+                        WantsLine("Header \(header.id)", header.wants) {
+                            HStack(spacing: 8) {
+                                Field("Header name", text: $header.name, prompt: "Name", mono: true, focusesFirst: !header.stored).asIdentifier().disabled(header.stored).frame(maxWidth: 200)
+                                    .transformEnvironment(\.asked) { if !header.name.isEmpty { $0 = 0 } }
+                                Field("Value of \(header.name.isEmpty ? "the header" : header.name)", text: $header.value, prompt: header.stored ? "Leave empty to keep it" : "Value", mono: true, secure: true)
+                                    .transformEnvironment(\.asked) { if !header.value.isEmpty { $0 = 0 } }
+                                IconButton(.x, "Remove \(header.name.isEmpty ? "header" : header.name)") { withAnimation(.surface) { headers.removeAll { $0.id == header.id } } }
+                                    .padding(.trailing, -8)
+                            }
                         }
                     }
                 }

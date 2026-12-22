@@ -147,7 +147,7 @@ private struct NewWorkspaceDialog: View {
     var body: some View {
         DialogFrame("New Workspace") {
             VStack(alignment: .leading, spacing: 24) {
-                FormField("Name") { Field("Name", text: $name, focusesFirst: true) }
+                FormField("Name", wants: named.isEmpty ? "Enter a name" : nil) { Field("Name", text: $name, focusesFirst: true) }
                 if !accounts.isEmpty {
                     FormField("Can deploy from") {
                         Pane {
@@ -161,7 +161,7 @@ private struct NewWorkspaceDialog: View {
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Create", .primary) { try await create() }.disabled(named.isEmpty)
+            WorkButton("Create", .primary) { try await create() }
         }
         .onChange(of: name) { if name.count > 60 { name = String(name.prefix(60)) } }
         .task {

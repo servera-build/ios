@@ -60,8 +60,8 @@ struct ApproveSignInDialog: View {
             .dialogStep()
         } else {
             DialogFrame("Sign In a Terminal", text: "Enter the code it shows.") {
-                FormField("Code", error: problem) {
-                    Field("Code", text: $code, prompt: "XXXX-XXXX", mono: true, wrong: problem != nil, focusesFirst: true) { Task { await look() } }
+                FormField("Code", error: problem, wants: code.count == 9 ? nil : "Enter the whole code") {
+                    Field("Code", text: $code, prompt: "XXXX-XXXX", mono: true, wrong: problem != nil, focusesFirst: true)
                         .autocorrectionDisabled()
                         #if os(iOS)
                         .textInputAutocapitalization(.characters)
@@ -74,7 +74,7 @@ struct ApproveSignInDialog: View {
                 }
             } footer: {
                 Button("Cancel") { dismiss() }.dialogButton()
-                WorkButton("Continue", .primary) { await look() }.disabled(code.count != 9).keyboardShortcut(.defaultAction)
+                WorkButton("Continue", .primary) { await look() }.keyboardShortcut(.defaultAction)
             }
             .dialogStep()
         }
@@ -89,7 +89,6 @@ struct ApproveSignInDialog: View {
     }
 
     private func look() async {
-        guard code.count == 9 else { return }
         do {
             let answer: Waiting = try await session.client.get("/cli/login-info", query: ["code": code])
             if answer.approved { problem = "This terminal is signed in already." } else {

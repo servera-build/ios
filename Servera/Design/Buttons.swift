@@ -129,6 +129,7 @@ struct WorkButton: View {
     @Environment(\.fillsActions) private var fills
     @Environment(\.returns) private var returns
     @Environment(\.isEnabled) private var enabled
+    @Environment(Wants.self) private var wants: Wants?
 
     init(_ title: String, icon: Icons? = nil, _ kind: PillStyle.Kind = .secondary, _ scale: PillStyle.Scale = .regular, fill: Bool = false,
          done: String? = nil, action: @escaping () async throws -> Void) {
@@ -161,6 +162,7 @@ struct WorkButton: View {
     }
 
     private func press() {
+        if kind == .primary || kind == .danger, wants?.isMissing() == true { return }
         guard !working, !finished else { return }
         working = true
         Task {

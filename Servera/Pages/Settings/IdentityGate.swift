@@ -64,32 +64,21 @@ private struct IdentityQuestion: View {
     let gate: IdentityGate
     let twoStep: Bool
     let client: APIClient
-    @State private var password = ""
-    @State private var code = ""
+    @State private var identity = Identity()
     @State private var failure: String?
     @State private var confirmed = false
-
-    private struct Answer: Encodable, Sendable { let password: String; let code: String }
 
     var body: some View {
         DialogFrame("Confirm It Is You", text: "It counts for ten minutes, on this device.") {
             VStack(alignment: .leading, spacing: 20) {
-                FormField("Password", error: failure) {
-                    Field("Password", text: $password, secure: true, wrong: failure != nil, focusesFirst: true)
-                        .textContentType(.password)
-                }
-                if twoStep {
-                    FormField("Code", hint: "From your authenticator, or a recovery code.") {
-                        Field("Code", text: $code, mono: true)
-                            .textContentType(.oneTimeCode)
-                    }
-                }
+                IdentityFields(identity: $identity, code: twoStep)
+                RedLine(failure)
             }
-            .onChange(of: password + code) { failure = nil }
+            .onChange(of: identity) { failure = nil }
         } footer: {
             Button("Cancel") { gate.answer(CancellationError()) }.dialogButton().disabled(confirmed)
             WorkButton("Confirm", .primary) {
-                do { try await client.send("POST", "/me/confirm", body: Answer(password: password, code: code.trimmingCharacters(in: .whitespaces))) } catch {
+                do { try await client.send("POST", "/me/confirm", body: identity.trimmed) } catch {
                     failure = error.localizedDescription
                     return
                 }
@@ -98,7 +87,6 @@ private struct IdentityQuestion: View {
                 // What was asked for is under way: this stays until it is done.
                 while gate.asking { try await Task.sleep(for: .milliseconds(100)) }
             }
-            .disabled(password.isEmpty || twoStep && code.trimmingCharacters(in: .whitespaces).isEmpty)
             .keyboardShortcut(.defaultAction)
         }
         .onDisappear { if !confirmed { gate.answer(CancellationError()) } }

@@ -48,7 +48,7 @@ struct TokenDialog: View {
     private var form: some View {
         DialogFrame("Create Token") {
             VStack(alignment: .leading, spacing: 20) {
-                FormField("Name") { Field("Name", text: $name, prompt: "GitHub Actions", focusesFirst: true).autocorrectionDisabled() }
+                FormField("Name", wants: typed.isEmpty ? "Enter a name" : nil) { Field("Name", text: $name, prompt: "GitHub Actions", focusesFirst: true).autocorrectionDisabled() }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 12) {
                         if access.count > 1 {
@@ -68,7 +68,7 @@ struct TokenDialog: View {
             .onChange(of: name) { failure = nil }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Create", .primary) { await create() }.disabled(typed.isEmpty || only?.isEmpty == true).keyboardShortcut(.defaultAction)
+            WorkButton("Create", .primary) { await create() }.keyboardShortcut(.defaultAction)
         }
     }
 
@@ -99,7 +99,7 @@ struct ProjectChoice: View {
     }
 
     var body: some View {
-        FormField("Projects") {
+        FormField("Projects", wants: only?.isEmpty == true ? "Choose a project" : nil) {
             VStack(alignment: .leading, spacing: 8) {
                 Segmented("Projects", selection: Binding(get: { only != nil }, set: { only = $0 ? only ?? [] : nil }), options: [(false, "All Projects"), (true, "Only Some")])
                 if let ticked = only {

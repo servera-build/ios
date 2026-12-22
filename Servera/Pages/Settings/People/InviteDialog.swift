@@ -45,7 +45,7 @@ struct InviteDialog: View {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top, spacing: 12) {
-                        FormField("Email", error: aboutAddress ? failure?.localizedDescription : nil) {
+                        FormField("Email", error: aboutAddress ? failure?.localizedDescription : nil, wants: typed.isEmpty ? "Enter an address" : nil) {
                             Field("Email", text: $email, prompt: "name@example.com", wrong: aboutAddress, focusesFirst: true)
                                 .autocorrectionDisabled()
                                 #if os(iOS)
@@ -66,7 +66,7 @@ struct InviteDialog: View {
             .onChange(of: email) { if aboutAddress { failure = nil } }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Invite", .primary) { await invite() }.disabled(typed.isEmpty).keyboardShortcut(.defaultAction)
+            WorkButton("Invite", .primary) { await invite() }.keyboardShortcut(.defaultAction)
         }
     }
 

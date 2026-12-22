@@ -21,7 +21,7 @@ struct NewEnvironmentDialog: View {
     var body: some View {
         DialogFrame("New Environment") {
             VStack(alignment: .leading, spacing: 20) {
-                FormField("Name", error: problem) {
+                FormField("Name", error: problem, wants: trimmed.isEmpty ? "Enter a name" : nil) {
                     Field("Name", text: $name, prompt: "staging", wrong: problem != nil, focusesFirst: true).asIdentifier()
                 }
                 FormField("Copy from", hint: from == nil ? "The same services, each still to be set up" : "Its services and variables, without data, domains and sealed values") {
@@ -32,7 +32,7 @@ struct NewEnvironmentDialog: View {
             .onChange(of: name) { problem = nil }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Create", .primary) { await create() }.disabled(trimmed.isEmpty)
+            WorkButton("Create", .primary) { await create() }
         }
     }
 
@@ -59,14 +59,14 @@ struct RenameEnvironmentDialog: View {
 
     var body: some View {
         DialogFrame("Rename \(environment.name)") {
-            FormField("Name", error: problem) {
+            FormField("Name", error: problem, wants: trimmed.isEmpty ? "Enter a name" : nil) {
                 Field("Name", text: $name, wrong: problem != nil, focusesFirst: true).asIdentifier()
             }
             .onChange(of: name) { problem = nil }
             .onAppear { name = environment.name }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Rename", .primary) { await rename() }.disabled(trimmed.isEmpty)
+            WorkButton("Rename", .primary) { await rename() }
         }
     }
 

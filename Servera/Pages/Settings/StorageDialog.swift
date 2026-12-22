@@ -102,7 +102,6 @@ struct StorageDialog: View {
                 Button("Cancel") { dismiss() }.dialogButton()
             }
             WorkButton(works ? "It Works" : current == nil ? "Connect" : same ? "Test" : "Save", icon: works ? .check : nil, .primary) { await submit() }
-                .disabled(!draft.ready(current))
                 .keyboardShortcut(.defaultAction)
         }
     }
@@ -272,6 +271,10 @@ private struct StorageFields: View {
 
     private var keeps: String? { stored ? "Leave it empty to keep the saved one." : nil }
 
+    private func wants(_ words: String, for text: String, unless kept: Bool = false) -> String? {
+        kept || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : words
+    }
+
     var body: some View {
         if draft.provider.isSFTP { server } else { bucket }
     }
@@ -279,7 +282,7 @@ private struct StorageFields: View {
     @ViewBuilder private var server: some View {
         let box = draft.provider == .hetzner
         HStack(alignment: .top, spacing: 12) {
-            FormField("Host", hint: box && !stored ? "Its SSH Support has to be on in Hetzner’s console." : nil) {
+            FormField("Host", hint: box && !stored ? "Its SSH Support has to be on in Hetzner’s console." : nil, wants: wants("Enter the host", for: draft.host)) {
                 Field("Host", text: Binding(get: { draft.host }, set: { next in
                     // A Storage Box's user is its name: filled in while the field is empty or still holds the guess.
                     if box, let guess = StorageProvider.boxUser(next), draft.user.isEmpty || draft.user == StorageProvider.boxUser(draft.host) { draft.user = guess }
@@ -296,14 +299,14 @@ private struct StorageFields: View {
                 .frame(width: 96)
             }
         }
-        FormField("Username") { Field("Username", text: $draft.user) }
+        FormField("Username", wants: wants("Enter the username", for: draft.user)) { Field("Username", text: $draft.user) }
         Group {
             if draft.usesKey {
-                FormField("Private key", hint: keeps ?? "OpenSSH or PEM, without a passphrase.") {
+                FormField("Private key", hint: keeps ?? "OpenSSH or PEM, without a passphrase.", wants: wants("Paste the key", for: draft.privateKey, unless: stored)) {
                     TextArea("Private key", text: $draft.privateKey, prompt: stored ? "Unchanged" : "-----BEGIN OPENSSH PRIVATE KEY-----", mono: true, lines: 4...6)
                 }
             } else {
-                FormField("Password", hint: keeps) { Field("Password", text: $draft.password, prompt: stored ? "Unchanged" : "", secure: true) }
+                FormField("Password", hint: keeps, wants: wants("Enter the password", for: draft.password, unless: stored)) { Field("Password", text: $draft.password, prompt: stored ? "Unchanged" : "", secure: true) }
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -314,18 +317,19 @@ private struct StorageFields: View {
 
     @ViewBuilder private var bucket: some View {
         if draft.provider == .s3 {
-            FormField("Endpoint") {
+            FormField("Endpoint", wants: wants("Enter the endpoint", for: draft.place)) {
                 Field("Endpoint", text: Binding(get: { draft.place }, set: { draft.write(endpoint: $0) }), prompt: "s3.example.com", focusesFirst: fresh)
             }
         } else {
             let name = draft.provider == .r2 ? "Account ID" : "Region"
-            FormField(name, hint: draft.place.trimmingCharacters(in: .whitespaces).isEmpty ? nil : draft.provider.endpoint(draft.place)) {
+            FormField(name, hint: draft.place.trimmingCharacters(in: .whitespaces).isEmpty ? nil : draft.provider.endpoint(draft.place),
+                      wants: wants(draft.provider == .r2 ? "Enter the ID" : "Enter the region", for: draft.place)) {
                 Field(name, text: $draft.place, prompt: draft.provider == .backblaze ? "eu-central-003" : draft.provider == .r2 ? "" : "eu-central-1", focusesFirst: fresh)
             }
         }
-        FormField("Bucket") { Field("Bucket", text: $draft.bucket) }
-        FormField("Access key") { Field("Access key", text: $draft.accessKey) }
-        FormField("Secret key", hint: keeps) { Field("Secret key", text: $draft.secretKey, prompt: stored ? "Unchanged" : "", secure: true) }
+        FormField("Bucket", wants: wants("Enter the bucket", for: draft.bucket)) { Field("Bucket", text: $draft.bucket) }
+        FormField("Access key", wants: wants("Enter the access key", for: draft.accessKey)) { Field("Access key", text: $draft.accessKey) }
+        FormField("Secret key", hint: keeps, wants: wants("Enter the secret key", for: draft.secretKey, unless: stored)) { Field("Secret key", text: $draft.secretKey, prompt: stored ? "Unchanged" : "", secure: true) }
     }
 }
 

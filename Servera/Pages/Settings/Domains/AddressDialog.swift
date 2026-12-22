@@ -76,16 +76,16 @@ private struct NamesStep: View {
         DialogFrame(domains.free ? "Use Your Own Domain" : "Change Addresses", text: "Nothing changes until the new names answer here.") {
             VStack(alignment: .leading, spacing: 20) {
                 if each {
-                    FormField("Dashboard", error: problem("panel")) {
+                    FormField("Dashboard", error: problem("panel"), wants: problem("panel") ?? (target.panel.isEmpty ? "Enter a name" : nil)) {
                         Field("Dashboard", text: $ownPanel, prompt: "servera.example.com", wrong: problem("panel") != nil, focusesFirst: !base).addressWords()
                     }
-                    FormField("New services", error: problem("base")) {
+                    FormField("New services", error: problem("base"), wants: problem("base") ?? (target.base.isEmpty ? "Enter a name" : nil)) {
                         Field("New services", text: $ownBase, prompt: "*.apps.example.com", wrong: problem("base") != nil, focusesFirst: base).addressWords()
                     }
                     .overlay(alignment: .topTrailing) { takes }
                 } else {
                     let wrong = problem("panel") ?? problem("base")
-                    FormField("Domain", error: wrong) {
+                    FormField("Domain", error: wrong, wants: wrong ?? (domain.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter a domain" : nil)) {
                         Field("Domain", text: $domain, prompt: "example.com", wrong: wrong != nil, focusesFirst: true).addressWords()
                     }
                     preview
@@ -99,7 +99,7 @@ private struct NamesStep: View {
         } footer: {
             if wide, !each { Button("Choose Each Name", action: chooseEach).buttonStyle(.pill(.ghost)).modifier(AsideButton()) }
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Continue", .primary) { await stage() }.disabled(check?.valid != true).keyboardShortcut(.defaultAction)
+            WorkButton("Continue", .primary) { await stage() }.keyboardShortcut(.defaultAction)
         }
         // Asked a moment after typing stops: a name half typed is not worth asking about.
         .task(id: target) {
@@ -149,6 +149,7 @@ private struct NamesStep: View {
     }
 
     private func stage() async {
+        guard changes else { return dismiss() }
         failure = nil
         do { await changed(try await session.client.post("/settings/domains/move", body: target)) } catch { failure = error.localizedDescription }
     }
@@ -317,7 +318,7 @@ private struct MoveStep: View {
                             Text("Your sign-in \(domains.signInProviders == 1 ? "provider has" : "providers have") to know the new address first. For SAML, the entity ID and the addresses are under \(url)/api/v1/auth/saml/.")
                                 .type(.body).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
                             CopyField("\(url)/api/v1/auth/sso/callback")
-                            PickList { TickLine("I added it", on: told) { told.toggle() } }
+                            WantsLine("I added it", told ? nil : "Add it there first") { PickList { TickLine("I added it", on: told) { told.toggle() } } }
                         }
                     }
                     OwnerFields(proof: $proof, focuses: !tellFirst)
@@ -326,7 +327,7 @@ private struct MoveStep: View {
             } footer: {
                 CancelMove(changed: changed)
                 Button("Not Now") { dismiss() }.dialogButton()
-                WorkButton("Move", .primary) { await commit() }.disabled(proof.password.isEmpty || (tellFirst && !told)).keyboardShortcut(.defaultAction)
+                WorkButton("Move", .primary) { await commit() }.keyboardShortcut(.defaultAction)
             }
             .task { if panelMoves, let nodes: [Empty] = try? await session.client.get("/nodes") { servers = nodes.count } }
         }

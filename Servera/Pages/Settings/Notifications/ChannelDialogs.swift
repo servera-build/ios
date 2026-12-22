@@ -98,8 +98,6 @@ struct ChannelForm<Fields: View>: View {
     let settings: SetNotifications
     /// Where it goes. On a change, only what is new.
     let target: ChannelTarget
-    /// Enough is typed to try it.
-    let ready: Bool
     let back: (label: String, go: () -> Void)
     let saved: (SetChannel, String?) -> Void
     @ViewBuilder var fields: Fields
@@ -110,14 +108,13 @@ struct ChannelForm<Fields: View>: View {
     @State private var tried = Tried()
     private let was: ChannelScope?
 
-    init(_ title: String, kind: ChannelKind, channel: SetChannel?, settings: SetNotifications, target: ChannelTarget, ready: Bool,
+    init(_ title: String, kind: ChannelKind, channel: SetChannel?, settings: SetNotifications, target: ChannelTarget,
          back: (label: String, go: () -> Void), saved: @escaping (SetChannel, String?) -> Void, @ViewBuilder fields: () -> Fields) {
         self.title = title
         self.kind = kind
         self.channel = channel
         self.settings = settings
         self.target = target
-        self.ready = ready
         self.back = back
         self.saved = saved
         self.fields = fields()
@@ -169,7 +166,6 @@ struct ChannelForm<Fields: View>: View {
             WorkButton(channel == nil ? "Test and Add" : reaches ? "Test and Save" : "Save", .primary, done: reaches ? "Delivered" : nil) {
                 if channel != nil, changes.isEmpty { back.go() } else { try await run(test: reaches) }
             }
-            .disabled(!ready)
             .keyboardShortcut(.defaultAction)
         }
         .onChange(of: target) { tried.clear() }
@@ -226,15 +222,14 @@ private struct AddressForm: View {
     var body: some View {
         let typed = url.trimmingCharacters(in: .whitespacesAndNewlines)
         let label = kind == .webhook ? "URL" : "Webhook URL"
-        ChannelForm(title, kind: kind, channel: channel, settings: settings, target: ChannelTarget(url: typed.isEmpty ? nil : typed),
-                    ready: !typed.isEmpty || channel != nil, back: back, saved: saved) {
+        ChannelForm(title, kind: kind, channel: channel, settings: settings, target: ChannelTarget(url: typed.isEmpty ? nil : typed), back: back, saved: saved) {
             if channel == nil, kind == .slack {
                 NumberedSteps(["[Create the app](\(Self.slackApp)) in your Slack workspace", "Install it, and choose the channel", "Copy the URL under Incoming Webhooks"])
             }
             if channel == nil, kind == .discord {
                 NumberedSteps(["Open the channel’s settings in Discord, then Integrations", "Make a webhook there and copy its URL"])
             }
-            FormField(label, hint: channel != nil && kind == .webhook ? "Leave it empty to keep this one." : nil) {
+            FormField(label, hint: channel != nil && kind == .webhook ? "Leave it empty to keep this one." : nil, wants: typed.isEmpty && channel == nil ? "Paste the URL" : nil) {
                 Field(label, text: $url, prompt: prompt, focusesFirst: channel == nil).addressWords()
             }
         }
@@ -264,9 +259,8 @@ private struct EmailForm: View {
         let mine = session.user?.email ?? ""
         let start = channel?.target ?? (settings.channels.contains { $0.kind == "email" && $0.target == mine } ? "" : mine)
         let email = (typed ?? start).trimmingCharacters(in: .whitespacesAndNewlines)
-        ChannelForm(title, kind: .email, channel: channel, settings: settings, target: ChannelTarget(email: email == channel?.target ? nil : email),
-                    ready: email.contains("@"), back: back, saved: saved) {
-            FormField("Email address") {
+        ChannelForm(title, kind: .email, channel: channel, settings: settings, target: ChannelTarget(email: email == channel?.target ? nil : email), back: back, saved: saved) {
+            FormField("Email address", wants: email.contains("@") ? nil : "Enter an address") {
                 Field("Email address", text: Binding(get: { typed ?? start }, set: { typed = $0 }), focusesFirst: channel == nil).mailWords()
             }
         }
@@ -341,10 +335,6 @@ struct EmailServerForm: View {
         smtp.configured && smtp.username?.isEmpty == false && input.host == smtp.host && input.username == smtp.username
     }
 
-    private var ready: Bool {
-        !input.host.isEmpty && (1..<65536).contains(input.port) && input.from.contains("@") && (input.username.isEmpty || !password.isEmpty || kept)
-    }
-
     var body: some View {
         Group {
             if removing {
@@ -366,9 +356,9 @@ struct EmailServerForm: View {
     private var form: some View {
         DialogFrame(title, text: text) {
             VStack(alignment: .leading, spacing: 20) {
-                FormField("Host") { Field("Host", text: $host, prompt: "smtp.example.com", focusesFirst: !smtp.configured).addressWords() }
+                FormField("Host", wants: input.host.isEmpty ? "Enter the host" : nil) { Field("Host", text: $host, prompt: "smtp.example.com", focusesFirst: !smtp.configured).addressWords() }
                 HStack(alignment: .top, spacing: 16) {
-                    FormField("Port") {
+                    FormField("Port", wants: (1..<65536).contains(input.port) ? nil : "From 1 to 65535") {
                         Field("Port", text: Binding(get: { port }, set: { port = $0.filter(\.isNumber) }))
                             #if os(iOS)
                             .keyboardType(.numberPad)
@@ -380,8 +370,8 @@ struct EmailServerForm: View {
                     }
                 }
                 FormField("Username") { Field("Username", text: $username).mailWords() }
-                FormField("Password") { Field("Password", text: $password, prompt: kept ? "Unchanged" : "", secure: true) }
-                FormField("From", hint: session.user.map { "The test goes to \($0.email)." }) {
+                FormField("Password", wants: input.username.isEmpty || !password.isEmpty || kept ? nil : "Enter the password") { Field("Password", text: $password, prompt: kept ? "Unchanged" : "", secure: true) }
+                FormField("From", hint: session.user.map { "The test goes to \($0.email)." }, wants: input.from.contains("@") ? nil : "Enter an address") {
                     Field("From", text: Binding(get: { input.from }, set: { from = $0 }), prompt: "servera@example.com").mailWords()
                 }
                 tried.note
@@ -397,7 +387,7 @@ struct EmailServerForm: View {
             }
             Button(back == nil ? "Cancel" : "Back") { if let back { back() } else { dismiss() } }.dialogButton()
             if tried.problem != nil, !tried.answer.isEmpty { WorkButton("Save Anyway") { try await run(test: false) } }
-            WorkButton("Test and Save", .primary, done: "Sent") { try await run(test: true) }.disabled(!ready).keyboardShortcut(.defaultAction)
+            WorkButton("Test and Save", .primary, done: "Sent") { try await run(test: true) }.keyboardShortcut(.defaultAction)
         }
         .onChange(of: input) { tried.clear() }
     }
