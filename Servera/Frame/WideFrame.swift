@@ -47,12 +47,27 @@ struct WideFrame: View {
     #if os(macOS)
     @ToolbarContentBuilder
     private func bar(_ place: Place) -> some ToolbarContent {
-        ToolbarItem(placement: .navigation) { BarPath(place: place).fixedSize() }.sharedBackgroundVisibility(.hidden)
-        ToolbarItem(placement: .principal) { BarPlaces(place: place) }.sharedBackgroundVisibility(.hidden)
-        ToolbarItem(placement: .primaryAction) { BarActions(place: place).fixedSize() }.sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .navigation) { BarPath(place: place).fixedSize().modifier(UnderSearch()) }.sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .principal) { BarPlaces(place: place).modifier(UnderSearch()) }.sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .primaryAction) { BarActions(place: place).fixedSize().modifier(UnderSearch()) }.sharedBackgroundVisibility(.hidden)
     }
     #endif
 }
+
+#if os(macOS)
+/// A Mac's toolbar lies over everything in its window: with Search or Add open it is darkened as the page is.
+private struct UnderSearch: ViewModifier {
+    @Environment(Route.self) private var route
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let under = route.searching || route.adding != nil
+        content
+            .colorMultiply(under ? Color(white: scheme == .dark ? 0.45 : 0.64) : .white)
+            .animation(.surface, value: under)
+    }
+}
+#endif
 
 #if os(iOS)
 /// On an iPad whose window floats, the window's own buttons stand in the corner the path starts from.

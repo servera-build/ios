@@ -14,7 +14,7 @@ struct GeneralSettings: View {
                     try await settings.client.patch(settings.path, body: ["name": name])
                     await settings.project.loadServices()
                 }
-                // A database is known by its own.
+                // A database is known by its engine's.
                 if service.kind == "app" { IconSetting() }
             }
             if settings.isAdmin {

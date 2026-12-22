@@ -55,11 +55,10 @@ extension Route {
         }
     }
 
-    /// A service's Logs: its output, or what it was asked.
+    /// A service's Logs: its output, or what it was asked. Going back leads to the page that asked.
     func open(logsOf service: UUID, _ look: Place.Look) {
         go { p in
             if p.service != service { p.leaveService(); p.service = service }
-            p.projectPlace = .services
             p.servicePlace = .logs
             p.asked = look
         }

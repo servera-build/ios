@@ -33,6 +33,8 @@ struct LogToolbar<Lead: View, Search: View, Trail: View>: View {
                 .padding(.top, 10)
             }
         }
+        // As the bars of the system do, controls of one height stop growing where they would no longer fit.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         // What the search suggests lies over the bars and the lines.
         .zIndex(2)
     }
@@ -231,7 +233,6 @@ struct LogStream<Lead: View>: View {
                        around: item == nil || !place.q.isEmpty || !beside,
                        open: { place.line = $0 }, narrow: { place.q = LogQuery.narrowed(place.q, by: $0) },
                        all: place.q.isEmpty && place.span == nil ? nil : { place.q = ""; place.span = nil }, close: { place.line = nil })
-                .id(id)
         }
         .onChange(of: Asked(q: place.q, span: place.span, environment: project.environmentID), initial: true) { before, now in
             guard now.environment != nil else { return }

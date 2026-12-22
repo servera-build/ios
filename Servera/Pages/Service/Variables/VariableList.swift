@@ -21,6 +21,9 @@ struct VariablePatch: Encodable, Sendable, Equatable {
     var set: [String: String]?
     var remove: [String]?
     var seal: [String]?
+
+    /// The variables it is about.
+    var touched: Set<String> { Set(set.map { Array($0.keys) } ?? []).union(remove ?? []).union(seal ?? []) }
 }
 
 /// A list of variables, and what an edit does to it.
@@ -70,6 +73,26 @@ struct VariableList: Sendable, Equatable {
             out.unreadable.insert(key)
         }
         out.variables = held.values.sorted { Self.byName($0.key, $1.key) }
+        return out
+    }
+
+    /// A patch on its way, with what it does to each variable it is about, as of when it was made.
+    struct Edit: Sendable {
+        let patch: VariablePatch
+        let did: [String: VariableChange]
+    }
+
+    func edit(_ patch: VariablePatch, deployed: Bool) -> Edit {
+        let changes = patched(patch, deployed: deployed).changes
+        return Edit(patch: patch, did: changes.filter { patch.touched.contains($0.key) })
+    }
+
+    /// The list with an edit on top. The server answers in two halves, what there is and what was
+    /// changed, and either may come first; so what an edit did is not worked out again from a list that
+    /// has it already.
+    func with(_ edit: Edit, deployed: Bool) -> VariableList {
+        var out = patched(edit.patch, deployed: deployed)
+        for key in edit.patch.touched { out.changes[key] = edit.did[key] }
         return out
     }
 
@@ -158,7 +181,14 @@ struct VariableList: Sendable, Equatable {
         var variable: ListedVariable?
         /// It is deleted here, and still in what runs.
         var gone: VariableChange?
-        var id: String { key }
+        let id: String
+
+        init(key: String, variable: ListedVariable? = nil, gone: VariableChange? = nil, id: String? = nil) {
+            self.key = key
+            self.variable = variable
+            self.gone = gone
+            self.id = id ?? key
+        }
 
         /// By its name, or by what it leads to. A hidden value is never searched.
         func found(_ looked: String) -> Bool {
@@ -168,12 +198,13 @@ struct VariableList: Sendable, Equatable {
         }
     }
 
-    /// The variables by name, with the deleted ones among them where they can be put back.
-    func rows(withDeleted: Bool) -> [Row] {
-        var out = variables.map { Row(key: $0.key, variable: $0) }
+    /// The variables by name, with the deleted ones among them where they can be put back. `ids`: the
+    /// rows of names that were renamed.
+    func rows(withDeleted: Bool, ids: [String: String] = [:]) -> [Row] {
+        var out = variables.map { Row(key: $0.key, variable: $0, id: ids[$0.key]) }
         if withDeleted {
             let held = Set(out.map(\.key))
-            out += changes.values.filter { $0.change == .removed && !held.contains($0.key) }.map { Row(key: $0.key, gone: $0) }
+            out += changes.values.filter { $0.change == .removed && !held.contains($0.key) }.map { Row(key: $0.key, gone: $0, id: ids[$0.key]) }
         }
         return out.sorted { Self.byName($0.key, $1.key) }
     }
@@ -218,9 +249,19 @@ struct VariableList: Sendable, Equatable {
     /// A value with its secret hidden: a URL's password, or all but its first few characters.
     static func hushed(_ value: String) -> String {
         if value.range(of: "^[a-zA-Z][a-zA-Z0-9+.-]*://", options: .regularExpression) != nil {
-            return value.replacingOccurrences(of: "(://[^:/@]*:)[^@]*@", with: "$1•••@", options: .regularExpression)
+            return value.replacingOccurrences(of: "(?s)(://[^:/@]*:).*@", with: "$1•••@", options: .regularExpression)
         }
         return value.count > 6 ? "\(value.prefix(4))•••" : "•••"
+    }
+
+    private static let dots = "••••"
+
+    /// What stands beside a reference, with all of it that could be a secret behind dots: the scheme of
+    /// an address and what only separates give nothing away.
+    static func veiled(_ text: String) -> String {
+        let scheme = text.range(of: "^[a-zA-Z][a-zA-Z0-9+.:-]*://", options: .regularExpression).map { String(text[$0]) } ?? ""
+        let rest = text.dropFirst(scheme.count)
+        return scheme + (rest.contains { $0.isLetter || $0.isNumber } ? dots : String(rest))
     }
 
     /// What a person hears where another sees dots, a mark or a lock.
@@ -228,7 +269,11 @@ struct VariableList: Sendable, Equatable {
         if v.isSealed { return "sealed" }
         if v.value.isEmpty { return "empty" }
         let parts = Reference.split(v.value)
-        if parts.contains(where: { $0.reference != nil }) { return parts.map { $0.reference?.path ?? (shown ? $0.text : "…") }.joined(separator: " ") }
+        if parts.contains(where: { $0.reference != nil }) {
+            return parts.map { p in
+                p.reference?.path ?? (shown ? p.text : veiled(p.text).replacingOccurrences(of: dots, with: " hidden").trimmingCharacters(in: .whitespaces))
+            }.joined(separator: " ")
+        }
         return shown ? v.value : "hidden"
     }
 
@@ -290,7 +335,8 @@ struct VariableProblem: Equatable, Sendable {
     static func of(_ list: VariableList, _ refs: References, in own: String?) -> (rows: [String: VariableProblem], rest: [String]) {
         var rows: [String: VariableProblem] = [:]
         let me = refs.service(id: own)
-        let warnings = list.warnings?.map { ($0, Warning($0)) }
+        // The server has them in no order, another one each time.
+        let warnings = list.warnings?.sorted().map { ($0, Warning($0)) }
         var told: Set<String> = []
         // The server has to say so too: names here may be a moment older than its answer.
         func confirmed(_ r: Reference, _ gap: References.Gap) -> Bool {

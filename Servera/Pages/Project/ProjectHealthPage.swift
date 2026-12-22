@@ -104,7 +104,7 @@ private struct Health: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                HStack { range; Spacer(minLength: 0); more(blocks) }
+                HStack { range; Spacer(minLength: 0); more(blocks) }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 if named { legend(view, blocks ?? []) }
             }
         }
@@ -144,7 +144,9 @@ private struct Health: View {
             .disabled(blocks.count >= 50)
             Button("Done") { withAnimation(.surface) { editing = false } }.buttonStyle(.pill(.primary))
         }
-        .frame(minHeight: 36)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        // As high as what it takes the place of.
+        .frame(height: 36)
     }
 
     @ViewBuilder
@@ -248,6 +250,7 @@ private struct HealthTrouble<Under: View>: View {
     @State private var all = false
     @Environment(Route.self) private var route
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// As many as say what is wrong without pushing the charts away.
     private static var first: Int { 3 }
@@ -280,7 +283,7 @@ private struct HealthTrouble<Under: View>: View {
                         Text(f.name).type(.body, .medium).foregroundStyle(.fg).lineLimit(1)
                         if !wide { Text(Format.ago(f.at)).type(.caption).monospacedDigit().foregroundStyle(.fgMuted).fixedSize() }
                     }
-                    Text([f.requests, f.words].compactMap { $0 }.joined(separator: " · ")).type(.caption).foregroundStyle(.danger).lineLimit(2)
+                    Text([f.requests, f.words].compactMap { $0 }.joined(separator: " · ")).type(.caption).foregroundStyle(.danger).lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -54,6 +54,8 @@ final class DataDesk {
     /// Raised by every change a grid must draw.
     private(set) var revision = 0
     private(set) var applying = false
+    /// How many were applied a moment ago, said where Apply was pressed.
+    private(set) var applied: Int?
     var refused: Refusal?
 
     var view = DataPlace.browse
@@ -69,7 +71,8 @@ final class DataDesk {
 
     static func of(_ project: ProjectModel, _ item: CanvasService) -> DataDesk {
         let key = "\(project.installation.id)/\(item.id)/\(project.environmentID?.uuidString ?? "")"
-        if let desk = all[key] { return desk }
+        // Whoever signs in again starts anew: another person may read less.
+        if let desk = all[key], desk.client.token == project.client.token { return desk }
         let desk = DataDesk(client: project.client, project: project.id, service: item.id, environment: project.query)
         all[key] = desk
         return desk
@@ -184,34 +187,53 @@ final class DataDesk {
     }
 
     /// The server takes this many changes in one transaction.
-    private static let most = 500
+    static let most = 500
 
-    /// Each table's changes are one transaction: all of them, or none. Returns how many were applied.
-    func apply() async -> Int? {
-        guard !applying, changes > 0 else { return nil }
+    /// The changes to one table, or to what one key holds: all of them, or none.
+    private func write(_ id: String, _ held: TableEdits) async throws -> Int {
+        if engine == "redis" {
+            try await keys.write(id, held)
+            return held.count
+        }
         struct Body: Encodable { let table: String; let changes: [DBRowChange] }
+        let data = try await raw("POST", "database/rows", body: JSONEncoder().encode(Body(table: id, changes: held.changes)))
+        return try JSONDecoder().decode(DBApplied.self, from: data).applied
+    }
+
+    func apply() async {
+        GridHandle.letGo()
+        guard !applying, changes > 0 else { return }
         applying = true
         refused = nil
         defer { applying = false }
         var done = 0
         do {
-            for (table, held) in edits.sorted(by: { $0.key < $1.key }) {
+            for (id, held) in edits.sorted(by: { $0.key < $1.key }) {
                 guard held.count <= Self.most else {
-                    throw APIError(status: 400, message: "Apply at most \(Self.most) changes to a table at once: \(table.withoutPublic) has \(held.count).")
+                    throw APIError(status: 400, message: sql ? "Apply at most \(Self.most) changes to a table at once: \(id.withoutPublic) has \(held.count)." : "Apply at most \(Self.most) changes to a key at once.")
                 }
-                let data = try await raw("POST", "database/rows", body: JSONEncoder().encode(Body(table: table, changes: held.changes)))
-                done += try JSONDecoder().decode(DBApplied.self, from: data).applied
-                edits[table] = nil
+                done += try await write(id, held)
+                // Until its new values are here these stay: the old ones would show in between.
+                if sql { await rows[id]?.reload() } else { await keys.reread(id) }
+                let left = edits[id]?.without(held)
+                if sql { rows[id]?.lost(held.added.count) } else { keys.named(id)?.lost(held.added.count) }
+                edits[id] = left?.count == 0 ? nil : left
                 before = []
-                if let read = rows[table] { await read.reload() }
                 revision += 1
             }
-            await loadTables()
-            return done
+            say(done)
         } catch {
             refused = Refusal(error.localizedDescription)
-            await loadTables()
-            return nil
+        }
+        // Then what else a change may reach: other tables, the counts and the sizes.
+        Task { if sql { await changed() } else { await keys.reload() } }
+    }
+
+    private func say(_ done: Int) {
+        applied = done
+        Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            applied = nil
         }
     }
 }
@@ -466,67 +488,108 @@ final class TableRows {
         guard let c = columns?[col] else { return }
         // Nothing typed into a number or a date is no value; into a text it is an empty one.
         let value = typed == "" && c.nullable == true && look[col].kind != .text ? nil : typed
-        if index < added.count {
-            let id = added[index].id
-            desk.edit(table.id) { $0.set(new: id, c.name, to: .some(value)) }
-        } else if let key = key(index), let stored = stored(index) {
-            desk.edit(table.id) { $0.set(key, c.name, to: value, was: was ?? stored.cells[col]) }
+        desk.edit(table.id) { put(&$0, index, col, value, was: was) }
+    }
+
+    private func put(_ edits: inout TableEdits, _ index: Int, _ col: Int, _ value: String?, was: String?? = nil) {
+        guard let c = columns?[col] else { return }
+        if index < added.count { edits.set(new: added[index].id, c.name, to: .some(value)) }
+        else if let key = key(index), let stored = stored(index) { edits.set(key, c.name, to: value, was: was ?? stored.cells[col]) }
+    }
+
+    /// A sheet's values go over the cells from `spot` on; rows that came with their names are new
+    /// ones. Answers how many of its rows found no place, or nil when they are new.
+    func paste(_ sheet: [[String]], at spot: GridSpot?, admin: Bool) -> Int? {
+        guard let columns else { return 0 }
+        if let new = Self.new(columns, sheet) {
+            desk.edit(table.id) { edits in for values in new.reversed() { edits.add(values) } }
+            return nil
+        }
+        guard let spot else { return 0 }
+        desk.edit(table.id) { edits in
+            for (i, line) in sheet.enumerated() {
+                for (j, value) in line.enumerated() where columns.indices.contains(spot.col + j) && can(spot.row + i, spot.col + j, admin: admin) {
+                    put(&edits, spot.row + i, spot.col + j, value.isEmpty && columns[spot.col + j].nullable == true ? nil : value)
+                }
+            }
+        }
+        return sheet.indices.filter { row(spot.row + $0) == nil }.count
+    }
+
+    /// Copied rows whose first line has the names of columns, as new rows; nil when it has not.
+    static func new(_ columns: [DBColumn], _ sheet: [[String]]) -> [RowValues]? {
+        guard let names = sheet.first, sheet.count > 1, names.allSatisfy({ name in columns.contains { $0.name == name } }) else { return nil }
+        return sheet.dropFirst().map { line in
+            copy(columns, columns.map { c in
+                guard let at = names.firstIndex(of: c.name) else { return c.nullable == true ? .null : c.default == nil ? .text("") : .none }
+                return !line[at].isEmpty ? .text(line[at]) : c.nullable == true ? .null : c.default == nil ? .text("") : .none
+            })
         }
     }
 
     /// Puts back what the database holds, or leaves a new row's value to it.
-    func reset(_ index: Int, _ col: Int, whole: [String?]?) {
+    func reset(_ index: Int, _ col: Int) {
         guard let c = columns?[col] else { return }
         if index < added.count {
             let id = added[index].id
             desk.edit(table.id) { $0.set(new: id, c.name, to: nil) }
-        } else if let key = key(index), let stored = stored(index) {
-            let was = (whole ?? stored.cells)[col]
-            desk.edit(table.id) { $0.set(key, c.name, to: was, was: was) }
-        }
+        } else if let key = key(index) { desk.edit(table.id) { $0.putBack(key, c.name) } }
     }
 
-    /// Takes rows out, or keeps them after all when every one of them was to go.
+    /// Takes rows out, or puts them back when every one of them was to go.
     func remove(_ span: ClosedRange<Int>, _ out: Bool? = nil) {
         let news = span.filter { $0 < added.count }.map { added[$0].id }
         let keys = keyed ? span.filter { $0 >= added.count }.compactMap(key) : []
-        let all = !keys.isEmpty && keys.allSatisfy { desk.edits[table.id]?.rows[$0]?.removed == true }
-        desk.edit(table.id) { edits in
-            edits.added.removeAll { news.contains($0.id) }
-            for key in keys { edits.remove(key, out ?? !all) }
-        }
+        desk.edit(table.id) { $0.remove(new: news, keys, out) }
         if !news.isEmpty { reading = nil }
     }
 
     func add(_ values: RowValues = [:]) { desk.edit(table.id) { $0.add(values) } }
 
+    /// The new rows went to their places, wherever those are.
+    func lost(_ new: Int) {
+        handle.lost(new)
+        reading = reading.flatMap { GridHandle.after(new, $0) }
+    }
+
     /// The first column a person fills in.
     var firstToFill: Int { columns?.firstIndex { $0.generated != true && $0.default == nil } ?? 0 }
 
     /// The values a copy of a row starts with: all but its key and what the database works out.
-    func copyOf(_ index: Int) -> RowValues {
-        guard let columns, let row = row(index) else { return [:] }
+    static func copy(_ columns: [DBColumn], _ cells: [GridValue]) -> RowValues {
         var values: RowValues = [:]
-        for (c, cell) in zip(columns, row.cells) where c.generated != true && cell != .none && !(c.pk == true && c.default != nil) { values[c.name] = .some(cell.written) }
+        for (c, cell) in zip(columns, cells) where c.generated != true && cell != .none && !(c.pk == true && c.default != nil) { values[c.name] = .some(cell.written) }
         return values
     }
 
-    func json(_ index: Int) -> String? { row(index).map { RowText.json(look.map { ($0.name, $0.kind) }, $0.cells) } }
+    func isCut(_ index: Int) -> Bool { row(index)?.cut.isEmpty == false }
 
-    func sheet(_ span: ClosedRange<Int>) -> (text: String, rows: Int) {
-        let some = span.compactMap(row)
-        return (RowText.sheet(look.map(\.name), some.map { $0.cells.map(\.written) }), some.count)
+    /// The values of rows, the ones a page shortens read whole.
+    func full(_ all: [Int]) async throws -> [[GridValue]] {
+        var found: [Int: [GridValue]] = [:]
+        for start in stride(from: 0, to: all.count, by: 8) {
+            try await withThrowingTaskGroup(of: (Int, [GridValue]).self) { group in
+                for index in all[start..<min(all.count, start + 8)] {
+                    guard let row = row(index) else { continue }
+                    if row.cut.isEmpty { found[index] = row.cells; continue }
+                    group.addTask {
+                        guard let read = try await self.whole(index) else { throw APIError(status: 409, message: "Another row stands there by now") }
+                        return (index, row.cells.enumerated().map { row.cut.contains($0.offset) ? GridValue(read[$0.offset]) : $0.element })
+                    }
+                }
+                for try await (index, cells) in group { found[index] = cells }
+            }
+        }
+        return all.compactMap { found[$0] }
     }
 
     /// The row a value stands for in another table.
     func reference(_ col: Int) -> DataCatalog.Reference? { columns.flatMap { desk.catalog?.references["\(table.id).\($0[col].name)"] } }
 
-    /// What a column is, beside its name: "bigint, primary key".
+    /// What holds for a column, besides the name and the type over it: "Not NULL · default now()".
     func facts(_ col: Int) -> String {
         guard let c = columns?[col] else { return "" }
-        let more = [c.pk == true ? "primary key" : nil, c.nullable == false && c.pk != true ? "not NULL" : nil,
-                c.generated == true ? "generated" : c.default.map { "default \($0)" }].compactMap { $0 }
-        // The type alone stands in the header already.
-        return more.isEmpty ? "" : ([c.type as String?] + more).compactMap { $0 }.joined(separator: ", ")
+        return [c.pk == true ? "primary key" : c.nullable == false ? "not NULL" : nil, c.generated == true ? "generated" : c.default.map { "default \($0)" }]
+            .compactMap { $0 }.joined(separator: " · ").sentence
     }
 }

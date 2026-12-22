@@ -8,6 +8,7 @@ struct SearchLine: Identifiable, Findable {
     var words = ""
     var place: String?
     var within = ""
+    var of: [String] = []
     var kind: String?
     var part = false
     var far = false
@@ -45,7 +46,7 @@ enum SearchDeed: Equatable {
     case appearance(String)
     case workspace(UUID)
     case installation(UUID)
-    case add, arrange, everything, newEnvironment, sync, newWorkspace, shortcuts, deleted, connect, signOut, again
+    case review, add, arrange, everything, newEnvironment, sync, newWorkspace, addServer, shortcuts, deleted, connect, signOut, again
 }
 
 /// A service somewhere in the installation.
@@ -85,8 +86,8 @@ struct SearchWorld {
     /// The open project, as its map has it.
     var environments: [ProjEnvironment] = []
     var services: [CanvasService] = []
-    /// What can be done now to a service, once its project was read.
-    var doings: (SearchService) -> [Doing] = { _ in [] }
+    /// What can be done now to a service; nothing while its project was not read.
+    var doings: (SearchService) -> [Doing]? = { _ in nil }
 
     /// The map is in view, with its cards to arrange.
     var map: Bool { at.distance == 1 && at.projectPlace == .services && at.page == nil }

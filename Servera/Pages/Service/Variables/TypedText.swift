@@ -28,6 +28,7 @@ final class TypedText {
     var active = 0
     /// Another one is chosen in the place of the one that stands here; typing looks for it.
     @ObservationIgnored private var replacing: NSRange?
+    @ObservationIgnored private var replaces = false
     @ObservationIgnored private var closed: Int?
     @ObservationIgnored private var candidates: [References.Candidate]?
     /// One was just pressed: the field that lost the keyboard for it goes on.
@@ -53,6 +54,7 @@ final class TypedText {
     /// Another reference was taken in the place of one, and that was all there was to do here.
     @ObservationIgnored var onReplaced: (() -> Void)?
     @ObservationIgnored fileprivate weak var editor: (any TypingView)?
+    @ObservationIgnored private var telling = false
 
     init(_ text: String = "", isName: Bool = false, start: Start? = nil, references: References? = nil, service: String? = nil, name: String = "") {
         self.text = text
@@ -62,14 +64,15 @@ final class TypedText {
         self.references = references
         self.service = service
         self.name = name
-        if case let .range(range) = start { replacing = range }
+        if case let .range(range) = start { replacing = range; replaces = true }
         look()
     }
 
     func set(_ next: String) {
         text = next
         caret = NSRange(location: next.utf16.count, length: 0)
-        editor?.write(next)
+        // A field in the middle of taking a key would not draw what is written into it.
+        if telling { Task { editor?.write(text) } } else { editor?.write(next) }
         look()
     }
 
@@ -87,12 +90,11 @@ final class TypedText {
         guard let typed else { return }
         active = 0
         took = true
-        let whole = replacing != nil
         replacing = nil
         editor?.replace(typed.range, with: "${{\(candidate.path)}}")
         editor?.focus()
         Task { took = false }
-        if whole, let onReplaced { onReplaced() }
+        if replaces, let onReplaced { onReplaced() }
     }
 
     /// True: the key was the list's, or its owner's.
@@ -125,6 +127,8 @@ final class TypedText {
     // MARK: From the editor
 
     fileprivate func changed(_ next: String, _ at: NSRange) {
+        telling = true
+        defer { telling = false }
         let same = next == text
         text = next
         caret = at
@@ -133,20 +137,19 @@ final class TypedText {
             if let old = replacing {
                 replacing = nil
                 // What is typed over a reference that is to be replaced looks for another one.
-                let length = at.location - old.location
-                if length > 0, at.location <= next.utf16.count {
-                    let written = (next as NSString).substring(with: NSRange(location: old.location, length: length))
-                    if !written.hasPrefix("$") {
-                        editor?.replace(NSRange(location: old.location, length: length), with: "${{\(written)")
-                        return
-                    }
-                }
+                if at.location > old.location, !(next as NSString).substring(from: old.location).hasPrefix("$") { Task { search(from: old.location) } }
             }
             onChange()
         } else if let old = replacing, at != old {
             replacing = nil
         }
         look()
+    }
+
+    private func search(from start: Int) {
+        guard caret.location > start, caret.location <= text.utf16.count else { return }
+        let range = NSRange(location: start, length: caret.location - start)
+        editor?.replace(range, with: "${{" + (text as NSString).substring(with: range))
     }
 
     fileprivate func left() {

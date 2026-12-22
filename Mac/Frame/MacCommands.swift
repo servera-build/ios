@@ -43,7 +43,7 @@ struct MacCommands: Commands {
                 Button("Show Everything") { route?.look(.all) }.keyboardShortcut("0", modifiers: [.command, .shift])
                 Divider()
             }
-            Button("Refresh") { if let front { Task { await front.model?.load(); await front.model?.loadNeeds() } } }
+            Button("Refresh", action: refresh)
                 .keyboardShortcut("r", modifiers: [.command, .shift])
             Divider()
         }
@@ -75,6 +75,17 @@ struct MacCommands: Commands {
             Link("Servera Documentation", destination: URL(string: "https://servera.build/docs")!)
             Link("Help and Support", destination: AppLinks.support)
             Link("Privacy Policy", destination: AppLinks.privacy)
+        }
+    }
+
+    private func refresh() {
+        guard let model = front?.model else { return }
+        let project = route?.place.project.map(model.open)
+        Task {
+            async let projects: Void = model.load()
+            async let needs: Void = model.loadNeeds()
+            async let open: Void? = project?.load()
+            _ = await (projects, needs, open)
         }
     }
 

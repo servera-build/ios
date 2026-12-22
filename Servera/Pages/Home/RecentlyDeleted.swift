@@ -96,7 +96,7 @@ private struct DeletedRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(item.name).type(.body, .medium).foregroundStyle(.fg).layoutPriority(1)
-                    if named, item.kind != "project" { Text(item.project).type(.caption).foregroundStyle(.fgSubtle) }
+                    if named, item.kind != "project", wide || left == nil { Text(item.project).type(.caption).foregroundStyle(.fgSubtle) }
                 }
                 .lineLimit(1)
                 if !wide { soon }

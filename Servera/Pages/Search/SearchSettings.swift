@@ -8,11 +8,10 @@ enum SearchSettings {
     struct Entry: Sendable {
         let name: String
         let words: String
+        /// What it is as good as called.
+        let kind: String?
 
-        init(_ name: String, _ words: String = "") {
-            self.name = name
-            self.words = words
-        }
+        init(_ name: String, _ words: String = "", _ kind: String? = nil) { (self.name, self.words, self.kind) = (name, words, kind) }
     }
 
     /// The panes of Settings: the pane itself, then what is set in it.
@@ -23,7 +22,7 @@ enum SearchSettings {
             .init("Email", "mail address"),
             .init("Password", "change password reset password"),
             .init("Two-Step Sign-In", "2fa two factor mfa totp authenticator otp security"),
-            .init("Recovery codes", "two step backup codes"),
+            .init("Recovery Codes", "two step backup codes"),
             .init("Where you are signed in", "sessions browsers devices sign out everywhere"),
             .init("Connect iPhone or Mac", "apps ios ipad mobile phone pair qr"),
         ],
@@ -53,7 +52,7 @@ enum SearchSettings {
             .init("Registries", "docker hub ghcr container registry private images credentials"),
         ],
         .people: [
-            .init("People", "team users workspace"),
+            .init("People", "users workspace", "team"),
             .init("Members", "team users roles owner admin viewer remove leave"),
             .init("Invitations", "invite people add member"),
             .init("Workspace name and picture", "rename workspace logo icon"),
@@ -69,7 +68,7 @@ enum SearchSettings {
             .init("Activity Log", "audit log history"),
         ],
         .updates: [
-            .init("Updates", "upgrade version release notes changelog"),
+            .init("Updates", "upgrade version release notes changelog about"),
             .init("Update automatically", "auto update automatic upgrades window"),
         ],
         .thisMac: [.init("This Mac", "server home local sleep start at login")],
@@ -78,10 +77,10 @@ enum SearchSettings {
     /// What is set in a pane of a project's Settings. The first of a pane is the pane itself, but for General.
     static let project: [ProjectPane: [Entry]] = [
         .general: [
-            .init("Project name", "rename project"),
+            .init("Project name", "rename project", "name"),
             .init("Project picture", "logo icon image"),
             .init("Move to workspace", "transfer project"),
-            .init("Delete project", "remove project danger"),
+            .init("Delete project", "remove project danger", "delete"),
         ],
         .variables: [
             .init("Shared Variables", "env environment variables secrets config"),
@@ -103,16 +102,22 @@ enum SearchSettings {
         .services: .init("Services", "map canvas"),
         .logs: .init("Logs", "output errors stdout"),
         .health: .init("Health", "metrics observability monitoring usage cpu memory requests traffic latency errors"),
-        .settings: .init("Settings", "preferences configuration"),
+        .settings: .init("Settings", "project preferences configuration"),
     ]
 
     /// What a service is, as far as its places and settings go.
-    struct Kind: Sendable {
+    struct Kind: Hashable, Sendable {
         var kind: String
         var template = ""
         /// repo, image, code, or nothing yet.
         var source = ""
         var standby = false
+        /// It runs on a schedule.
+        var cron = false
+        /// A function that keeps running, asked or not.
+        var worker = false
+        /// A function that only runs while it is asked.
+        var serverless = false
     }
 
     struct ServiceEntry: Sendable {
@@ -131,47 +136,53 @@ enum SearchSettings {
     @Sendable private static func app(_ s: Kind) -> Bool { s.kind != "database" && s.kind != "bucket" }
     @Sendable private static func running(_ s: Kind) -> Bool { s.kind != "bucket" }
     @Sendable private static func database(_ s: Kind) -> Bool { s.kind == "database" && !s.standby }
+    @Sendable private static func bucket(_ s: Kind) -> Bool { s.kind == "bucket" }
+    /// A function starts its code itself.
+    @Sendable private static func started(_ s: Kind) -> Bool { app(s) && s.source != "code" }
+    @Sendable private static func lasting(_ s: Kind) -> Bool { !s.cron && !s.serverless }
     private static func from(_ source: String) -> @Sendable (Kind) -> Bool { { app($0) && $0.source == source } }
     private static func engine(_ of: String...) -> @Sendable (Kind) -> Bool { { database($0) && of.contains($0.template) } }
 
     static let service: [ServiceEntry] = [
         .init("general", "Name", "rename service", { _ in true }),
         .init("general", "Icon", "logo picture image", app),
+        .init("general", "Browser access (CORS)", "cross origin upload signed links", bucket),
+        .init("general", "Keys", "access key secret credentials reset rotate s3", bucket),
         .init("source", "Repository", "source git github gitlab repo code connect disconnect", from("repo")),
         .init("source", "Image", "source docker container tag digest registry private", from("image")),
         .init("database", "Image", "docker container tag digest", database),
         .init("source", "Source", "repository image connect", from("")),
         .init("source", "Branch", "git", from("repo")),
         .init("source", "Deploy on push", "auto deploy automatic deploys git", from("repo")),
-        .init("source", "Wait for CI", "wait for ci checks github actions tests", from("repo")),
+        .init("source", "Wait for checks", "wait for ci checks github actions tests", from("repo")),
         .init("source", "Root directory", "monorepo folder path subdirectory", from("repo")),
         .init("source", "Watch paths", "monorepo ignore glob patterns trigger", from("repo")),
         .init("source", "Builder", "dockerfile railpack nixpacks buildpack static site", from("repo")),
         .init("source", "Dockerfile path", "docker build file", from("repo")),
         .init("source", "Build command", "npm run build compile", from("repo")),
-        .init("source", "Static directory", "static site public dist spa single page app index directory to serve", from("repo")),
+        .init("source", "Directory to serve", "static site public dist spa single page app index static directory", from("repo")),
         .init("source", "Runtime", "bun node python deno go php version", from("code")),
         .init("source", "Runs", "on request schedule worker mode", from("code")),
         .init("source", "Update automatically", "auto update newest image maintenance window patch", from("image")),
         .init("database", "Update automatically", "auto update newest image maintenance window patch", database),
-        .init("networking", "Domains", "public network custom domain address url hostname https tls ssl certificate dns protect team only rate limit cloudflare proxy", app),
-        .init("networking", "Port", "listen http target port", app),
-        .init("networking", "TCP proxy", "public port external connect from outside", app),
-        .init("networking", "Public access", "tcp proxy public port external connect from outside internet tls", database),
+        .init("networking", "Domains", "public network custom domain address url hostname https tls ssl certificate dns protect team only rate limit cloudflare proxy expose publish", app),
+        .init("networking", "Port", "listen http target port expose", app),
+        .init("networking", "TCP proxy", "public port external connect from outside expose", app),
+        .init("networking", "Public access", "tcp proxy public port external connect from outside internet tls expose publish", database),
         .init("networking", "Private address", "private network internal hostname private dns", running),
-        .init("deploy", "Start command", "run cmd entrypoint", app),
-        .init("deploy", "Pre-deploy command", "migrate migrations release before deploy", app),
-        .init("deploy", "Health check", "healthcheck ready liveness probe zero downtime timeout path", app),
+        .init("deploy", "Start command", "run cmd entrypoint", { started($0) || database($0) }),
+        .init("deploy", "Pre-deploy command", "migrate migrations release before deploy", started),
+        .init("deploy", "Health check", "healthcheck ready liveness probe zero downtime timeout path", { app($0) && !$0.cron }),
         .init("deploy", "Cron schedule", "cron job periodic timer every hour", app),
-        .init("deploy", "Restart policy", "crash always on failure retries", running),
-        .init("deploy", "Working directory", "workdir cwd", app),
-        .init("deploy", "User", "uid gid run as group", app),
+        .init("deploy", "Restart policy", "crash always on failure retries", { (app($0) || database($0)) && lasting($0) }),
+        .init("deploy", "Working directory", "workdir cwd", started),
+        .init("deploy", "User", "uid gid run as group", started),
         .init("deploy", "Shared memory", "shm chrome chromium playwright puppeteer", app),
-        .init("deploy", "Overlap", "zero downtime teardown", app),
-        .init("deploy", "Draining", "graceful shutdown sigterm teardown", app),
+        .init("deploy", "Overlap", "zero downtime teardown", { app($0) && !$0.cron }),
+        .init("deploy", "Draining", "graceful shutdown sigterm teardown", { app($0) && !$0.cron }),
         .init("scale", "Server", "move to another server node host machine", running),
-        .init("scale", "Scale to zero", "serverless sleep idle cold start concurrency instances", from("code")),
-        .init("scale", "Replicas", "instances horizontal scaling", app),
+        .init("scale", "Scale to zero", "serverless sleep idle cold start concurrency instances", { $0.source == "code" && !$0.cron && !$0.worker }),
+        .init("scale", "Replicas", "scale instances horizontal scaling", { app($0) && lasting($0) }),
         .init("scale", "Memory limit", "ram resource limits scale oom gb mb", running),
         .init("scale", "CPU limit", "vcpu cores processor resource limits scale", running),
         .init("storage", "Volume", "disk persistent storage data mount attach", running),
@@ -181,22 +192,41 @@ enum SearchSettings {
         .init("database", "Standby", "high availability ha replica failover takeover", { $0.kind == "database" && $0.template == "postgres" }),
         .init("database", "Connection pooling", "pgbouncer pooler pool max connections", engine("postgres")),
         .init("database", "Extensions", "pgvector vector postgis timescaledb pg_cron", engine("postgres")),
-        .init("backups", "Backup schedule", "automatic backups daily hourly retention keep", database),
+        // The section has a place of its own, Backups.
+        .init("backups", "Backup schedule", "automatic backups daily hourly", database),
+        .init("backups", "Keep backups for", "retention days", database),
+        .init("backups", "Point-in-time recovery", "pitr wal archive restore", engine("postgres")),
+        .init("backups", "Test a restore", "drill verify check backups", database),
         .init("alerts", "Alerts", "monitor threshold notify", running),
     ]
 
     /// What else the places of a service or a volume are called.
     static let places: [ServicePlace: String] = [
-        .overview: "metrics status usage cpu memory requests address connection string objects upload download browse",
+        .overview: "metrics status usage cpu memory requests address connection string",
         .code: "files editor function source",
         .data: "tables rows query sql browse keys collections",
         .deployments: "history builds releases rollback roll back previous version",
         .backups: "restore point in time recovery pitr snapshot dump",
         .logs: "output errors stdout stderr tail",
         .variables: "env environment variables secrets config",
-        .settings: "configuration options",
+        .settings: "service configuration options",
     ]
+
+    /// The first place of these shows other things than that of an app.
+    static let first: [String: String] = [
+        "database": "metrics status usage cpu memory address connection string url",
+        "bucket": "endpoint region access key secret credentials connect connection s3 url objects files size",
+        "volume": "overview size space full disk",
+    ]
+    /// What a place is as good as called.
+    static let called: [ServicePlace: String] = [.variables: "env", .backups: "restore"]
 
     /// A volume's settings, all in its last place.
     static let volume: [Entry] = [.init("Mount path", "folder directory attach"), .init("Server", "move to another server node machine")]
+    /// And in its Backups, which a volume of a database does not have.
+    static let volumeBackups: [Entry] = [
+        .init("Backup schedule", "automatic backups daily hourly"),
+        .init("Keep backups for", "retention days"),
+        .init("Pause while copying", "stop service during backup consistent"),
+    ]
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Where a row's parts stand: a name, its value beside it, and at the end what can be done. On a phone
-/// the value stands under the name.
+/// Where a row's parts stand: a name, its value beside it, at the end what can be done, and over the end
+/// of the value what copies it. On a phone the value stands under the name.
 private struct VariableColumns: Layout {
     let wide: Bool
     private let gap: CGFloat = 20
@@ -13,8 +13,13 @@ private struct VariableColumns: Layout {
             let first = (width * 0.4).rounded(.down)
             let rest = max(0, width - first - gap - ends)
             let name = parts[0].sizeThatFits(.init(width: first, height: nil)), value = parts[1].sizeThatFits(.init(width: rest, height: nil))
-            return ([CGRect(x: 0, y: 0, width: first, height: name.height), CGRect(x: first + gap, y: 0, width: rest, height: value.height),
-                     CGRect(x: width - end.width, y: (36 - end.height) / 2, width: end.width, height: end.height)], max(36, name.height, value.height))
+            var rects = [CGRect(x: 0, y: 0, width: first, height: name.height), CGRect(x: first + gap, y: 0, width: rest, height: value.height),
+                         CGRect(x: width - end.width, y: (36 - end.height) / 2, width: end.width, height: end.height)]
+            if parts.count > 3 {
+                let over = parts[3].sizeThatFits(.unspecified)
+                rects.append(CGRect(x: first + gap + rest - over.width, y: (36 - over.height) / 2, width: over.width, height: over.height))
+            }
+            return (rects, max(36, name.height, value.height))
         }
         let short = max(0, width - ends), long = full(parts) ? width : short
         let name = parts[0].sizeThatFits(.init(width: short, height: nil)), value = parts[1].sizeThatFits(.init(width: long, height: nil))
@@ -44,19 +49,28 @@ private struct FillsWidth: LayoutValueKey { static let defaultValue = false }
 private struct VariableLine<Name: View, Value: View, End: View, Under: View>: View {
     var fresh = false
     var label = ""
+    /// What its copy button copies: shown while the pointer rests on the line, and always where there is
+    /// none.
+    var copies: String?
+    var copyLabel = "Copy Value"
     var action: (() -> Void)?
     @ViewBuilder let name: Name
     @ViewBuilder let value: Value
     @ViewBuilder let end: End
     @ViewBuilder let under: Under
+    @State private var hovered = false
     @Environment(\.isWide) private var wide
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VariableColumns(wide: wide) {
                 name.allowsHitTesting(action == nil).accessibilityHidden(action != nil)
-                value.allowsHitTesting(action == nil).accessibilityHidden(action != nil)
-                HStack(spacing: 4) { end }
+                value.modifier(GivesWay(on: wide && copies != nil && (hovered || !Self.points))).allowsHitTesting(action == nil).accessibilityHidden(action != nil)
+                HStack(spacing: 4) {
+                    end
+                    if !wide, let copies { CopyButton(copies, label: copyLabel).padding(.trailing, -12) }
+                }
+                if wide, let copies { CopyButton(copies, label: copyLabel).opacity(hovered || !Self.points ? 1 : 0) }
             }
             under
         }
@@ -66,10 +80,50 @@ private struct VariableLine<Name: View, Value: View, End: View, Under: View>: Vi
         .background {
             // The whole line is pressed, except what stands at its end.
             if let action {
-                Button(action: action) { Color.clear.contentShape(.rect) }.buttonStyle(RowPressStyle()).accessibilityLabel(label)
+                Button { press(action) } label: { Color.clear.contentShape(.rect) }.buttonStyle(RowPressStyle()).accessibilityLabel(label)
             }
         }
         .background { if fresh { Rectangle().fill(.successSoft).transition(.opacity) } }
+        .onHover { hovered = $0 }
+        .animation(.press, value: hovered)
+    }
+
+    /// A Mac always has a pointer; an iPad may have none, and then nothing would show the button.
+    #if os(macOS)
+    private static var points: Bool { true }
+    #else
+    private static var points: Bool { false }
+    #endif
+
+    private func press(_ action: () -> Void) {
+        #if os(macOS)
+        // The second press of a double click was meant for what stood here before: Add, which moved down.
+        if let event = NSApp.currentEvent, event.type == .leftMouseUp, event.clickCount > 1 { return }
+        #endif
+        action()
+    }
+}
+
+/// The end of a value's first line fades where its copy button stands.
+private struct GivesWay: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        content.mask {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Rectangle()
+                    if on {
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 16)
+                        Color.clear.frame(width: Size.target + 12)
+                    }
+                }
+                .frame(height: 40)
+                Rectangle()
+            }
+            // A field that opens here is wider than its column.
+            .padding(.horizontal, -12)
+            .padding(.vertical, -4)
+        }
     }
 }
 
@@ -105,7 +159,6 @@ struct VariableRow: View {
     let v: ListedVariable
     /// On a phone: its sheet.
     let open: () -> Void
-    @State private var hovered = false
     @State private var seen = true
     @Environment(\.isWide) private var wide
     @Environment(\.dynamicTypeSize) private var size
@@ -117,6 +170,7 @@ struct VariableRow: View {
     var body: some View {
         let cell = cell
         VariableLine(fresh: store.fresh.contains(v.key), label: "\(v.key): \(VariableList.spoken(v, shown: store.shown))",
+                     copies: cell == nil ? list.copy(v) : nil, copyLabel: wide ? "Copy Value" : "Copy \(v.key)",
                      action: cell == nil ? { if wide { store.open(v.key) } else { open() } } : nil) {
             if let cell, cell.part == .name {
                 TypedField(label: "Name of \(v.key)", typed: cell.typed, wrong: cell.error != nil, weight: .medium)
@@ -131,12 +185,11 @@ struct VariableRow: View {
         } under: {
             if stacks, cell == nil, let change = list.changes[v.key] { ChangeWord(change: change).padding(.vertical, 3) }
             if let cell, cell.part == .name, let error = cell.error {
-                Text(error).type(.caption).foregroundStyle(.danger).padding(.bottom, 6)
+                Text(error).type(.caption).foregroundStyle(.danger).padding(.top, 4).padding(.bottom, 6)
             } else if cell == nil, let problem = store.problems[v.key] {
                 note(problem)
             }
         }
-        .onHover { hovered = $0 }
         .contextMenu { VariableActions(store: store, list: list, v: v, open: wide ? nil : open) }
         .onScrollVisibilityChange(threshold: 0.5) { seen = $0 }
         .task(id: store.fresh.contains(v.key)) {
@@ -165,10 +218,6 @@ struct VariableRow: View {
 
     @ViewBuilder
     private func end(_ cell: OpenCell?) -> some View {
-        let value = list.copy(v)
-        if cell == nil, wide, let value {
-            CopyButton(value, label: "Copy Value").opacity(hovered ? 1 : 0).animation(.press, value: hovered)
-        }
         if store.busy.contains(v.key) {
             Spinner(size: 14).foregroundStyle(.fgSubtle).padding(.horizontal, 4).transition(.opacity)
         } else if store.saved.contains(v.key) {
@@ -176,11 +225,7 @@ struct VariableRow: View {
         } else if cell == nil, !stacks, let change = list.changes[v.key] {
             ChangeWord(change: change)
         }
-        if wide {
-            RowMenu("More for \(v.key)") { VariableActions(store: store, list: list, v: v) }
-        } else if let value {
-            CopyButton(value, label: "Copy \(v.key)").padding(.trailing, -12)
-        }
+        if wide { RowMenu("More for \(v.key)") { VariableActions(store: store, list: list, v: v) } }
     }
 
     private func note(_ problem: VariableProblem) -> some View {
@@ -338,17 +383,15 @@ struct ProvidedVariables: View {
         let value = values[name] ?? ""
         // A name or an address stands in the open; what lets someone in is behind dots.
         let secret = !VariableList.isFact(name) && !shown && !value.isEmpty
-        return VariableLine(label: "\(seen.contains(name) ? "Hide" : "Show") \(name)", action: secret ? { seen.formSymmetricDifference([name]) } : nil) {
+        return VariableLine(label: "\(seen.contains(name) ? "Hide" : "Show") \(name)", copies: value.isEmpty ? nil : value, copyLabel: "Copy \(name)", action: secret ? { seen.formSymmetricDifference([name]) } : nil) {
             VariableName(name: name, quiet: true)
         } value: {
             Group {
                 if value.isEmpty { Text("Empty").type(.caption).foregroundStyle(.fgSubtle) } else if secret, !seen.contains(name) { MaskedValue() } else {
-                    Text(value).type(.caption, mono: true).foregroundStyle(.fgMuted).lineLimit(4).textSelection(.enabled)
+                    Text(value.followed).type(.caption, mono: true).foregroundStyle(.fgMuted).lineLimit(4).accessibilityLabel(value)
                 }
             }
             .modifier(InColumn())
-        } end: {
-            if !value.isEmpty { CopyButton(value, label: "Copy \(name)").padding(.trailing, -10) }
-        } under: {}
+        } end: {} under: {}
     }
 }

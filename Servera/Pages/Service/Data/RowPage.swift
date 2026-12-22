@@ -102,8 +102,10 @@ struct RowPage: View {
         let changed = row.changed.contains(col) || (row.state == .new && row.cells[col] != .none)
         var value = row.cells[col], cut = row.cut.contains(col)
         if cut, case .cells(let cells) = whole { value = GridValue(cells[col]); cut = false }
+        // A new row on a phone is there to be written.
+        let first = !wide && row.state == .new && row.cells.allSatisfy { $0 == .none } ? row.blank.firstIndex(of: "required") ?? columns.indices.first { edit?.can($0) == true } : nil
         return RowField(column: columns[col], value: value, blank: row.blank.indices.contains(col) ? row.blank[col] : nil, cut: cut, changed: changed, gone: row.state == .removed,
-                        edit: row.state != .removed && !cut && edit?.can(col) == true ? edit : nil, col: col, refers: value.written.flatMap { $0.isEmpty ? nil : refers?(col, $0) })
+                        edit: row.state != .removed && !cut && edit?.can(col) == true ? edit : nil, col: col, starts: first == col, refers: value.written.flatMap { $0.isEmpty ? nil : refers?(col, $0) })
             .id("\(row.id) \(col)")
     }
 }
@@ -117,6 +119,7 @@ private struct RowField: View {
     let gone: Bool
     let edit: RowEditing?
     let col: Int
+    let starts: Bool
     let refers: (label: String, open: () -> Void)?
     @State private var editing = false
     @State private var draft = ""
@@ -155,6 +158,9 @@ private struct RowField: View {
         .frame(minHeight: Size.row)
         .contentShape(.rect)
         .onHover { hovered = $0 }
+        .onAppear { if starts, choices == nil { begin() } }
+        // The page closed, or went to the next row, in the middle of it.
+        .onDisappear { end(keep: true) }
         .fileExporter(isPresented: Binding { saving != nil } set: { if !$0 { saving = nil } }, document: saving, contentType: .data, defaultFilename: saving?.name) { _ in }
     }
 
@@ -169,7 +175,7 @@ private struct RowField: View {
     @ViewBuilder
     private var content: some View {
         if editing {
-            CodeField(text: $draft, kind: column.kind == .json ? .shell : .plain, label: column.name, heights: 20...420, focusesFirst: true, onLeave: { end(keep: true) }, onKey: { key in
+            CodeField(text: $draft, kind: column.kind == .json ? .shell : .plain, label: column.name, small: true, heights: 20...420, focusesFirst: true, onLeave: { end(keep: true) }, onKey: { key in
                 switch key {
                 case .leave: end(keep: false)
                 case .run: end(keep: true)
