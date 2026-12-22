@@ -1,18 +1,5 @@
 import SwiftUI
 
-/// What a service is called and how it looks, and its end.
-struct GeneralSettings: View {
-    var body: some View {
-        Groups {
-            Pane {
-                NameSetting()
-                IconSetting().anchored("icon")
-            }
-            DeleteSetting()
-        }
-    }
-}
-
 struct NameSetting: View {
     @Environment(ServiceSettings.self) private var settings
 
@@ -42,7 +29,7 @@ struct DeleteSetting: View {
 }
 
 /// The logo a service shows: that of what it runs, unless another is chosen.
-private struct IconSetting: View {
+struct IconSetting: View {
     struct Logo: Decodable, Sendable, Identifiable {
         let icon: String
         let name: String

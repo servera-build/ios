@@ -30,11 +30,9 @@ final class FrameUITests: Walk {
         XCTAssertTrue(button("project-storefront").waitForExistence(timeout: 10), "a swipe did not lead to every project")
     }
 
-    /// From a page inside a service's place, and from a pane inside Settings, back is one step.
+    /// From a part of a service's settings, which are one page, and from a pane inside Settings, back is one step.
     func testBackFromDeepIn() {
         open("/projects/storefront?service=api&tab=settings&section=networking")
-        press("back")
-        XCTAssertTrue(button("place-settings").waitForExistence(timeout: 10) && button("place-settings").isSelected, "back left the service")
         press("back")
         XCTAssertTrue(button("place-services").waitForExistence(timeout: 10), "back did not lead to the project")
         open("/settings/agents")

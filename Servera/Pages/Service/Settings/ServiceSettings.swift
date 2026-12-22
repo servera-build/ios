@@ -1,17 +1,16 @@
 import SwiftUI
 
-/// The panes of a service's settings, by the names their addresses have. A database has so few
-/// settings that they are one page: the first.
-enum SettingPane: String, CaseIterable, Identifiable {
-    case general, source, networking, deploy, scale, alerts
+/// The parts of an app's settings, in their order down the page, by the names their addresses have. A
+/// database's page has its own.
+enum SettingPart: String, CaseIterable, Identifiable {
+    case source, networking, deploy, scale, alerts
     var id: Self { self }
     /// Not Deploy: that is what the button beside it does.
     var label: String { self == .deploy ? "Running" : rawValue.capitalized }
+    /// What it is called on its page, apart from the rows.
+    var anchor: String { "part:\(rawValue)" }
 
-    /// The name of the pane an address asks for, for the bar.
-    static func title(_ section: String) -> String { of("app", section).pane.label }
-
-    /// Where a database's one page has what is a pane of its own for an app.
+    /// Where a database's one page has what is a part of its own for an app.
     private static let inDatabase = ["database": "version", "networking": "public", "scale": "server", "storage": "volume", "alerts": "alerts"]
 
     /// Settings that are changed together, in a dialog behind one row or as one choice.
@@ -23,15 +22,15 @@ enum SettingPane: String, CaseIterable, Identifiable {
         "build.staticDir": "build.builder", "build.spaFallback": "build.builder",
     ]
 
-    /// Where an address leads (?section=networking&target=private): the pane, and the row in it to show.
-    /// The names Settings had for its sections while it was one long page work too.
-    static func of(_ kind: String, _ section: String?, target: String? = nil) -> (pane: SettingPane, row: String?) {
+    /// Where an address leads (?section=networking&target=private): the part, or none for the page itself,
+    /// and the row to light. What the parts were called before leads there too.
+    static func of(_ kind: String, _ section: String?, target: String? = nil) -> (part: SettingPart?, row: String?) {
         let row = target.map { together[$0] ?? $0 }
-        if section == "danger" { return (.general, row ?? "delete") }
-        if kind == "database" { return (.general, row ?? section.flatMap { inDatabase[$0] }) }
+        if section == "danger" { return (nil, row ?? "delete") }
+        if kind == "database" { return (nil, row ?? section.flatMap { inDatabase[$0] }) }
         if section == "storage" { return (.scale, row ?? "volume") }
         if section == "build" { return (.source, row ?? "build.builder") }
-        return (section.flatMap(SettingPane.init) ?? .general, row)
+        return (section.flatMap(SettingPart.init), row)
     }
 }
 
@@ -48,8 +47,10 @@ final class ServiceSettings {
     let query: [String: String]
     /// The row an address led to, until it was shown.
     private(set) var target: String?
-    /// Brings a row into view.
-    @ObservationIgnored var scroll: (String) -> Void = { _ in }
+    /// The part an address led to, where it named no row.
+    private(set) var part: SettingPart?
+    /// Brings a row or a part into view.
+    @ObservationIgnored var scroll: (String, UnitPoint) -> Void = { _, _ in }
     private(set) var failure: String?
     private var saved: JSONValue?
     private var edits: [Edit] = []
@@ -67,8 +68,9 @@ final class ServiceSettings {
         query = project.query
     }
 
-    func show(_ row: String) { target = row }
-    func shown() { target = nil }
+    func show(_ row: String) { target = row; part = nil }
+    func show(_ part: SettingPart) { self.part = part; target = nil }
+    func shown() { target = nil; part = nil }
 
     var client: APIClient { project.client }
     var item: CanvasService { project.item(service) ?? held }

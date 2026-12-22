@@ -278,11 +278,10 @@ private struct RuntimeSetting: View {
 
 private struct RunsSetting: View {
     @Environment(ServiceSettings.self) private var settings
-    @Environment(Route.self) private var route
 
     var body: some View {
         if settings.isSet("deploy.cronSchedule") {
-            SettingRow("Runs", value: "On a schedule", action: { route.go { $0.section = SettingPane.deploy.rawValue } })
+            SettingRow("Runs", value: "On a schedule", action: { settings.show("deploy.cronSchedule") })
         } else {
             SavedChoiceRow(path: "source.mode", title: "Runs", value: settings["source.mode"].string ?? "http", options: [
                 SettingChoice(id: "http", label: "On requests", hint: "Answers HTTP requests."),
