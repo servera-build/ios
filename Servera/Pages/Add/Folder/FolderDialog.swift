@@ -280,8 +280,7 @@ private struct FolderLine: View {
 
     var body: some View {
         PasteLine(label: label, text: $text, prompt: prompt, secure: secure, asked: asked, focus: { focused = $0 },
-                  // A command is one line, however it was broken.
-                  paste: paste ?? { text = $0.replacing(/\s*\\?\R\s*/, with: " ").trimmingCharacters(in: .whitespaces) }, enter: enter)
+                  paste: paste ?? { text = FolderQuestions.oneLine($0) }, enter: enter)
             .padding(.horizontal, 14)
             .frame(minHeight: Size.field)
             .modifier(FieldGround(focused: focused, wrong: wrong))

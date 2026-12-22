@@ -129,6 +129,9 @@ struct FolderQuestions {
         return named.isEmpty ? [name: whole] : Dictionary(named.map { ($0.name, $0.value) }, uniquingKeysWith: { $1 })
     }
 
+    /// A command is one line, however it was broken.
+    static func oneLine(_ text: String) -> String { text.replacing(/\s*\\?\R\s*/, with: " ").trimmingCharacters(in: .whitespaces) }
+
     /// A comment begins like a sentence; an example value stays as it is written.
     static func hint(_ text: String) -> String {
         text.firstMatch(of: /^\p{L}+(?:[\s,]|:\s)/) == nil ? text : text.prefix(1).uppercased() + text.dropFirst()

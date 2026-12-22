@@ -121,4 +121,16 @@ struct FolderAnswersTests {
         #expect(FolderQuestions.hint("from https://example.com") == "From https://example.com")
         #expect(FolderQuestions.hint("sk_test_1") == "sk_test_1")
     }
+
+    @Test func aBrokenCommandIsOneLine() {
+        #expect(FolderQuestions.oneLine("gunicorn app:app \\\n  --bind 0.0.0.0:8000 \\\r\n  --workers 2\n") == "gunicorn app:app --bind 0.0.0.0:8000 --workers 2")
+    }
+
+    @Test func saysInTheDashboardsWordsWhatWentWrong() {
+        let away = "Cannot reach Servera. Try again in a moment."
+        #expect(FolderWork.sentence(URLError(.cannotConnectToHost)) == away)
+        #expect(FolderWork.sentence(APIError(status: 502, message: nil)) == away)
+        #expect(FolderWork.sentence(APIError(status: 500, message: nil)).hasPrefix("Servera could not do this."))
+        #expect(FolderWork.sentence(APIError(status: 422, message: "it isn't there: 'a'")) == "It isn’t there: 'a'")
+    }
 }

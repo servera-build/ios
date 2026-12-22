@@ -95,7 +95,7 @@ final class MacFirstDrop {
                 await build(tree, plan, workspace: workspace, on: stage)
             } catch {
                 (state, icon) = (.waiting, nil)
-                trouble = error.localizedDescription
+                trouble = FolderWork.sentence(error)
                 stage.carry(nil, in: .zero)
             }
         }
@@ -128,7 +128,7 @@ final class MacFirstDrop {
             let done = try await installation.client().apply(planned.id, answers, to: FolderPlace(workspace: workspace))
             name = done.project.name
             await follow(done.project.id, done.environment.id, on: stage)
-        } catch { state = .failed(error.localizedDescription) }
+        } catch { state = .failed(FolderWork.sentence(error)) }
     }
 
     /// The same, as this Mac plans it for an older installation.

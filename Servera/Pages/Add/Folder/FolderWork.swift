@@ -99,8 +99,13 @@ final class FolderWork {
         withAnimation(.panel) { stage = .failed(Self.sentence(error), packed) }
     }
 
-    /// The server's words as a sentence.
-    static func sentence(_ error: Error) -> String { error.localizedDescription.replacingOccurrences(of: "'", with: "’") }
+    /// What went wrong, in the dashboard's words (web/src/lib/api.ts) where the server has none of its own.
+    nonisolated static func sentence(_ error: Error) -> String {
+        let silent = (error as? APIError).map { ($0.message ?? "").isEmpty } ?? false
+        if error is URLError || silent && [0, 502, 503, 504].contains((error as? APIError)?.status) { return "Cannot reach Servera. Try again in a moment." }
+        if silent || error is DecodingError { return "Servera could not do this. Its log says why: docker logs servera-server" }
+        return error.localizedDescription.replacing(/(\p{L})'(?=\p{L})/) { "\($0.1)’" }
+    }
 
     // MARK: Planning
 
@@ -141,7 +146,7 @@ final class FolderWork {
                 made = try await client.apply(client.plan(packed, for: to) { _ in }.id, answers, to: to)
             }
         } catch {
-            if waits() { throw error }
+            if waits() { throw error is CancellationError ? error : FolderProblem(Self.sentence(error)) }
             toasts.fail("\(name) was not deployed: \(Self.sentence(error))")
             return
         }
