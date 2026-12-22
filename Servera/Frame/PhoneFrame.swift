@@ -18,7 +18,7 @@ struct PhoneFrame: View {
                 }
         }
         .environment(\.zoomCards, cards)
-        .overlay(alignment: .top) { BarFade() }
+        .overlay(alignment: .top) { BarFade(bar: Size.bar) }
         .overlay(alignment: .top) {
             HStack(spacing: 4) {
                 BarPath(place: place).frame(maxWidth: .infinity, alignment: .leading)
