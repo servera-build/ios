@@ -114,7 +114,7 @@ struct ServerView: View {
                     IconButton(.chevronLeft, "All Servers") { route.farther() }.padding(.leading, -10).padding(.trailing, -6)
                         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + rise }
                 }
-                Dot(wide || !pushed ? now.tone : now.answers && !now.busy ? .success : now.tone, busy: now.busy, size: 12, label: now.word ?? "Online")
+                Dot(now.tone, busy: now.busy, size: 12, label: now.word ?? "Online")
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + rise }
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 12) { names(now) }
