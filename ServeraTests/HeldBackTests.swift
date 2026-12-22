@@ -38,7 +38,7 @@ struct HeldBackTests {
         let checkout = try Self.held("/checkout answers 500 on the new version", pages: [Self.page("/"), Self.page("/checkout", ["after": 500, "broken": true, "lines": lines])])
         let problem = try #require(checkout.problem)
         #expect(problem == DeployProblem(title: "Held back", detail: "/checkout answers 500 on the new version.", line: "TypeError: total is undefined", held: true))
-        #expect(problem.reason == "Held back. /checkout answers 500 on the new version." && problem.tone == .warning)
+        #expect(checkout.reason == "Held back. /checkout answers 500 on the new version." && problem.tone == .warning)
         #expect(checkout.steps([]).last?.state == .held)
         #expect(try Self.deployment("failed", "container exited with code 1").steps([]).last?.state == .failed)
         #expect([checkout].brokenNow == checkout)
