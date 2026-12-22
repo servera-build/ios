@@ -82,6 +82,7 @@ enum DSIcons: String, CaseIterable, Sendable {
     case fileUp
     case files
     case filter
+    case fingerprint
     case flag
     case flaskConical
     case focus
@@ -316,6 +317,7 @@ enum DSIcons: String, CaseIterable, Sendable {
         case .fileUp: [.path("M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"), .path("M14 2v5a1 1 0 0 0 1 1h5"), .path("M12 12v6"), .path("m15 15-3-3-3 3")]
         case .files: [.path("M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"), .path("M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z"), .path("M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1")]
         case .filter: [.path("M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z")]
+        case .fingerprint: [.path("M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"), .path("M14 13.12c0 2.38 0 6.38-1 8.88"), .path("M17.29 21.02c.12-.6.43-2.3.5-3.02"), .path("M2 12a10 10 0 0 1 18-6"), .path("M2 16h.01"), .path("M21.8 16c.2-2 .131-5.354 0-6"), .path("M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"), .path("M8.65 22c.21-.66.45-1.32.57-2"), .path("M9 6.8a6 6 0 0 1 9 5.2v2")]
         case .flag: [.path("M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528")]
         case .flaskConical: [.path("M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"), .path("M6.453 15h11.094"), .path("M8.5 2h7")]
         case .focus: [.circle(12, 12, 3), .path("M3 7V5a2 2 0 0 1 2-2h2"), .path("M17 3h2a2 2 0 0 1 2 2v2"), .path("M21 17v2a2 2 0 0 1-2 2h-2"), .path("M7 21H5a2 2 0 0 1-2-2v-2")]

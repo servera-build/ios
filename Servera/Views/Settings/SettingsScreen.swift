@@ -110,7 +110,7 @@ struct SetPaneView: View {
             switch pane {
             case .workspace, .members: PeoplePane()
             case .audit: ActivityPane()
-            case .backups: SetBackupsPane()
+            case .backups: InstallationBackupsPane()
             case .signin: SignInPane()
             case .github, .registries: ScrollView { SourcesPane().padding(20) }
             case .cloudflare: ScrollView { DomainsPane().padding(20) }
