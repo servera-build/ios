@@ -35,6 +35,7 @@ private struct ComposeImportView: View {
     @Environment(Toasts.self) private var toasts
     @Environment(\.isWide) private var wide
     @Environment(\.scenePhase) private var phase
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
 
     private enum Side { case file, map }
@@ -174,28 +175,34 @@ private struct ComposeImportView: View {
         }
     }
 
-    /// The other ways to a file, while there is none.
+    /// What is asked for, and the other ways to it, while there is no file.
     private var starts: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Paste a Compose file, or a link to one").type(.body).foregroundStyle(.fgMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             #if os(iOS)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     choose
                     if pastes {
+                        // Its words are white whatever it stands on.
                         PasteButton(payloadType: String.self) { texts in Task { @MainActor in if let text = texts.first { work.replace(text); show(.map) } } }
-                            .buttonBorderShape(.capsule).labelStyle(.titleOnly).tint(Ink.fg.color())
+                            .buttonBorderShape(.capsule).labelStyle(.titleOnly).tint((scheme == .dark ? Ink.surface3 : .fg).color())
                     } else { example }
                 }
                 if pastes { example.padding(.leading, -18) }
             }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .onAppear { pastes = UIPasteboard.general.hasStrings }
             .onChange(of: phase) { pastes = UIPasteboard.general.hasStrings }
             #else
             HStack(spacing: 8) { choose; example }
             #endif
         }
-        .padding(.leading, 20)
-        .padding(.top, 52)
+        .padding(.horizontal, 20)
+        .padding(.top, 15)
     }
 
     private var choose: some View { Button("Choose File…") { choosing = true }.buttonStyle(.pill()) }
@@ -207,8 +214,8 @@ private struct ComposeImportView: View {
         let trouble = work.problem != nil
         return ZStack {
             PlanMap(services: work.services, positions: work.preview?.positions ?? [:], room: room) { opened = Opened(id: $0) }
-                .opacity(trouble ? 0.4 : 1)
-                .animation(.surface, value: trouble)
+                // A veil: seen through, a card would show the shadow it stands on.
+                .overlay { Rectangle().fill(.bg).opacity(trouble ? 0.6 : 0).allowsHitTesting(false).animation(.surface, value: trouble) }
                 .disabled(trouble || opened != nil)
                 .allowsHitTesting(!trouble)
             if work.reading, work.preview == nil { Waiting() }

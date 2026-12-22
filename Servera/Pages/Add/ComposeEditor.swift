@@ -24,14 +24,6 @@ struct ComposeEditor: View {
 
     var body: some View {
         ComposeTextView(text: text, problemLine: problemLine, hand: hand, change: change, leave: leave)
-            .overlay(alignment: .topLeading) {
-                if text.isEmpty {
-                    Text("Paste a Compose file, or a link to one").type(.body).foregroundStyle(.fgMuted)
-                        .padding(.horizontal, ComposeInk.inset.width).padding(.vertical, ComposeInk.inset.height - 1)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
     }
 }
 

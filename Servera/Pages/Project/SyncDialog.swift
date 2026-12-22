@@ -252,7 +252,7 @@ private struct SyncPartView: View {
                 Spacer(minLength: 0)
                 value(row).fixedSize()
             }
-            VStack(alignment: .leading, spacing: 2) { title(row); value(row) }
+            VStack(alignment: .leading, spacing: 2) { title(row); value(row).lineLimit(4).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: Size.target, alignment: .leading)

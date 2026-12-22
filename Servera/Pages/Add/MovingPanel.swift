@@ -194,6 +194,8 @@ private struct MovingPill: View {
             .contentShape(.capsule)
         }
         .buttonStyle(PillPress())
+        // It floats, as the system's bars do, and grows as little as they do.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityIdentifier("moving")
         .dialog(isPresented: $shown) { StepsSheet(follow: follow, project: follow.project) }
     }
