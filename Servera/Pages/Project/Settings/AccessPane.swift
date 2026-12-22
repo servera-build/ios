@@ -42,8 +42,8 @@ struct AccessPane: View {
         let live = tokens.filter { !$0.expired }
         let first = live.firstOnes(all: all), shown = all ? tokens[...] : first
         ForEach(shown) { token in
-            Row(token.name, lead: Icon(.keyRound, size: 20).foregroundStyle(.fgMuted), note: token.soon ? "Stops working \(Format.ago(token.expiresAt))" : nil, tone: .warning,
-                value: token.expired ? "Expired" : token.lastUsedAt.map { Format.ago($0) } ?? "Not used yet") {
+            Row(token.name, note: token.soon ? "Stops working \(Format.ago(token.expiresAt))" : nil, tone: .warning,
+                value: token.expired ? "Expired" : token.lastUsedAt.map { "Used \(Format.ago($0))" } ?? "Not used yet") {
                 RowMenu("More for \(token.name)") {
                     MenuFacts(token.facts)
                     if token.expired {
@@ -133,6 +133,7 @@ private struct TokenDialog: View {
     let made: (UUID) async -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var presses = 0
     @State private var access = TokenAccess.member
     @State private var days = 90
     @State private var token: Created?
@@ -163,7 +164,7 @@ private struct TokenDialog: View {
             DialogFrame("Create Token") {
                 VStack(alignment: .leading, spacing: 20) {
                     FormField("Name", error: problem) {
-                        Field("Name", text: $name, prompt: "GitHub Actions", wrong: problem != nil, focusesFirst: true) { if !trimmed.isEmpty { Task { await create() } } }
+                        Field("Name", text: $name, prompt: "GitHub Actions", wrong: problem != nil, focusesFirst: true) { presses += 1 }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .top, spacing: 12) {
@@ -178,7 +179,7 @@ private struct TokenDialog: View {
                 .onChange(of: name) { problem = nil }
             } footer: {
                 Button("Cancel") { dismiss() }.dialogButton()
-                WorkButton("Create", .primary) { await create() }.disabled(trimmed.isEmpty)
+                WorkButton("Create", .primary, presses: presses) { await create() }.disabled(trimmed.isEmpty)
             }
         }
     }
@@ -186,9 +187,9 @@ private struct TokenDialog: View {
     private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
 
     private func create() async {
-        struct Wanted: Encodable, Sendable { let name: String; let role: String; let projects: [UUID]; let expiresInDays: Int }
+        struct Wanted: Encodable, Sendable { let name: String; let role: String; let projects: [String]; let expiresInDays: Int }
         do {
-            let created: Created = try await project.client.post("/tokens", body: Wanted(name: String(trimmed.prefix(100)), role: access.rawValue, projects: [project.id], expiresInDays: days))
+            let created: Created = try await project.client.post("/tokens", body: Wanted(name: String(trimmed.prefix(100)), role: access.rawValue, projects: [project.id.uuidString.lowercased()], expiresInDays: days))
             withAnimation(.panel) { token = created }
             await made(created.id)
         } catch { withAnimation(.surface) { problem = error.localizedDescription } }

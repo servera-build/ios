@@ -12,6 +12,7 @@ struct WebhookDialog: View {
     @Environment(\.isWide) private var wide
     @State private var address = ""
     @State private var name: String
+    @State private var presses = 0
     @State private var which: WebhookEvents
     @State private var events: Set<String>
     /// Nothing: all of them, later ones too.
@@ -64,7 +65,7 @@ struct WebhookDialog: View {
                 .scrollsInDialog()
             } footer: {
                 Button("Cancel") { dismiss() }.dialogButton()
-                WorkButton(webhook == nil ? "Add" : "Save", .primary) { await save() }.disabled(webhook == nil && trimmed.isEmpty)
+                WorkButton(webhook == nil ? "Add" : "Save", .primary, presses: presses) { await save() }.disabled(webhook == nil && trimmed.isEmpty)
             }
         }
     }
@@ -74,7 +75,7 @@ struct WebhookDialog: View {
     @ViewBuilder
     private var destination: some View {
         FormField("Address", hint: webhook == nil ? nil : "Leave empty to keep it", error: problem) {
-            Field("Address", text: $address, prompt: webhook?.url ?? "https://", wrong: problem != nil, focusesFirst: webhook == nil)
+            Field("Address", text: $address, prompt: webhook?.url ?? "https://", wrong: problem != nil, focusesFirst: webhook == nil) { presses += 1 }
                 .overlay(alignment: .trailing) {
                     if receiver != "servera" { ChannelMark(kind: receiver, size: 16).padding(.trailing, 14).allowsHitTesting(false).transition(.opacity) }
                 }
@@ -86,7 +87,7 @@ struct WebhookDialog: View {
         }
         .onChange(of: address) { problem = nil }
         FormField("Name") {
-            Field("Name", text: $name, prompt: trimmed.isEmpty && webhook == nil ? "Optional" : Webhook.title("", receiver, trimmed.isEmpty ? webhook?.url ?? "" : trimmed))
+            Field("Name", text: $name, prompt: trimmed.isEmpty && webhook == nil ? "Optional" : Webhook.title("", receiver, trimmed.isEmpty ? webhook?.url ?? "" : trimmed)) { presses += 1 }
         }
     }
 
@@ -150,7 +151,7 @@ struct WebhookDialog: View {
                     ForEach($headers) { $header in
                         HStack(spacing: 8) {
                             Field("Header name", text: $header.name, prompt: "Name", mono: true, focusesFirst: !header.stored).disabled(header.stored).frame(maxWidth: 200)
-                            Field("Value of \(header.name.isEmpty ? "the header" : header.name)", text: $header.value, prompt: header.stored ? "Unchanged" : "Value", mono: true, secure: true)
+                            Field("Value of \(header.name.isEmpty ? "the header" : header.name)", text: $header.value, prompt: header.stored ? "Unchanged" : "Value", mono: true, secure: true) { presses += 1 }
                             IconButton(.x, "Remove \(header.name.isEmpty ? "header" : header.name)") { withAnimation(.surface) { headers.removeAll { $0.id == header.id } } }
                                 .padding(.trailing, -8)
                         }

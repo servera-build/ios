@@ -294,9 +294,9 @@ struct AddServerDialog: View {
     let servers: ServersModel
     @Environment(\.isWide) private var wide
     @Environment(\.dismiss) private var dismiss
-    @Environment(Toasts.self) private var toasts
     @State private var kind = Kind.server
     @State private var name = ""
+    @State private var presses = 0
     @State private var wrong: String?
     @State private var join: ServerJoin?
     @State private var door: String?
@@ -364,7 +364,7 @@ struct AddServerDialog: View {
                 }
                 if kind != .mac {
                     FormField("Name", error: wrong) {
-                        Field("Name", text: $name, wrong: wrong != nil) { Task { do { try await add() } catch { toasts.fail(error) } } }
+                        Field("Name", text: $name, wrong: wrong != nil) { presses += 1 }
                     }
                 } else {
                     #if os(macOS)
@@ -379,9 +379,8 @@ struct AddServerDialog: View {
         } footer: {
             if kind != .mac {
                 Button("Cancel") { dismiss() }.dialogButton()
-                WorkButton("Add", .primary) { try await add() }
+                WorkButton("Add", .primary, presses: presses) { try await add() }
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .keyboardShortcut(.defaultAction)
             } else {
                 #if os(macOS)
                 EmptyView()

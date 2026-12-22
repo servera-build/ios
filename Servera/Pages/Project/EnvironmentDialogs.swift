@@ -8,6 +8,7 @@ struct NewEnvironmentDialog: View {
     @Environment(Route.self) private var route
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var presses = 0
     @State private var from: UUID?
     @State private var problem: String?
 
@@ -22,7 +23,7 @@ struct NewEnvironmentDialog: View {
         DialogFrame("New Environment") {
             VStack(alignment: .leading, spacing: 20) {
                 FormField("Name", error: problem) {
-                    Field("Name", text: $name, prompt: "staging", wrong: problem != nil, focusesFirst: true) { if !trimmed.isEmpty { Task { await create() } } }
+                    Field("Name", text: $name, prompt: "staging", wrong: problem != nil, focusesFirst: true) { presses += 1 }
                 }
                 FormField("Copy from") {
                     PickerButton("Copy from", selection: $from,
@@ -32,7 +33,7 @@ struct NewEnvironmentDialog: View {
             .onChange(of: name) { problem = nil }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Create", .primary) { await create() }.disabled(trimmed.isEmpty)
+            WorkButton("Create", .primary, presses: presses) { await create() }.disabled(trimmed.isEmpty)
         }
     }
 
@@ -55,18 +56,19 @@ struct RenameEnvironmentDialog: View {
     let renamed: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var presses = 0
     @State private var problem: String?
 
     var body: some View {
         DialogFrame("Rename \(environment.name)") {
             FormField("Name", error: problem) {
-                Field("Name", text: $name, wrong: problem != nil, focusesFirst: true) { if !trimmed.isEmpty { Task { await rename() } } }
+                Field("Name", text: $name, wrong: problem != nil, focusesFirst: true) { presses += 1 }
             }
             .onChange(of: name) { problem = nil }
             .onAppear { name = environment.name }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Rename", .primary) { await rename() }.disabled(trimmed.isEmpty)
+            WorkButton("Rename", .primary, presses: presses) { await rename() }.disabled(trimmed.isEmpty)
         }
     }
 

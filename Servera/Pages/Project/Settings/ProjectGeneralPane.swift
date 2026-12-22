@@ -126,7 +126,6 @@ private struct NameRow: View {
         guard !name.isEmpty else { withAnimation(.surface) { problem = "It needs a name." }; return }
         saving = true
         Task {
-            defer { saving = false }
             do {
                 try await project.client.patch("/projects/\(project.id.uuidString)", body: ["name": name])
                 async let details: Void = project.load()
@@ -134,10 +133,12 @@ private struct NameRow: View {
                 _ = await (details, list)
                 // Unless something else was typed in the meantime.
                 if draft?.trimmingCharacters(in: .whitespacesAndNewlines) == name { draft = nil }
+                saving = false
                 saved = true
                 try? await Task.sleep(for: .seconds(1.8))
                 withAnimation(.press) { saved = false }
             } catch {
+                saving = false
                 withAnimation(.surface) { problem = error.localizedDescription }
             }
         }
