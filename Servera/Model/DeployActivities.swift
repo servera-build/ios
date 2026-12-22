@@ -19,7 +19,8 @@ enum DeployActivities {
         let attributes = DeployAttributes(installationID: installation.id, projectID: context.projectID,
                                           environmentID: context.environmentID, serviceID: context.service.id,
                                           deploymentID: deployment.id, service: context.service.name,
-                                          installation: installation.title)
+                                          installation: installation.title,
+                                          started: deployment.createdAt, begun: .now)
         let state = DeployAttributes.ContentState(phase: deployment.status.rawValue, since: Date().timeIntervalSince1970)
         guard let activity = try? Activity.request(attributes: attributes, content: .init(state: state, staleDate: nil),
                                                    pushType: .token)
@@ -48,11 +49,13 @@ enum DeployActivities {
     }
 
     #if DEBUG
-    /// A Live Activity for the demo's storefront api in a phase, started for the store's pictures.
+    /// A Live Activity for the demo's storefront api in a phase, for pictures.
     static func startDemo(phase: String) {
+        let begun = Date.now.addingTimeInterval(-72)
         let attributes = DeployAttributes(installationID: Demo.installationID, projectID: UUID(), environmentID: UUID(),
-                                          serviceID: UUID(), deploymentID: UUID(), service: "api", installation: "storefront")
-        let state = DeployAttributes.ContentState(phase: phase, since: Date().addingTimeInterval(-38).timeIntervalSince1970)
+                                          serviceID: UUID(), deploymentID: UUID(), service: "api", installation: "storefront",
+                                          started: begun, begun: begun)
+        let state = DeployAttributes.ContentState(phase: phase, since: Date.now.timeIntervalSince1970)
         _ = try? Activity.request(attributes: attributes, content: .init(state: state, staleDate: nil), pushType: nil)
     }
 

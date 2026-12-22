@@ -4,19 +4,14 @@ import SwiftUI
 struct ProjectsPage: View {
     @Environment(InstallationModel.self) private var model
     @Environment(Session.self) private var session
+    @Environment(Route.self) private var route
     @Environment(\.isWide) private var wide
-    @State private var width: CGFloat = 0
 
-    /// The workspace's projects: favorites first, then what was worked on last.
-    private var list: [ProjectSummary]? {
-        model.projects(in: session.workspace?.id)?.sorted {
-            ($0.favorite == true ? 1 : 0, $0.lastActivity) > ($1.favorite == true ? 1 : 0, $1.lastActivity)
-        }
-    }
+    private var list: [ProjectSummary]? { model.projects(in: session.workspace?.id)?.byUse }
 
     var body: some View {
         Page(.wide) {
-            Group {
+            VStack(spacing: wide ? 40 : 28) {
                 if let list {
                     if list.isEmpty {
                         // A new workspace of someone with projects elsewhere is not their first app.
@@ -26,8 +21,13 @@ struct ProjectsPage: View {
                             ForEach(list) { ProjectTile(project: $0) }
                         }
                         .frame(maxWidth: list.count < 3 ? CGFloat(list.count) * 380 : .infinity)
-                        .frame(maxWidth: .infinity)
                         .animation(.panel, value: list.map(\.id))
+                    }
+                    // There only while something can be put back.
+                    if model.deleted?.items.isEmpty == false {
+                        Button("Recently Deleted") { route.dialog = .deleted }
+                            .buttonStyle(.pill(.ghost))
+                            .accessibilityIdentifier("recently-deleted")
                     }
                 } else if let failure = model.failure {
                     PageError(failure) { await model.load() }
@@ -35,15 +35,22 @@ struct ProjectsPage: View {
                     LazyVGrid(columns: columns(6), spacing: wide ? 32 : 20) {
                         ForEach(0..<6, id: \.self) { _ in
                             RoundedRectangle(cornerRadius: Corner.card, style: .continuous).fill(.pane).aspectRatio(1.7, contentMode: .fit).modifier(Shimmer())
+                                // Its name, which is not known yet.
+                                .padding(.bottom, 44)
                         }
                     }
                     .accessibilityElement()
                     .accessibilityLabel("Loading projects")
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .frame(maxWidth: .infinity)
         }
-        .refreshable { await model.load(); await model.loadNeeds() }
+        .refreshable {
+            async let projects: Void = model.load()
+            async let needs: Void = model.loadNeeds()
+            async let deleted: Void = model.loadDeleted()
+            _ = await (projects, needs, deleted)
+        }
         .takesFolders()
     }
 
@@ -54,6 +61,13 @@ struct ProjectsPage: View {
         if count == 1 { return [GridItem(.flexible(maximum: 360))] }
         if !wide { return Array(repeating: GridItem(.flexible(), spacing: gap), count: 2) }
         return [GridItem(.adaptive(minimum: count > 12 ? 200 : 300), spacing: gap)]
+    }
+}
+
+extension [ProjectSummary] {
+    /// Favorites first, then what was worked on last.
+    var byUse: [ProjectSummary] {
+        sorted { ($0.favorite == true ? 1 : 0, $0.lastActivity) > ($1.favorite == true ? 1 : 0, $1.lastActivity) }
     }
 }
 
@@ -84,15 +98,10 @@ private struct ProjectTile: View {
             .takesFolder(into: project.id)
             .accessibilityLabel([project.name, note.text ?? note.label].joined(separator: ", "))
             .accessibilityIdentifier("project-\(project.name)")
-            HStack(spacing: 8) {
-                if let logo = project.logo, !logo.isEmpty { ProjectLogo(address: logo, installation: model.installation, size: 20) }
-                Text(project.name).type(.lead, .semibold).foregroundStyle(.fg).lineLimit(1)
-                if project.favorite == true || hovered { star }
-                Spacer(minLength: 0)
-                if let text = note.text, wide {
-                    Text(text).type(.caption).foregroundStyle(note.tone.ink).lineLimit(1).layoutPriority(-1)
-                }
-                Dot(note.tone, busy: note.busy)
+            // What is wrong is said in full, or by the dot alone.
+            ViewThatFits(in: .horizontal) {
+                if wide, note.text != nil { foot(note, says: true) }
+                foot(note, says: false)
             }
             .padding(.horizontal, 4)
             .padding(.top, 6)
@@ -112,6 +121,18 @@ private struct ProjectTile: View {
     }
 
     private func open() { route.open(project: project.id) }
+
+    private func foot(_ note: ProjectNote, says: Bool) -> some View {
+        HStack(spacing: 8) {
+            if let logo = project.logo, !logo.isEmpty { ProjectLogo(address: logo, installation: model.installation, size: 20) }
+            Text(project.name).type(.lead, .semibold).foregroundStyle(.fg).lineLimit(1)
+            // With words after it, it has its room before the pointer comes.
+            if project.favorite == true || hovered { star } else if says { Color.clear.frame(width: 24, height: 24) }
+            Spacer(minLength: 0)
+            if says, let text = note.text { Text(text).type(.caption).foregroundStyle(note.tone.ink).lineLimit(1) }
+            Dot(note.tone, busy: note.busy)
+        }
+    }
 
     #if os(macOS)
     private var service: ((UUID) -> Void)? {

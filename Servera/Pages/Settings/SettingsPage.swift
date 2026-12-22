@@ -25,13 +25,47 @@ struct SettingsPage: View {
 /// A pane as a page of its own: a phone's.
 struct SettingsPanePage: View {
     let pane: SettingsPane
-    var body: some View { Page { PaneContent(pane: pane) } }
+    @State private var pull = PullToRead()
+
+    var body: some View {
+        if [.notifications, .domains, .sources, .updates].contains(pane) {
+            page.environment(pull).refreshable { await pull.read?() }
+        } else { page }
+    }
+
+    private var page: some View { Page { PaneContent(pane: pane) } }
+}
+
+/// How the pane in view reads itself again. Only the page around it scrolls, and so only that can be pulled.
+@MainActor
+@Observable
+final class PullToRead {
+    @ObservationIgnored fileprivate(set) var read: (() async -> Void)?
+}
+
+private struct ReadsAgain: ViewModifier {
+    let read: () async -> Void
+    @Environment(PullToRead.self) private var pull: PullToRead?
+    func body(content: Content) -> some View { content.onAppear { pull?.read = read } }
+}
+
+extension View {
+    /// What pulling the page down does.
+    func readsAgain(_ read: @escaping () async -> Void) -> some View { modifier(ReadsAgain(read: read)) }
 }
 
 struct PaneContent: View {
     let pane: SettingsPane
+    @Environment(Session.self) private var session
 
     var body: some View {
+        // A link can lead to a pane that is not this person's.
+        if session.user != nil, pane.parent == nil, pane != .thisMac, !SettingsPane.words(for: session).contains(pane) {
+            EmptyState("\(pane.label) is for administrators", text: "Ask one of them to change it.")
+        } else { content }
+    }
+
+    @ViewBuilder private var content: some View {
         switch pane {
         case .you: YouPane()
         case .notifications: NotificationsPane()
@@ -40,7 +74,6 @@ struct PaneContent: View {
         case .sources: SourcesPane()
         case .people: PeoplePane()
         case .updates: UpdatesPane()
-        case .tokens: TokensPane()
         case .agents: AgentsPane()
         case .signIn: SignInPane()
         case .activity: ActivityPane()
@@ -57,7 +90,7 @@ extension SettingsPane {
         return allCases.filter { pane in
             guard pane.parent == nil else { return false }
             switch pane {
-            case .backups, .domains: return session.isAdmin
+            case .backups, .domains, .updates: return session.isAdmin
             case .sources: return session.isAdmin || (member && session.role != "viewer")
             case .people: return member
             case .thisMac:

@@ -20,9 +20,7 @@ final class DropRun {
     struct Line: Identifiable, Equatable {
         enum Phase: Equatable { case waiting, working, done, failed }
         let id: String
-        var title: String
         var phase: Phase = .waiting
-        var detail: String?
         /// 0...1 while bytes move.
         var progress: Double?
     }
@@ -47,16 +45,17 @@ final class DropRun {
     private let composeValues: [String: String]
     private var databasesMade: Set<String> = []
     /// Built from this repository instead of the files on the Mac: its source.repo and branch.
-    private let repo: (source: String, name: String, branch: String?)?
+    private let repo: (source: String, branch: String?)?
     private var deployed: Set<String> = []
     /// Created so far, by plan service id: a retry does not make them twice.
     private var created: [String: UUID] = [:]
+    private var begun: [UUID: UUID] = [:]
     private var uploaded: Set<String> = []
     private var composeDone = false
 
     init(client: APIClient, tree: any DropTree, plan: DropPlan, target: DropTarget, projectName: String,
          variables: [String: [DropPlan.Variable]], databases: [DropPlan.Database] = [], composeValues: [String: String] = [:],
-         repo: (source: String, name: String, branch: String?)? = nil) {
+         repo: (source: String, branch: String?)? = nil) {
         self.repo = repo
         self.databases = databases
         self.composeValues = composeValues
@@ -68,19 +67,32 @@ final class DropRun {
         self.variables = variables
         projectID = target.projectID
         environmentID = target.environmentID
-        var lines: [Line] = []
-        if target.isNewProject { lines.append(Line(id: "project", title: "Create \(projectName)")) }
-        if plan.kind == .compose { lines.append(Line(id: "compose", title: "Import the Compose file")) }
-        for d in databases { lines.append(Line(id: "db:\(d.template)", title: "Create \(d.name)")) }
+        var steps: [String] = target.isNewProject ? ["project"] : []
+        if plan.kind == .compose { steps.append("compose") }
+        steps += databases.map { "db:\($0.template)" }
         for s in plan.services {
-            if plan.kind != .compose { lines.append(Line(id: "create:\(s.id)", title: "Create \(s.name)")) }
-            if let repo {
-                lines.append(Line(id: "deploy:\(s.id)", title: "Deploy \(s.name) from \(repo.name)"))
-            } else {
-                lines.append(Line(id: "upload:\(s.id)", title: "Upload \(s.name)", detail: DropFormat.bytes(s.bytes)))
-            }
+            if plan.kind != .compose { steps.append("create:\(s.id)") }
+            steps.append(repo == nil ? "upload:\(s.id)" : "deploy:\(s.id)")
         }
-        self.lines = lines
+        lines = steps.map { Line(id: $0) }
+    }
+
+    /// How far a service or a database ("db:postgres") is, over all that is done for it; before its
+    /// first step the project it goes into is being made.
+    func phase(of id: String) -> Line.Phase {
+        let own = lines.filter { $0.id == id || $0.id.hasSuffix(":\(id)") }
+        if own.contains(where: { $0.phase == .failed }) { return .failed }
+        if own.allSatisfy({ $0.phase == .done }) { return .done }
+        return own.contains { $0.phase != .waiting } || state == .running && lines.first { $0.phase != .done }?.id == "project" ? .working : .waiting
+    }
+
+    /// How much of a service's files is there.
+    func progress(of id: String) -> Double? { lines.first { $0.id == "upload:\(id)" && $0.phase == .working }?.progress }
+
+    /// The one service it made, and the deployment that has begun for it.
+    var single: (service: UUID, deployment: UUID?)? {
+        guard plan.kind != .compose, databases.isEmpty, created.count == 1, let service = created.values.first else { return nil }
+        return (service, begun[service])
     }
 
     func start() {
@@ -130,7 +142,7 @@ final class DropRun {
             try await work()
             set(id) { $0.phase = .done; $0.progress = nil }
         } catch {
-            set(id) { $0.phase = .failed; $0.progress = nil; $0.detail = error.localizedDescription }
+            set(id) { $0.phase = .failed; $0.progress = nil }
             throw error
         }
     }
@@ -157,6 +169,7 @@ final class DropRun {
         let _: Made = try await client.call("POST", "/projects/\(projectID.uuidString)/services",
                                             body: DatabaseBody(name: d.name, template: d.template))
     }
+    private struct Begun: Decodable, Sendable { let id: UUID }
     private struct Made: Decodable, Sendable { let id: UUID; let name: String }
 
     private func importCompose(_ projectID: UUID, _ environmentID: UUID) async throws {
@@ -222,7 +235,8 @@ final class DropRun {
                 config["source.autoDeploy"] = .bool(true)
             }
         }
-        try await client.send("POST", "/services/\(serviceID.uuidString)/deployments", query: ["environment": environmentID.uuidString])
+        let deployment: Begun = try await client.call("POST", "/services/\(serviceID.uuidString)/deployments", query: ["environment": environmentID.uuidString])
+        begun[serviceID] = deployment.id
     }
 
     private func configure(_ serviceID: UUID, _ environmentID: UUID, _ change: (inout JSONValue) -> Void) async throws {
@@ -238,7 +252,7 @@ final class DropRun {
         guard let serviceID = created[s.id] else { throw DropRunError("\(s.name) was not created.") }
         let file = FileManager.default.temporaryDirectory.appending(path: "servera-drop-\(UUID().uuidString).tar.gz")
         defer { try? FileManager.default.removeItem(at: file) }
-        set("upload:\(s.id)") { $0.detail = "Packing…"; $0.progress = 0 }
+        set("upload:\(s.id)") { $0.progress = 0 }
         let tree = self.tree
         let id = "upload:\(s.id)"
         // Progress comes from other threads; the line is moved on the main actor.
@@ -248,11 +262,11 @@ final class DropRun {
         let packed = try await Task.detached(priority: .userInitiated) { () throws -> (bytes: Int64, sha256: String) in
             try DropArchive.pack(tree, files: s.files, stripPrefix: s.stripPrefix, to: file) { report($0 * 0.3) }
         }.value
-        if packed.bytes > DropArchive.maxBytes { throw DropRunError("\(s.name) packs to \(DropFormat.bytes(packed.bytes)), over the 1 GB limit.") }
-        set(id) { $0.detail = DropFormat.bytes(packed.bytes) }
-        try await DropUpload.send(client: client, file: file, serviceID: serviceID, environmentID: environmentID, sha256: packed.sha256) {
+        if packed.bytes > DropArchive.maxBytes { throw DropRunError("\(s.name) packs to \(Format.bytes(Double(packed.bytes))), over the 1 GB limit.") }
+        let answer = try await DropUpload.send(client: client, file: file, serviceID: serviceID, environmentID: environmentID, sha256: packed.sha256) {
             report(0.3 + 0.7 * $0)
         }
+        begun[serviceID] = (try? JSONDecoder().decode(Begun.self, from: answer))?.id
     }
 }
 
@@ -265,7 +279,7 @@ struct DropRunError: LocalizedError {
 /// A packed folder up to `POST /services/{id}/uploads`, streamed from its file, with progress.
 enum DropUpload {
     static func send(client: APIClient, file: URL, serviceID: UUID, environmentID: UUID, sha256: String,
-                     progress: @escaping @Sendable (Double) -> Void) async throws {
+                     progress: @escaping @Sendable (Double) -> Void) async throws -> Data {
         var components = URLComponents(url: client.server.appending(path: "/api/v1/services/\(serviceID.uuidString)/uploads"),
                                        resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "environment", value: environmentID.uuidString)]
@@ -281,6 +295,7 @@ enum DropUpload {
             struct Failure: Decodable { let error: String }
             throw APIError(status: status, message: (try? JSONDecoder().decode(Failure.self, from: body))?.error)
         }
+        return body
     }
 
     private final class Progress: NSObject, URLSessionTaskDelegate, Sendable {
@@ -291,11 +306,5 @@ enum DropUpload {
             guard totalBytesExpectedToSend > 0 else { return }
             report(Double(totalBytesSent) / Double(totalBytesExpectedToSend))
         }
-    }
-}
-
-enum DropFormat {
-    static func bytes(_ n: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: n, countStyle: .file)
     }
 }

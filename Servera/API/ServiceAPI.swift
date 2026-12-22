@@ -24,28 +24,13 @@ struct HTTPMetrics: Decodable, Sendable {
     let points: [Point]
 }
 
-/// A line of a service's output, from GET /services/{id}/logs.
-struct RuntimeLogLine: Decodable, Sendable {
-    let ts: Date
-    let stream: String?
-    let level: String?
-    let line: String
-    /// The container that wrote it, srv-<slug>-<deployment>-<replica>: the Mac marks the replica.
-    var source: String?
-}
-
 /// A line of a deployment's build or start, from GET /deployments/{id}/logs.
 struct DeploymentLogLine: Decodable, Sendable {
     let seq: Int
     let ts: Date
     let stream: String
+    var level: String?
     let line: String
-}
-
-/// GET /deployments/{id}?format=json&after=…: a deployment's lines so far.
-struct DeploymentLogs: Decodable, Sendable {
-    let deployment: Deployment
-    let lines: [DeploymentLogLine]
 }
 
 struct NodeSummary: Decodable, Sendable {
@@ -68,31 +53,6 @@ func triggerName(_ trigger: String?) -> String {
     guard let trigger else { return "" }
     return names[trigger] ?? trigger
 }
-
-/// What a service is, in words (lib/serviceKind.ts): "PostgreSQL", "GitHub repository", "Bun function".
-func serviceKindLabel(_ item: CanvasService) -> String {
-    let engines = ["postgres": "PostgreSQL", "redis": "Redis", "valkey": "Redis", "mysql": "MySQL", "mariadb": "MariaDB", "mongo": "MongoDB"]
-    if item.service.template == "bucket" { return "S3 bucket" }
-    if let engine = engines[item.service.template ?? ""] ?? engines[item.service.icon ?? ""] { return engine }
-    let source = item.config?.source
-    switch source?.type {
-    case "repo":
-        let repo = source?.repo ?? ""
-        if repo.contains("gitlab") { return "GitLab repository" }
-        if repo.contains("github") || repo.range(of: #"^[\w.-]+/[\w.-]+$"#, options: .regularExpression) != nil { return "GitHub repository" }
-        return "Git repository"
-    case "image": return "Docker image"
-    case "code":
-        let runtimes = ["bun": "Bun", "node": "Node", "python": "Python", "deno": "Deno", "go": "Go", "php": "PHP"]
-        return "\(runtimes[source?.runtime ?? ""] ?? "A") function"
-    default: return "Empty service"
-    }
-}
-
-func formatBytes(_ bytes: Double) -> String { Format.bytes(bytes) }
-func formatMegabytes(_ mb: Double) -> String { Format.megabytes(mb) }
-func formatPercent(_ value: Double) -> String { Format.percent(value) }
-func formatDuration(_ seconds: TimeInterval) -> String { Format.duration(seconds) }
 
 /// Times as the dashboard writes them (lib/format.ts, en-GB): a 24-hour clock, the day before the month.
 enum Clock {

@@ -45,7 +45,7 @@ struct Closer<Content: View>: View {
             // On a phone the bar has the name and the way back.
             if wide {
                 HStack(spacing: 6) {
-                    IconButton(.arrowLeft, "Back", action: back)
+                    IconButton(.chevronLeft, "Back", action: back)
                     Text(title).type(.subtitle, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                 }
                 .padding(.leading, -8)
@@ -79,8 +79,8 @@ struct SettingsFrame<ID: Hashable, Content: View>: View {
         if wide {
             let current = selection ?? items.first?.id
             Page(.frame) {
-                HStack(alignment: .top, spacing: 48) {
-                    VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 56) {
+                    VStack(alignment: .leading, spacing: 2) {
                         ForEach(items) { item in
                             Button { withAnimation(.panel) { selection = item.id } } label: {
                                 Text(item.label)

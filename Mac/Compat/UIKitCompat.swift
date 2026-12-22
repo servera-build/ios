@@ -106,8 +106,6 @@ struct TextInputAutocapitalization: Sendable {
 /// A navigation bar's title mode: the Mac's window has a toolbar, not a navigation bar.
 enum MacTitleDisplayMode { case automatic, inline, large }
 
-enum MacTextContentType { case URL, emailAddress, password, newPassword, oneTimeCode, username, name, telephoneNumber, organizationName }
-
 extension View {
     func keyboardType(_ type: UIKeyboardType) -> some View { self }
     func textInputAutocapitalization(_ autocapitalization: TextInputAutocapitalization?) -> some View { self }
@@ -126,13 +124,6 @@ extension View {
     }
 }
 
-
-extension ToolbarItemPlacement {
-    /// iOS's navigation bar ends: the window toolbar's on the Mac.
-    static var topBarTrailing: ToolbarItemPlacement { .primaryAction }
-    static var topBarLeading: ToolbarItemPlacement { .navigation }
-    static var bottomBar: ToolbarItemPlacement { .automatic }
-}
 
 extension ToolbarPlacement {
     static var navigationBar: ToolbarPlacement { .windowToolbar }
@@ -173,12 +164,6 @@ extension NSImage {
 #endif
 
 #if os(macOS)
-/// A search field's place: the Mac's is the window's toolbar.
-enum MacDrawerMode { case always, automatic }
-
-extension SearchFieldPlacement {
-    static func navigationBarDrawer(displayMode: MacDrawerMode) -> SearchFieldPlacement { .automatic }
-}
 
 extension UIApplication {
     /// Asks Apple for this Mac's notification token; MacAppDelegate hands it to PushRegistry.

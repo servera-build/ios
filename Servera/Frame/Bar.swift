@@ -11,18 +11,20 @@ struct BarPath: View {
     @Environment(Route.self) private var route
     @Environment(InstallationModel.self) private var model
     @Environment(\.isWide) private var wide
+    @Environment(\.isTight) private var tight
 
     var body: some View {
         HStack(spacing: 2) {
-            if wide { markButton } else if place.fartherOnPhone != nil { backButton } else { mark }
+            // In a small window the arrow stands for the names that have no room, as on a phone.
+            if tight, place.page == nil, place.distance == 2 { backButton } else if wide { markButton } else if place.fartherOnPhone != nil { backButton } else { mark }
             if place.page != nil {
-                EmptyView()
+                if place.page == .newProject { WorkspaceMenu() }
             } else if !wide, let title {
                 PathLabel(title)
             } else if let id = place.project {
                 let project = model.open(id)
                 if place.distance == 2 {
-                    if wide {
+                    if wide, !tight {
                         Button { route.farther() } label: { PathLabel(name(of: project), leads: true) }.buttonStyle(QuietRound())
                         if project.environments.count > 1 { PathStep(); EnvironmentMenu(project: project) }
                         PathStep()
@@ -37,6 +39,15 @@ struct BarPath: View {
             }
         }
         .lineLimit(1)
+        .environment(\.pathRoom, room)
+    }
+
+    /// How wide a name may be, beside the places and what is always at hand.
+    private var room: CGFloat {
+        if !tight { return 220 }
+        if place.distance == 2 { return 104 }
+        guard let project = place.project else { return 200 }
+        return model.open(project).environments.count > 1 ? 116 : 180
     }
 
     /// A phone's page of its own inside a place says what it is; the arrow before it leads back.
@@ -66,11 +77,11 @@ struct BarPath: View {
     }
 
     private var backButton: some View {
-        Button { if let place = place.fartherOnPhone { route.go(to: place) } } label: {
+        Button { if tight { route.farther() } else if let place = place.fartherOnPhone { route.go(to: place) } } label: {
             Icon(.chevronLeft, size: 22).foregroundStyle(.fg).frame(width: 36, height: Size.target)
         }
         .buttonStyle(QuietRound())
-        .padding(.leading, -8)
+        .padding(.leading, wide ? 0 : -8)
         .accessibilityLabel("Back")
         .accessibilityIdentifier("back")
     }
@@ -81,28 +92,51 @@ struct PathLabel: View {
     let text: String
     var leads = false
     var menu = false
+    /// Something new waits in its menu.
+    var news = false
     var image: AnyView?
+    @Environment(\.pathRoom) private var room
 
-    init(_ text: String, leads: Bool = false, menu: Bool = false, image: AnyView? = nil) {
+    init(_ text: String, leads: Bool = false, menu: Bool = false, news: Bool = false, image: AnyView? = nil) {
         self.text = text
         self.leads = leads
         self.menu = menu
+        self.news = news
         self.image = image
     }
 
     var body: some View {
+        #if os(macOS)
+        // The window's bar takes an item as wide as it is and drops what does not fit.
+        label.frame(maxWidth: room, alignment: .leading).fixedSize(horizontal: true, vertical: false).contentShape(.capsule)
+        #else
+        // A long name gives way to what stands beside it.
+        ViewThatFits(in: .horizontal) {
+            label.fixedSize(horizontal: true, vertical: false)
+            label
+        }
+        .contentShape(.capsule)
+        #endif
+    }
+
+    private var label: some View {
         HStack(spacing: 6) {
             image
-            Text(text).type(.lead, leads ? .regular : .semibold).truncationMode(.middle)
+            Text(text).type(.lead, leads ? .regular : .semibold).lineLimit(1).truncationMode(.middle)
+            if news { Circle().fill(.fg).frame(width: 6, height: 6).accessibilityLabel("Invitation") }
             if menu { Icon(.chevronDown, size: 14).foregroundStyle(.fgSubtle) }
         }
         .foregroundStyle(leads ? .fgMuted : .fg)
         .padding(.horizontal, 10)
         .frame(height: 36)
-        .frame(maxWidth: 260, alignment: .leading)
-        .fixedSize(horizontal: true, vertical: false)
-        .contentShape(.capsule)
     }
+}
+
+extension EnvironmentValues {
+    /// A laptop's page in a small window: the bar says less, so that all of it stays there.
+    @Entry var isTight = false
+    /// The most a name of the path may take.
+    @Entry var pathRoom: CGFloat = 220
 }
 
 /// Between two names of the path.
@@ -127,6 +161,7 @@ struct PlaceWords: View {
     var floats = false
     let choose: (String) -> Void
     @Namespace private var space
+    @Environment(\.isTight) private var tight
 
     var body: some View {
         HStack(spacing: 0) {
@@ -138,7 +173,7 @@ struct PlaceWords: View {
                         .foregroundStyle(on ? .fg : .fgMuted)
                         .lineLimit(1)
                         .fixedSize()
-                        .padding(.horizontal, floats ? 10 : 12)
+                        .padding(.horizontal, floats ? 10 : tight ? 8 : 12)
                         .frame(height: floats ? 40 : 36)
                         .background {
                             if on {
@@ -152,6 +187,9 @@ struct PlaceWords: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("place-\(word.id)")
+                #if os(iOS)
+                .accessibilityShowsLargeContentViewer { Text(word.label) }
+                #endif
             }
         }
         .padding(floats ? 4 : 0)
@@ -174,6 +212,8 @@ struct Places {
     let choose: (String) -> Void
 
     init?(_ place: Place, route: Route, session: Session, model: InstallationModel) {
+        // A new project is begun at home, wherever one was.
+        let place = place.page == .newProject ? Place() : place
         guard place.page == nil else { return nil }
         if place.distance == 2, let id = place.project {
             let project = model.open(id), places: [ServicePlace]
@@ -207,8 +247,7 @@ struct Places {
             current = place.home.rawValue
             level = "home"
             choose = { id in
-                guard let to = HomePlace(rawValue: id) else { return }
-                route.go { $0.home = to; $0.server = nil; $0.pane = nil }
+                if let to = HomePlace(rawValue: id) { route.home(to) }
             }
         }
     }
@@ -244,6 +283,10 @@ struct BarActions: View {
             StateControl()
             AccountMenu()
         }
+        #if os(macOS)
+        // As far from the window's end as from its top.
+        .padding(.trailing, 6)
+        #endif
     }
 }
 
@@ -274,14 +317,19 @@ struct BarButton: View {
     }
 }
 
-/// The page fades out under the bar.
+/// The page fades out under the bar, whatever the system has above it.
 struct BarFade: View {
+    /// The bar lies over the page here, below what the system keeps clear.
+    var over: CGFloat = 0
+
     var body: some View {
-        LinearGradient(stops: [.init(color: Ink.bg.color(), location: 0.65), .init(color: Ink.bg.color().opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-            .frame(height: 80)
-            .frame(maxHeight: .infinity, alignment: .top)
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        GeometryReader { geo in
+            let bar = geo.safeAreaInsets.top + over, height = bar + (over > 0 ? 16 : 28)
+            LinearGradient(stops: [.init(color: Ink.bg.color(), location: max(0, bar - 4) / height), .init(color: Ink.bg.color().opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: height)
+                .ignoresSafeArea()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

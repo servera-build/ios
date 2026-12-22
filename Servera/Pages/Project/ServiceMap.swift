@@ -1,329 +1,210 @@
 import SwiftUI
 
-/// Where the map looks: the point on the screen where its world begins, and how large it is drawn.
-struct MapCamera: Equatable {
-    var offset: CGPoint = .zero
-    var scale: CGFloat = 1
-
-    func world(_ p: CGPoint) -> CGPoint { CGPoint(x: (p.x - offset.x) / scale, y: (p.y - offset.y) / scale) }
-
-    /// The same view at another scale, about a point of the screen that stays where it is.
-    func zoomed(to scale: CGFloat, about anchor: CGPoint) -> MapCamera {
-        let scale = min(max(scale, 0.25), 1.75)
-        let w = world(anchor)
-        return MapCamera(offset: CGPoint(x: anchor.x - w.x * scale, y: anchor.y - w.y * scale), scale: scale)
-    }
-
-    /// Everything, in the middle of what the bars leave free, never larger than life.
-    static func fitting(_ bounds: CGRect, in size: CGSize, clear room: EdgeInsets) -> MapCamera {
-        let side = size.width * 0.06
-        let free = CGRect(x: side, y: room.top, width: max(size.width - side * 2, 1), height: max(size.height - room.top - room.bottom, 1))
-        guard bounds.width > 0, bounds.height > 0 else { return MapCamera(offset: CGPoint(x: free.midX, y: free.midY)) }
-        let scale = min(max(min(free.width / bounds.width, free.height / bounds.height), 0.25), 1)
-        return MapCamera(offset: CGPoint(x: free.midX - bounds.midX * scale, y: free.midY - bounds.midY * scale), scale: scale)
-    }
-}
-
-/// Where the cards are right now: where the project has them, but for one held in the hand and those
-/// just let go.
-@MainActor
-@Observable
-final class MapCards {
-    fileprivate(set) var held: UUID?
-    fileprivate(set) var heldAt: CGPoint?
-    /// Let go, and not yet read back from the server.
-    fileprivate(set) var moved: [UUID: CGPoint] = [:]
-    fileprivate(set) var hovered: UUID?
-    @ObservationIgnored fileprivate var from: CGPoint?
-
-    func positions(_ items: [MapLayout.Item]) -> [UUID: CGPoint] {
-        var out = MapLayout.positions(items)
-        for (id, p) in moved where out[id] != nil { out[id] = p }
-        if let held, let heldAt { out[held] = heldAt }
-        return out
-    }
-}
-
 /// The project as a map (docs/design.md, "The map"): its services where they were put, and who uses
-/// whom. Dots, lines and cards are one world under one camera: drag to look around, pinch to come
-/// closer, and carry a card (hold it first, on a touch screen) to a new place.
+/// whom. Dots, lines and cards are one world under one eye (MapEye), moved by hand (MapHands) or by
+/// the keys. Pressing a card comes closer to it.
 struct ServiceMap: View {
     let project: ProjectModel
     let services: [CanvasService]
     /// What the bar and the pills cover.
     let room: EdgeInsets
+    let mayChange: Bool
     /// Counts up to show everything again.
     var refit = 0
-    @State private var cards = MapCards()
-    @State private var camera = MapCamera()
-    @State private var size: CGSize = .zero
-    /// Where the last fit put the camera: while it is still there, another size fits again.
-    @State private var fit: MapCamera?
-    @State private var pan: (camera: MapCamera, start: CGPoint)?
-    @State private var pinch: MapCamera?
-    @Environment(Route.self) private var route
-
-    var body: some View {
-        let world = worldBounds
-        Color.clear
-            .overlay(alignment: .topLeading) { MapDots(offset: camera.offset, scale: camera.scale).fill(.canvasDot).allowsHitTesting(false) }
-            .overlay(alignment: .topLeading) {
-                MapWorld(project: project, services: services, connections: project.connections, cards: cards, origin: world.origin, scale: camera.scale)
-                    .frame(width: world.width, height: world.height, alignment: .topLeading)
-                    .scaleEffect(camera.scale, anchor: .topLeading)
-                    .offset(x: camera.offset.x + world.minX * camera.scale, y: camera.offset.y + world.minY * camera.scale)
-            }
-            .contentShape(.rect)
-            .clipped()
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { new in
-                size = new
-                if new.width > 0, fit == nil || camera == fit { showAll(nil) }
-            }
-            .onChange(of: room) { if camera == fit { showAll(nil) } }
-            .onChange(of: refit) { showAll(.travel) }
-            .onChange(of: services.map(MapLayout.Item.init)) { settle() }
-            .simultaneousGesture(dragging)
-            .simultaneousGesture(pinching)
-            .onTapGesture(count: 2) { at in withAnimation(.panel) { camera = camera.zoomed(to: camera.scale * 1.6, about: at) } }
-            .sensoryFeedback(.impact(weight: .medium), trigger: cards.held) { _, now in now != nil }
-            .sensoryFeedback(.selection, trigger: cards.heldAt)
-            #if os(macOS)
-            // Two fingers or a wheel move the view; with ⌘ they come closer.
-            .background(MacScrollCatcher { event, point in scrolled(event, at: point); return true })
-            .overlay(alignment: .bottomLeading) { MapZoom(zoom: zoom) }
-            #endif
-            .onChange(of: route.mapLook) { if let look = route.mapLook { zoom(look.kind) } }
-    }
-
-    private var items: [MapLayout.Item] { services.map(MapLayout.Item.init) }
-
-    /// The part of the world the cards and their lines take, with room for one that is carried out.
-    private var worldBounds: CGRect {
-        MapLayout.bounds(MapLayout.boxes(items, at: MapLayout.positions(items)).values).insetBy(dx: -1200, dy: -1200)
-    }
-
-    private func showAll(_ animation: Animation?) {
-        guard size.width > 0 else { return }
-        let target = MapCamera.fitting(MapLayout.bounds(MapLayout.boxes(items, at: cards.positions(items)).values), in: size, clear: room)
-        fit = target
-        if let animation { withAnimation(animation) { camera = target } } else { camera = target }
-    }
-
-    /// Forgets where cards were let go once the server has them there, and fits a project that was
-    /// not moved about when a service came or went.
-    private func settle() {
-        for item in items { if let p = cards.moved[item.id], p == CGPoint(x: item.x, y: item.y) { cards.moved[item.id] = nil } }
-        for id in cards.moved.keys where !items.contains(where: { $0.id == id }) { cards.moved[id] = nil }
-        if camera == fit, cards.held == nil { showAll(.travel) }
-    }
-
-    // MARK: Hands
-
-    /// One finger, or the pointer held down, moves the view, and it glides on a little when let go.
-    private var dragging: some Gesture {
-        DragGesture(minimumDistance: 3)
-            .onChanged { value in
-                if pinch != nil || cards.held != nil { pan = nil; return }
-                if pan?.start != value.startLocation { pan = (camera, value.startLocation) }
-                guard let pan else { return }
-                camera.offset = CGPoint(x: pan.camera.offset.x + value.translation.width, y: pan.camera.offset.y + value.translation.height)
-            }
-            .onEnded { value in
-                defer { pan = nil }
-                guard pan != nil, pinch == nil else { return }
-                let v = value.velocity
-                guard hypot(v.width, v.height) > 200 else { return }
-                withAnimation(.timingCurve(0.2, 0.7, 0.3, 1, duration: 0.6)) {
-                    camera.offset.x += v.width * 0.18
-                    camera.offset.y += v.height * 0.18
-                }
-            }
-    }
-
-    private var pinching: some Gesture {
-        MagnifyGesture()
-            .onChanged { value in
-                if pinch == nil { pinch = camera; pan = nil }
-                guard let pinch else { return }
-                camera = pinch.zoomed(to: pinch.scale * value.magnification, about: value.startLocation)
-            }
-            .onEnded { _ in pinch = nil }
-    }
-
-    #if os(macOS)
-    private func scrolled(_ event: NSEvent, at point: CGPoint) {
-        if event.modifierFlags.contains(.command) {
-            let factor = exp(-event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 0.01 : 0.1))
-            camera = camera.zoomed(to: camera.scale * factor, about: point)
-        } else {
-            let step: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12
-            camera.offset.x += event.scrollingDeltaX * step
-            camera.offset.y += event.scrollingDeltaY * step
-        }
-    }
-
-    #endif
-
-    private func zoom(_ kind: Route.MapLook.Kind) {
-        let middle = CGPoint(x: size.width / 2, y: size.height / 2)
-        switch kind {
-        case .closer: withAnimation(.surface) { camera = camera.zoomed(to: camera.scale * 1.25, about: middle) }
-        case .farther: withAnimation(.surface) { camera = camera.zoomed(to: camera.scale / 1.25, about: middle) }
-        case .actual: withAnimation(.surface) { camera = camera.zoomed(to: 1, about: middle) }
-        case .all: showAll(.panel)
-        }
-    }
-}
-
-#if os(macOS)
-/// Zooming by hand, for a mouse without a wheel: it shows while the pointer is over the map.
-private struct MapZoom: View {
-    let zoom: (Route.MapLook.Kind) -> Void
-    @State private var near = false
-
-    var body: some View {
-        HStack(spacing: 0) {
-            IconButton(.minus, "Zoom Out", size: 16) { zoom(.farther) }
-            IconButton(.maximize, "Show Everything", size: 16) { zoom(.all) }
-            IconButton(.plus, "Zoom In", size: 16) { zoom(.closer) }
-        }
-        .padding(4)
-        .glass()
-        .padding(16)
-        .opacity(near ? 1 : 0)
-        .animation(.surface, value: near)
-        .background(MacHoverArea(inside: $near))
-    }
-}
-
-/// Whether the pointer is anywhere over the view's superview: the whole map, not only the control.
-private struct MacHoverArea: NSViewRepresentable {
-    @Binding var inside: Bool
-
-    func makeNSView(context: Context) -> Tracker { let view = Tracker(); view.changed = { inside = $0 }; return view }
-    func updateNSView(_ view: Tracker, context: Context) {}
-
-    final class Tracker: NSView {
-        var changed: (Bool) -> Void = { _ in }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard let content = window?.contentView else { return }
-            content.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-        }
-        override func mouseEntered(with event: NSEvent) { changed(true) }
-        override func mouseExited(with event: NSEvent) { changed(false) }
-    }
-}
-#endif
-
-/// The cards and the lines between them, in the world's own units. It does not know the camera, so
-/// looking around costs nothing here.
-private struct MapWorld: View {
-    let project: ProjectModel
-    let services: [CanvasService]
-    let connections: [Connection]
-    let cards: MapCards
-    let origin: CGPoint
-    let scale: CGFloat
+    @State private var eye: MapEye
+    @State private var cards: MapCards
+    @State private var hands: MapHands
+    @State private var moments = DeployMoments()
+    @State private var pulses: [UUID: [Double]] = [:]
+    @State private var origin: CGPoint = .zero
     @Environment(Route.self) private var route
     @Environment(Toasts.self) private var toasts
-    @State private var pulses: [UUID: [Double]] = [:]
+    @Environment(\.cardFrames) private var frames
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.scenePhase) private var phase
+
+    init(project: ProjectModel, services: [CanvasService], room: EdgeInsets, mayChange: Bool, refit: Int = 0) {
+        self.project = project
+        self.services = services
+        self.room = room
+        self.mayChange = mayChange
+        self.refit = refit
+        let eye = MapEye(), cards = MapCards()
+        _eye = State(initialValue: eye)
+        _cards = State(initialValue: cards)
+        _hands = State(initialValue: MapHands(eye: eye, cards: cards))
+    }
+
+    /// Nothing lies over the map.
+    private var watched: Bool { route.place.near == nil && route.place.page == nil }
 
     var body: some View {
-        let items = services.map(MapLayout.Item.init)
-        let boxes = MapLayout.boxes(items, at: cards.positions(items)).mapValues { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
-        let focus = cards.held ?? cards.hovered
         ZStack(alignment: .topLeading) {
-            ForEach(connections, id: \.self) { line in
-                if let from = boxes[line.from], let to = boxes[line.to] {
-                    MapLineView(from: from, to: to, lit: focus != nil && (line.from == focus || line.to == focus))
-                }
-            }
-            ForEach(services) { item in
-                if let box = boxes[item.id] {
-                    let held = cards.held == item.id
-                    ServiceCard(item: item, installation: project.installation, pulse: pulses[item.id],
-                                open: { route.open(service: item.id) }, openVolume: { route.open(volume: $0) })
-                        .scaleEffect(held ? 1.03 : 1)
-                        .shadow(color: .black.opacity(held ? 0.3 : 0), radius: 24, y: 14)
-                        .animation(.settle, value: held)
-                        .offset(x: box.minX, y: box.minY)
-                        .zIndex(held ? 2 : 1)
-                        .contextMenu { ServiceActionItems(project: project, item: item) }
-                        .onHover { inside in if inside { cards.hovered = item.id } else if cards.hovered == item.id { cards.hovered = nil } }
-                        .gesture(carrying(item.id, from: CGPoint(x: box.minX + origin.x, y: box.minY + origin.y)))
-                        .transition(.scale(scale: 0.92).combined(with: .opacity))
-                }
-            }
+            MapDots(eye: eye)
+            MapWorld(faces: faces, connections: project.connections, eye: eye, cards: cards, watched: watched, mayChange: mayChange, project: project, services: services)
+                .modifier(Looked(eye: eye))
+                .opacity(eye.ready ? 1 : 0)
         }
-        .animation(cards.held == nil ? .timingCurve(0.22, 1, 0.36, 1, duration: 0.52) : nil, value: boxes)
-        .task(id: project.environmentID) {
-            while !Task.isCancelled {
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .contentShape(.rect)
+        .clipped()
+        .modifier(MapHandling(hands: hands))
+        #if os(macOS)
+        .overlay(alignment: .bottomLeading) { if !services.isEmpty { MapZoom(zoom: look) } }
+        .background { if watched { MapKeys(cards: cards, walk: walk, step: step, open: openFocused, leave: { cards.focus(nil, loud: false) }) } }
+        #endif
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            read(over: 0)
+            eye.see(size, clear: room)
+        }
+        .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named(CardFrames.space)).origin } action: { origin = $0 }
+        .onChange(of: room) { eye.see(eye.size, clear: room) }
+        .onChange(of: refit) { read(over: 0.52); eye.showAll(over: 0.44) }
+        .onChange(of: services.map(MapLayout.Item.init)) { was, now in changed(from: was, to: now) }
+        .onChange(of: services.map { DeployKey($0) }, initial: true) { moments.read(services, seen: phase == .active) }
+        .onChange(of: phase) { moments.read(services, seen: phase == .active) }
+        .onChange(of: route.mapLook) { if let look = route.mapLook { self.look(look.kind) } }
+        .onChange(of: still, initial: true) { eye.still = still }
+        .onChange(of: mayChange, initial: true) { hands.mayMove = mayChange }
+        .onChange(of: route.place.near) { was, now in crossed(from: was, to: now) }
+        .onAppear(perform: connect)
+        .onDisappear { frames?.stopFinding(for: cards) }
+        // Behind an open page the map moves to its card, so going back always ends at one that is
+        // seen whole.
+        .task(id: route.place.near) {
+            guard let near = route.place.near, let box = box(near) else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled { eye.bring(box, over: 0) }
+        }
+        .task(id: PulseKey(environment: project.environmentID, watched: watched && phase != .background)) {
+            while watched, phase != .background, !Task.isCancelled {
                 await readPulses()
                 try? await Task.sleep(for: .seconds(30))
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Services")
     }
 
-    // MARK: Carrying a card
-
-    #if os(macOS)
-    /// The pointer moves a card at once; a click still opens it.
-    private func carrying(_ id: UUID, from: CGPoint) -> some Gesture {
-        DragGesture(minimumDistance: 4, coordinateSpace: .global)
-            .onChanged { carry(id, from: from, by: $0.translation) }
-            .onEnded { _ in letGo() }
+    private var faces: [CardFace] {
+        // The project's own: what is asked for a card later was handed over when the map appeared.
+        (project.services ?? services).map { CardFace($0, installation: project.installation, phase: moments.phase($0, seen: phase == .active), pulse: pulses[$0.id]) }
     }
-    #else
-    /// A short hold lifts a card, long enough that a drag over the map still moves the view.
-    private func carrying(_ id: UUID, from: CGPoint) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.2, maximumDistance: 6)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-            .onChanged { value in
-                switch value {
-                case .first(true): carry(id, from: from, by: .zero)
-                case .second(true, let drag): carry(id, from: from, by: drag?.translation ?? .zero)
-                default: break
+
+    // MARK: What the hands do
+
+    private func connect() {
+        hands.open = { id in
+            cards.last = id
+            route.open(service: id)
+        }
+        hands.openDisk = { id in
+            if let disk = project.item(id)?.volumes?.first?.id { route.open(volume: disk) }
+        }
+        hands.put = put
+        frames?.find(for: cards, place)
+    }
+
+    /// Where a card is, for the page that grows out of it.
+    private func place(_ card: AnyHashable) -> CardPlace? {
+        let seen = { (box: CGRect) in eye.camera.screen(box).offsetBy(dx: origin.x, dy: origin.y) }
+        let s = eye.camera.scale, corner = Corner.card * s, sizes = CardSizes(scale: s)
+        for face in faces {
+            guard let box = cards.box(face.id) else { continue }
+            if card == Near.service(face.id).card {
+                let quiet = AnyView(CardWords(face: face, sizes: sizes))
+                return CardPlace(rect: seen(CGRect(x: box.minX, y: box.minY, width: box.width, height: MapLayout.cardHeight)), top: corner, bottom: corner, face: quiet)
+            }
+            if let disk = face.disk, card == Near.volume(disk.id).card {
+                return CardPlace(rect: seen(CGRect(x: box.minX, y: box.minY + MapLayout.cardHeight, width: box.width, height: box.height - MapLayout.cardHeight)), top: 0, bottom: corner,
+                                 ink: .surface2, face: AnyView(DiskWords(disk: disk, sizes: sizes)))
+            }
+        }
+        return nil
+    }
+
+    private func box(_ near: Near) -> CGRect? {
+        switch near {
+        case .service(let id): cards.goal(id)
+        case .volume(let id): services.first { ($0.volumes ?? []).contains { $0.id == id } }.flatMap { cards.goal($0.id) }
+        }
+    }
+
+    /// Going back leaves the keys on the card that was open.
+    private func crossed(from was: Near?, to now: Near?) {
+        if case .service(let id) = now { cards.last = id }
+        let id = switch was {
+        case .service(let id): id
+        case .volume(let id): project.item(volume: id)?.id
+        case nil: nil as UUID?
+        }
+        guard now == nil, let id else { cards.focus(nil, loud: false); return }
+        #if os(macOS)
+        cards.focus(id, loud: NSApp.currentEvent.map { [.keyDown, .keyUp].contains($0.type) } ?? false)
+        #else
+        cards.focus(id, loud: false)
+        #endif
+    }
+
+    // MARK: From the server
+
+    private func read(over seconds: Double) {
+        cards.read(services.map(MapLayout.Item.init), over: still ? 0 : seconds)
+        eye.bounds = cards.bounds
+    }
+
+    /// Cards that were moved elsewhere glide to their places. One that was added is brought into view.
+    private func changed(from was: [MapLayout.Item], to now: [MapLayout.Item]) {
+        read(over: 0.52)
+        let new = Set(now.map(\.id)).subtracting(was.map(\.id))
+        if was.isEmpty { eye.showAll(over: 0); return }
+        if new.contains(where: { cards.goal($0).map { !eye.isSeen($0) } ?? false }) { eye.showAll(over: watched ? 0.44 : 0) }
+    }
+
+    private func put(_ saves: [UUID: CGPoint]) {
+        eye.bounds = cards.bounds
+        Task {
+            var lost: [UUID] = []
+            for (id, p) in saves {
+                do { try await project.client.patch("/services/\(id.uuidString)", body: ["canvasX": Double(p.x), "canvasY": Double(p.y)]) } catch {
+                    if lost.isEmpty { toasts.fail(error) }
+                    lost.append(id)
                 }
             }
-            .onEnded { _ in letGo() }
-    }
-    #endif
-
-    private func carry(_ id: UUID, from: CGPoint, by translation: CGSize) {
-        if cards.held != id {
-            cards.held = id
-            cards.from = from
-            cards.heldAt = from
+            await project.loadServices()
+            if !lost.isEmpty { cards.forget(lost); eye.bounds = cards.bounds }
         }
-        let start = cards.from ?? from, dot = MapLayout.dot
-        // Cards go from dot to dot, so they line up by themselves.
-        let to = CGPoint(x: ((start.x + translation.width / scale) / dot).rounded() * dot, y: ((start.y + translation.height / scale) / dot).rounded() * dot)
-        if to != cards.heldAt, translation != .zero { cards.heldAt = to }
     }
 
-    /// Lets the card go where it is and keeps it there. Cards that only the screen had spread out are
-    /// pinned where they are seen, so that they do not jump once the pile is broken up.
-    private func letGo() {
-        guard let held = cards.held else { return }
-        let items = services.map(MapLayout.Item.init)
-        let now = cards.positions(items)
-        cards.held = nil
-        cards.heldAt = nil
-        cards.from = nil
-        let saves = items.compactMap { item in now[item.id].flatMap { p in p == CGPoint(x: item.x, y: item.y) ? nil : (item.id, p) } }
-        guard now[held] != nil, !saves.isEmpty else { return }
-        for (id, p) in saves { cards.moved[id] = p }
-        Task {
-            do { for (id, p) in saves { try await project.move(id, to: p) } } catch {
-                cards.moved = [:]
-                toasts.fail(error)
-            }
+    private func look(_ kind: Route.MapLook.Kind) {
+        switch kind {
+        case .closer: eye.zoom(by: 1.25)
+        case .farther: eye.zoom(by: 1 / 1.25)
+        case .actual: eye.zoom(to: 1, about: CGPoint(x: eye.size.width / 2, y: eye.size.height / 2), over: 0.22)
+        case .all: eye.showAll(over: 0.28)
         }
+    }
+
+    // MARK: The keys
+
+    private func walk(_ way: MapLayout.Way) { go(cards.step(way)) }
+    private func step(_ back: Bool) { go(cards.step(back: back)) }
+
+    private func go(_ id: UUID?) {
+        guard let id else { return }
+        cards.focus(id, loud: true)
+        if let box = cards.goal(id) { eye.bring(box, over: 0.28) }
+    }
+
+    private func openFocused() -> Bool {
+        guard let id = cards.focused, cards.ringed else { return false }
+        hands.open(id)
+        return true
     }
 
     // MARK: The last hour
+
+    private struct PulseKey: Equatable { let environment: UUID?; let watched: Bool }
 
     private struct Series: Decodable, Sendable {
         struct Line: Decodable, Sendable { let id: String; let values: [Double?]? }
@@ -341,85 +222,341 @@ private struct MapWorld: View {
             let values = (line.values ?? []).dropLast().map { $0 ?? 0 }
             if values.count > 1, values.contains(where: { $0 > 0 }), let id = UUID(uuidString: line.id) { out[id] = values }
         }
-        pulses = out
+        if out != pulses { pulses = out }
     }
 }
 
-/// A service using another: a dashed line with right angles, ending in an arrow at the one it uses.
-/// It is quiet, and lit while the pointer is on a card it touches.
-private struct MapLineView: View {
-    let from: CGRect
-    let to: CGRect
-    let lit: Bool
+/// What the way of a deploy depends on.
+private struct DeployKey: Equatable {
+    let id: UUID
+    let doing: String?
+    let state: String
+    let next, now, failed: UUID?
+    let status: DeploymentStatus?
+
+    init(_ item: CanvasService) {
+        id = item.id
+        doing = item.condition.doing
+        state = item.condition.is
+        (next, now, failed, status) = (item.next?.id, item.deployment?.id, item.failed?.id, item.deployment?.status)
+    }
+}
+
+/// The world as the eye sees it. Only this follows every frame of a move: what stands in the world is
+/// not laid out again for it.
+struct Looked: ViewModifier {
+    let eye: MapEye
+    @Environment(\.displayScale) private var pixels
+
+    func body(content: Content) -> some View {
+        let camera = eye.camera, stretch = camera.scale / eye.drawn
+        // At rest it stands on whole pixels, so that its text is sharp.
+        let on = { (v: CGFloat) in stretch == 1 ? (v * pixels).rounded() / pixels : v }
+        content
+            .frame(width: 0, height: 0, alignment: .topLeading)
+            .scaleEffect(stretch, anchor: .topLeading)
+            .offset(x: on(camera.offset.x), y: on(camera.offset.y))
+    }
+}
+
+/// The dots cards stand on. They are for near: from afar the cards stand on nothing but the page.
+struct MapDots: View {
+    let eye: MapEye
+
+    var body: some View {
+        let camera = eye.camera, gap = MapLayout.dot * eye.drawn, stretch = camera.scale / eye.drawn
+        let first = { (v: CGFloat) in let r = v.truncatingRemainder(dividingBy: gap * stretch); return r > 0 ? r - gap * stretch : r }
+        let strength = min(max(2.5 * camera.scale - 1, 0), 1)
+        if strength > 0 {
+            Dots(gap: gap, radius: 0.75 * eye.drawn).fill(.canvasDot)
+                .padding(.trailing, -2 * gap - 90).padding(.bottom, -2 * gap - 90)
+                .scaleEffect(stretch, anchor: .topLeading)
+                .offset(x: first(camera.offset.x), y: first(camera.offset.y))
+                .opacity(strength)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private struct Dots: Shape {
+        let gap: CGFloat
+        let radius: CGFloat
+
+        func path(in rect: CGRect) -> Path {
+            Path { path in
+                for y in stride(from: 0, through: rect.height, by: gap) {
+                    for x in stride(from: 0, through: rect.width, by: gap) {
+                        path.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The cards and the lines between them, laid out at the size they are drawn.
+private struct MapWorld: View {
+    let faces: [CardFace]
+    let connections: [Connection]
+    let eye: MapEye
+    let cards: MapCards
+    let watched: Bool
+    let mayChange: Bool
+    let project: ProjectModel
+    let services: [CanvasService]
+    @Environment(\.cardFrames) private var frames
+    @Environment(\.zoomCards) private var zooms
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
+        let scale = eye.drawn, away = frames?.away ?? []
         ZStack(alignment: .topLeading) {
-            if lit, !still {
-                TimelineView(.animation) { time in
-                    line(phase: time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.8) / 0.8 * -10)
+            MapLines(connections: connections, cards: cards, scale: scale)
+            ForEach(faces, id: \.id) { face in
+                if let at = cards.places[face.id] {
+                    let held = cards.held == face.id
+                    ServiceCard(face: face, scale: scale, hovered: cards.hovered == face.id, pressed: cards.pressed == face.id, held: held,
+                                ringed: cards.ringed && cards.focused == face.id, away: away.contains(Near.service(face.id).card),
+                                diskAway: face.disk.map { away.contains(Near.volume($0.id).card) } ?? false, many: faces.count > 12, watched: watched,
+                                open: { disk in open(face, disk) })
+                        .equatable()
+                        .contextMenu {
+                            if let item = services.first(where: { $0.id == face.id }) {
+                                #if os(macOS)
+                                OpenInWindow(place: place(face.id))
+                                if mayChange { Divider() }
+                                #endif
+                                ServiceActionItems(project: project, item: item)
+                            }
+                        }
+                        .modifier(PhoneZoom(face: face, scale: scale, space: zooms))
+                        .onHover { inside in if inside { cards.hovered = face.id } else if cards.hovered == face.id { cards.hovered = nil } }
+                        .transition(still ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                        .offset(x: at.x * scale, y: at.y * scale)
+                        .zIndex(held ? 2 : 1)
                 }
-            } else {
-                line(phase: 0)
             }
-            MapArrow(from: from, to: to).fill(lit ? .fg : .edge)
         }
-        .zIndex(lit ? 0.5 : 0)
-        .animation(.surface, value: lit)
+        .animation(.settle, value: faces.map(\.id))
+    }
+
+    private func open(_ face: CardFace, _ disk: Bool) {
+        cards.last = face.id
+        if disk, let id = face.disk?.id { route.open(volume: id) } else { route.open(service: face.id) }
+    }
+
+    @Environment(Route.self) private var route
+
+    #if os(macOS)
+    private func place(_ id: UUID) -> Place {
+        var place = route.place
+        place.leaveService()
+        place.service = id
+        place.servicePlace = .overview
+        return place
+    }
+    #endif
+}
+
+/// On a phone the system's own zoom takes a card, or the disk under it, to its page.
+private struct PhoneZoom: ViewModifier {
+    let face: CardFace
+    let scale: CGFloat
+    let space: Namespace.ID?
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if let space {
+            content
+                .overlay(alignment: .topLeading) { source(Near.service(face.id).card, y: 0, height: MapLayout.cardHeight, space) { CardWords(face: face, sizes: CardSizes(scale: scale)).background(.surface) } }
+                .overlay(alignment: .topLeading) {
+                    if let disk = face.disk {
+                        source(Near.volume(disk.id).card, y: MapLayout.cardHeight, height: MapLayout.withVolume - MapLayout.cardHeight, space) { DiskWords(disk: disk, sizes: CardSizes(scale: scale)).background(.surface2) }
+                    }
+                }
+        } else { content }
+        #else
+        content
+        #endif
+    }
+
+    #if os(iOS)
+    /// It lies unseen on the card, so that the card itself is never taken off the map.
+    private func source(_ id: AnyHashable, y: CGFloat, height: CGFloat, _ space: Namespace.ID, @ViewBuilder words: () -> some View) -> some View {
+        words()
+            .frame(width: MapLayout.cardWidth * scale, height: height * scale)
+            .clipShape(.rect(cornerRadius: Corner.card * scale, style: .continuous))
+            .matchedTransitionSource(id: id, in: space) { $0.clipShape(.rect(cornerRadius: Corner.card * scale, style: .continuous)) }
+            .offset(y: y * scale)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+    #endif
+}
+
+/// Who uses whom: dashed lines with right angles, each ending in an arrow at the service it uses.
+/// They are quiet, and those of the card that is pointed at are lit and run.
+struct MapLines: View {
+    let connections: [Connection]
+    let cards: MapCards
+    let scale: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        let lit = cards.lit, z = min(1, scale)
+        let thick = max(1, 0.8 / z)
+        let boxes = Dictionary(uniqueKeysWithValues: cards.items.compactMap { item in cards.box(item.id).map { (item.id, $0) } })
+        let ways = connections.compactMap { line in boxes[line.from].flatMap { from in boxes[line.to].map { (line, MapLine(from: from, to: $0, gap: 4)) } } }
+        let touched = ways.filter { $0.0.from == lit || $0.0.to == lit }.map(\.1), quiet = ways.filter { $0.0.from != lit && $0.0.to != lit }.map(\.1)
+        ZStack(alignment: .topLeading) {
+            // One colour of its own rather than a see-through one: lines that run together stay as light as one.
+            if !quiet.isEmpty {
+                line(quiet, .quietLine, 1.25 * thick, thick, phase: 0)
+                arrows(quiet, .quietLine, thick)
+            }
+            if !touched.isEmpty {
+                if still {
+                    line(touched, .fg, 1.5 * thick, thick, phase: 0)
+                } else {
+                    TimelineView(.animation) { time in
+                        line(touched, .fg, 1.5 * thick, thick, phase: time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.8) / 0.8)
+                    }
+                }
+                arrows(touched, .fg, thick)
+            }
+        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func line(phase: CGFloat) -> some View {
-        MapPath(from: from, to: to).stroke(lit ? .fg : .edge, style: StrokeStyle(lineWidth: lit ? 1.5 : 1.25, dash: [5, 5], dashPhase: phase))
-    }
-}
-
-private typealias TwoRects = AnimatablePair<CGRect.AnimatableData, CGRect.AnimatableData>
-
-/// The line follows its cards while they glide.
-private struct MapPath: Shape {
-    var from: CGRect
-    var to: CGRect
-    var animatableData: AnimatablePair<CGRect.AnimatableData, CGRect.AnimatableData> {
-        get { AnimatablePair(from.animatableData, to.animatableData) }
-        set { from.animatableData = newValue.first; to.animatableData = newValue.second }
-    }
-    func path(in _: CGRect) -> Path { MapLine(from: from, to: to, gap: 4).path(radius: 12, short: MapLine.arrowLength) }
-}
-
-private struct MapArrow: Shape {
-    var from: CGRect
-    var to: CGRect
-    var animatableData: AnimatablePair<CGRect.AnimatableData, CGRect.AnimatableData> {
-        get { AnimatablePair(from.animatableData, to.animatableData) }
-        set { from.animatableData = newValue.first; to.animatableData = newValue.second }
-    }
-    func path(in _: CGRect) -> Path { MapLine(from: from, to: to, gap: 4).arrow() }
-}
-
-/// The dots cards stand on, drawn for the screen from the camera, so they move with the cards.
-private struct MapDots: Shape {
-    var offset: CGPoint
-    var scale: CGFloat
-
-    var animatableData: AnimatablePair<CGPoint.AnimatableData, CGFloat> {
-        get { AnimatablePair(offset.animatableData, scale) }
-        set { offset.animatableData = newValue.first; scale = newValue.second }
+    private func line(_ ways: [MapLine], _ ink: Ink, _ width: CGFloat, _ thick: CGFloat, phase: Double) -> some View {
+        let dash = 5 * thick * scale
+        return Drawn(ways, scale) { $0.path(radius: 12, short: MapLine.arrowLength, back: true) }
+            .stroke(ink, style: StrokeStyle(lineWidth: width * scale, dash: [dash, dash], dashPhase: phase * 2 * dash))
+            .modifier(Drawn.Place(ways, scale))
     }
 
-    func path(in rect: CGRect) -> Path {
-        var gap = MapLayout.dot * scale
-        // Far out, every other dot: the pattern stays a pattern instead of a grey wash.
-        while gap < 9 { gap *= 2 }
-        let radius = max(0.7 * scale, 0.5)
-        func first(_ v: CGFloat) -> CGFloat { let r = v.truncatingRemainder(dividingBy: gap); return r > 0 ? r - gap : r }
-        var path = Path()
-        for y in stride(from: first(offset.y), through: rect.height + gap, by: gap) {
-            for x in stride(from: first(offset.x), through: rect.width + gap, by: gap) {
-                path.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+    private func arrows(_ ways: [MapLine], _ ink: Ink, _ thick: CGFloat) -> some View {
+        Drawn(ways, scale) { $0.arrow(thick) }.fill(ink).modifier(Drawn.Place(ways, scale))
+    }
+
+    /// Paths in the world, as a shape as large as they are and in their place: what reaches beyond its
+    /// frame may be left out of the picture.
+    private struct Drawn: Shape {
+        let path: Path
+
+        init(_ ways: [MapLine], _ z: CGFloat, _ draw: (MapLine) -> Path) {
+            let at = Place.box(ways)
+            path = ways.reduce(into: Path()) { $0.addPath(draw($1)) }.applying(CGAffineTransform(scaleX: z, y: z).translatedBy(x: -at.minX, y: -at.minY))
+        }
+
+        func path(in _: CGRect) -> Path { path }
+
+        struct Place: ViewModifier {
+            let box: CGRect
+
+            init(_ ways: [MapLine], _ scale: CGFloat) { box = Self.box(ways).applying(CGAffineTransform(scaleX: scale, y: scale)) }
+
+            func body(content: Content) -> some View { content.frame(width: box.width, height: box.height).offset(x: box.minX, y: box.minY) }
+
+            nonisolated static func box(_ ways: [MapLine]) -> CGRect {
+                ways.reduce(CGRect.null) { $0.union(CGRect(origin: $1.from, size: .zero)).union(CGRect(origin: $1.to, size: .zero)) }.insetBy(dx: -20, dy: -20)
             }
         }
-        return path
     }
 }
+
+private extension ShapeStyle where Self == Ink {
+    /// 30% of the text on the page, as a colour of its own.
+    static var quietLine: Ink { Ink(Pair(Shade(0xB3B3B3), Shade(0x4C4C4D))) }
+}
+
+#if os(macOS)
+/// Arrows go from card to card by where they stand, Tab as they are read; Return or Space comes
+/// closer to the one the keys are on. Escape is the window's own (MacWindowParts).
+struct MapKeys: View {
+    let cards: MapCards
+    let walk: (MapLayout.Way) -> Void
+    let step: (Bool) -> Void
+    /// Opens the card the keys are on, if they are on one.
+    let open: () -> Bool
+    let leave: () -> Void
+
+    var body: some View {
+        ZStack {
+            key(123, []) { walk(.left) }
+            key(124, []) { walk(.right) }
+            key(126, []) { walk(.up) }
+            key(125, []) { walk(.down) }
+            // From the last card, or back from the first, Tab goes on through the window.
+            if cards.step(back: false) != nil { key(48, []) { step(false) } }
+            if cards.step(back: true) != nil { key(48, .shift) { step(true) } }
+            key(36, []) { _ = open() }
+            key(76, []) { _ = open() }
+            key(49, []) { _ = open() }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func key(_ code: UInt16, _ modifiers: NSEvent.ModifierFlags, _ action: @escaping () -> Void) -> some View {
+        Color.clear.macKey(code, modifiers: modifiers, action: action)
+    }
+}
+
+/// Zooming by hand, for a mouse without a wheel: it shows while the pointer is over the map.
+private struct MapZoom: View {
+    let zoom: (Route.MapLook.Kind) -> Void
+    @State private var near = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            IconButton(.minus, "Zoom Out", size: 16) { zoom(.farther) }
+            IconButton(.maximize, "Show Everything", size: 16) { zoom(.all) }
+            IconButton(.plus, "Zoom In", size: 16) { zoom(.closer) }
+        }
+        .padding(4)
+        .glass()
+        // As high as the pill of what waits for a deploy, and on its line.
+        .padding(24)
+        .opacity(near ? 1 : 0)
+        .allowsHitTesting(near)
+        .animation(.surface, value: near)
+        .background(MacHoverArea(inside: $near))
+        #if DEBUG
+        .onAppear { if UserDefaults.standard.string(forKey: "show") == "zoom" { near = true } }
+        #endif
+    }
+}
+
+/// Whether the pointer is anywhere over the view's superview: the whole map, not only the control.
+private struct MacHoverArea: NSViewRepresentable {
+    @Binding var inside: Bool
+
+    func makeNSView(context: Context) -> Tracker { let view = Tracker(); view.changed = { inside = $0 }; return view }
+    func updateNSView(_ view: Tracker, context: Context) {}
+
+    final class Tracker: NSView {
+        var changed: (Bool) -> Void = { _ in }
+        private weak var watching: NSView?
+        private var area: NSTrackingArea?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, let content = window.contentView else { return }
+            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+            content.addTrackingArea(area)
+            (watching, self.area) = (content, area)
+            // It may lie there already, and enters nothing then.
+            if window.isKeyWindow, content.bounds.contains(content.convert(window.mouseLocationOutsideOfEventStream, from: nil)) { Task { changed(true) } }
+        }
+        /// A tracking area does not hold its owner, so it goes before this does.
+        override func viewWillMove(toWindow next: NSWindow?) {
+            super.viewWillMove(toWindow: next)
+            if let area { watching?.removeTrackingArea(area) }
+            area = nil
+        }
+        override func mouseEntered(with event: NSEvent) { changed(true) }
+        override func mouseExited(with event: NSEvent) { changed(false) }
+    }
+}
+#endif

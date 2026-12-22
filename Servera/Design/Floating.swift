@@ -5,19 +5,24 @@ import SwiftUI
 /// A dialog's content: its title, what it asks for, and its actions at the end, the main one on the
 /// right. On a phone it is a sheet as tall as what is in it, its main action under the thumb.
 struct DialogFrame<Content: View, Footer: View>: View {
+    /// It went well: a check is drawn beside its title.
+    private var isDone = false
     let title: String
     var text: String?
     /// Something went wrong, and the question is about going on anyway.
     var warning = false
+    /// Off for what is shown once: it ends with its own button only.
+    var closes = true
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
     @Environment(\.dismiss) private var dismiss
     @Environment(\.interactiveDismissOff) private var locked
 
-    init(_ title: String, text: String? = nil, warning: Bool = false, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+    init(_ title: String, text: String? = nil, warning: Bool = false, closes: Bool = true, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
         self.title = title
         self.text = text
         self.warning = warning
+        self.closes = closes
         self.content = content()
         self.footer = footer()
     }
@@ -28,25 +33,38 @@ struct DialogFrame<Content: View, Footer: View>: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         if warning { Icon(.triangleAlert).foregroundStyle(.danger) }
+                        if isDone { DrawnCheck(size: 20).foregroundStyle(.success) }
                         Text(title).type(.title, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                     }
                     if let text { Text(text).type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 0)
-                IconButton(.x, "Close", size: 20) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(locked)
-                    .padding(.top, -6)
-                    .padding(.trailing, -8)
+                if closes {
+                    IconButton(.x, "Close", size: 20) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(locked)
+                        .padding(.top, -6)
+                        .padding(.trailing, -8)
+                }
             }
-            .padding(.bottom, Content.self == EmptyView.self ? 0 : 20)
-            content
+            // Some have nothing to show between the question and its buttons, or not yet.
+            Group(subviews: content) { parts in
+                if !parts.isEmpty { VStack(alignment: .leading, spacing: 0) { parts }.padding(.top, 20) }
+            }
             if Footer.self != EmptyView.self {
                 DialogActions { footer }.padding(.top, 24)
             }
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension DialogFrame {
+    func done() -> Self {
+        var frame = self
+        frame.isDone = true
+        return frame
     }
 }
 
@@ -104,6 +122,7 @@ private struct DialogSurface: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         content
+            .modifier(ReturnPresses())
             .frame(width: size.rawValue)
             .frame(maxHeight: 760)
             .fixedSize(horizontal: false, vertical: true)
@@ -113,6 +132,7 @@ private struct DialogSurface: ViewModifier {
         #else
         ScrollView {
             content
+                .modifier(ReturnPresses())
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -185,6 +205,8 @@ struct QuestionFrame: View {
     var typing: String?
     let perform: () async throws -> Void
     @State private var typed = ""
+    /// Why it could not be done, said where it was asked.
+    @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
 
     init(_ title: String, warning: Bool = false, text: String? = nil, details: String? = nil, action: String, danger: Bool = true, typing: String? = nil,
@@ -203,13 +225,30 @@ struct QuestionFrame: View {
         DialogFrame(title, text: text, warning: warning) {
             if let details { CodeBlock(details, copies: details) }
             if let typing {
-                FormField("Type \(typing) to confirm") { Field("Name", text: $typed, mono: true, focusesFirst: true) }
+                FormField("Type \(typing) to confirm") { Field("Name", text: $typed, mono: true, focusesFirst: true) }.padding(.top, details == nil ? 0 : 16)
+            }
+            if let failure {
+                Text(failure).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    .padding(.top, details == nil && typing == nil ? 0 : 16)
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton(action, danger ? .danger : .primary, action: perform)
+            WorkButton(action, danger ? .danger : .primary, action: work)
                 .dialogButton()
                 .disabled(typing != nil && typed != typing)
+                // Return answers, except where something would be gone.
+                .keyboardShortcut(danger ? nil : .defaultAction)
+        }
+    }
+}
+
+private extension QuestionFrame {
+    func work() async throws {
+        withAnimation(.panel) { failure = nil }
+        do { try await perform() } catch {
+            guard !(error is CancellationError) else { throw error }
+            withAnimation(.panel) { failure = error.localizedDescription }
+            throw CancellationError()
         }
     }
 }
@@ -234,16 +273,21 @@ struct FloatLayer<Content: View>: View {
     var alignment: Alignment = .top
     /// How far from the edges it floats.
     var inset = EdgeInsets()
+    /// The page behind it steps back, for what is all one does until it is gone.
+    var dims = false
     let close: () -> Void
     @ViewBuilder var content: Content
 
     var body: some View {
         ZStack(alignment: alignment) {
-            Color.black.opacity(0.001).contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true)
+            Rectangle().fill(dims ? AnyShapeStyle(.overlay) : AnyShapeStyle(.black.opacity(0.001))).ignoresSafeArea()
+                .contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true)
             content
                 .clipShape(.rect(cornerRadius: Corner.panel, style: .continuous))
                 .background { RoundedRectangle(cornerRadius: Corner.panel, style: .continuous).fill(.surface).depth(.float, radius: Corner.panel) }
                 .onOver()
+                // Leaving, it fades as one: its shadow does not show through it.
+                .compositingGroup()
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
                 .padding(inset)
@@ -278,12 +322,22 @@ final class Toasts {
     }
 
     private(set) var notes: [Note] = []
+    /// Pills that float at the foot of a page: toasts show above them where they would cover one.
+    private var pills: Set<UUID> = []
+    var above: CGFloat { pills.isEmpty ? 0 : 56 }
 
-    func show(_ text: String, tone: Tone = .success, action: String? = nil, perform: (() -> Void)? = nil) {
+    func pill(_ id: UUID, shows: Bool) {
+        if shows { pills.insert(id) } else if pills.contains(id) { pills.remove(id) }
+    }
+
+    func show(_ text: String, tone: Tone = .success, stays: Bool = false, action: String? = nil, perform: (() -> Void)? = nil) {
         let note = Note(text: text, tone: tone, actionTitle: action, action: perform)
-        withAnimation(.panel) { notes = Array((notes + [note]).suffix(3)) }
+        // In an update of its own: with one that closes a dialog and turns the page, it would never appear.
+        Task { withAnimation(.panel) { notes = Array((notes + [note]).suffix(3)) } }
+        // An error stays until it is read, and so does what `stays`.
+        guard tone != .danger, !stays else { return }
         Task {
-            try? await Task.sleep(for: .seconds(action == nil ? 3.5 : 7))
+            try? await Task.sleep(for: .seconds(action == nil && tone != .danger ? 3.5 : 10))
             remove(note.id)
         }
     }
@@ -294,15 +348,17 @@ final class Toasts {
     func remove(_ id: UUID) { withAnimation(.leave) { notes.removeAll { $0.id == id } } }
 }
 
-/// Where toasts show: over the foot of the window, in the middle.
+/// Where toasts show: at the foot, on a wide window in its right corner, as the dashboard has them.
 struct ToastLayer: ViewModifier {
+    var corner = false
+    @State private var width: CGFloat = 0
     @Environment(Toasts.self) private var toasts: Toasts?
     @Environment(\.foot) private var foot
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .bottom) {
+        content.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }.overlay(alignment: corner ? .bottomTrailing : .bottom) {
             if let toasts {
-                VStack(spacing: 8) {
+                VStack(alignment: corner ? .trailing : .center, spacing: 8) {
                     ForEach(toasts.notes) { note in
                         HStack(spacing: 10) {
                             switch note.tone {
@@ -315,8 +371,10 @@ struct ToastLayer: ViewModifier {
                                 Button(title) { note.action?(); toasts.remove(note.id) }
                                     .buttonStyle(.plain).type(.body, .semibold).foregroundStyle(.fg).padding(.leading, 6)
                             }
+                            if note.tone == .danger { IconButton(.x, "Dismiss", size: 16) { toasts.remove(note.id) }.padding(.vertical, -10) }
                         }
-                        .padding(.horizontal, 18)
+                        .padding(.leading, 18)
+                        .padding(.trailing, note.tone == .danger ? 8 : 18)
                         .padding(.vertical, 12)
                         .background { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.surface).depth(.float, radius: 22) }
                         .onOver()
@@ -326,9 +384,10 @@ struct ToastLayer: ViewModifier {
                         .accessibilityAddTraits(.updatesFrequently)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, max(20, foot + 12))
-                .frame(maxWidth: 520)
+                .padding(.horizontal, corner ? 24 : 16)
+                .padding(.bottom, max(corner ? 24 : 20, foot + 12) + (corner && width > 1024 ? 0 : toasts.above))
+                .frame(maxWidth: 520, alignment: corner ? .trailing : .center)
+                .animation(.panel, value: toasts.above)
             }
         }
     }

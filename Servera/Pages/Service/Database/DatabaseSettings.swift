@@ -238,40 +238,12 @@ extension CanvasService {
     var waiting: String { "\(pending) \(config?.source?.image ?? "") \(next?.id.uuidString ?? "")" }
 }
 
-/// On a phone its owner is asked first (ADR 0075). A no leaves everything as it is.
+/// On a phone its owner is asked first (ADR 0075), after the dialog that said what follows. A no leaves
+/// everything as it is.
 func owner(_ reason: String) async throws {
     #if os(iOS)
-    guard await OwnerCheck.confirm(reason) else { throw CancellationError() }
+    guard await OwnerCheck.confirm(reason, asked: true) else { throw CancellationError() }
     #endif
-}
-
-/// What is about to happen, in order. While it does, the steps behind are ticked and `busy` says that
-/// the next one is under way.
-struct NumberedSteps: View {
-    let steps: [String]
-    var done = 0
-    var busy = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                HStack(alignment: .top, spacing: 12) {
-                    Group {
-                        if index < done { DrawnCheck(size: 12).foregroundStyle(.success) }
-                        else if busy, index == done { Spinner(size: 12) }
-                        else { Text("\(index + 1)").type(.caption, .medium).monospacedDigit().foregroundStyle(.fg) }
-                    }
-                    .frame(width: 20, height: 20)
-                    .background(.surface2, in: .circle)
-                    .accessibilityHidden(true)
-                    Text(step).type(.body).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLabel(index < done ? "Done: \(step)" : step)
-                }
-            }
-        }
-        .animation(.surface, value: done)
-    }
 }
 
 /// Why something in a dialog did not work.

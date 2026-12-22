@@ -10,14 +10,23 @@ import UserNotifications
 /// - `-at`, `-show`: see DebugStart.
 /// - `-macQuiet YES` keeps the app out of the Dock and its windows behind everything, awake and drawn
 ///   as if in front, for pictures while someone works on this Mac.
+/// - `-macMenu YES` shows the menu bar's menu alone, in a window.
 /// - `-openLink servera://open?…` opens a place, as a notification would.
 /// - `-macAppearance dark|light` sets the app's appearance.
 /// - `-macSize 900x600` sets the main window's size.
 /// - `-macStore <name>` keeps a list of installations of its own; `-macIgnoreMouse YES` lets the
 ///   real pointer pass, so captures show no hover.
-/// - `-macDropFixture static|node|mono|compose|prisma|php|git|photos` drops a folder written in the app's container
+/// - `-macDropFixture static|node|mono|compose|images|prisma|php|git|photos` drops a folder written in the app's container
 ///   on the projects page, as if from Finder (MacFolderDrop); `-macDropSimulate YES` makes the
-///   pointer drag a folder while it is over the page, to look at the liquid without Finder.
+///   pointer drag a folder while it is over the page, to look at the liquid without Finder, and
+///   `-macDropPath "1000,300;720,830"` drags one along points and lets go, with nobody's pointer
+///   (`-macDropWhat node` for another of the folders).
+/// - `-macSetup "step,percent"` holds the entrance in one state (MacFirstRun): `welcome`, `signin`, `signin-here`,
+///   `code`, `recovery`, `locked`, `account`, `allow`, `starting`, `off`, `removing`, `download,42`, `start,12`,
+///   `install,37` (seconds), `owner`, `stopped`, `stopped-install`, `ready`; and over an installation `drop`,
+///   `dragging`, `over`, `building`, `live`, `failed`. `moving` after it lets the field breathe, `reduced`
+///   shows it as with Reduce Motion (alone: with nothing held); `play` walks through all of it. `-macSetupDrop static|node` lets a
+///   folder named `try-entrance` go onto `drop`: a real deploy.
 /// - `-macDeliveredNotifications YES` logs the notifications Notification Center holds for the app
 ///   (title and text, public), to check what the notification extension made of them.
 @MainActor
@@ -33,6 +42,7 @@ enum MacDebug {
 
     static func launched(model: AppModel) {
         if quiet { MacQuiet.start() }
+        if UserDefaults.standard.bool(forKey: "macMenu") { MacStatusMenu.picture(model) }
         if let appearance = UserDefaults.standard.string(forKey: "macAppearance") {
             NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
         }
@@ -105,6 +115,9 @@ enum MacQuiet {
         swap(NSWindow.self, #selector(getter: NSWindow.isMainWindow), #selector(getter: NSWindow.quietIsMain))
         swap(NSWindow.self, #selector(NSWindow.makeKeyAndOrderFront(_:)), #selector(NSWindow.quietFront(_:)))
         swap(NSApplication.self, #selector(getter: NSApplication.isActive), #selector(getter: NSApplication.quietIsActive))
+        if let one = class_getClassMethod(NSPasteboard.self, #selector(getter: NSPasteboard.general)), let other = class_getClassMethod(NSPasteboard.self, #selector(NSPasteboard.ownBoard)) {
+            method_exchangeImplementations(one, other)
+        }
         Task {
             while true {
                 for window in NSApp.windows where window.isVisible && window.frame.width > 300 && window.sheetParent == nil && window.parent == nil {
@@ -128,12 +141,18 @@ private extension NSWindow {
     @objc func quietFront(_ sender: Any?) { orderBack(sender) }
 }
 
+nonisolated(unsafe) private let ownPasteboard = NSPasteboard(name: .init("build.servera.look.variables.board"))
+private extension NSPasteboard {
+    @objc class func ownBoard() -> NSPasteboard { ownPasteboard }
+}
+
 private extension NSApplication {
     @objc dynamic var quietIsActive: Bool { true }
 }
 
 /// Drives the front window with synthetic events, as a person would, for checks without a pointer:
 /// `-macDrive "wait:3;drag:400,300,600,420;scroll:500,400,0,-120;key:cmd+k;click:300,200;type:abc"`.
+/// `menu:400,300,Rename…` opens the menu there and picks that item, `rightmenu:` the one of a right click.
 /// Points are in the window's content, from its top left, in points. Events go through
 /// `NSApp.sendEvent`, so they reach gestures, menus and event monitors as real ones do.
 @MainActor
@@ -150,6 +169,9 @@ enum MacDriver {
                 try? await Task.sleep(for: .seconds(numbers.first ?? 1))
                 if !MacDebug.quiet { window?.makeKeyAndOrderFront(nil) }
             case "click" where numbers.count >= 2: await click(CGPoint(x: numbers[0], y: numbers[1]))
+            case "menu" where numbers.count >= 2: await menu(at: CGPoint(x: numbers[0], y: numbers[1]), pick: args.split(separator: ",").dropFirst(2).joined(separator: ","))
+            case "rightmenu" where numbers.count >= 2:
+                contextMenu(at: CGPoint(x: numbers[0], y: numbers[1]), pick: args.split(separator: ",").dropFirst(2).joined(separator: ","))
             case "hidclick" where numbers.count >= 2:
                 if let window {
                     let screen = window.convertPoint(toScreen: windowPoint(CGPoint(x: numbers[0], y: numbers[1]), in: window))
@@ -173,6 +195,9 @@ enum MacDriver {
                 await drag(from: CGPoint(x: numbers[0], y: numbers[1]), to: CGPoint(x: numbers[2], y: numbers[3]))
             case "scroll" where numbers.count >= 4:
                 scroll(at: CGPoint(x: numbers[0], y: numbers[1]), dx: numbers[2], dy: numbers[3], command: numbers.count > 4 && numbers[4] == 1)
+            case "board":
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(args.replacingOccurrences(of: "\\n", with: "\n"), forType: .string)
             case "key": key(args)
             case "hidscroll" where numbers.count >= 3:
                 // A real scroll at a point: the pointer goes there, then the wheel turns.
@@ -202,8 +227,9 @@ enum MacDriver {
 
     /// The main window: points are given in its content, whatever sheet is in front of it.
     private static var window: NSWindow? {
-        let key = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
-        return key?.sheetParent ?? key
+        // Not the system's own little panels, such as the one that offers a password.
+        let key = [NSApp.keyWindow, NSApp.mainWindow].compactMap(\.self).first { $0.frame.height > 160 } ?? NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
+        return sequence(first: key, next: { $0?.sheetParent }).compactMap { $0 }.last
     }
 
     /// A point from the content's top left to the window's own coordinates.
@@ -216,7 +242,7 @@ enum MacDriver {
         // The app's window on top at that point takes it: a sheet over the main window, say.
         let screen = window.convertPoint(toScreen: windowPoint(p, in: window))
         let target = NSApp.orderedWindows.first { $0.isVisible && $0.frame.contains(screen) && !$0.ignoresMouseEvents }
-            ?? NSApp.windows.first { $0.isSheet && $0.isVisible && $0.frame.contains(screen) } ?? window
+            ?? NSApp.windows.first { $0.isSheet && $0.isVisible && $0.attachedSheet == nil && $0.frame.contains(screen) } ?? window
         guard let event = NSEvent.mouseEvent(with: type, location: target.convertPoint(fromScreen: screen), modifierFlags: [],
                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber,
                                              context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
@@ -229,6 +255,37 @@ enum MacDriver {
         mouse(.leftMouseDown, p, in: window)
         try? await Task.sleep(for: .milliseconds(60))
         mouse(.leftMouseUp, p, in: window)
+    }
+
+    /// Opens the menu at a point and picks the item with that title. A menu runs a loop of its own, so its opening is waited for before the click.
+    static func menu(at p: CGPoint, pick title: String) async {
+        let opened = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
+            nonisolated(unsafe) let menu = note.object as? NSMenu
+            RunLoop.main.perform(inModes: [.common, .eventTracking]) {
+                MainActor.assumeIsolated {
+                    guard let menu, let item = menu.items.first(where: { $0.title == title }) else { return NSLog("macDrive: no item \(title)") }
+                    menu.cancelTracking()
+                    menu.performActionForItem(at: menu.index(of: item))
+                }
+            }
+        }
+        await click(p)
+        NotificationCenter.default.removeObserver(opened)
+    }
+
+    /// The menu of a right click there, asked for and used without being shown.
+    static func contextMenu(at p: CGPoint, pick title: String) {
+        guard let window, let content = window.contentView,
+              let event = NSEvent.mouseEvent(with: .rightMouseDown, location: windowPoint(p, in: window), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        else { return }
+        var view = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow), menu: NSMenu?
+        while menu == nil, let now = view { menu = now.menu(for: event); view = now.superview }
+        guard let menu else { return NSLog("macDrive: no menu") }
+        menu.update()
+        NSLog("macDrive: menu \(menu.items.map { $0.isEnabled ? $0.title : "(\($0.title))" })")
+        guard let item = menu.items.first(where: { $0.title == title }) else { return }
+        menu.performActionForItem(at: menu.index(of: item))
     }
 
     static func drag(from a: CGPoint, to b: CGPoint) async {
@@ -262,7 +319,7 @@ enum MacDriver {
     /// "cmd+k", "escape", "return", "a"…
     static func key(_ text: String) {
         // Keys go where the person types: a sheet, when one is in front.
-        guard let window = NSApp.keyWindow ?? window else { return }
+        guard let window = NSApp.keyWindow.flatMap({ $0.frame.height > 160 ? $0 : nil }) ?? window else { return }
         var flags: NSEvent.ModifierFlags = []
         var name = text
         let prefixes: [(String, NSEvent.ModifierFlags)] = [("cmd+", .command), ("shift+", .shift), ("opt+", .option), ("ctrl+", .control)]
@@ -271,7 +328,8 @@ enum MacDriver {
             name.removeFirst(prefix.count)
         }
         let special: [String: (String, UInt16)] = ["escape": ("\u{1b}", 53), "esc": ("\u{1b}", 53), "return": ("\r", 36), "down": ("\u{F701}", 125),
-                                                   "up": ("\u{F700}", 126), "tab": ("\t", 48),
+                                                   "up": ("\u{F700}", 126), "tab": ("\t", 48), "delete": ("\u{7f}", 51),
+                                                   "pageup": ("\u{F72C}", 116), "pagedown": ("\u{F72D}", 121),
                                                    "left": ("\u{F702}", 123), "right": ("\u{F703}", 124)]
         // US key codes: menus match a shortcut by its key.
         let codes: [Character: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
@@ -280,6 +338,11 @@ enum MacDriver {
                                           "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45,
                                           "m": 46, ".": 47, " ": 49, "/": 44, ",": 43, "+": 24]
         let (characters, code) = special[name] ?? (name, name.first.flatMap { codes[Character($0.lowercased())] } ?? 0)
+        // A shortcut comes as the keyboard would send it: menus tell ⌘N and ⇧⌘N apart by the layout.
+        if flags.contains(.command), let press = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) {
+            press.flags = CGEventFlags(rawValue: UInt64(flags.rawValue))
+            if let event = NSEvent(cgEvent: press) { return NSApp.postEvent(event, atStart: false) }
+        }
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,

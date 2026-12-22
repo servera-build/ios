@@ -98,7 +98,7 @@ enum DocumentTable {
     /// A text from a form as a value of the field's type, in the shell's notation.
     private static func literal(_ text: String, _ type: String) -> String {
         if numbers.contains(type) || type == "mixed" {
-            if text.has(#"^-?\d+$"#), Int64(text).map({ abs($0) > 9_007_199_254_740_991 }) ?? true { return "NumberLong(\"\(text)\")" }
+            if text.has(#"^-?\d+$"#), Int64(text).map({ $0.magnitude > 9_007_199_254_740_991 }) ?? true { return "NumberLong(\"\(text)\")" }
             if text.has(#"^-?(\d+|\d*\.\d+)$"#) { return text }
         }
         if type == "bool", text == "true" || text == "false" { return text }

@@ -23,7 +23,7 @@ struct MacCommands: Commands {
         }
         CommandGroup(replacing: .newItem) {
             Button("Add…") { route?.add() }.keyboardShortcut("n")
-            Button("New Project…") { route?.show(.newProject) }.keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("New Project") { route?.show(.newProject) }.keyboardShortcut("n", modifiers: [.command, .shift])
             Button("New Window") { openWindow(id: "main") }.keyboardShortcut("n", modifiers: [.command, .option])
             Divider()
             Button("Open Link…") { front?.openLink() }.keyboardShortcut("o", modifiers: [.command, .shift])
@@ -43,7 +43,7 @@ struct MacCommands: Commands {
                 Button("Show Everything") { route?.look(.all) }.keyboardShortcut("0", modifiers: [.command, .shift])
                 Divider()
             }
-            Button("Refresh") { if let front { Task { await front.model?.load(); await front.model?.loadNeeds() } } }
+            Button("Refresh", action: refresh)
                 .keyboardShortcut("r", modifiers: [.command, .shift])
             Divider()
         }
@@ -73,8 +73,19 @@ struct MacCommands: Commands {
             Button("Keyboard Shortcuts") { route?.showingShortcuts = true }.keyboardShortcut("/")
             Divider()
             Link("Servera Documentation", destination: URL(string: "https://servera.build/docs")!)
-            Link("Help & Support", destination: AppLinks.support)
+            Link("Help and Support", destination: AppLinks.support)
             Link("Privacy Policy", destination: AppLinks.privacy)
+        }
+    }
+
+    private func refresh() {
+        guard let model = front?.model else { return }
+        let project = route?.place.project.map(model.open)
+        Task {
+            async let projects: Void = model.load()
+            async let needs: Void = model.loadNeeds()
+            async let open: Void? = project?.load()
+            _ = await (projects, needs, open)
         }
     }
 
@@ -93,20 +104,33 @@ struct MacCommands: Commands {
 
 /// The keys, in the window (Help › Keyboard Shortcuts).
 struct ShortcutsDialog: View {
-    @Environment(\.dismiss) private var dismiss
-
-    private let keys: [(String, String)] = [
-        ("Search", "⌘K"), ("Add", "⌘N"), ("New project", "⇧⌘N"), ("The words in the bar", "⌘1 – ⌘9"), ("One step back", "Esc"), ("Back and forward", "⌘[  ⌘]"),
-        ("Zoom the map", "⌘+  ⌘−"), ("Show the whole map", "⇧⌘0"), ("Deploy the changes", "⇧↵"), ("Redeploy the open service", "⌘R"), ("New window", "⌥⌘N"), ("Open a link", "⇧⌘O"),
+    private let keys: [(does: String, keys: [String])] = [
+        ("Search", ["⌘", "K"]), ("Add", ["⌘", "N"]), ("New project", ["⇧", "⌘", "N"]),
+        ("Go to a place in the bar", ["⌘", "1–9"]), ("Step back", ["Esc"]),
+        ("Zoom the map", ["⌘", "+ −"]), ("Show everything on the map", ["⇧", "⌘", "0"]),
+        ("Deploy changes", ["⇧", "↩"]), ("Filter logs or variables", ["/"]), ("Run a query", ["⌘", "↩"]),
+        ("Show these shortcuts", ["⌘", "/"]),
     ]
 
     var body: some View {
         DialogFrame("Keyboard Shortcuts") {
-            Pane {
-                ForEach(keys, id: \.0) { name, key in Row(name, value: key) }
+            VStack(spacing: 0) {
+                ForEach(keys, id: \.does) { line in
+                    HStack(spacing: 4) {
+                        Text(line.does).type(.body).foregroundStyle(.fg)
+                        Spacer(minLength: 16)
+                        ForEach(line.keys, id: \.self) { key in
+                            Text(key).type(.caption, .medium).foregroundStyle(.fgMuted)
+                                .padding(.horizontal, 6)
+                                .frame(minWidth: 24, minHeight: 24)
+                                .background(.surface2, in: .rect(cornerRadius: 6, style: .continuous))
+                        }
+                    }
+                    .frame(height: 36)
+                    .accessibilityElement(children: .combine)
+                }
             }
-        } footer: {
-            Button("Done") { dismiss() }.buttonStyle(.pill(.primary)).keyboardShortcut(.defaultAction)
+            .padding(.vertical, -4)
         }
     }
 }

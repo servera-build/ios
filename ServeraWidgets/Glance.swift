@@ -1,73 +1,174 @@
 import Foundation
 
-/// What the status widget shows: the dashboard's status (Projects' "N issues"), for one installation.
+/// How everything is, for the status widget: the dashboard's one state and the first of what needs
+/// someone (GET /needs, ADR 0101), of the installation the app shows.
 struct Glance: Sendable {
-    struct Issue: Sendable, Identifiable {
-        enum Kind: Sendable { case project, server }
-        let id: UUID
-        let name: String
-        let kind: Kind
-        /// For a project, how many of its services are failing.
-        var failing = 0
+    struct Need: Sendable, Identifiable {
+        let id: String
+        /// "api is down"
+        let title: String
+        /// Why, and where: "It ran out of memory · storefront".
+        let reason: String?
+        let place: String?
+        let broken: Bool
+        /// Where it is mended, as an address of the dashboard.
+        let address: String
+
+        init(id: String, title: String, reason: String?, place: String?, broken: Bool, address: String) {
+            self.id = id
+            self.title = title
+            self.reason = reason.map(Words.brief)
+            self.place = place
+            self.broken = broken
+            self.address = address
+        }
+
+        var line: String? {
+            let parts = [reason, place].compactMap { $0 }.filter { !$0.isEmpty }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
     }
 
-    let installationID: UUID?
-    let title: String
-    let services: Int
-    let running: Int
-    let issues: [Issue]
-    /// Why the installation could not be asked; what it said last stays out of the widget.
-    var problem: String?
+    enum State: Sendable, Equatable {
+        case fine, needs, unknown, notConnected
+    }
 
-    static let sample = Glance(installationID: nil, title: "servera.example.com", services: 12, running: 12, issues: [])
-    static let sampleIssues = Glance(installationID: nil, title: "servera.example.com", services: 12, running: 10, issues: [
-        Issue(id: UUID(), name: "shop", kind: .project, failing: 1),
-        Issue(id: UUID(), name: "worker-2", kind: .server),
-    ])
+    var installation: UUID?
+    /// The installation's address, only where the app knows more than one.
+    var name: String?
+    var state: State
+    /// How many need someone, and the first of them.
+    var count = 0
+    var needs: [Need] = []
+    /// What makes "All fine" true, in the server's words.
+    var facts: [String] = []
+    /// Why it cannot be told.
+    var why: String?
 
-    static func failed(_ title: String, _ id: UUID?, _ problem: String) -> Glance {
-        Glance(installationID: id, title: title, services: 0, running: 0, issues: [], problem: problem)
+    /// The state in the words of the bar.
+    var word: Word {
+        switch state {
+        case .fine: Words.needs("fine", count: 0, broken: false)
+        case .needs: Words.needs("needs", count: count, broken: needs.contains(where: \.broken))
+        case .unknown: Words.needs("unknown", count: 0, broken: false)
+        case .notConnected: Word("Not connected", .neutral)
+        }
+    }
+
+    /// One thing alone is said itself, instead of being counted.
+    var headline: String { state == .needs && count == 1 ? needs.first?.title ?? word.label : word.label }
+
+    /// Under the headline, a line for each: why and where, or the first of several.
+    var lines: [String] {
+        switch state {
+        case .fine: []
+        case .needs: count == 1 ? [needs.first?.reason, needs.first?.place].compactMap { $0 }.filter { !$0.isEmpty } : needs.prefix(2).map(\.title)
+        case .unknown, .notConnected: [why].compactMap { $0 }
+        }
+    }
+
+    /// The same some time later, when nothing newer came: what was true then is not claimed any more.
+    func stale(since: Date) -> Glance {
+        guard state == .fine || state == .needs else { return self }
+        return Glance(installation: installation, name: name, state: .unknown, why: "Last seen at \(Format.time(since, seconds: false))")
+    }
+
+    /// Opens what it speaks of: the one thing, or the list.
+    var link: URL {
+        if state == .needs, count == 1, let need = needs.first { return link(to: need) }
+        return Self.link(installation, state == .needs ? [URLQueryItem(name: "show", value: "state")] : [])
+    }
+
+    func link(to need: Need) -> URL { Self.link(installation, [URLQueryItem(name: "at", value: need.address)]) }
+
+    private static func link(_ installation: UUID?, _ more: [URLQueryItem]) -> URL {
+        var url = URLComponents(string: "servera://open")!
+        if let installation { url.queryItems = [URLQueryItem(name: "installation", value: installation.uuidString)] + more }
+        return url.url!
     }
 }
 
-/// Asks the installation the app shows, with this phone's token, as the dashboard's status does:
-/// projects with a failing service, and servers that are not online.
+// MARK: - Asking
+
+/// Asks the installation the app shows, with this phone's token.
 enum GlanceLoader {
-    private struct Project: Decodable { let id: UUID; let name: String; let services: Int; let running: Int; let failing: Int }
-    private struct Node: Decodable { let id: UUID; let name: String; let online: Bool? }
+    struct List: Decodable {
+        struct Need: Decodable {
+            struct Action: Decodable { let url: String }
+            let id: String
+            let rank: String
+            let title: String
+            let detail: String?
+            let `where`: String?
+            let action: Action
+        }
+        struct Fact: Decodable { let id: String; let text: String; let fresh: Bool }
+        let state: String
+        let count: Int
+        let rows: [Need]
+        let facts: [Fact]
+    }
+
+    private struct Project: Decodable { let id: UUID; let name: String; let failing: Int }
+    private struct Refused: Error { let status: Int }
 
     static func load() async -> Glance {
         let directory = Keychain.directory()
         guard let installation = directory.shown else {
-            return .failed("Servera", nil, "Open the app and connect it to an installation.")
+            return Glance(state: .notConnected, why: "Open Servera to connect")
         }
-        // The demo (docs/demo.md) answers inside the app only; here it is as the app shows it.
+        let name = directory.installations.count > 1 ? installation.title : nil
+        // The demo answers inside the app only (docs/demo.md).
         if installation.server.host() == "demo.servera.build" {
-            return Glance(installationID: installation.id, title: installation.title, services: 9, running: 9, issues: [])
+            return Glance(installation: installation.id, name: nil, state: .fine, facts: demo)
         }
         guard let token = Keychain.token(for: installation.id) else {
-            return .failed(installation.title, installation.id, "Open the app to sign this phone in again.")
+            return Glance(installation: installation.id, name: name, state: .notConnected, why: "Open Servera to sign in again")
         }
         do {
-            async let projects: [Project] = get(installation.server, "/projects", token: token)
-            // Only administrators see the servers; for anyone else there are none to report.
-            async let nodes: [Node]? = try? get(installation.server, "/nodes", token: token)
-            let list = try await projects
-            var issues = list.filter { $0.failing > 0 }.map { Glance.Issue(id: $0.id, name: $0.name, kind: .project, failing: $0.failing) }
-            issues += (await nodes ?? []).filter { $0.online != true }.map { Glance.Issue(id: $0.id, name: $0.name, kind: .server) }
-            return Glance(installationID: installation.id, title: installation.title,
-                          services: list.reduce(0) { $0 + $1.services }, running: list.reduce(0) { $0 + $1.running }, issues: issues)
-        } catch {
-            return .failed(installation.title, installation.id, "Not reachable")
-        }
+            return Glance(try await get(installation.server, "/needs", token: token) as List, installation: installation.id, name: name)
+        } catch let refused as Refused where refused.status == 404 {
+            // An installation from before it kept the list: what its projects say of themselves.
+            if let projects: [Project] = try? await get(installation.server, "/projects", token: token) {
+                let down = projects.filter { $0.failing > 0 }
+                return Glance(installation: installation.id, name: name, state: down.isEmpty ? .fine : .needs, count: down.count, needs: down.map {
+                    .init(id: $0.id.uuidString, title: "\($0.name) is down", reason: nil, place: nil, broken: true, address: "/projects/\($0.id.uuidString.lowercased())")
+                })
+            }
+        } catch let refused as Refused where refused.status == 401 {
+            return Glance(installation: installation.id, name: name, state: .notConnected, why: "Open Servera to sign in again")
+        } catch {}
+        return Glance(installation: installation.id, name: name, state: .unknown, why: "Servera does not answer")
     }
+
+    static let demo = ["All 9 services online", "All 4 addresses answer", "Newest backup 2 hr ago", "Every disk has room"]
 
     private static func get<T: Decodable>(_ server: URL, _ path: String, token: String) async throws -> T {
         var request = URLRequest(url: server.appending(path: "/api/v1" + path), timeoutInterval: 15)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw Refused(status: status) }
         return try JSONDecoder().decode(T.self, from: data)
     }
+}
+
+extension Glance {
+    init(_ list: GlanceLoader.List, installation: UUID?, name: String?) {
+        let rows = ["broken", "waiting"].flatMap { rank in list.rows.filter { $0.rank == rank } }.map { row in
+            Need(id: row.id, title: row.title, reason: row.detail, place: row.where,
+                 broken: row.rank == "broken", address: row.action.url)
+        }
+        self.init(installation: installation, name: name, state: list.state == "fine" ? .fine : list.state == "needs" ? .needs : .unknown,
+                  count: list.count, needs: rows,
+                  // How much traffic there is proves nothing; and a line has room for one thing each.
+                  facts: list.facts.filter { $0.fresh && $0.id != "requests" }.map { String($0.text.prefix { $0 != ";" }) },
+                  why: list.state == "unknown" ? "The last check is too old" : nil)
+    }
+}
+
+extension Glance {
+    /// What the widget gallery shows.
+    static let sample = Glance(state: .fine, facts: GlanceLoader.demo)
 }
