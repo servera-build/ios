@@ -4,7 +4,6 @@ import SwiftUI
 /// server that emails go through, which are its administrators'.
 struct NotificationsPane: View {
     @Environment(Session.self) private var session
-    @Environment(\.isWide) private var wide
     @State private var found: SetNotifications?
     @State private var failure: String?
     @State private var adding = false
@@ -20,7 +19,9 @@ struct NotificationsPane: View {
                 Loaded(found, failure: failure, rows: 3, retry: load) { d in
                     channels(d)
                     Pane {
-                        Row("Email Server", value: emailServer(d.smtp)) { settingUpEmail = true }
+                        if d.smtp.configured, let host = d.smtp.host { AddressRow(title: "Email Server", address: host) { settingUpEmail = true } } else {
+                            Row("Email Server", value: "Not set up") { settingUpEmail = true }
+                        }
                     }
                 }
             }
@@ -36,7 +37,7 @@ struct NotificationsPane: View {
         .dialog(item: $editing) { channel in if let found { EditChannelDialog(channel: channel, settings: found, saved: saved).returnPresses() } }
         .dialog(isPresented: $settingUpEmail) {
             if let smtp = found?.smtp {
-                EmailServerForm(smtp: smtp, title: "Email server", text: "Alerts and invitations by email go through it.", action: "Test and Save", back: nil, saved: load).returnPresses()
+                EmailServerForm(smtp: smtp, title: "Email server", back: nil, saved: load).returnPresses()
             }
         }
         .dialog(item: $deleting, size: .small) { channel in
@@ -46,11 +47,6 @@ struct NotificationsPane: View {
                 await load()
             }
         }
-    }
-
-    private func emailServer(_ smtp: SetSMTP) -> String {
-        guard smtp.configured else { return "Not set up" }
-        return (smtp.host ?? "") + (wide ? ":\(String(smtp.port ?? 587))" : "")
     }
 
     private func channels(_ d: SetNotifications) -> some View {

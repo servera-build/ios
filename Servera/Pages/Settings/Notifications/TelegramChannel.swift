@@ -131,7 +131,7 @@ private struct TokenField: View {
 
     var body: some View {
         let problem = bot.problem(asked: asked)
-        FormField("Bot Token", hint: saved ? "Leave it empty to keep the saved one." : nil, error: problem) {
+        FormField("Bot Token", error: problem) {
             Field("Bot Token", text: $bot.token, prompt: saved ? "Unchanged" : "123456789:AAH…", secure: true, wrong: problem != nil, focusesFirst: first)
         }
         // A pasted one is whole: what is wrong with it can be said at once.

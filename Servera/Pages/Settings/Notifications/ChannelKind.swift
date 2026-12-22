@@ -32,6 +32,11 @@ struct ChannelTarget: Equatable {
     var chatName: String?
     var email: String?
 
+    /// The same after a change.
+    func with(_ new: ChannelTarget) -> ChannelTarget {
+        ChannelTarget(url: new.url ?? url, botToken: new.botToken ?? botToken, chatId: new.chatId ?? chatId, chatName: new.chatName ?? chatName, email: new.email ?? email)
+    }
+
     var fields: [String: JSONValue] {
         ["url": url, "botToken": botToken, "chatId": chatId, "chatName": chatName, "email": email].compactMapValues { $0.map(JSONValue.string) }
     }
