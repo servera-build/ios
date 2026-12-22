@@ -59,11 +59,18 @@ enum LogQuery {
         return word
     }
 
-    /// Whether a search can be tried as it stands, or its last word is still being written.
-    static func readable(_ text: String) -> Bool {
+    private static func starts(_ a: String, _ b: String) -> Bool { a.lowercased().hasPrefix(b.lowercased()) }
+    private static func values(_ name: String, _ v: Vocabulary) -> [String] { name == "service" ? v.services : name == "level" ? levels : v.values(name) }
+
+    /// Whether a search can be tried as it stands, or its last word is still being written: a tag, or
+    /// the beginning of a value it has.
+    static func readable(_ text: String, _ v: Vocabulary? = nil) -> Bool {
         let w = lastWord(text)
         if w.filter({ $0 == "\"" }).count % 2 == 1 { return false }
-        return w != "-" && w.wholeMatch(of: /-?@[^:]*:?/) == nil
+        if w == "-" || w.wholeMatch(of: /-?@[^:]*:?/) != nil { return false }
+        guard let v, let m = w.wholeMatch(of: /-?@([^:]+):(.+)/) else { return true }
+        let part = String(m.2).replacing("\"", with: ""), known = values(String(m.1), v)
+        return known.contains(part) || !known.contains { starts($0, part) }
     }
 
     static func suggestions(_ text: String, _ v: Vocabulary) -> [Suggestion] {
@@ -73,14 +80,12 @@ enum LogQuery {
         let fields = v.fields().filter { !tags.contains($0) }
         let known = tags.filter { $0 != "service" || !v.services.isEmpty }
         func tag(_ t: String) -> Suggestion { Suggestion(text: "\(dash)@\(t):", whole: false) }
-        func starts(_ a: String, _ b: String) -> Bool { a.lowercased().hasPrefix(b.lowercased()) }
 
         if bare.hasPrefix("@") {
             if let colon = bare.firstIndex(of: ":"), colon > bare.index(after: bare.startIndex) {
                 let name = String(bare[bare.index(after: bare.startIndex)..<colon])
                 let part = String(bare[bare.index(after: colon)...]).replacing("\"", with: "")
-                let values = name == "service" ? v.services : name == "level" ? levels : v.values(name)
-                return values.filter { starts($0, part) && $0 != part }.prefix(50).map { Suggestion(text: filter(name, $0, not: not), whole: true) }
+                return values(name, v).filter { starts($0, part) && $0 != part }.prefix(50).map { Suggestion(text: filter(name, $0, not: not), whole: true) }
             }
             return (known + fields).filter { starts($0, String(bare.dropFirst())) }.map(tag)
         }
