@@ -28,7 +28,7 @@ struct DomainDetails: View {
         let make = domain.toMake || domain.state == "unchecked" && domain.kind == "custom"
         let byServera = make && domain.cloudflare != nil
         let byCloudflare = make && domain.cloudflare == nil && !(domain.cloudflareZone ?? "").isEmpty && settings.isAdmin
-        return DialogFrame(HostName.breaking(domain.shown)) {
+        return DialogFrame(domain.shown.breaking) {
             VStack(alignment: .leading, spacing: 20) {
                 let word = HStack(spacing: 10) {
                     Dot(state.tone, busy: state.busy)
@@ -85,7 +85,7 @@ struct DomainDetails: View {
             words.append("Its record was set up through Cloudflare \(Format.ago(cloudflare.appliedAt))\(cloudflare.isProxied ? ", proxied" : "").")
         }
         words.removeAll(where: \.isEmpty)
-        var text = AttributedString(words.joined(separator: " ").replacing(domain.shown, with: HostName.breaking(domain.shown)))
+        var text = AttributedString(words.joined(separator: " ").replacing(domain.shown, with: domain.shown.breaking))
         if unknown, settings.session.isAdmin {
             var link = AttributedString("Tell It")
             link.link = URL(string: "https://github.com/servera-build/servera/blob/main/docs/guides/domains.md#the-record-to-create")
@@ -103,7 +103,7 @@ struct DomainDetails: View {
 
     private func check() async {
         do { try await addresses.change(id, "POST", "/check"); failure = nil } catch is CancellationError {
-        } catch { failure = error.localizedDescription }
+        } catch { failure = error.said }
     }
 
     private func watch() async {
@@ -126,7 +126,7 @@ struct DomainDetails: View {
             let plan: CloudflarePlan = try await settings.client.get("/domains/\(id.uuidString)/cloudflare")
             failure = plan.done ? "The records in Cloudflare already lead here." : nil
             withAnimation(.panel) { self.plan = plan }
-        } catch { failure = error.localizedDescription }
+        } catch { failure = error.said }
     }
 }
 
@@ -223,7 +223,7 @@ private struct ApplyPlan: View {
             Button("Back", action: back).dialogButton()
             WorkButton("Apply", .primary) {
                 do { try await addresses.change(domain, "POST", "/cloudflare", .object(["hash": .string(plan.hash)])); back() } catch {
-                    failure = error.localizedDescription
+                    failure = error.said
                     if (error as? APIError)?.status == 409 { await again() }
                 }
             }

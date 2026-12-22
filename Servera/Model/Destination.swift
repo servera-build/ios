@@ -10,7 +10,7 @@ struct Destination: Equatable, Sendable {
     var projectID: UUID?
     var environmentID: UUID?
     var serviceID: UUID?
-    var tab: PanelTab?
+    var tab: ServicePlace?
     var deploymentID: UUID?
     /// Any other place, by its address in the dashboard ("/settings/backups").
     var address: String?
@@ -18,7 +18,7 @@ struct Destination: Equatable, Sendable {
     var showsState = false
 
     init(installationID: UUID, projectID: UUID? = nil, environmentID: UUID? = nil, serviceID: UUID? = nil,
-         tab: PanelTab? = nil, deploymentID: UUID? = nil) {
+         tab: ServicePlace? = nil, deploymentID: UUID? = nil) {
         self.installationID = installationID
         self.projectID = projectID
         self.environmentID = environmentID
@@ -35,7 +35,7 @@ struct Destination: Equatable, Sendable {
         guard let installation = id("installation") else { return nil }
         self.init(installationID: installation, projectID: id("project"), environmentID: id("environment"),
                   serviceID: id("service"),
-                  tab: items.first { $0.name == "tab" }?.value.flatMap { PanelTab(slug: $0) },
+                  tab: items.first { $0.name == "tab" }?.value.flatMap { ServicePlace(address: $0.lowercased()) },
                   deploymentID: id("deployment"))
         address = items.first { $0.name == "at" }?.value
         showsState = items.contains { $0.name == "show" && $0.value == "state" }
@@ -52,21 +52,11 @@ struct Destination: Equatable, Sendable {
             projectID.map { URLQueryItem(name: "project", value: $0.uuidString) },
             environmentID.map { URLQueryItem(name: "environment", value: $0.uuidString) },
             serviceID.map { URLQueryItem(name: "service", value: $0.uuidString) },
-            tab.map { URLQueryItem(name: "tab", value: $0.slug) },
+            tab.map { URLQueryItem(name: "tab", value: $0.rawValue) },
             deploymentID.map { URLQueryItem(name: "deployment", value: $0.uuidString) },
             address.map { URLQueryItem(name: "at", value: $0) },
             showsState ? URLQueryItem(name: "show", value: "state") : nil,
         ].compactMap { $0 }
         return components.url!
-    }
-}
-
-extension PanelTab {
-    /// The tab's name in a link: the dashboard's `?tab=` names.
-    var slug: String { rawValue.lowercased() }
-
-    init?(slug: String) {
-        guard let tab = PanelTab.allCases.first(where: { $0.slug == slug.lowercased() }) else { return nil }
-        self = tab
     }
 }

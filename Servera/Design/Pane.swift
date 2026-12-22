@@ -138,6 +138,8 @@ struct Row<Trail: View, Lead: View>: View {
     var chevron = true
     /// A field at its end goes under the title where there is no room for both.
     var stacks = false
+    /// It is read to its end, as what is wrong is: on a phone its button goes under the words, in line with those after its dot.
+    var whole = false
     var action: (() -> Void)?
     /// The colour of its value, where that says how something is.
     private var valueTone: Tone?
@@ -148,13 +150,14 @@ struct Row<Trail: View, Lead: View>: View {
     @Environment(\.dynamicTypeSize) private var size
 
     init(_ title: String, lead: Lead, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, stacks: Bool = false,
-         action: (() -> Void)? = nil, @ViewBuilder trail: () -> Trail) {
+         whole: Bool = false, action: (() -> Void)? = nil, @ViewBuilder trail: () -> Trail) {
         self.title = title
         self.note = note
         self.tone = tone
         self.value = value
         self.chevron = chevron
         self.stacks = stacks
+        self.whole = whole
         self.action = action
         self.trail = trail()
         self.lead = lead
@@ -179,6 +182,16 @@ struct Row<Trail: View, Lead: View>: View {
             }
             .padding(.bottom, 14)
             .padding(.top, 4)
+        } else if whole, !wide, Trail.self != EmptyView.self {
+            VStack(alignment: .leading, spacing: 0) {
+                line { EmptyView() }
+                Group(subviews: trail) { buttons in
+                    if !buttons.isEmpty {
+                        HStack(spacing: 8) { buttons }.padding(.leading, Lead.self == EmptyView.self ? 20 : 44).padding(.trailing, 20).padding(.bottom, 14)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         } else if size.isAccessibilitySize, Trail.self != EmptyView.self {
             // Beside what is at its end the words keep a readable width, or it goes under them.
             ViewThatFits(in: .horizontal) {
@@ -195,11 +208,15 @@ struct Row<Trail: View, Lead: View>: View {
     }
 
     /// On a phone a note takes the width of title and value, not what the value leaves of it.
-    private var noteUnderBoth: Bool { !wide && note != nil && value != nil && !size.isAccessibilitySize }
+    private var noteUnderBoth: Bool { !wide && note != nil && value != nil && !valueUnder }
+    /// Very large type, and words that are read to their end on a phone, leave a value no room beside them.
+    private var valueUnder: Bool { size.isAccessibilitySize || whole && !wide }
+
+    private var isWhole: Bool { whole || tone == .danger || tone == .warning }
 
     @ViewBuilder
     private var worth: some View {
-        if let value, !size.isAccessibilitySize {
+        if let value, !valueUnder {
             Text(value).type(.body).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
         }
     }
@@ -209,13 +226,14 @@ struct Row<Trail: View, Lead: View>: View {
             if Lead.self != EmptyView.self { lead }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
-                    Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(size.isAccessibilitySize ? 4 : note == nil && wide ? 1 : 2).truncationMode(.tail)
+                    Text(whole ? title.breaking : title).type(.body, .medium).foregroundStyle(.fg).lineLimit(isWhole ? nil : size.isAccessibilitySize ? 4 : note == nil && wide ? 1 : 2).truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: isWhole)
                     if noteUnderBoth {
                         Spacer(minLength: 0).layoutPriority(-1)
                         worth
                     }
                 }
-                if let value, size.isAccessibilitySize { Text(value).type(.body).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(3) }
+                if let value, valueUnder { Text(value).type(size.isAccessibilitySize ? .body : .caption).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(3) }
                 if let note {
                     Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -247,13 +265,13 @@ extension Row {
 
 extension Row where Lead == EmptyView {
     init(_ title: String, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, stacks: Bool = false,
-         action: (() -> Void)? = nil, @ViewBuilder trail: () -> Trail) {
-        self.init(title, lead: EmptyView(), note: note, tone: tone, value: value, chevron: chevron, stacks: stacks, action: action, trail: trail)
+         whole: Bool = false, action: (() -> Void)? = nil, @ViewBuilder trail: () -> Trail) {
+        self.init(title, lead: EmptyView(), note: note, tone: tone, value: value, chevron: chevron, stacks: stacks, whole: whole, action: action, trail: trail)
     }
 }
 extension Row where Trail == EmptyView {
-    init(_ title: String, lead: Lead, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, action: (() -> Void)? = nil) {
-        self.init(title, lead: lead, note: note, tone: tone, value: value, chevron: chevron, action: action, trail: { EmptyView() })
+    init(_ title: String, lead: Lead, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, whole: Bool = false, action: (() -> Void)? = nil) {
+        self.init(title, lead: lead, note: note, tone: tone, value: value, chevron: chevron, whole: whole, action: action, trail: { EmptyView() })
     }
 }
 extension Row where Trail == EmptyView, Lead == EmptyView {

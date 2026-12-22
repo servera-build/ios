@@ -195,11 +195,11 @@ private struct ProviderSheet: View {
         let some = !form.domainList.isEmpty
         plain("Email domains", $form.domains, prompt: "example.com", hint: some ? "Nobody else can sign in with it" : "Empty: everyone who has an account or an invitation")
         if some {
-            HStack(alignment: .top, spacing: 12) {
+            FieldRow {
                 FormField("New people") {
                     PickerButton("New people", selection: $form.join, options: [(nil, "Need an invitation")] + session.workspaces.map { (UUID?.some($0.id), "Join \($0.name)") }, asField: true)
                 }
-                if form.join != nil { FormField("As") { JoinRolePicker(role: $form.role) }.frame(width: 128) }
+                if form.join != nil { FormField("As") { JoinRolePicker(role: $form.role) }.fieldWidth(128) }
             }
         }
         if preset == .oidc {

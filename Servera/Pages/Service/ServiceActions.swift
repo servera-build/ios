@@ -138,9 +138,7 @@ extension ProjectModel {
     private func follow(_ deployment: Deployment, of item: CanvasService) {
         show(started: deployment, of: item.id)
         #if os(iOS)
-        guard let environmentID else { return }
-        DeployActivities.start(deployment, context: ServiceContext(installation: installation, projectID: id, environmentID: environmentID, item: item,
-                                                                    reload: {}, select: { _ in }))
+        DeployActivities.start(deployment, of: item.service, in: self)
         #endif
     }
 }

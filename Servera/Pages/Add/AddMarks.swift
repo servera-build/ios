@@ -101,7 +101,7 @@ private struct ProviderLogo: View {
 }
 
 /// An SVG path on a square of its own units.
-private struct ProviderShape: Shape {
+struct ProviderShape: Shape {
     let d: String
     let box: CGFloat
 

@@ -28,10 +28,10 @@ private struct NoSource: View {
     var body: some View {
         let uploaded = !((settings.item.next ?? settings.item.deployment)?.source?.upload ?? "").isEmpty
         Pane {
-            if uploaded || !settings.canEdit { SettingRow("Source", value: uploaded ? "Deployed from a computer" : "None") }
+            if uploaded { SettingRow("Deployed from a computer").anchored("source") } else if !settings.canEdit { SettingRow("Source", value: "None").anchored("source") }
             if settings.canEdit {
-                Row("Use a Repository…", lead: GitMark(repo: "").frame(width: 20)) { asking = .repository }.anchored("source")
-                Row("Use an Image…", lead: Image("logo-docker").resizable().scaledToFit().frame(width: 20, height: 20)) { asking = .image }
+                Row("Use a Repository…", lead: GitReposMark()) { asking = .repository }.anchored(uploaded ? "connect" : "source")
+                Row("Use an Image…", lead: Image("brand-docker").resizable().scaledToFit().frame(width: 20, height: 20)) { asking = .image }
             }
             if uploaded {
                 Advanced(BuildSetting.rows(settings)) { BuildSetting(id: $0) }
@@ -113,7 +113,7 @@ private struct RepositorySetting: View {
                     do {
                         try await settings.save { $0["source.repo"] = .text(chosen); $0["source.branch"] = .text(branch ?? "") }
                         problem = nil
-                    } catch { problem = error.localizedDescription }
+                    } catch { problem = error.said }
                 }
             }
         }
@@ -151,7 +151,7 @@ private struct BranchSetting: View {
             SettingRow("Branch", waiting: settings.waiting("source.branch"), problem: problem, stacks: true) {
                 BranchField(repo: SvcRepo.name(settings["source.repo"].string), value: branch) { next in
                     Task {
-                        do { try await settings.save("source.branch", .text(next)); problem = nil } catch { problem = error.localizedDescription }
+                        do { try await settings.save("source.branch", .text(next)); problem = nil } catch { problem = error.said }
                     }
                 }
             }
@@ -209,7 +209,7 @@ private struct BuilderRow: View {
     var body: some View {
         ChoiceRow(title: "Builder", waiting: settings.waiting("build.builder"), problem: problem, value: value, options: options) { next in
             Task {
-                do { try await settings.save("build.builder", .text(next == "automatic" ? "" : next)); problem = nil } catch { problem = error.localizedDescription }
+                do { try await settings.save("build.builder", .text(next == "automatic" ? "" : next)); problem = nil } catch { problem = error.said }
             }
         }
         .anchored("build.builder")
@@ -264,7 +264,7 @@ private struct RuntimeSetting: View {
         SettingRow("Runtime", waiting: settings.waiting("source.runtimeVersion"), problem: problem, value: "\(runtime?.name ?? key.capitalized) \(own(version))") {
             if settings.canEdit, let runtime, !version.isEmpty, runtime.version != version {
                 WorkButton("Use \(own(runtime.version))", .secondary, .small) {
-                    do { try await settings.save("source.runtimeVersion", .string(runtime.version)); problem = nil } catch { problem = error.localizedDescription }
+                    do { try await settings.save("source.runtimeVersion", .string(runtime.version)); problem = nil } catch { problem = error.said }
                 }
             }
         }

@@ -50,7 +50,7 @@ struct TokenDialog: View {
             VStack(alignment: .leading, spacing: 20) {
                 FormField("Name", wants: typed.isEmpty ? "Enter a name" : nil) { Field("Name", text: $name, prompt: "GitHub Actions", focusesFirst: true).autocorrectionDisabled() }
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 12) {
+                    FieldRow {
                         if access.count > 1 {
                             FormField("Access") {
                                 PickerButton("Access", selection: Binding(get: { chosen.role }, set: { picked = $0 }), options: access.map { ($0.role, $0.label) }, asField: true)

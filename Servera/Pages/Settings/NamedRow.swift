@@ -49,12 +49,6 @@ struct NamedRow<Lead: View, Trail: View>: View {
         }
     }
 
-    /// An email address goes on at its dots and its at sign, and is not hyphenated.
-    private static func breaking(_ name: String) -> String {
-        guard let at = name.firstIndex(of: "@") else { return name }
-        return name[..<at].replacing(".", with: ".\u{200B}") + "@\u{200B}" + name[name.index(after: at)...]
-    }
-
     /// On a phone what the row has to add takes the width of both, not what the value leaves of it.
     private var noteUnderBoth: Bool { !wide && note != nil && value != nil && !type.isAccessibilitySize }
 
@@ -76,7 +70,7 @@ struct NamedRow<Lead: View, Trail: View>: View {
             lead
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
-                    (Text(wide ? name : Self.breaking(name)).font(.step(.body, .medium)).foregroundStyle(.fg)
+                    (Text(wide ? name : name.breaking).font(.step(.body, .medium)).foregroundStyle(.fg)
                         + Text(aside.map { "  \($0)" } ?? "").font(.step(.body)).foregroundStyle(.fgMuted))
                         .lineLimit(type.isAccessibilitySize ? 5 : wide ? 1 : 3)
                         .help(name)
@@ -141,6 +135,7 @@ struct ListAction: View {
             }
             .foregroundStyle(.fgMuted)
             .padding(.horizontal, 20)
+            .padding(.vertical, 10)
             .frame(minHeight: Size.row)
             .contentShape(.rect)
         }

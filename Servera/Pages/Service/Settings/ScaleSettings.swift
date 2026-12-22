@@ -170,7 +170,7 @@ private struct ScaleMove: View {
                 // Nothing is deployed that could show where it went.
                 if !deployed { toasts.show("\(settings.name) will run on \(server.name)") }
                 await settings.project.loadServices()
-            } catch { refused(error.localizedDescription) }
+            } catch { refused(error.said) }
             dismiss()
         }
     }
@@ -252,8 +252,7 @@ private struct InstancesDialog: View {
     }
 
     var body: some View {
-        SettingForm("Instances", text: "Another one starts when each that runs has as many requests as it takes.",
-                    wrong: Self.entries.joined().contains { check($0)(text[$0.key] ?? "") != nil }) {
+        SettingForm("Instances", text: "Another one starts when each that runs has as many requests as it takes.") {
             let text = text
             try await settings.save("deploy.scale", .object(text.compactMapValues { typed in
                 typed.isEmpty ? nil : .number(typed.lowercased() == "never" ? -1 : Double(typed))
@@ -261,7 +260,7 @@ private struct InstancesDialog: View {
             dismiss()
         } fields: {
             ForEach(more ? Self.entries.indices : 0..<1, id: \.self) { i in
-                HStack(alignment: .top, spacing: 12) {
+                FieldRow {
                     ForEach(Self.entries[i], id: \.key) { entry in
                         FormInput(label: entry.label, text: Binding(get: { text[entry.key] ?? "" }, set: { text[entry.key] = $0 }), prompt: entry.prompt,
                                   unit: entry.unit, keys: .number, check: check(entry))

@@ -105,37 +105,17 @@ private struct MacHomeClosed: View {
 /// nobody is signed in to it.
 struct MacHomeRemove: View {
     let home: MacHome
-    var bordered = false
-    @State private var confirming = false
-    @State private var busy = false
-    @State private var failure: String?
+    @State private var asking = false
 
     /// Projects can be in it only once it was finished.
     private var finished: Bool { home.status?.installed ?? true }
 
     var body: some View {
-        VStack(spacing: 8) {
-            if bordered {
-                DSButton("Remove…", variant: .ghost, loading: busy) { confirming = true }
-            } else if busy {
-                DSSpinner(size: 12)
-            } else {
-                MacQuietLink(title: "Remove…") { confirming = true }
+        Button("Remove…") { asking = true }
+            .confirm("Remove Servera from this Mac?", isPresented: $asking,
+                     text: finished ? "Every project on it and all their data is deleted. This cannot be undone." : "What was set up so far is deleted.",
+                     action: "Remove", typing: finished ? "This Mac" : nil) {
+                if let failure = await home.remove() { throw HostError(message: failure) }
             }
-            if let failure {
-                Text(failure).ds(DS.Text.caption).foregroundStyle(DS.danger).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .dsConfirm(isPresented: $confirming, title: "Remove Servera from this Mac?",
-                   description: finished ? "Every project on it and all their data is deleted. This cannot be undone."
-                                         : "What was set up so far is deleted.",
-                   confirmLabel: "Remove", confirmText: finished ? "This Mac" : nil, danger: true) {
-            busy = true
-            Task {
-                failure = await home.remove()
-                busy = false
-            }
-        }
     }
 }

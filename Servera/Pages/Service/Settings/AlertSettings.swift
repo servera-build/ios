@@ -237,8 +237,7 @@ private struct AlertDialog: View {
 
     var body: some View {
         let known = Metric.of(metric), check = SettingCheck.amount(upTo: known?.most), checkMinutes = SettingCheck.whole(1...1440)
-        SettingForm(alert == nil ? "Add Alert" : "Edit Alert", submit: alert == nil ? "Add" : "Save",
-                    ready: !threshold.isEmpty, wrong: check(threshold) != nil || checkMinutes(minutes) != nil) {
+        SettingForm(alert == nil ? "Add Alert" : "Edit Alert", submit: alert == nil ? "Add" : "Save") {
             let body = JSONValue.object(["metric": .string(metric), "comparison": .string(comparison), "threshold": .number(Double(threshold)),
                                          "durationMinutes": .number(Double(minutes) ?? 5)])
             let answer: Alert = if let alert {
@@ -257,7 +256,7 @@ private struct AlertDialog: View {
                     comparison = Metric.of(next)?.usualComparison ?? "above"
                 }), options: offered, asField: true)
             }
-            HStack(alignment: .top, spacing: 12) {
+            FieldRow {
                 FormField("Is") { PickerButton("Is", selection: $comparison, options: [("above", "Above"), ("below", "Below")], asField: true) }
                 FormInput(label: "Threshold", text: $threshold, unit: known?.unit, hint: now.map { "Now \($0)" }, keys: .number, check: check, wants: "Enter a number")
                 FormInput(label: Metric.isWindowed(metric) ? "Within" : "For", text: $minutes, prompt: "5", unit: "min", keys: .number, check: checkMinutes)

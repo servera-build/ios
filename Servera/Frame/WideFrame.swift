@@ -52,8 +52,12 @@ struct WideFrame: View {
     #if os(macOS)
     @ToolbarContentBuilder
     private func bars(_ place: Place) -> some ToolbarContent {
-        if barWidth == BarRoom.steps[0] { bar(place) } else if barWidth == BarRoom.steps[1] { bar(place) } else if barWidth == BarRoom.steps[2] { bar(place) }
-        else if barWidth == BarRoom.steps[3] { bar(place) } else { bar(place) }
+        let step = BarRoom.steps.firstIndex(of: barWidth) ?? 0
+        if step < 5 {
+            if step == 0 { bar(place) } else if step == 1 { bar(place) } else if step == 2 { bar(place) } else if step == 3 { bar(place) } else { bar(place) }
+        } else {
+            if step == 5 { bar(place) } else if step == 6 { bar(place) } else if step == 7 { bar(place) } else if step == 8 { bar(place) } else { bar(place) }
+        }
     }
 
     /// Over a question the bar is empty: the question itself has the way back. An item keeps the bar as high as it was.

@@ -131,6 +131,7 @@ struct OlderRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 20)
+            .padding(.vertical, 10)
             .frame(minHeight: Size.row)
             .contentShape(.rect)
         }

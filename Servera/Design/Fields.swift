@@ -137,7 +137,30 @@ private struct ReturnBeginsLine: ViewModifier {
 }
 #endif
 
-/// A field with its name over it, and under it what is wrong or, rarely, a word of help.
+/// Short fields side by side, or under each other where the largest text leaves them no room.
+struct FieldRow<Content: View>: View {
+    var spacing: CGFloat = 12
+    @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 20)) : AnyLayout(HStackLayout(alignment: .top, spacing: spacing))
+        layout { content }
+    }
+}
+
+private struct FieldWidth: ViewModifier {
+    let width: CGFloat
+    @Environment(\.dynamicTypeSize) private var size
+    func body(content: Content) -> some View { content.frame(width: size.isAccessibilitySize ? nil : width) }
+}
+
+extension View {
+    /// How wide a field of a `FieldRow` is as long as it stands beside another.
+    func fieldWidth(_ width: CGFloat) -> some View { modifier(FieldWidth(width: width)) }
+}
+
+/// A field with its name over it, and under it what is wrong or, rarely, a word of help, which may hold a link.
 struct FormField<Content: View>: View {
     let label: String
     var hint: String?
@@ -156,12 +179,15 @@ struct FormField<Content: View>: View {
 
     var body: some View {
         Wanting(field: label, words: wants) { said in
-            let error = error ?? said
             VStack(alignment: .leading, spacing: 8) {
-                Text(label).type(.body, .medium).foregroundStyle(.fg)
+                Text(label).type(.body, .medium).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
                 content
-                if let line = error ?? hint {
-                    Text(line).type(.caption).foregroundStyle(error == nil ? .fgSubtle : .danger).fixedSize(horizontal: false, vertical: true)
+                if let error = error ?? said {
+                    Text(error).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                } else if let hint {
+                    if hint.contains("](") { LinkedText(hint).type(.caption).foregroundStyle(.fgSubtle) } else {
+                        Text(hint).type(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -324,6 +350,7 @@ struct PickerButton<Value: Hashable>: View {
     let options: [(value: Value, label: String)]
     /// As a field of a form: its ground, and the width it is given.
     var asField = false
+    @Environment(\.dynamicTypeSize) private var size
 
     init(_ label: String, selection: Binding<Value>, options: [(value: Value, label: String)], asField: Bool = false) {
         self.label = label
@@ -340,13 +367,16 @@ struct PickerButton<Value: Hashable>: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
+            // The largest text takes as many lines as what is chosen needs.
             HStack(spacing: 6) {
-                Text(options.first { $0.value == selection }?.label ?? "Choose").type(.body).foregroundStyle(asField ? .fg : .fgMuted).lineLimit(1)
+                Text(options.first { $0.value == selection }?.label ?? "Choose").type(.body).foregroundStyle(asField ? .fg : .fgMuted)
+                    .multilineTextAlignment(.leading).lineLimit(size.isAccessibilitySize ? nil : 1)
                 if asField { Spacer(minLength: 0) }
                 Icon(.chevronDown, size: 14).foregroundStyle(.fgSubtle)
             }
             .padding(.horizontal, asField ? 14 : 0)
-            .frame(height: asField ? Size.field : Size.smallButton)
+            .padding(.vertical, size.isAccessibilitySize ? 8 : 0)
+            .frame(minHeight: asField ? Size.field : Size.smallButton, maxHeight: size.isAccessibilitySize ? nil : asField ? Size.field : Size.smallButton)
             .contentShape(.rect)
             .background { if asField { RoundedRectangle(cornerRadius: Corner.control, style: .continuous).fill(.field) } }
         }
@@ -354,7 +384,7 @@ struct PickerButton<Value: Hashable>: View {
         .menuStyle(.button)
         .toggleStyle(.automatic)
         .buttonStyle(.plain)
-        .fixedSize(horizontal: !asField, vertical: true)
+        .fixedSize(horizontal: !asField && !size.isAccessibilitySize, vertical: true)
         .accessibilityLabel(label)
     }
 }

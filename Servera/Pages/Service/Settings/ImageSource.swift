@@ -96,7 +96,7 @@ struct ImageUpdateSetting: View {
                 if settings.canEdit {
                     WorkButton("Update", .secondary, .small) {
                         if settings.isDatabase { asking = true } else {
-                            do { try await apply(); problem = nil } catch { problem = error.localizedDescription }
+                            do { try await apply(); problem = nil } catch { problem = error.said }
                         }
                     }
                 }
@@ -217,7 +217,7 @@ private struct UpdateWindowDialog: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
+                FieldRow {
                     FormField("From") { PickerButton("From", selection: $window.start, options: hours, asField: true) }
                     FormField("To") { PickerButton("To", selection: $window.end, options: hours, asField: true) }
                 }

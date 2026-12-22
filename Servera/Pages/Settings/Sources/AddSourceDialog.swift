@@ -137,11 +137,11 @@ private struct GitServerForm: View {
     var body: some View {
         DialogFrame("Connect \(title)") {
             VStack(alignment: .leading, spacing: 20) {
-                HintField("Address", hint: base.hasPrefix("http://") ? "Without HTTPS the token travels unprotected: only for a server on your own network." : nil, wants: base.isEmpty ? "Enter its address" : nil) {
+                FormField("Address", hint: base.hasPrefix("http://") ? "Without HTTPS the token travels unprotected: only for a server on your own network." : nil, wants: base.isEmpty ? "Enter its address" : nil) {
                     Field("Address", text: $address, prompt: kind == "forgejo" ? "https://codeberg.org" : kind == "gitea" ? "https://git.example.com" : "https://gitlab.com",
                           focusesFirst: kind != "gitlab").addressWords()
                 }
-                HintField("Access token", hint: CodeSource.tokenHint(kind, at: base), wants: token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Paste the token" : nil) { Field("Access token", text: $token, secure: true, focusesFirst: kind == "gitlab") }
+                FormField("Access token", hint: CodeSource.tokenHint(kind, at: base), wants: token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Paste the token" : nil) { Field("Access token", text: $token, secure: true, focusesFirst: kind == "gitlab") }
                 if session.workspaces.count > 1 {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Workspaces that may use it").type(.body, .medium).foregroundStyle(.fg)
@@ -187,7 +187,7 @@ struct ReplaceToken: View {
     var body: some View {
         DialogFrame("Replace Token for \(CodeSource.address(server.baseUrl).breaking)") {
             VStack(alignment: .leading, spacing: 20) {
-                HintField("Access token", hint: CodeSource.tokenHint(server.flavor ?? server.kind, at: server.baseUrl.replacing(/\/+$/, with: "")), wants: typed.isEmpty ? "Paste the token" : nil) {
+                FormField("Access token", hint: CodeSource.tokenHint(server.flavor ?? server.kind, at: server.baseUrl.replacing(/\/+$/, with: "")), wants: typed.isEmpty ? "Paste the token" : nil) {
                     Field("Access token", text: $token, secure: true, focusesFirst: true)
                 }
                 RedLine(failure)
@@ -275,12 +275,12 @@ struct RegistryForm: View {
         DialogFrame(registry.map { "Change Credentials for \(CodeSource.name(registry: $0.registry))" } ?? "Connect \(host.isEmpty ? "Registry" : title)", text: text) {
             VStack(alignment: .leading, spacing: 20) {
                 if registry == nil, host.isEmpty || other != nil {
-                    HintField("Registry", hint: registryHint, wants: name.isEmpty ? "Enter a registry" : other != nil && name == host ? "Add the owner after the slash" : nil) {
+                    FormField("Registry", hint: registryHint, wants: name.isEmpty ? "Enter a registry" : other != nil && name == host ? "Add the owner after the slash" : nil) {
                         Field("Registry", text: $typed, prompt: "registry.example.com", focusesFirst: true).addressWords()
                     }
                 }
                 FormField(signIn.user, wants: user.isEmpty ? "Enter the username" : nil) { Field(signIn.user, text: $username, focusesFirst: registry != nil || (!host.isEmpty && other == nil)).plainWords() }
-                HintField(signIn.token, hint: signIn.hint, wants: registry == nil && password.isEmpty ? "Paste the token" : nil) {
+                FormField(signIn.token, hint: signIn.hint, wants: registry == nil && password.isEmpty ? "Paste the token" : nil) {
                     Field(signIn.token, text: $password, prompt: registry == nil ? "" : "Unchanged", secure: true)
                 }
                 if let problem { TroubleNote(problem.problem, error: problem.error ?? "The sign-in failed") }

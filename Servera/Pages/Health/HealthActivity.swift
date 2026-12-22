@@ -164,13 +164,13 @@ final class HealthActivity {
                 h.problem = "\(failed.service.map { "\($0) was held back" } ?? "Held back"): \(held)"
                 h.held = true
             } else {
-                let why = CardFace.reason(of: failed.detail) ?? projDeploymentStatus(failed.status).label
+                let why = CardFace.reason(of: failed.detail) ?? Words.deployment(failed.status).label
                 h.problem = failed.service.map { "\($0): \(why)" } ?? why
             }
-        } else if let busy = all.first(where: { projDeploymentStatus($0.status).busy }) {
-            h.doing = projDeploymentStatus(busy.status).label
+        } else if let busy = all.first(where: { Words.deployment($0.status).busy }) {
+            h.doing = Words.deployment(busy.status).label
         } else if let first = all.first, all.allSatisfy({ $0.status == "cancelled" || $0.status == "skipped" }) {
-            h.dropped = projDeploymentStatus(first.status).label
+            h.dropped = Words.deployment(first.status).label
         }
     }
 

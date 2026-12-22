@@ -72,7 +72,6 @@ struct SignInPane: View {
             if session.isPrivate {
                 EmptyRow("People can sign in with other accounts once this installation is published")
             } else {
-                if s.providers.isEmpty { EmptyRow("Everyone signs in with a password") }
                 ListAction("Add Provider", .plus) { asking = .add }
             }
         }
@@ -149,7 +148,7 @@ struct SignInPane: View {
             }
         case .remove(let p):
             QuestionFrame("Remove \(p.name)?", text: found?.providers.count == 1 && found?.policy.providersOnly == true
-                ? "Everyone signs in with a password again. Their accounts stay." : "Whoever signs in with it needs another way in from now on. Their accounts stay.", action: "Remove") {
+                ? "Everyone can sign in with a password again. Their accounts stay." : "Whoever signs in with it needs another way in from now on. Their accounts stay.", action: "Remove") {
                 try await proof?.run { try await session.client.delete("/settings/sign-in/providers/\(p.id.uuidString)") }
                 asking = nil
                 await load()

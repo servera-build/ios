@@ -413,7 +413,7 @@ struct SettingField: View {
                 withAnimation(.surface) { saved = false }
             } catch {
                 saving = nil
-                if presence.here { problem = error.localizedDescription } else { toasts.fail("\(settings.name): \(error.localizedDescription)") }
+                if presence.here { problem = error.said } else { toasts.fail("\(settings.name): \(error.localizedDescription)") }
             }
         }
     }
@@ -546,7 +546,7 @@ struct SwitchControlRow: View {
                 Toggle(title, isOn: Binding(get: { on }, set: { now in
                     next = now
                     Task {
-                        do { try await save(now); problem = nil } catch { problem = error.localizedDescription }
+                        do { try await save(now); problem = nil } catch { problem = error.said }
                         next = nil
                     }
                 }))
@@ -639,7 +639,7 @@ struct SavedChoiceRow: View {
     var body: some View {
         ChoiceRow(title: title ?? SettingRules.labels[path] ?? path, waiting: settings.waiting(path), problem: problem, value: value, options: options) { next in
             Task {
-                do { try await settings.save(path, .text(next)); problem = nil } catch { problem = error.localizedDescription }
+                do { try await settings.save(path, .text(next)); problem = nil } catch { problem = error.said }
             }
         }
         .anchored(path)
@@ -700,6 +700,7 @@ struct Advanced<Content: View>: View {
                     Icon(.chevronDown, size: 16).foregroundStyle(.fgSubtle).rotationEffect(.degrees(open ? 180 : 0)).padding(.trailing, -4)
                 }
                 .padding(.horizontal, 20)
+                .padding(.vertical, 10)
                 .frame(minHeight: Size.row)
                 .contentShape(.rect)
             }
@@ -719,28 +720,21 @@ struct SettingForm<Fields: View>: View {
     let title: String
     var text: String?
     var submit = "Save"
-    /// Everything it needs is filled in. The button can be pressed all the same: what is missing says so then.
-    var ready = true
-    /// Something in it cannot be used: its field says why when the button is pressed.
-    var wrong = false
     /// Takes away what the dialog sets, at the other end: "Remove Schedule".
     var removal: (label: String, run: () async throws -> Void)?
     let save: () async throws -> Void
     @ViewBuilder var fields: Fields
     @State private var problem: String?
     @State private var busy = false
-    @State private var refusal = FormRefusal()
     @Environment(ServiceSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isWide) private var wide
 
-    init(_ title: String, text: String? = nil, submit: String = "Save", ready: Bool = true, wrong: Bool = false, removal: (label: String, run: () async throws -> Void)? = nil,
+    init(_ title: String, text: String? = nil, submit: String = "Save", removal: (label: String, run: () async throws -> Void)? = nil,
          save: @escaping () async throws -> Void, @ViewBuilder fields: () -> Fields) {
         self.title = title
         self.text = text
         self.submit = submit
-        self.ready = ready
-        self.wrong = wrong
         self.removal = removal
         self.save = save
         self.fields = fields()
@@ -754,7 +748,6 @@ struct SettingForm<Fields: View>: View {
                     Text(problem).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .environment(refusal)
         } footer: {
             if settings.canEdit {
                 if let removal {
@@ -766,7 +759,7 @@ struct SettingForm<Fields: View>: View {
                         .disabled(busy)
                 }
                 Button("Cancel") { dismiss() }.dialogButton(leaves: true)
-                WorkButton(submit, .primary) { if wrong || !ready { refusal.say() } else { await attempt(save) } }
+                WorkButton(submit, .primary) { await attempt(save) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(busy)
             } else {
@@ -783,27 +776,7 @@ struct SettingForm<Fields: View>: View {
             try await work()
             problem = nil
         } catch is CancellationError {
-        } catch { withAnimation(.panel) { problem = error.localizedDescription } }
-    }
-}
-
-/// A dialog was sent with something in it that cannot be used: every field that is wrong says so, and the
-/// first of them has the keyboard.
-@MainActor
-@Observable
-final class FormRefusal {
-    private(set) var count = 0
-    @ObservationIgnored private var taken = false
-
-    func say() {
-        taken = false
-        count += 1
-    }
-
-    /// Whether the keyboard goes to whoever asks: only once each time.
-    func takes() -> Bool {
-        defer { taken = true }
-        return !taken
+        } catch { withAnimation(.panel) { problem = error.said } }
     }
 }
 
@@ -824,29 +797,18 @@ struct FormInput: View {
     /// What is wrong is said once it was left, the dialog was sent or nobody types any more.
     var patient = false
     @State private var left = false
-    @State private var asked = false
     @FocusState private var focused: Bool
     @Environment(\.returns) private var returns
-    @Environment(FormRefusal.self) private var refusal: FormRefusal?
     @Environment(ServiceSettings.self) private var settings
 
     var body: some View {
-        let wrong = problem == nil || (isEmpty ? !asked : patient && !left) ? nil : problem
-        FormField(label, hint: hint, error: wrong) {
+        let wrong = isEmpty || patient && !left ? nil : problem
+        FormField(label, hint: hint, error: wrong, wants: problem) {
             if settings.canEdit { field(wrong: wrong != nil) } else { read }
         }
         .onChange(of: focused) { _, now in if !now { left = !text.isEmpty } }
-        .onChange(of: refusal?.count) {
-            guard problem != nil else { return }
-            left = true
-            asked = true
-            if refusal?.takes() == true { focused = true }
-        }
         .onChange(of: returns) { left = !text.isEmpty }
-        .onChange(of: text) {
-            asked = false
-            if focused { left = false }
-        }
+        .onChange(of: text) { if focused { left = false } }
         .task(id: text) {
             guard patient, !text.isEmpty else { return }
             try? await Task.sleep(for: .seconds(1.5))
@@ -888,7 +850,16 @@ struct FormInput: View {
             .frame(minHeight: Size.field)
             .contentShape(.rect)
             .onTapGesture { focused = true }
-            .modifier(FieldGround(focused: focused, wrong: wrong))
+            .modifier(AskedGround(focused: focused, wrong: wrong))
+            .modifier(TakesAsked(text: text, focused: $focused))
+    }
+
+    /// It is red as well while it is asked for what it wants, which is known inside its `FormField`.
+    private struct AskedGround: ViewModifier {
+        let focused: Bool
+        let wrong: Bool
+        @Environment(\.asked) private var asked
+        func body(content: Content) -> some View { content.modifier(FieldGround(focused: focused, wrong: wrong || asked > 0)) }
     }
 }
 

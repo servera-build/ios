@@ -10,8 +10,6 @@ struct InstallationFrame: View {
     @State private var marks: RemoteMarks
     @State private var terminals = TermSessions()
     @State private var toasts = Toasts()
-    /// Where the pages that are not on the new frame yet ask to go.
-    @State private var router = AppRouter()
     @State private var width: CGFloat = 0
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
@@ -54,7 +52,6 @@ struct InstallationFrame: View {
         .task(id: phase == .background) { if phase != .background { await live.run() } }
         .task(id: phase == .background) { if phase != .background { await model.run(live) } }
         .onChange(of: app.errand, initial: true) { follow() }
-        .onChange(of: router.asked) { ask() }
         .onChange(of: route.place.project) { if route.place.project == nil { terminals.closeAll() } }
         #if os(macOS)
         .onChange(of: live.revision) { LiveNotifier.shared.poke() }
@@ -69,6 +66,8 @@ struct InstallationFrame: View {
             .environment(\.isTight, wide && width > 0 && width < Size.roomy)
             #if os(macOS)
             .environment(\.barWidth, BarRoom.step(width))
+            #else
+            .environment(\.isBrief, width > 0 && width < 1280)
             #endif
             .environment(\.foot, wide ? 0 : 52)
             .environment(\.isAway, model.away)
@@ -79,7 +78,6 @@ struct InstallationFrame: View {
             .environment(marks)
             .environment(terminals)
             .environment(toasts)
-            .environment(router)
             .tint(Ink.fg.color())
     }
 
@@ -131,12 +129,6 @@ struct InstallationFrame: View {
         return ApproveSheet.show(question, busy: wide && route.isBusy) { ApproveSheet(question: $0).environment(session).environment(model) }
         #endif
     }
-
-    private func ask() {
-        guard let pane = router.asked else { return }
-        router.asked = nil
-        route.open(settings: SettingsPane(address: pane.rawValue))
-    }
 }
 
 /// What opens over any page: Search and Add.
@@ -166,19 +158,5 @@ private struct FrameDialogs: ViewModifier {
                 if let project = route.place.project { AddSheet(project: model.open(project), start: request.start) }
             }
             #endif
-    }
-}
-
-extension ProjectModel {
-    /// What the pages from before the new frame work on.
-    func context(_ summary: ProjectSummary?) -> ProjectContext? {
-        guard let summary, let environmentID else { return nil }
-        return ProjectContext(installation: installation, project: summary, environmentID: environmentID)
-    }
-
-    func context(for item: CanvasService, route: Route) -> ServiceContext? {
-        guard let environmentID else { return nil }
-        return ServiceContext(installation: installation, projectID: id, environmentID: environmentID, item: item,
-                              reload: { await self.loadServices() }, select: { id in Task { await self.loadServices(); route.open(service: id) } })
     }
 }

@@ -52,9 +52,14 @@ hand. It has no ground of its own; what scrolls under it fades out.
   they scroll and fade at the edge, and the place in view is always there.
 - Where a window is narrower than `Size.roomy`, an arrow stands for the names above the open one and the
   state is a dot with its count. An environment that is not the usual one then stands under the
-  service's name.
+  service's name, as it does wherever the path has no room for it (`isBrief`); a pull request is then its
+  number. On a phone a project's name has it under it too, and its menu holds the environments.
+- **The names win over the places.** These stand in the middle as long as the names before them are whole, and
+  move aside where they are not. Where there is still too little, one name after the other gives way, at its
+  end (`PathRow`): the title of a pull request, never its number, then the project's name, which keeps enough to
+  be known by, then the environment's, and what is open last.
 - What is short of room gives it up in this order: a menu's arrow, on a phone the picture before a
-  name, a name's middle, the places. Search, **+**, the state and the person always stay. A viewer has no **+**.
+  name, the names, the places. Search, **+**, the state and the person always stay. A viewer has no **+**.
 - Where Servera itself does not answer, the state says so in words at every width, "Cannot check"; where it
   is tight Search and **+** make room for them and for the name of what is open. What is on the page stops claiming anything (`isAway`): dots are grey
   and still, clocks stand (`Ticking`), a card has no coloured edge, and a service says when Servera last
@@ -78,13 +83,15 @@ stand side by side (the dashboard's 720 and 1,120 less their margins), the whole
 |---|---|
 | `Page(.column)` | A page's room, its margins and its scrolling |
 | `Groups` and `Pane` | One grey ground with rows, and a heading only where two need telling apart |
-| `Row` | One line: a title, and at its end a value, a control or a menu |
+| `Row` | One line: a title, and at its end a value, a control or a menu. `whole`: read to its end, as what is wrong is; on a phone its button stands under the words |
+| `HostName` | An address: never cut, it goes on in the next line between its parts |
 | `ActionRow`, `EmptyRow` | The line that adds something; the line that says there is nothing |
 | `SettingsFrame` | A list of words and the chosen pane beside it; on a phone a list that leads to it |
 | `Closer` | A page one step closer than the one it covers: a deployment, a terminal |
 | `StateHead` | How something is, large, what else there is to know, and what to do. In one line where it fits, under each other where not |
 | `EmptyState`, `PageError`, `SkeletonRows`, `Loaded` | Nothing yet, could not be read, on its way. `PageError` says what the server gave as the reason, and "Servera did not answer" only when nobody did (`Unread`) |
 | `.dialog`, `.confirm` | A question or a form over the page: a sheet with the dashboard's inside, as high as what it says |
+| `FormField` | A field with its name. `wants`: what it says when the button is pressed and it is still missing; only the first one speaks (`Wants`) |
 | `Field`, `SwitchRow`, `Segmented`, `Choice`, `PickerButton` | Controls |
 | `Trend` | One figure and its line |
 | `TimeChart` | One or several figures over time, with a reading under the pointer or a held finger. `bare`: one line from edge to edge of its pane, with only its height and its ends named, as a volume has it |
@@ -94,7 +101,7 @@ stand side by side (the dashboard's 720 and 1,120 less their margins), the whole
 button closes it), nor has one with Done; one without has the X. Escape closes both. What went wrong is a line over its buttons
 (`DialogNotes`), never a note over its fields, and it is gone with the next try.
 
-**The largest text.** On a phone buttons as wide as the dialog grow with it, up to three lines. The bar
+**The largest text.** On a phone buttons as wide as the dialog grow with it, up to three lines, a picker takes the lines its value needs, and fields that stand side by side (`FieldRow`) go under each other. The bar
 and round buttons keep their height.
 A deployment then scrolls as a whole, down to its log; otherwise the log keeps its half of the page.
 

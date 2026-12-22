@@ -16,12 +16,10 @@ as a Developer ID–signed, notarized disk image.
   arguments of a development build.
 - **`Mac/Frame/`** is what a window adds to the shared frame (`Servera/Frame/`): which window is in
   front, the menu bar and its keys, Open Link.
-- **`Mac/Shell/`** and **`Mac/Screens/`** choose what a window shows: the entrance, an installation, or
-  why the one on this Mac does not answer.
+- **`Mac/Screens/`** is what a window shows while the installation on this Mac does not answer.
 - **`Mac/Entrance/`** is the first run ([design.md](design.md#the-entrance)).
 - **`Mac/Views/`** holds the menu bar's item and the folder that is dropped on a window.
-- **`Mac/Design/`** and **`Mac/Compat/`** are what those are drawn with, and the few UIKit names the
-  shared code uses, in AppKit's words.
+- **`Mac/Compat/`** holds the few UIKit names the shared code uses, in AppKit's words.
 - **`Mac/Model/LiveNotifier.swift`** asks each paired installation every 20 seconds what needs someone
   and how its projects are. It feeds the menu bar, and for an installation whose notifications are not
   on (below) it posts a local notification when a deploy goes live, fails or is held back, a service is
@@ -68,7 +66,7 @@ the iPhone and iPad too. The installation plans it (ADR 0106 in the main reposit
   `vectors.json` are the server's own: `scripts/sync-plan.py <main repository>` copies them;
 - `Servera/Pages/Add/Folder/`: `FolderWork` sends, plans and deploys, one per window; `FolderDialog` asks;
 - `Mac/Views/Drop/MacFolderDrop.swift`: the drop zone, its motion (springs) and the liquid, drawn
-  by `Mac/Design/MacLiquid.metal` as one distance field.
+  by `MacLiquid.metal` as one distance field.
 
 An installation without `POST /plans` gets the Mac's own planner (ADR 0083): `MacOlderDrop.swift`,
 `MacDropReview.swift` and `Mac/Model/Drop/`. The iPhone has no Folder row there.

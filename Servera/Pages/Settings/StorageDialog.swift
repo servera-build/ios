@@ -281,7 +281,7 @@ private struct StorageFields: View {
 
     @ViewBuilder private var server: some View {
         let box = draft.provider == .hetzner
-        HStack(alignment: .top, spacing: 12) {
+        FieldRow {
             FormField("Host", hint: box && !stored ? "Its SSH Support has to be on in Hetzner’s console." : nil, wants: wants("Enter the host", for: draft.host)) {
                 Field("Host", text: Binding(get: { draft.host }, set: { next in
                     // A Storage Box's user is its name: filled in while the field is empty or still holds the guess.
@@ -296,7 +296,7 @@ private struct StorageFields: View {
                         .keyboardType(.numberPad)
                         #endif
                 }
-                .frame(width: 96)
+                .fieldWidth(96)
             }
         }
         FormField("Username", wants: wants("Enter the username", for: draft.user)) { Field("Username", text: $draft.user) }

@@ -54,7 +54,7 @@ struct PreviewSettingsDialog: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, -12)
                 }
-                HStack(alignment: .top, spacing: 12) {
+                FieldRow {
                     FormField("Sleep after") { PickerButton("Sleep after", selection: $sleep, options: naps, asField: true) }
                     FormField("At most") {
                         PickerButton("At most", selection: $limit, options: Set(Self.limits + [limit]).sorted().map { ($0, "\($0) at once") }, asField: true)

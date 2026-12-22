@@ -148,3 +148,9 @@ extension HostClient {
     static var cores: Int { ProcessInfo.processInfo.activeProcessorCount }
     static var memoryGB: Int { Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824) }
 }
+
+/// Why the helper did not do what it was asked.
+struct HostError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
