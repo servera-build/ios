@@ -90,7 +90,7 @@ Nothing on this page is half built in the app: a feature is either complete or l
   `/settings#pane`. Still missing: a `volume`, a log line (`log=`; the search `q=` works),
   `/invite/:token`, `/cli-login?code=`. A browser keeps opening dashboard links itself
   (macOS gives no app a web site's links without the site's own association file).
-- **Update dot on the Settings place: at parity on the Mac.** The sidebar's Settings shows the dashboard's dot when a newer release exists (`/system/version`, for administrators); the iPhone shows the Update notice on Projects instead (`Home/HomeNotices.swift`).
+- **Update dot on the Settings place: at parity on the Mac.** The sidebar's Settings shows the dashboard's dot when a newer release exists (`/system/version`, for administrators); on the iPhone a waiting update is in the list behind the state (`Frame/StateControl.swift`).
 - **Decision: CLI Sign-in and the phone's notifications are not Settings panes on the Mac**, as they
   are not on the web (the CLI's sign-in is its own page there).
 - **Partial: keyboard shortcuts.** See section 18 for what the Mac has and what is still missing.
@@ -493,7 +493,7 @@ Web: `features/agents/AgentsPage.tsx`. iPhone: `Agents/AgentsScreen.swift`.
 
 ## 17. Auth, sign-in and welcome
 
-Web: `features/auth/*`, `features/welcome/*`. iPhone: `WelcomeView.swift`, `ConnectSheet.swift`, `Model/PairingLink.swift`, `Home/HomeWelcome.swift`, `Home/HomeNotices.swift`.
+Web: `features/auth/*`, `features/welcome/*`. iPhone: `WelcomeView.swift`, `ConnectSheet.swift`, `Model/PairingLink.swift`.
 
 The iPhone never signs in with credentials. It pairs through a `servera://pair` link taken from the dashboard's QR code.
 

@@ -241,18 +241,6 @@ final class HomeUITests: XCTestCase {
         shot(app, (env["PREFIX"] ?? "") + "70-chart-after-touch", env)
     }
 
-    /// The notices the local installation has none of, shown with sample data.
-    @MainActor
-    func testNotices() throws {
-        let env = ProcessInfo.processInfo.environment
-        let app = XCUIApplication()
-        app.launchArguments = ["-homePreviewNotices", "YES"]
-        app.launch()
-        guard app.staticTexts["Projects"].waitForExistence(timeout: 20) else { throw XCTSkip("the app is not paired") }
-        sleep(3)
-        shot(app, (env["PREFIX"] ?? "") + "60-notices", env)
-    }
-
     @MainActor
     private func open(_ app: XCUIApplication, _ id: String) {
         let row = app.buttons[id]
