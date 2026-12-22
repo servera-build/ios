@@ -90,7 +90,7 @@ private final class BucketModel {
     }
 }
 
-/// What a bucket shows first: how much is in it, how to reach it, and its backup.
+/// What a bucket shows first: how much is in it, with the way to use it, and its backup.
 struct BucketOverviewPage: View {
     let project: ProjectModel
     let item: CanvasService
@@ -105,36 +105,37 @@ struct BucketOverviewPage: View {
     var body: some View {
         Page {
             if bucket.missing {
-                BucketMissing(bucket: bucket, under: item.condition.doing != nil)
-            } else {
-                Loaded(bucket.info, failure: bucket.failure, rows: 5, retry: bucket.load) { info in
-                    Groups {
-                        if info.gone == true {
-                            BucketLost(bucket: bucket, info: info)
-                        } else {
-                            BucketHead(name: item.service.name, info: info)
-                            Pane {
-                                BucketFact(title: "Endpoint", value: info.endpoint)
-                                BucketFact(title: "Bucket", value: info.bucket)
-                                BucketFact(title: "Region", value: info.region)
-                                if let key = info.accessKeyId, !key.isEmpty { BucketFact(title: "Access key ID", value: key) }
-                                if let secret = info.secretAccessKey, !secret.isEmpty { BucketFact(title: "Secret access key", value: secret, secret: true) }
-                            }
-                            if let backup = info.backup { BucketBackup(bucket: bucket, name: item.service.name, info: info, backup: backup) }
-                        }
+                BucketMissing(bucket: bucket, item: item)
+            } else if let info = bucket.info {
+                Groups {
+                    if info.gone == true {
+                        BucketLost(bucket: bucket, item: item, info: info)
+                    } else {
+                        BucketHead(project: project, item: item, info: info)
+                        if let backup = info.backup { BucketBackup(bucket: bucket, name: item.service.name, info: info, backup: backup) }
                     }
                 }
+            } else if let failure = bucket.failure {
+                PageError(failure, retry: bucket.load)
+            } else {
+                Groups {
+                    BucketState(project: project, item: item, tone: .neutral) {}
+                    Pane { Row("Backup", trail: { Skeleton(width: 80) }) }
+                }
+                .accessibilityLabel("Loading")
             }
         }
         .task(id: item.deployment?.status) { await bucket.follow() }
     }
 }
 
-/// How it is in one word, large, with what can be done about it.
+/// How it is in one word, large, with what can be done about it. Without a word it is on its way.
 private struct BucketState<Action: View>: View {
+    let project: ProjectModel
+    let item: CanvasService
     let tone: Tone
     var busy = false
-    let word: String
+    var word: String?
     var aside: String?
     @ViewBuilder var action: Action
 
@@ -143,22 +144,29 @@ private struct BucketState<Action: View>: View {
             HStack(spacing: 0) {
                 title.lineLimit(1)
                 Spacer(minLength: 16)
-                action
+                actions
             }
             VStack(alignment: .leading, spacing: 16) {
                 title
-                action
+                actions
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minHeight: Size.button)
     }
 
+    private var actions: some View {
+        HStack(spacing: 8) {
+            action
+            ServiceMore(project: project, item: item)
+        }
+    }
+
     private var title: some View {
         HStack(spacing: 14) {
             Dot(tone, busy: busy, size: 12)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(word).type(.heading, .semibold).foregroundStyle(.fg)
+                if let word { Text(word).type(.heading, .semibold).foregroundStyle(.fg) } else { Skeleton(width: 112, height: 24) }
                 if let aside { Text(aside).type(.lead).monospacedDigit().foregroundStyle(.fgMuted) }
             }
         }
@@ -169,35 +177,34 @@ private struct BucketState<Action: View>: View {
 }
 
 private struct BucketHead: View {
-    let name: String
+    let project: ProjectModel
+    let item: CanvasService
     let info: BucketInfo
     @State private var connects = false
 
     var body: some View {
         let objects = info.objects, unknown = Words.service("unknown")
-        BucketState(tone: objects == nil ? unknown.tone : .success, word: objects.map { $0 > 0 ? Format.bytes(info.sizeBytes) : "Empty" } ?? unknown.label,
+        BucketState(project: project, item: item, tone: objects == nil ? unknown.tone : .success, word: objects.map { $0 > 0 ? Format.bytes(info.sizeBytes) : "Empty" } ?? unknown.label,
                     aside: objects.map { $0 > 0 ? Format.plural($0, "object") : nil } ?? "The storage does not answer") {
-            if info.secretAccessKey?.isEmpty == false {
-                // With nothing in it, this is the first thing to do; unless what was in it should come back.
-                Button("Connect") { connects = true }.buttonStyle(.pill(objects == 0 && !info.emptied ? .primary : .secondary))
-            }
+            // With nothing in it, this is the first thing to do; unless what was in it should come back.
+            Button("Connect") { connects = true }.buttonStyle(.pill(objects == 0 && !info.emptied ? .primary : .secondary))
         }
-        .dialog(isPresented: $connects, size: .large) { BucketLines(name: name, info: info) }
+        .dialog(isPresented: $connects, size: .large) { BucketConnection(name: item.service.name, info: info) }
     }
 }
 
 /// Not in this environment yet.
 private struct BucketMissing: View {
     let bucket: BucketModel
-    /// Somebody asked for it already.
-    let under: Bool
+    let item: CanvasService
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
     @State private var pressed = false
 
     var body: some View {
-        let creating = pressed || under
-        BucketState(tone: creating ? .warning : .neutral, busy: creating, word: creating ? "Creating" : "Not created") {
+        // Somebody else may have asked for it already.
+        let creating = pressed || item.condition.doing != nil
+        BucketState(project: bucket.project, item: item, tone: creating ? .warning : .neutral, busy: creating, word: creating ? "Creating" : "Not created") {
             if session.canDeploy, !creating {
                 Button("Create Bucket") {
                     pressed = true
@@ -216,13 +223,14 @@ private struct BucketMissing: View {
 /// Its storage was lost, and it with it: its backup, if there is one, brings it back.
 private struct BucketLost: View {
     let bucket: BucketModel
+    let item: CanvasService
     let info: BucketInfo
     @Environment(Session.self) private var session
 
     var body: some View {
         let kept = info.backup?.kept ?? 0
         Groups {
-            BucketState(tone: .danger, word: Words.service("down").label) {}
+            BucketState(project: bucket.project, item: item, tone: .danger, word: Words.service("down").label) {}
             VStack(alignment: .leading, spacing: 16) {
                 Text(kept > 0 ? "The storage no longer has this bucket. Its backup, made \(Format.ago(info.backup?.mirroredAt)), has \(Format.plural(kept, "object"))."
                     : "The storage no longer has this bucket, and there is no backup of it.")
@@ -240,64 +248,48 @@ private struct BucketLost: View {
     }
 }
 
-/// A value by its name, to copy; a secret one to look at first.
-private struct BucketFact: View {
-    let title: String
-    let value: String
-    var secret = false
-    @State private var shown = false
-    @Environment(\.isWide) private var wide
-
-    var body: some View {
-        HStack(spacing: 0) {
-            if wide {
-                Text(title).type(.body, .medium).foregroundStyle(.fg)
-                Spacer(minLength: 16)
-                words.multilineTextAlignment(.trailing)
-            } else {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).type(.caption).foregroundStyle(.fgMuted)
-                    words
-                }
-                Spacer(minLength: 12)
-            }
-            if secret { IconButton(shown ? .eyeOff : .eye, shown ? "Hide" : "Show", size: 16) { shown.toggle() } }
-            CopyButton(value, label: "Copy \(title)")
-        }
-        .padding(.leading, 20)
-        .padding(.trailing, 10)
-        .padding(.vertical, 6)
-        .frame(minHeight: wide ? Size.row : 60)
-    }
-
-    private var words: some View {
-        Text(secret && !shown ? "••••••••" : value).type(wide ? .caption : .body, mono: true).foregroundStyle(wide ? .fgMuted : .fg)
-            // A secret of 64 characters is two even lines.
-            .frame(maxWidth: !wide ? .infinity : secret ? 260 : 440, alignment: wide ? .trailing : .leading)
-            .textSelection(.enabled)
-            .padding(.trailing, wide ? 4 : 0)
-    }
-}
-
-/// The same as lines to paste: into the variables of a service here, or into a file anywhere else.
-private struct BucketLines: View {
+/// What any S3 client asks for, ready to copy: as it is, or as the variables of a service here say it.
+private struct BucketConnection: View {
     let name: String
     let info: BucketInfo
-    @State private var file = false
+    @State private var references = false
+    @State private var shown = false
 
     var body: some View {
+        // The keys are for those who may deploy, and so are references: only they write variables.
+        let mine = info.secretAccessKey?.isEmpty == false
         DialogFrame("Connect to \(name)") {
-            VStack(alignment: .leading, spacing: 16) {
-                Segmented("Where", selection: $file, options: [(false, "Service Variables"), (true, ".env File")]).fixedSize()
-                CodeBlock(lines(secret: "••••••••"), copies: lines(secret: info.secretAccessKey ?? ""))
+            VStack(alignment: .leading, spacing: 12) {
+                if mine {
+                    HStack(spacing: 12) {
+                        Segmented("As", selection: $references, options: [(false, "Values"), (true, "References")]).fixedSize()
+                        Spacer(minLength: 0)
+                        WorkButton("Copy All", .secondary, .small, done: "Copied") { Clipboard.copy(lines) }
+                    }
+                }
+                VStack(spacing: 0) {
+                    ForEach(facts, id: \.key) { fact in
+                        let secret = fact.key == "SECRET_ACCESS_KEY" && !references
+                        FactLine(fact.name, copies: fact.text, shown: secret && !shown ? DatabaseWay.dots : fact.text, column: 128) {
+                            if secret { IconButton(shown ? .eyeOff : .eye, shown ? "Hide" : "Show", size: 16) { shown.toggle() } }
+                        }
+                        Hairline()
+                    }
+                    FactLine("URL style", says: "Path", column: 128)
+                }
             }
         }
     }
 
-    private func lines(secret: String) -> String {
-        let values = [("ENDPOINT", info.endpoint), ("REGION", info.region), ("BUCKET", info.bucket), ("ACCESS_KEY_ID", info.accessKeyId ?? ""), ("SECRET_ACCESS_KEY", secret)]
-        return (values.map { "S3_\($0.0)=" + (file ? $0.1 : "${{\(name).\($0.0)}}") } + ["S3_FORCE_PATH_STYLE=true"]).joined(separator: "\n")
+    private var facts: [(name: String, key: String, text: String)] {
+        [("Endpoint", "ENDPOINT", info.endpoint), ("Bucket", "BUCKET", info.bucket), ("Region", "REGION", info.region),
+         ("Access key ID", "ACCESS_KEY_ID", info.accessKeyId ?? ""), ("Secret access key", "SECRET_ACCESS_KEY", info.secretAccessKey ?? "")]
+            .filter { !$0.2.isEmpty }
+            .map { ($0.0, $0.1, references ? "${{\(name).\($0.1)}}" : $0.2) }
     }
+
+    /// To paste into the variables of a service here, or into a .env file anywhere else.
+    private var lines: String { (facts.map { "S3_\($0.key)=\($0.text)" } + ["S3_FORCE_PATH_STYLE=true"]).joined(separator: "\n") }
 }
 
 /// Its copy in another storage: when it was made, and what can be done with it.

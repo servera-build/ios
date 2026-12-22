@@ -145,6 +145,28 @@ struct ServiceActionItems: View {
     }
 }
 
+/// The ⋯ beside a service's state, where there is anything to do.
+struct ServiceMore: View {
+    let project: ProjectModel
+    let item: CanvasService
+    var lead: ServiceAction?
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        if ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: !session.canDeploy).contains(where: { $0 != lead }) {
+            Menu { ServiceActionItems(project: project, item: item, lead: lead) } label: {
+                Icon(.ellipsis).foregroundStyle(.fg).frame(width: Size.button, height: Size.button)
+            }
+            .menuIndicator(.hidden)
+            .menuStyle(.button)
+            .buttonStyle(QuietRound(filled: true))
+            .fixedSize()
+            .accessibilityLabel("More")
+            .accessibilityIdentifier("service-menu")
+        }
+    }
+}
+
 /// The question before a service stops or goes.
 struct ServiceQuestionDialog: View {
     let question: ServiceQuestion

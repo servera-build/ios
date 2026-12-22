@@ -96,7 +96,10 @@ private struct TerminalStage: View {
             .padding(.bottom, session.end == nil ? 12 : 72)
             .overlay(alignment: .topLeading) {
                 if !session.printed, session.end == nil {
-                    Text("Connecting…").type(.caption, mono: true).foregroundStyle(.fgMuted).padding(.leading, wide ? 60 : 16).allowsHitTesting(false)
+                    Text("Connecting…").type(.caption, mono: true).foregroundStyle(.fgMuted)
+                        // Over the cursor, which waits in the same corner.
+                        .padding(.bottom, 6).background(.bg)
+                        .padding(.leading, wide ? 60 : 16).allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .bottom) { if let end = session.end { foot(end) } }

@@ -199,17 +199,7 @@ struct ServiceHead: View {
                 WorkButton(lead.label(item), kind) { try await project.perform(lead, on: item, route: route, toasts: toasts) }
             }
             if item.service.kind == "database", item.condition.serves { ConnectButton(project: project, item: item) }
-            if all.contains(where: { $0 != lead }) {
-                Menu { ServiceActionItems(project: project, item: item, lead: lead) } label: {
-                    Icon(.ellipsis).foregroundStyle(.fg).frame(width: Size.button, height: Size.button)
-                }
-                .menuIndicator(.hidden)
-                .menuStyle(.button)
-                .buttonStyle(QuietRound(filled: true))
-                .fixedSize()
-                .accessibilityLabel("More")
-                .accessibilityIdentifier("service-menu")
-            }
+            ServiceMore(project: project, item: item, lead: lead)
         }
     }
 }

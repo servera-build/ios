@@ -164,14 +164,17 @@ private struct ConnectionDialog: View {
 }
 
 /// One thing a client asks for, and its copy.
-private struct FactLine<End: View>: View {
+struct FactLine<End: View>: View {
     let name: String
+    /// As wide as the longest name beside it.
+    var column: CGFloat = 84
     let copies: String?
     let text: String
     let end: End
 
-    init(_ name: String, copies: String, shown: String? = nil, @ViewBuilder end: () -> End) {
+    init(_ name: String, copies: String, shown: String? = nil, column: CGFloat = 84, @ViewBuilder end: () -> End) {
         self.name = name
+        self.column = column
         self.copies = copies
         text = shown ?? copies
         self.end = end()
@@ -179,7 +182,7 @@ private struct FactLine<End: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(name).type(.body).foregroundStyle(.fgMuted).lineLimit(1).frame(width: 84, alignment: .leading)
+            Text(name).type(.body).foregroundStyle(.fgMuted).lineLimit(1).frame(width: column, alignment: .leading)
             words.type(copies == nil ? .body : .caption, mono: copies != nil).foregroundStyle(copies == nil ? .fgMuted : .fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
@@ -205,11 +208,12 @@ extension FactLine {
 }
 
 extension FactLine where End == EmptyView {
-    init(_ name: String, copies: String, shown: String? = nil) { self.init(name, copies: copies, shown: shown) { EmptyView() } }
+    init(_ name: String, copies: String, shown: String? = nil, column: CGFloat = 84) { self.init(name, copies: copies, shown: shown, column: column) { EmptyView() } }
 
     /// What cannot be copied, only said.
-    init(_ name: String, says: String) {
+    init(_ name: String, says: String, column: CGFloat = 84) {
         self.name = name
+        self.column = column
         copies = nil
         text = says
         end = EmptyView()
