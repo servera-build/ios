@@ -17,7 +17,7 @@ typealias GridColor = UIColor
 enum GridInk {
     static let bg = GridColor(Ink.bg.color()), subtle = GridColor(Ink.bgSubtle.color()), selected = GridColor(Ink.surface2.color())
     static let line = GridColor(Ink.border.color()), strong = GridColor(Ink.borderStrong.color())
-    static let fg = GridColor(Ink.fg.color()), faint = GridColor(Ink.fgSubtle.color())
+    static let fg = GridColor(Ink.fg.color()), muted = GridColor(Ink.fgMuted.color()), faint = GridColor(Ink.fgSubtle.color())
     static let change = GridColor(Ink.change.color()), soft = GridColor(Ink.changeSoft.color())
 }
 

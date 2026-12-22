@@ -23,7 +23,7 @@ struct QueryPage: View {
         @Bindable var query = query
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                CodeField(text: $query.shown, kind: query.kind, label: "Query", prompt: query.hint, handle: query.editor, mistake: query.problem?.at,
+                CodeField(text: $query.shown, kind: query.kind, label: "Query", prompt: query.hint, handle: query.editor, refusal: query.problem,
                           heights: scene.desk.engine == "redis" ? 24...160 : (wide ? 96...360 : 72...220), focusesFirst: Self.types, completions: query.completions, onSelect: { query.selecting = $0 }, onKey: { key in
                     guard key == .run else { return false }
                     Task { await query.submit() }
@@ -31,7 +31,6 @@ struct QueryPage: View {
                 })
                 .padding(.horizontal, wide ? 28 : 16)
                 .padding(.top, wide ? 20 : 16)
-                if let problem = query.problem { said(problem).padding(.horizontal, wide ? 28 : 16).padding(.top, 10) }
                 tools
             }
             .onPane()
@@ -40,6 +39,8 @@ struct QueryPage: View {
             }
             .animation(.surface, value: query.write)
             .padding(.horizontal, 20)
+            // Where its place in the text is known, it stands there.
+            if let problem = query.problem, problem.at == nil { said(problem).padding(.horizontal, wide ? 48 : 36).padding(.top, 16) }
             QueryAnswer(scene: scene).padding(.top, 8).opacity(query.running ? 0.5 : 1).animation(.surface, value: query.running)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
