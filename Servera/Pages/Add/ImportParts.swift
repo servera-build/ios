@@ -255,23 +255,3 @@ enum ImportWords {
         }
     }
 }
-
-/// What of a dialog may be longer than a window: it scrolls between the title and the buttons. A sheet
-/// of a phone scrolls as a whole.
-struct DialogScroll<Content: View>: View {
-    @ViewBuilder var content: Content
-    #if os(macOS)
-    @State private var height: CGFloat = 0
-    #endif
-
-    var body: some View {
-        #if os(macOS)
-        ScrollView { content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 } }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(height > 560 ? .automatic : .hidden)
-            .frame(height: min(height, 560))
-        #else
-        content
-        #endif
-    }
-}

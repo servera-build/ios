@@ -130,7 +130,7 @@ private struct ServerSetting: View {
                 to = servers.first { $0.id.uuidString == id && $0.id != latest?.nodeId }
             }
             .dialog(item: $to, size: .small) { server in
-                Move(server: server, from: now, deployed: latest != nil) { problem = $0 }.environment(settings)
+                ScaleMove(server: server, from: now, deployed: latest != nil) { problem = $0 }.environment(settings)
             }
         }
     }
@@ -144,7 +144,7 @@ private struct ServerSetting: View {
     }
 }
 
-private struct Move: View {
+private struct ScaleMove: View {
     let server: ServerChoice
     let from: String
     let deployed: Bool

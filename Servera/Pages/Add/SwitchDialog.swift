@@ -87,7 +87,7 @@ struct SwitchDialog: View {
         guard let plan else { return }
         refused = nil
         do {
-            try await follow.begin(plan, pause: pause, token: token.trimmed)
+            try await follow.begin(plan, pause: pause, token: token.said)
             dismiss()
         } catch {
             withAnimation(.surface) { refused = error.localizedDescription }

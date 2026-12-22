@@ -327,7 +327,7 @@ private struct CopyQuestion: View {
         TokenQuestionFrame(title: again ? "Copy the Data Again?" : "Copy the Data?",
                            text: "Replaces what is in \(ImportWords.names(move.databases.map(\.name), max: 5)) here. A backup is taken first.",
                            action: "Copy", asks: !hasToken, token: $token) {
-            try await follow.copy(token: token.trimmed)
+            try await follow.copy(token: token.said)
             dismiss()
         }
     }
@@ -347,7 +347,7 @@ private struct MoveBackQuestion: View {
         let last = hand.isEmpty ? "" : " The \(hand.count > 1 ? "records" : "record") of \(ImportWords.names(hand)) \(hand.count > 1 ? "are" : "is") yours to change back."
         TokenQuestionFrame(title: "Move Back to Railway?", text: "\(first) What was written here since the switch stays here.\(last)",
                            action: "Move Back", asks: paused && !hasToken, token: $token) {
-            try await follow.moveBack(token: token.trimmed)
+            try await follow.moveBack(token: token.said)
             dismiss()
         }
     }
@@ -401,7 +401,7 @@ private struct TokenQuestionFrame: View {
 
 extension String {
     /// Nil when there is nothing in it.
-    var trimmed: String? {
+    var said: String? {
         let s = trimmingCharacters(in: .whitespacesAndNewlines)
         return s.isEmpty ? nil : s
     }
