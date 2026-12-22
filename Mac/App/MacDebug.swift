@@ -17,7 +17,9 @@ import UserNotifications
 ///   real pointer pass, so captures show no hover.
 /// - `-macDropFixture static|node|mono|compose|prisma|php|git|photos` drops a folder written in the app's container
 ///   on the projects page, as if from Finder (MacFolderDrop); `-macDropSimulate YES` makes the
-///   pointer drag a folder while it is over the page, to look at the liquid without Finder.
+///   pointer drag a folder while it is over the page, to look at the liquid without Finder, and
+///   `-macDropPath "1000,300;720,830"` drags one along points and lets go, with nobody's pointer
+///   (`-macDropWhat node` for another of the folders).
 /// - `-macDeliveredNotifications YES` logs the notifications Notification Center holds for the app
 ///   (title and text, public), to check what the notification extension made of them.
 @MainActor

@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
     /// Takes a folder or a zip dropped on the page from Finder: a new project, or with `project` a
-    /// service of it. On the map a Compose file brings its services.
+    /// service of it. A Compose file brings its services.
     func takesFolders(_ project: ProjectModel? = nil) -> some View {
         #if os(macOS)
         modifier(TakesFolders(project: project))
@@ -23,7 +23,7 @@ extension View {
 
 extension Route {
     /// Goes to what was just made: the service, or the project's map.
-    func arrive(at made: HomeCreated) {
+    func arrive(at made: HomeCreated, on place: ServicePlace = .overview, deployment: UUID? = nil) {
         go { p in
             p.page = nil
             p.leaveProject()
@@ -32,7 +32,8 @@ extension Route {
             p.environment = made.environmentID
             p.projectPlace = .services
             p.service = made.serviceID
-            p.servicePlace = .overview
+            p.servicePlace = place
+            p.deployment = deployment
         }
     }
 }
@@ -45,10 +46,21 @@ private struct TakesFolders: ViewModifier {
     @Environment(Route.self) private var route
     @Environment(Toasts.self) private var toasts
 
+    @ViewBuilder
     func body(content: Content) -> some View {
+        if AddSurface.mayAdd(project, session, model) { taking(content) } else { content }
+    }
+
+    private func taking(_ content: Content) -> some View {
         content.macFolderDrop(installation: model.installation, place: place, projects: project == nil ? model.projects(in: session.workspace?.id) ?? [] : [],
-                              otherFile: project.map { project in { compose($0, into: project) } }) { made in
-            Task { await model.load(); await project?.loadServices(); route.arrive(at: made) }
+                              otherFile: compose) { run in
+            guard let id = run.projectID else { return }
+            Task {
+                await model.load()
+                await project?.loadServices()
+                let one = run.single
+                route.arrive(at: HomeCreated(projectID: id, environmentID: run.environmentID, serviceID: one?.service), on: one == nil ? .overview : .deployments, deployment: one?.deployment)
+            }
         }
     }
 
@@ -57,8 +69,8 @@ private struct TakesFolders: ViewModifier {
         return .project(id: project.id, name: model.project(project.id)?.name ?? "", environmentID: environment, environmentName: project.environment?.label ?? "")
     }
 
-    /// A Compose file dropped on the map: the page that shows what it becomes.
-    private func compose(_ url: URL, into project: ProjectModel) -> Bool {
+    /// A Compose file: the page that shows what it becomes.
+    private func compose(_ url: URL) -> Bool {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url), data.count <= 256 * 1024, let text = String(data: data, encoding: .utf8) else {
@@ -66,7 +78,7 @@ private struct TakesFolders: ViewModifier {
             return false
         }
         route.compose = text
-        route.show(.importCompose(project: project.id))
+        route.show(.importCompose(project: project?.id))
         return true
     }
 }

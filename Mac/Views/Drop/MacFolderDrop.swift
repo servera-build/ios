@@ -26,19 +26,9 @@ extension View {
     /// drop opens what it would become. `projects` names the cards' projects (the projects page);
     /// `otherFile` takes a single file that is not a folder or a zip (a Compose file on the canvas).
     func macFolderDrop(installation: Installation, place: MacDropPlace, projects: [ProjectSummary] = [],
-                       otherFile: ((URL) -> Bool)? = nil, opened: @escaping (HomeCreated) -> Void) -> some View {
+                       otherFile: ((URL) -> Bool)? = nil, opened: @escaping (DropRun) -> Void) -> some View {
         modifier(MacFolderDrop(installation: installation, place: place, projects: projects, otherFile: otherFile, opened: opened))
     }
-}
-
-extension EnvironmentValues {
-    /// Opens a folder as if it had been dropped on the page around it.
-    @Entry var macOpenFolder = MacOpenFolder()
-}
-
-struct MacOpenFolder {
-    fileprivate var open: (@MainActor (URL) -> Void)?
-    @MainActor func callAsFunction(_ url: URL) { open?(url) }
 }
 
 /// A drop read and planned, waiting for the person's word.
@@ -59,23 +49,24 @@ private struct MacFolderDrop: ViewModifier {
     let place: MacDropPlace
     let projects: [ProjectSummary]
     let otherFile: ((URL) -> Bool)?
-    let opened: (HomeCreated) -> Void
+    let opened: (DropRun) -> Void
     @State private var sim = DropSim()
     @State private var active = false
     @State private var review: MacDropReviewItem?
     @State private var reading = false
-    @State private var problem: Toast?
+    @State private var working = false
+    @Environment(Toasts.self) private var toasts
+    @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
         content
-            .environment(\.macOpenFolder, MacOpenFolder(open: { dropped($0, cardID: nil) }))
             .overlayPreferenceValue(MacDropCardKey.self) { anchors in
                 GeometryReader { proxy in
                     if active {
                         TimelineView(.animation) { timeline in
                             let _ = step(timeline.date, size: proxy.size, cards: anchors.mapValues { proxy[$0] })
                             ZStack(alignment: .topLeading) {
-                                MacLiquidLayer(sim: sim, frame: sim.time)
+                                MacLiquidLayer(sim: sim, frame: sim.time, scheme: scheme)
                                 dockLabel
                                 cardLabel
                                 #if DEBUG
@@ -90,20 +81,19 @@ private struct MacFolderDrop: ViewModifier {
             .onDrop(of: [.fileURL], delegate: MacDropCatcher(sim: sim, place: place, wake: { active = true }, drop: dropped))
             .overlay {
                 if reading {
-                    HStack(spacing: 8) {
-                        DSSpinner(size: 14)
-                        Text("Reading the folder…").ds(DS.Text.body, .medium).foregroundStyle(DS.fg)
+                    HStack(spacing: 10) {
+                        Spinner(size: 14)
+                        Text("Reading the Folder").type(.body, .medium)
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .dsMaterial(radius: 999)
+                    .foregroundStyle(.fg)
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .glass()
                     .transition(.opacity)
                 }
             }
-            .dsDialog(item: $review, dismissable: false) { item in
-                MacDropReview(installation: installation, item: item, close: { finish(item, created: nil) },
-                              done: { created in finish(item, created: created) })
+            .dialog(item: Binding { review } set: { if $0 == nil { finish(nil) } }, size: .large, locked: working) { item in
+                MacDropReview(installation: installation, item: item, working: $working) { finish($0) }
             }
-            .toast($problem)
             #if DEBUG
             // A click while simulating drops the fixture "my-site" where the pointer is, as a release
             // from Finder would: for recordings, which cannot drag between apps. Inside the
@@ -130,7 +120,33 @@ private struct MacFolderDrop: ViewModifier {
                 }
             }
             .task {
-                // -macDropFixture static|node|mono|compose|photos: a folder written in the app's
+                // -macDropPath "1000,300;900,500;720,830": a folder dragged along these points of the page
+                // and let go at the last, without the person's own pointer.
+                // On the map with `-at "/projects/…"`, else on the projects.
+                let onMap = if case .project = place { true } else { false }
+                guard onMap == (UserDefaults.standard.string(forKey: "at") ?? "").hasPrefix("/projects/"),
+                      let path = UserDefaults.standard.string(forKey: "macDropPath") else { return }
+                let points = path.split(separator: ";").map { $0.split(separator: ",").compactMap { Double($0) } }.filter { $0.count == 2 }.map { CGPoint(x: $0[0], y: $0[1]) }
+                guard var at = points.first else { return }
+                try? await Task.sleep(for: .seconds(3))
+                active = true
+                sim.begin(at: at)
+                sim.itemName = "my-site"
+                for next in points.dropFirst() {
+                    for i in 1...45 {
+                        let t = Double(i) / 45, eased = t * t * (3 - 2 * t)
+                        sim.cursor = CGPoint(x: at.x + (next.x - at.x) * eased, y: at.y + (next.y - at.y) * eased)
+                        try? await Task.sleep(for: .milliseconds(16))
+                    }
+                    at = next
+                    try? await Task.sleep(for: .milliseconds(600))
+                }
+                let card = sim.snappedCard, landed = sim.snappedDock || card != nil
+                sim.end(landed: landed)
+                if landed, let url = try? MacDropFixtures.write(UserDefaults.standard.string(forKey: "macDropWhat") ?? "my-site") { dropped(url, cardID: card) }
+            }
+            .task {
+                // -macDropFixture static|node|mono|compose|prisma|php|git|photos: a folder written in the app's
                 // own container and dropped as if from Finder, for checks without a pointer.
                 guard case .projects = place, let name = UserDefaults.standard.string(forKey: "macDropFixture"),
                       let url = try? MacDropFixtures.write(name) else { return }
@@ -155,44 +171,38 @@ private struct MacFolderDrop: ViewModifier {
     private var dockLabel: some View {
         let k = max(0, min(1, sim.snap.value))
         let shown = max(0, min(1, (sim.rise.value - 0.6) / 0.4))
-        let text: String
-        let icon: DSIcons
-        if let reason = sim.rejection {
-            text = reason
-            icon = .circleExclamationPoint
-        } else if sim.otherFile {
-            text = k > 0.5 ? "Release to import \(sim.itemName)" : "Drop here to import this Compose file"
-            icon = k > 0.5 ? .circleArrowDown : .layers
+        let text = if let reason = sim.rejection {
+            reason
+        } else if k > 0.5 {
+            sim.otherFile ? "Import \(sim.itemName)" : "Deploy \(sim.itemName)"
         } else {
             switch place {
-            case .projects:
-                text = k > 0.5 ? "Release to create \(sim.itemName)" : "Drop here for a new project"
-            case .project(_, let name, _, let env):
-                text = k > 0.5 ? "Release to add \(sim.itemName) to \(env)" : "Drop here to add to \(name)"
+            case .projects: "New Project"
+            case .project(_, let name, _, _): "Add to \(name)"
             }
-            icon = k > 0.5 ? .circleArrowDown : .folderPlus
         }
-        return HStack(spacing: 8) {
-            DSIcon(icon, size: 15, stroke: 2)
-            Text(text).ds(DS.Text.body, .semibold, leading: .none).lineLimit(1)
-        }
-        .foregroundStyle(sim.rejection != nil ? DS.danger : DS.fg.opacity(0.62 + 0.36 * k))
-        .opacity(shown)
-        .scaleEffect(1 + 0.04 * max(0, sim.snap.value - 1) + 0.02 * k)
-        .position(sim.dockCenter)
+        return Text(text).type(.lead, .semibold).lineLimit(1).truncationMode(.middle)
+            .contentTransition(.opacity)
+            .foregroundStyle(sim.rejection == nil ? .accentFg : Ink(Pair(Shade(0xFFFFFF), Shade(0xFFFFFF))))
+            .frame(maxWidth: sim.dockSize.width - 48)
+            .opacity(shown)
+            .scaleEffect(1 + 0.04 * max(0, sim.snap.value - 1) + 0.02 * k)
+            .position(sim.dockCenter)
     }
 
     @ViewBuilder
     private var cardLabel: some View {
         if let id = sim.snappedCard, let rect = sim.cards[id], let project = projects.first(where: { $0.id == id }) {
             let k = max(0, min(1, sim.cardSnapValue(id)))
-            Text("Release to add \(sim.itemName) to \(project.name)")
-                .ds(DS.Text.caption, .semibold, leading: .none).lineLimit(1)
-                .foregroundStyle(DS.fg)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .dsMaterial(radius: 999)
+            Text("Add to \(project.name)")
+                .type(.body, .semibold).lineLimit(1)
+                .foregroundStyle(.accentFg)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .background(.accent, in: .capsule)
+                .frame(maxWidth: rect.width - 24)
                 .opacity(k)
-                .position(x: rect.midX, y: rect.maxY - 22)
+                .scaleEffect(0.9 + 0.1 * k)
+                .position(x: rect.midX, y: rect.maxY - 28)
         }
     }
 
@@ -200,7 +210,7 @@ private struct MacFolderDrop: ViewModifier {
     /// What Finder draws under the pointer while a folder is dragged, for -macDropSimulate recordings.
     @ViewBuilder
     private var simulatedDragImage: some View {
-        if UserDefaults.standard.bool(forKey: "macDropSimulate"), sim.dragging {
+        if UserDefaults.standard.bool(forKey: "macDropSimulate") || UserDefaults.standard.string(forKey: "macDropPath") != nil, sim.dragging {
             VStack(spacing: 3) {
                 Image(nsImage: NSWorkspace.shared.icon(for: .folder)).resizable().frame(width: 64, height: 64)
                 Text(sim.itemName).font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
@@ -233,11 +243,11 @@ private struct MacFolderDrop: ViewModifier {
             target = DropTarget(projectID: id, environmentID: env, projectName: name)
         }
         if target.projectID != nil, target.environmentID == nil {
-            problem = Toast(text: "That project has no environment to add to.", failed: true)
+            toasts.fail("That project has no environment to add to")
             return
         }
         let scoped = url.startAccessingSecurityScopedResource()
-        withAnimation(.dsSoft(DS.Motion.slideIn)) { reading = true }
+        withAnimation(.panel) { reading = true }
         let finalTarget = target
         Task {
             do {
@@ -250,20 +260,21 @@ private struct MacFolderDrop: ViewModifier {
                     let tree = try FolderTree(url: url, prune: DropPlanner.prune)
                     return (tree, DropPlanner.plan(tree, pruned: tree.pruned), DropGit.read(folder: url, tree: tree))
                 }.value
-                withAnimation(.dsSoft(DS.Motion.slideIn)) { reading = false }
+                withAnimation(.panel) { reading = false }
                 review = MacDropReviewItem(tree: tree, plan: plan, target: finalTarget, git: git, url: url, scoped: scoped)
             } catch {
-                withAnimation(.dsSoft(DS.Motion.slideIn)) { reading = false }
+                withAnimation(.panel) { reading = false }
                 if scoped { url.stopAccessingSecurityScopedResource() }
-                problem = Toast(text: error.localizedDescription, failed: true)
+                toasts.fail(error)
             }
         }
     }
 
-    private func finish(_ item: MacDropReviewItem, created: HomeCreated?) {
+    private func finish(_ run: DropRun?) {
+        if let review, review.scoped { review.url.stopAccessingSecurityScopedResource() }
         review = nil
-        if item.scoped { item.url.stopAccessingSecurityScopedResource() }
-        if let created { opened(created) }
+        working = false
+        if let run { opened(run) }
     }
 }
 
@@ -294,7 +305,7 @@ private struct MacDropCatcher: DropDelegate {
             if isDirectory || ext == "zip" {
                 sim.rejection = nil
                 sim.otherFile = false
-            } else if case .project = place, ["yml", "yaml"].contains(ext) {
+            } else if ["yml", "yaml"].contains(ext) {
                 sim.rejection = nil
                 sim.otherFile = true
                 sim.itemName = url.lastPathComponent
@@ -461,7 +472,9 @@ final class DropSim {
             snappedCard = (nearestDistance < 0 && !snappedDock) ? nearest : nil
         }
 
-        rise.target = dragging ? 1 : 0
+        // It makes room while a card behind it holds the drop: one target at a time.
+        let covered = snappedCard.flatMap { cards[$0] }.map { $0.intersects(dockTarget) } ?? false
+        rise.target = dragging && !covered ? 1 : 0
         assemble.target = dragging ? (ok ? max(0.12, near) : 0.12) : 0
         snap.target = snappedDock ? 1 : 0
         reject.target = rejection != nil && dragging ? 1 : 0
@@ -498,6 +511,7 @@ private struct MacLiquidLayer: View {
     let sim: DropSim
     /// The frame's time: a new value each frame, so the layer is drawn again.
     let frame: Double
+    let scheme: ColorScheme
 
     var body: some View {
         let s = sim
@@ -546,11 +560,11 @@ private struct MacLiquidLayer: View {
         let near = max(a, cardNear)
         return Rectangle().fill(.white)
             .colorEffect(ShaderLibrary.liquid(
-                .float4(dock.x, dock.y, dock.z, dock.w), .float(Float(size.height / 2)), .float(Float(snapped)),
+                .float4(dock.x, dock.y, dock.z, dock.w), .float(Float(size.height / 2)),
                 .float4(Float(base.x), Float(base.y), Float(tip.x), Float(tip.y)), .float(tongueR), .float(Float(6 + 22 * pull)),
-                .float4(card.x, card.y, card.z, card.w), .float(Float(DS.Radius.panel + 5)), .float(contact), .float(reach), .float(thickness),
+                .float4(card.x, card.y, card.z, card.w), .float(Float(Corner.card + 5)), .float(contact), .float(reach), .float(thickness),
                 .float2(Float(drop.x), Float(drop.y)), .float(Float(max(0, s.dropR.value))), .float(Float(8 + 34 * near)),
-                .float(Float(max(0, min(1, s.reject.value))))))
+                .color(Ink.accent.color()), .color(Ink.dangerStrong.color()), .float(Float(max(0, min(1, s.reject.value))))))
             .allowsHitTesting(false)
     }
 
@@ -587,7 +601,7 @@ enum MacDropFixtures {
         case "node":
             files = ["package.json": #"{"name":"node-app","scripts":{"start":"node server.js"},"dependencies":{"express":"^4.19.2"}}"#,
                      "server.js": #"const app=require("express")();app.get("/",(_,r)=>r.send("greeting="+process.env.GREETING));app.listen(process.env.PORT||3000)"#,
-                     ".env": "GREETING=merhaba\nSECRET_TOKEN=\"abc 123\"\n", "server.pem": "-----BEGIN PRIVATE KEY-----",
+                     ".env": "GREETING=hello\nSECRET_TOKEN=\"abc 123\"\n", "server.pem": "-----BEGIN PRIVATE KEY-----",
                      "node_modules/left-pad/index.js": "x", ".git/HEAD": "ref"]
         case "mono":
             files = ["apps/web/package.json": #"{"name":"web","scripts":{"start":"node index.js"}}"#,
@@ -605,8 +619,8 @@ enum MacDropFixtures {
                      ".env": "PORT=3000\n",
                      "index.js": #"require("http").createServer((q,s)=>s.end("db="+(process.env.DATABASE_URL||"none").split("@")[1]+" key="+process.env.API_KEY)).listen(process.env.PORT||3000)"#]
         case "git":
-            files = ["package.json": #"{"name":"dijital-gardirop","scripts":{"start":"node index.js"}}"#, "index.js": "console.log(1)",
-                     ".git/config": "[remote \"origin\"]\n\turl = git@github.com:tayfunerbilen/dijital-gardirop.git\n",
+            files = ["package.json": #"{"name":"shop","scripts":{"start":"node index.js"}}"#, "index.js": "console.log(1)",
+                     ".git/config": "[remote \"origin\"]\n\turl = git@github.com:acme/shop.git\n",
                      ".git/HEAD": "ref: refs/heads/main\n",
                      ".git/refs/heads/main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
                      ".git/refs/remotes/origin/main": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"]
