@@ -92,7 +92,8 @@ enum Dotenv {
     /// The variables in a text that was pasted where nobody asked for one: none unless it is .env text,
     /// so that a key, a snippet of code or a sentence is never taken for it.
     static func pasted(_ text: String) -> Parsed? {
-        guard text.contains("=") else { return nil }
+        // A key in base64 ends in equal signs of its own: read as NAME= it would stand there as a name.
+        guard text.contains("="), text.wholeMatch(of: #/\s*[\w+\/-]+={1,2}\s*/#) == nil else { return nil }
         let parsed = parse(text)
         return !parsed.values.isEmpty && parsed.errors.count < parsed.values.count ? parsed : nil
     }
