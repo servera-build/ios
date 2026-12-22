@@ -779,7 +779,8 @@ struct FormInput: View {
     var keys = SettingField.Keys.code
     var focusesFirst = false
     var check: SettingCheck.Check?
-    /// What is wrong is said once it was left or Return was pressed, not while it is typed.
+    /// What is wrong is said once it was left, Return was pressed or nobody types any more: a dialog's
+    /// only field is hard to leave, and its button does not say why it cannot be pressed.
     var patient = false
     @State private var left = false
     @FocusState private var focused: Bool
@@ -794,6 +795,11 @@ struct FormInput: View {
         .onChange(of: focused) { _, now in left = !now && !text.isEmpty }
         .onChange(of: returns) { left = !text.isEmpty }
         .onChange(of: text) { if focused { left = false } }
+        .task(id: text) {
+            guard patient, !text.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { withAnimation(.surface) { left = true } }
+        }
         .onAppear { if focusesFirst { focused = true } }
     }
 
