@@ -4,7 +4,7 @@ import SwiftUI
 /// several. Beside what is open on a laptop, a page of its own on a phone.
 struct NamesList: View {
     let label: String
-    /// What the field says: "Find a table".
+    /// What the field searches, read out: "Search tables".
     let find: String
     let tables: [DBTable]?
     let open: String?
@@ -118,23 +118,27 @@ struct NameStyle: ButtonStyle {
     }
 }
 
-/// A field that narrows the list under it.
+/// A field that narrows the list under it. It says "Search": what is searched stands under it, and its
+/// label tells whoever hears it.
 struct FindField: View {
     let label: String
+    let prompt: String
     @Binding var text: String
     /// Return opens the first that was found.
     var enter: (() -> Void)?
     @FocusState private var focused: Bool
 
-    init(_ label: String, text: Binding<String>, enter: (() -> Void)? = nil) {
+    init(_ label: String, prompt: String = "Search", text: Binding<String>, enter: (() -> Void)? = nil) {
         self.label = label
+        self.prompt = prompt
         _text = text
         self.enter = enter
     }
 
     var body: some View {
-        HStack(spacing: 4) {
-            TextField(label, text: $text, prompt: Text(label).foregroundStyle(.fgSubtle))
+        HStack(spacing: 10) {
+            Icon(.search, size: 16).foregroundStyle(.fgSubtle).accessibilityHidden(true)
+            TextField(label, text: $text, prompt: Text(prompt).foregroundStyle(.fgSubtle))
                 .textFieldStyle(.plain)
                 .type(.body)
                 .foregroundStyle(.fg)
@@ -142,6 +146,7 @@ struct FindField: View {
                 .autocorrectionDisabled()
                 #if os(iOS)
                 .textInputAutocapitalization(.never)
+                .submitLabel(.search)
                 #endif
                 .onSubmit { enter?() }
                 .onKeyPress(.escape) {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Query: a statement, a mongosh expression or a Redis command, and what it answers. The database
-/// itself refuses a change until Allow Writes is on; then the editor is outlined in blue.
+/// itself refuses a change until Allow writes is on; then the editor is outlined in blue.
 struct QueryPage: View {
     let scene: DataScene
     @Environment(Toasts.self) private var toasts
@@ -52,7 +52,7 @@ struct QueryPage: View {
     private func said(_ problem: Refusal) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(problem.text).foregroundStyle(.danger)
-            if let more = problem.more ?? (problem.writes ? scene.admin ? "Turn on Allow Writes to run it." : "Only an admin of the project can change data." : nil) {
+            if let more = problem.more ?? (problem.writes ? scene.admin ? "Turn on Allow writes to run it." : "Only an admin of the project can change data." : nil) {
                 Text(more).foregroundStyle(.fgMuted)
             }
         }
@@ -69,8 +69,8 @@ struct QueryPage: View {
             HStack(spacing: 4) {
                 if scene.admin {
                     @Bindable var query = query
-                    Toggle(isOn: $query.write) { EmptyView() }.toggleStyle(.design).accessibilityLabel("Allow Writes").padding(.trailing, 6)
-                    Text("Allow Writes").type(.caption, .medium).foregroundStyle(.fg).fixedSize().onTapGesture { query.write.toggle() }.accessibilityHidden(true).padding(.trailing, 8)
+                    Toggle(isOn: $query.write) { EmptyView() }.toggleStyle(.design).accessibilityLabel("Allow writes").padding(.trailing, 6)
+                    Text("Allow writes").type(.caption, .medium).foregroundStyle(.fg).fixedSize().onTapGesture { query.write.toggle() }.accessibilityHidden(true).padding(.trailing, 8)
                 }
                 if query.databases.count > 1, let database = query.database {
                     PickerButton("Database", selection: Binding { database } set: { query.choose($0) }, options: query.databases.map { ($0, $0) }).frame(maxWidth: 160).fixedSize()
@@ -155,7 +155,7 @@ private struct HistoryList: View {
     var body: some View {
         let found = history.filter { text.isEmpty || $0.localizedCaseInsensitiveContains(text) }
         VStack(spacing: 6) {
-            if history.count > 12 { FindField("Find a query", text: $text).padding(.horizontal, 4) }
+            if history.count > 12 { FindField("Search history", text: $text).padding(.horizontal, 4) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(found, id: \.self) { query in

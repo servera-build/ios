@@ -47,7 +47,7 @@ struct KeyBrowse: View {
                 let open = scene.key(wide: wide)
                 DataSplit(pushed: scene.pushed, width: 360) {
                     VStack(spacing: 0) {
-                        FindField("Find a key or a pattern", text: $keys.typed) { Task { if let first = await keys.find() { show(first) } } }
+                        FindField("Search keys", prompt: "Search, or user:*", text: $keys.typed) { Task { if let first = await keys.find() { show(first) } } }
                             .padding(.leading, 20).padding(.trailing, wide ? 12 : 20).padding(.bottom, 8)
                         KeyList(keys: keys, open: wide ? open : nil, edited: Set(scene.desk.edits.keys.map { String($0.split(separator: " ").last ?? "") }), choose: show)
                     }
@@ -132,8 +132,8 @@ private struct KeyList: View {
     private func line(_ key: DBRedisKey) -> some View {
         HStack(spacing: 12) {
             name(key).frame(maxWidth: .infinity, alignment: .leading)
-            if let left = DBRedisKey.left(key.ttl) { Text(left).type(.micro).foregroundStyle(.fgSubtle).monospacedDigit().fixedSize() }
             if edited.contains(key.hex) { Dot(.change, label: "Changed") }
+            if let left = DBRedisKey.left(key.ttl) { Text(left).type(.micro).foregroundStyle(.fgSubtle).monospacedDigit().fixedSize() }
             Text(DBRedisKey.word(key.type)).type(.micro).foregroundStyle(.fgSubtle).fixedSize().frame(minWidth: 62, alignment: .trailing)
         }
         .lineLimit(1)
@@ -192,7 +192,7 @@ private struct KeyView: View {
             if key.draft == nil { await key.load() }
         }
         .dialog(isPresented: $expiring) { SetExpiry(keys: scene.desk.keys, key: key) }
-        .confirm("Discard what you wrote?", isPresented: $discarding, action: "Discard") { stop() }
+        .confirm("Discard What You Wrote?", isPresented: $discarding, action: "Discard") { stop() }
         .confirm("Delete \(key.address)?", isPresented: $deleting, text: "Only a backup brings it back.", action: "Delete") {
             // The one after it opens, so that several can be deleted one after the other.
             let next = wide ? scene.desk.keys.beside(key.address) : nil

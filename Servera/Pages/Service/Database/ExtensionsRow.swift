@@ -40,7 +40,7 @@ private struct ExtensionsDialog: View {
         let shelves = DBExtension.shelves(all, first: first ?? Set(all.filter(\.chosen).map(\.name)), text)
         DialogFrame("Extensions") {
             VStack(spacing: 0) {
-                FindField("Find an extension", text: $text).padding(.bottom, 8)
+                FindField("Search extensions", text: $text).padding(.bottom, 8)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(shelves, id: \.title) { shelf in

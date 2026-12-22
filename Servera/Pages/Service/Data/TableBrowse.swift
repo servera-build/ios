@@ -54,7 +54,7 @@ struct TableBrowse: View {
         } else {
             let table = scene.table(wide: wide)
             DataSplit(pushed: scene.pushed) {
-                NamesList(label: "Tables", find: "Find a table", tables: desk.tables, open: wide ? table?.id : nil, edited: Set(desk.edits.keys), reload: desk.loadTables) { next in
+                NamesList(label: "Tables", find: "Search tables", tables: desk.tables, open: wide ? table?.id : nil, edited: Set(desk.edits.keys), reload: desk.loadTables) { next in
                     if wide { route.settle { $0.section = DataPlace.browse.rawValue; $0.open = next.id } } else { route.go { $0.section = DataPlace.browse.rawValue; $0.open = next.id } }
                 }
             } content: {
@@ -230,7 +230,8 @@ struct RowWork {
 
     func reference(_ col: Int, _ value: String) -> (label: String, open: () -> Void)? {
         guard let to = rows.reference(col), let table = scene.desk.tables?.first(where: { $0.id == to.table }), let route else { return nil }
-        return ("Open \(to.table.withoutPublic)", {
+        let own = rows.table.schema + "."
+        return ("Open \(to.table.hasPrefix(own) ? String(to.table.dropFirst(own.count)) : to.table)", {
             rows.reading = nil
             scene.desk.rows(table).filter([DBFilter(c: to.column, op: "eq", v: value)])
             route.go { $0.section = DataPlace.browse.rawValue; $0.open = table.id }

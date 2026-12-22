@@ -19,7 +19,7 @@ struct DataPage: View {
             if item.deployment?.status != .active {
                 NotRunning(project: project, item: item)
             } else if session.role == "viewer" {
-                EmptyState("Viewers cannot see a database’s data")
+                EmptyState("Viewers cannot open this")
             } else if let engine = desk.engine {
                 views(desk, engine)
             } else if desk.asked {
