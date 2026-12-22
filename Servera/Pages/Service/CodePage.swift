@@ -65,6 +65,7 @@ private struct CodeDesk: View {
     @State private var bridge = FnEditorBridge()
     @State private var names: [String] = []
     @State private var naming: Naming?
+    @State private var comparing = false
     @State private var saving = false
     @State private var width: CGFloat = 0
     /// The deployment on its way, or the last one that was, and whether its end was news long enough.
@@ -85,6 +86,7 @@ private struct CodeDesk: View {
 
     var body: some View {
         let files = desk.files(code.files), changed = desk.changed(code.files), shown = files.first { $0.path == desk.open } ?? files.first
+        let clashes = desk.clashes(code)
         let flying = item.next ?? (item.deployment?.inProgress == true ? item.deployment : nil)
         let d = followed == over ? nil : flight.deployment?.id == followed ? flight.deployment : flying
         let beside = width >= 1024
@@ -110,7 +112,8 @@ private struct CodeDesk: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .overlay(alignment: .bottom) {
-            CodePill(waits: waits(changed, files, d), changed: changed.count, flight: d, saving: saving, deploy: { run(files, changed) }, discard: discard) {
+            CodePill(waits: waits(changed, files, d), changed: changed.count, clashes: !clashes.isEmpty, flight: d, saving: saving, compare: { comparing = true },
+                     deploy: { run(changed) }, discard: discard) {
                 if let d { route.open(deployment: d.id) }
             }
             .padding(.bottom, wide ? 24 : 12)
@@ -122,6 +125,15 @@ private struct CodeDesk: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Ink.bg)
         }
+        .dialog(isPresented: Binding(get: { comparing && !clashes.isEmpty }, set: { comparing = $0 }), size: .extra) {
+            TheirsDialog(paths: clashes, theirs: code.files, mine: files) { theirs in
+                if theirs { for path in clashes { desk.edits[path] = nil } }
+                desk.base = code
+                desk.follow(code)
+                comparing = false
+            }
+        }
+        .onChange(of: code, initial: true) { desk.follow(code) }
         .dialog(item: $naming, size: .small) { naming in
             switch naming {
             case .new:
@@ -275,7 +287,8 @@ private struct CodeDesk: View {
         toasts.show("Changes discarded", tone: .neutral, action: "Put Back") { desk.edits = dropped }
     }
 
-    private func run(_ files: [FnFile], _ changed: Set<String>) {
+    private func run(_ changed: Set<String>) {
+        if !desk.clashes(code).isEmpty { return comparing = true }
         guard mayWrite, !saving, !changed.isEmpty || item.deployment == nil else { return }
         saving = true
         Task {
@@ -284,17 +297,35 @@ private struct CodeDesk: View {
                 #if os(iOS)
                 guard await OwnerCheck.confirm("Deploy \(item.service.name)") else { return }
                 #endif
-                if !changed.isEmpty {
-                    let now: FnCode = try await project.client.call("PUT", "/services/\(item.id.uuidString)/code", query: project.query, body: FnPutCode(files: files))
-                    saved(now)
-                    // What was typed in the meantime is not in it, and waits for the next.
-                    desk.settle(now.files)
-                }
+                guard try await save() else { return }
                 if let began = try await project.begin(item, route: route) { followed = began.id }
             } catch {
                 toasts.fail(error)
             }
         }
+    }
+
+    /// Saves what was written into the code as it is by then. Not when somebody else saved one of its
+    /// files meanwhile: then the pill says so.
+    private func save() async throws -> Bool {
+        let path = "/services/\(item.id.uuidString)/code"
+        var now = code
+        while !desk.changed(now.files).isEmpty {
+            do {
+                let body = FnPutCode(files: desk.files(now.files), base: now.bundle.flatMap { $0.isEmpty ? nil : $0 })
+                now = try await project.client.call("PUT", path, query: project.query, body: body)
+                desk.base = now
+                saved(now)
+                // What was typed in the meantime is not in it, and waits for the next.
+                desk.settle(now.files)
+                break
+            } catch let error as APIError where error.status == 412 {
+                now = try await project.client.get(path, query: project.query)
+                saved(now)
+                if !desk.clashes(now).isEmpty { return false }
+            }
+        }
+        return true
     }
 }
 
@@ -528,6 +559,85 @@ private struct CodeSuggestions: View {
 }
 #endif
 
+// MARK: - Two people
+
+/// A file somebody else saved while it was changed here: theirs and yours, line by line, and which one stays.
+private struct TheirsDialog: View {
+    let paths: [String]
+    let theirs: [FnFile]
+    let mine: [FnFile]
+    let choose: (_ theirs: Bool) -> Void
+
+    var body: some View {
+        DialogFrame("Changed Meanwhile", text: "Somebody saved this code while you wrote. Red is theirs, green is yours.") {
+            VStack(alignment: .leading, spacing: 20) {
+                ForEach(paths, id: \.self) { path in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(path).type(.body, .medium).foregroundStyle(.fg)
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(DiffLine.between(text(theirs, path), text(mine, path)).enumerated()), id: \.offset) { _, line in row(line) }
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(path)
+                }
+            }
+        } footer: {
+            Button("Use Theirs") { choose(true) }.dialogButton()
+            Button("Keep Mine") { choose(false) }.buttonStyle(.pill(.primary)).dialogButton()
+        }
+    }
+
+    private func text(_ files: [FnFile], _ path: String) -> String { files.first { $0.path == path }?.content ?? "" }
+
+    private func row(_ line: DiffLine) -> some View {
+        let (mark, said, ink, ground): (String, String, Ink, Ink?) = switch line.kind {
+        case .theirs: ("−", "Theirs", .danger, .dangerSoft)
+        case .mine: ("+", "Yours", .success, .successSoft)
+        case .gap: (" ", "", .fgSubtle, nil)
+        case .same: (" ", "", .fg, nil)
+        }
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(mark)
+            Text(line.text.isEmpty ? " " : line.text).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .type(.caption, mono: true)
+        .foregroundStyle(ink)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 2)
+        .background { if let ground { Rectangle().fill(ground) } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([said, line.text].filter { !$0.isEmpty }.joined(separator: ": "))
+    }
+}
+
+/// What differs between two texts, with a line or two around it; what is alike in between is left out.
+struct DiffLine: Equatable {
+    enum Kind { case same, theirs, mine, gap }
+    let kind: Kind
+    let text: String
+
+    static func between(_ theirs: String, _ mine: String, around: Int = 2) -> [DiffLine] {
+        let a = theirs.components(separatedBy: "\n"), b = mine.components(separatedBy: "\n")
+        let change = b.difference(from: a)
+        var gone = Set<Int>(), new = Set<Int>()
+        for step in change { switch step { case .remove(let at, _, _): gone.insert(at); case .insert(let at, _, _): new.insert(at) } }
+        var all: [DiffLine] = [], i = 0, j = 0
+        while i < a.count || j < b.count {
+            if i < a.count, gone.contains(i) { all.append(DiffLine(kind: .theirs, text: a[i])); i += 1 }
+            else if j < b.count, new.contains(j) { all.append(DiffLine(kind: .mine, text: b[j])); j += 1 }
+            else { all.append(DiffLine(kind: .same, text: a[i])); i += 1; j += 1 }
+        }
+        let off = all.indices.filter { all[$0].kind != .same }
+        guard let last = off.last else { return [] }
+        var near = Set<Int>()
+        for at in off { near.formUnion(max(0, at - around)...min(all.count - 1, at + around)) }
+        return all.indices.compactMap { at in
+            near.contains(at) ? all[at] : at > 0 && near.contains(at - 1) && at < last ? DiffLine(kind: .gap, text: "…") : nil
+        }
+    }
+}
+
 // MARK: - The pill
 
 /// What waits for a deploy, in the words and at the place it has everywhere. The pill that was pressed
@@ -535,16 +645,20 @@ private struct CodeSuggestions: View {
 private struct CodePill: View {
     let waits: String?
     let changed: Int
+    /// Somebody else saved a file while it was changed here.
+    let clashes: Bool
     let flight: Deployment?
     let saving: Bool
+    let compare: () -> Void
     let deploy: () -> Void
     let discard: () -> Void
     let log: () -> Void
     /// It keeps its words until what it started is on its way.
     @State private var said = ""
 
-    private enum Kind { case waits, up, live, failed }
+    private enum Kind { case clash, waits, up, live, failed }
     private var kind: Kind? {
+        if clashes { return .clash }
         if waits != nil || saving { return .waits }
         guard let flight else { return nil }
         return flight.inProgress ? .up : flight.status == .active ? .live : flight.problem != nil ? .failed : nil
@@ -573,6 +687,10 @@ private struct CodePill: View {
     @ViewBuilder
     private func inside(_ kind: Kind) -> some View {
         switch kind {
+        case .clash:
+            Dot(.warning)
+            words("Changed meanwhile")
+            Button("Compare", action: compare).buttonStyle(.pill(.primary, .small)).keyboardShortcut("s", modifiers: .command)
         case .waits:
             Dot(.change)
             words(waits ?? said)
