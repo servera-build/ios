@@ -273,7 +273,8 @@ enum MacDriver {
             name.removeFirst(prefix.count)
         }
         let special: [String: (String, UInt16)] = ["escape": ("\u{1b}", 53), "esc": ("\u{1b}", 53), "return": ("\r", 36), "down": ("\u{F701}", 125),
-                                                   "up": ("\u{F700}", 126), "tab": ("\t", 48),
+                                                   "up": ("\u{F700}", 126), "tab": ("\t", 48), "delete": ("\u{7f}", 51),
+                                                   "pageup": ("\u{F72C}", 116), "pagedown": ("\u{F72D}", 121),
                                                    "left": ("\u{F702}", 123), "right": ("\u{F703}", 124)]
         // US key codes: menus match a shortcut by its key.
         let codes: [Character: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
@@ -282,6 +283,11 @@ enum MacDriver {
                                           "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45,
                                           "m": 46, ".": 47, " ": 49, "/": 44, ",": 43, "+": 24]
         let (characters, code) = special[name] ?? (name, name.first.flatMap { codes[Character($0.lowercased())] } ?? 0)
+        // A shortcut comes as the keyboard would send it: menus tell ⌘N and ⇧⌘N apart by the layout.
+        if flags.contains(.command), let press = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) {
+            press.flags = CGEventFlags(rawValue: UInt64(flags.rawValue))
+            if let event = NSEvent(cgEvent: press) { return NSApp.postEvent(event, atStart: false) }
+        }
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
