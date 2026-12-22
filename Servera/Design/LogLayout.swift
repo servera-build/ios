@@ -145,15 +145,20 @@ final class LogLayout {
     }
 
     /// Above the message of a line that stacks: its time and its short words.
-    func head(_ item: Item) -> CGFloat { hasHead(item.mark) ? row : 0 }
+    func head(_ item: Item) -> CGFloat { head(item.mark) }
+    private func head(_ mark: Mark) -> CGFloat { hasHead(mark) ? CGFloat(headRows) * row : 0 }
+    /// With large text a short word has no room beside the time and stands under it.
+    private(set) var headRows = 1
+    /// What stands before the message stands above it: on a phone where there are short words, or the time alone where large text leaves no room beside it.
+    private(set) var stacks = false
     private func hasHead(_ mark: Mark) -> Bool {
-        look.stacks && !look.columns.isEmpty && !mark.contains(.goesOn) && !(mark.contains(.sameTime) && mark.contains(look.columns.contains { $0.id == "replica" } ? .samePlace : .sameService))
+        stacks && !mark.contains(.goesOn) && !(mark.contains(.sameTime) && (look.columns.isEmpty || mark.contains(look.columns.contains { $0.id == "replica" } ? .samePlace : .sameService)))
     }
 
     /// Where the rows of a line's message begin.
     func rowsY(_ item: Item) -> CGFloat { item.y + (item.day == nil ? 0 : Self.dayHeight) + above(item.mark) + head(item) }
     private func above(_ mark: Mark) -> CGFloat {
-        guard look.stacks, !look.columns.isEmpty else { return mark.contains(.goesOn) ? 0 : 2 }
+        guard stacks else { return mark.contains(.goesOn) ? 0 : 2 }
         return hasHead(mark) ? 4 : 0
     }
 
@@ -195,10 +200,9 @@ final class LogLayout {
             let heading = several && day != lastDay
             // The blocks are cut at the same lines however many stand before them.
             if heading || i - chunk >= 48 || (i - chunk >= 8 && UInt64(bitPattern: Int64(line.id)) &* 0x9E37_79B9_7F4A_7C15 >> 60 == 0) { close(i) }
-            let stacks = look.stacks && !look.columns.isEmpty
             // The lines of a message stand as close as one that is wrapped.
             let below: CGFloat = next.contains(.goesOn) ? 0 : stacks ? 4 : 2
-            let height = CGFloat(max(1, shape.rows.count)) * row + above(mark) + (hasHead(mark) ? row : 0) + below + (heading ? Self.dayHeight : 0)
+            let height = CGFloat(max(1, shape.rows.count)) * row + above(mark) + head(mark) + below + (heading ? Self.dayHeight : 0)
             index[line.id] = i
             items.append(Item(line: line, shape: shape, mark: mark, day: heading ? line.at : nil, y: y, height: height))
             print.combine(line.id)
@@ -223,14 +227,16 @@ final class LogLayout {
         CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, &advance, 1)
         letter = advance.width
         row = (look.size * 20 / 13).rounded()
-        if look.stacks, !look.columns.isEmpty { textX = look.inset } else { textX = look.inset + 8 * letter + Self.gap }
+        let time = look.inset + 8 * letter + Self.gap, narrow = time + 12 * letter > look.width - look.inset
+        stacks = look.stacks && (!look.columns.isEmpty || narrow)
+        headRows = narrow && !look.columns.isEmpty ? 2 : 1
         columnX = [look.inset]
-        var x = look.inset + 8 * letter + Self.gap
+        var x = time
         for column in look.columns {
             columnX.append(x)
             x += CGFloat(column.letters) * letter + Self.gap
         }
-        if !(look.stacks && !look.columns.isEmpty) { textX = x }
+        textX = stacks ? look.inset : x
     }
 
     /// What a program writes in one breath over several lines arrives as lines of their own: the ones
@@ -277,7 +283,11 @@ final class LogLayout {
             bytes.contains { $0 >= 0x80 } ? nil : Self.wrapped(bytes, letters: letters, most: most, words: look.wrap)
         } ?? nil
         let string = text as NSString
-        let result = found ?? wrapped(string, most: most)
+        var result = found ?? wrapped(string, most: most)
+        // The mark of a cut row stands in its last letter's place: with large text there is no room after it.
+        if result.cut, let last = result.rows.last, last.count >= letters, last.count > 1 {
+            result.rows[result.rows.count - 1] = last.lowerBound..<string.rangeOfComposedCharacterSequence(at: last.upperBound - 1).location
+        }
         let shape = Shape(text: string, rows: result.rows, spans: spans, cut: result.cut)
         shapes[line.id] = shape
         return shape

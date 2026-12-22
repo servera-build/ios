@@ -85,6 +85,7 @@ struct RestoredFrom: View {
     }
 
     private func deploy(_ waiting: [Service]) async {
+        guard !deploying else { return }
         deploying = true
         defer { deploying = false }
         let ids = waiting.map(\.id)

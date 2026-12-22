@@ -61,6 +61,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
     func applicationDidFinishLaunching(_ notification: Notification) {
         Demo.register()
         MacAppearance.apply()
+        SecondClick.watch()
         UNUserNotificationCenter.current().delegate = self
         let model = self.model
         #if DEBUG

@@ -36,6 +36,16 @@ struct BucketInfo: Decodable, Sendable, Equatable {
     var emptied: Bool { objects == 0 && (backup?.kept ?? 0) > 0 }
     /// The backup would lose something if the bucket were backed up as it is: its restore broke off.
     var unfinished: Bool { !emptied && backup?.restoreState == "failed" && (backup?.kept ?? 0) > 0 }
+
+    /// How soon to ask again. `failed`: the last answer was none, or that it is not created.
+    static func pause(_ info: BucketInfo?, failed: Bool) -> Duration {
+        if info?.backup?.restoreState == "running" { return .seconds(2) }
+        // Not there, or nobody can say: that ends at any moment.
+        return failed || info.map { $0.objects == nil } == true ? .seconds(3) : .seconds(60)
+    }
+
+    /// Whether it is on its way: until the storage has it, or until that failed.
+    static func creating(asking: Bool, asked: Bool, _ state: ServiceState) -> Bool { asking || state.doing != nil || (asked && state.is != "down") }
 }
 
 /// A bucket as the server knows it, for its pages.
@@ -45,6 +55,10 @@ private final class BucketModel {
     var info: BucketInfo?
     private(set) var missing = false
     private(set) var failure: String?
+    /// It is being asked for, and has been.
+    private(set) var asking = false
+    private(set) var asked = false
+    @ObservationIgnored private var failed = false
     @ObservationIgnored let project: ProjectModel
     @ObservationIgnored let id: UUID
 
@@ -59,29 +73,42 @@ private final class BucketModel {
         do {
             info = try await project.client.get(path, query: project.query)
             missing = false
+            failed = false
             failure = nil
         } catch let error as APIError where error.status == 404 {
             missing = true
+            failed = true
             failure = nil
-        } catch { if !Task.isCancelled, info == nil { failure = error.localizedDescription } }
+        } catch {
+            guard !Task.isCancelled else { return }
+            failed = true
+            if info == nil { failure = error.localizedDescription }
+        }
     }
 
     /// Asked often while something is under way.
     func follow() async {
         while !Task.isCancelled {
             await load()
-            try? await Task.sleep(for: .seconds(info?.backup?.restoreState == "running" ? 2 : missing || failure != nil ? 3 : 60))
+            try? await Task.sleep(for: BucketInfo.pause(info, failed: failed))
         }
     }
 
+    func creating(_ item: CanvasService) -> Bool { BucketInfo.creating(asking: asking, asked: asked, item.condition) }
+
     /// The bucket is there a moment after its deployment is asked for.
-    func create() async throws {
-        let _: Deployment = try await project.client.call("POST", "/services/\(id.uuidString)/deployments", query: project.query)
-        for _ in 0..<20 where missing || info?.gone == true {
-            await load()
-            try await Task.sleep(for: .seconds(1))
+    func create(_ toasts: Toasts) {
+        guard !asking else { return }
+        asking = true
+        Task {
+            do {
+                let _: Deployment = try await project.client.call("POST", "/services/\(id.uuidString)/deployments", query: project.query)
+                // Its state is the one before this until it is read again.
+                await project.loadServices()
+                asked = true
+            } catch { toasts.fail(error) }
+            asking = false
         }
-        await project.loadServices()
     }
 
     func restore() async throws {
@@ -176,21 +203,13 @@ private struct BucketMissing: View {
     let item: CanvasService
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
-    @State private var pressed = false
 
     var body: some View {
-        // Somebody else may have asked for it already.
-        let creating = pressed || item.condition.doing != nil
-        BucketState(project: bucket.project, item: item, tone: creating ? .warning : .neutral, busy: creating, word: creating ? "Creating" : "Not created") {
+        let creating = bucket.creating(item), failed = !creating && item.condition.is == "down"
+        BucketState(project: bucket.project, item: item, tone: creating ? .warning : failed ? .danger : .neutral, busy: creating, word: creating ? "Creating" : "Not created",
+                    aside: failed ? item.deployment?.statusDetail.flatMap { $0.isEmpty ? nil : $0 } : nil) {
             if session.canDeploy, !creating {
-                Button("Create Bucket") {
-                    pressed = true
-                    Task {
-                        do { try await bucket.create() } catch { toasts.fail(error) }
-                        pressed = false
-                    }
-                }
-                .buttonStyle(.pill(.primary))
+                Button("Create Bucket") { bucket.create(toasts) }.buttonStyle(.pill(.primary))
             }
         }
         .animation(.surface, value: creating)
@@ -203,9 +222,10 @@ private struct BucketLost: View {
     let item: CanvasService
     let info: BucketInfo
     @Environment(Session.self) private var session
+    @Environment(Toasts.self) private var toasts
 
     var body: some View {
-        let kept = info.backup?.kept ?? 0
+        let kept = info.backup?.kept ?? 0, creating = bucket.creating(item)
         Groups {
             BucketState(project: bucket.project, item: item, tone: .danger, word: Words.service("down").label) {}
             VStack(alignment: .leading, spacing: 16) {
@@ -215,7 +235,13 @@ private struct BucketLost: View {
                 if kept > 0 {
                     if session.isWorkspaceAdmin { WorkButton("Restore", .primary) { try await bucket.restore() } }
                 } else if session.canDeploy {
-                    WorkButton("Create Again", .primary) { try await bucket.create() }
+                    Button { bucket.create(toasts) } label: {
+                        HStack(spacing: 8) {
+                            if creating { Spinner(size: 16) }
+                            Text("Create Again")
+                        }
+                    }
+                    .buttonStyle(.pill(.primary)).environment(\.isWorking, creating).disabled(creating)
                 }
             }
             .padding(20)
@@ -367,6 +393,7 @@ private struct BucketBackup: View {
 
     /// `asIs`: also when the backup loses what the bucket no longer has.
     private func run(asIs: Bool = false) async {
+        guard !running else { return }
         withAnimation(.surface) { running = true }
         do {
             try await bucket.project.client.post(bucket.path + "/mirror", query: bucket.project.query.merging(asIs ? ["asIs": "true"] : [:]) { $1 })
@@ -417,8 +444,8 @@ struct BucketSettingsPage: View {
                     } else {
                         Row("Name", value: item.service.name)
                     }
-                    if let info = bucket.info, info.gone != true { access(info) }
-                    if session.isWorkspaceAdmin, let info = bucket.info, info.gone != true {
+                    if !bucket.missing, bucket.info?.gone != true { access }
+                    if session.isWorkspaceAdmin, !bucket.missing, bucket.info?.gone != true {
                         Row("Keys", note: refused, tone: .danger) { Button("Reset…") { asks = true }.buttonStyle(.pill(.secondary, .small)) }
                     }
                 }
@@ -444,23 +471,27 @@ struct BucketSettingsPage: View {
             refused = nil
             await bucket.load()
             let names = answer.redeployed ?? []
-            let who = names.count > 3 ? Format.plural(names.count, "service") : [names.dropLast().joined(separator: ", "), names.last ?? ""].filter { !$0.isEmpty }.joined(separator: " and ")
-            toasts.show(names.isEmpty ? "The bucket has new keys" : "New keys: deploying \(who) with them")
+            toasts.show(names.isEmpty ? "The bucket has new keys" : "The bucket has new keys. Deploying \(RestoredUsers.who(names)) with them")
         }
     }
 
     /// A rule that someone set with an S3 client stays theirs. A server that does not say whose it is
     /// leaves it out for one that was never set.
     @ViewBuilder
-    private func access(_ info: BucketInfo) -> some View {
-        let title = "Browser access (CORS)", theirs = info.cors == nil && info.backup?.offsite != nil
-        if theirs {
-            Row(title, value: info.objects == nil ? "Cannot check" : "Your own rule")
+    private var access: some View {
+        let title = "Browser access (CORS)", info = bucket.info, on = info?.cors ?? item.config?.bucket?.cors
+        let theirs = on == nil && info?.objects != nil && info?.backup?.offsite != nil
+        if on == nil, info == nil, bucket.failure == nil {
+            Row(title) { Skeleton(width: 44) }
+        } else if theirs {
+            Row(title, value: "Your own rule")
+        } else if on == nil, info?.objects == nil {
+            Row(title, value: "Cannot check")
         } else if session.canDeploy {
-            SwitchRow(title, isOn: Binding(get: { bucket.info?.cors == true }, set: allow))
+            SwitchRow(title, isOn: Binding(get: { on == true }, set: allow))
                 .help("Pages on any site may use signed links to it. Every request still needs its signature.")
         } else {
-            Row(title, value: info.cors == true ? "On" : "Off")
+            Row(title, value: on == true ? "On" : "Off")
         }
     }
 

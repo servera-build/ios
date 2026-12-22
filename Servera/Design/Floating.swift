@@ -506,6 +506,13 @@ final class Toasts {
     func fail(_ error: Error) { show(error.localizedDescription, tone: .danger) }
     func fail(_ text: String) { show(text, tone: .danger) }
 
+    /// Its button was pressed. While it leaves it can still be pressed, and is not heard.
+    func act(on note: Note) {
+        guard notes.contains(where: { $0.id == note.id }) else { return }
+        note.action?()
+        remove(note.id)
+    }
+
     func remove(_ id: UUID) { withAnimation(.leave) { notes.removeAll { $0.id == id } } }
 
     /// They were read, or what they are about is tried again.
@@ -533,7 +540,7 @@ private struct DialogNotes: View {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(note.text).foregroundStyle(note.tone == .danger ? .danger : .fg).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         if let title = note.actionTitle {
-                            Button(title) { note.action?(); toasts?.remove(note.id) }.buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(.fg)
+                            Button(title) { toasts?.act(on: note) }.buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(.fg)
                         }
                     }
                     .type(.body)
@@ -570,7 +577,7 @@ struct ToastLayer: ViewModifier {
                             }
                             Text(note.text).type(.body, .medium).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
                             if let title = note.actionTitle {
-                                Button(title) { note.action?(); toasts.remove(note.id) }
+                                Button(title) { toasts.act(on: note) }
                                     .buttonStyle(.plain).type(.body, .semibold).foregroundStyle(.fg).padding(.leading, 6)
                             }
                             if note.tone == .danger { IconButton(.x, "Dismiss", size: 16) { toasts.remove(note.id) }.padding(.vertical, -10) }

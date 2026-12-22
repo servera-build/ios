@@ -39,6 +39,14 @@ struct DeletedList: Decodable, Sendable, Equatable {
 
         /// " by Ada", or " with Ada's token" when a script or an agent did it in that person's name.
         var by: String { deletedBy.map { byToken == true ? " with \($0)'s token" : " by \($0)" } ?? "" }
+
+        /// Whole days until it is gone for good.
+        func daysLeft(now: Date = .now) -> Int { Int((keptUntil.timeIntervalSince(now) / 86400).rounded(.down)) }
+
+        /// Another one of its kind and name in the same project, with as many days to go.
+        func hasTwin(in items: [Item], now: Date = .now) -> Bool {
+            items.contains { $0.id != id && $0.kind == kind && $0.name == name && (kind == "project" || $0.projectId == projectId) && $0.daysLeft(now: now) == daysLeft(now: now) }
+        }
     }
     let keepHours: Int
     let items: [Item]

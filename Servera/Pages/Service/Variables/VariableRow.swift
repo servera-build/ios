@@ -139,15 +139,21 @@ private struct VariableName: View {
     let name: String
     var quiet = false
     var gone = false
+    /// Its project's.
+    var shared = false
 
     var body: some View {
-        // It may break after an underscore.
-        Text(name.replacingOccurrences(of: "_", with: "_\u{200B}")).type(.caption, quiet || gone ? .regular : .medium, mono: true)
-            .strikethrough(gone)
-            .foregroundStyle(gone ? .fgSubtle : quiet ? .fgMuted : .fg)
-            .fixedSize(horizontal: false, vertical: true)
-            .modifier(InColumn())
-            .accessibilityLabel(name)
+        HStack(alignment: .top, spacing: 8) {
+            // It may break after an underscore.
+            Text(name.replacingOccurrences(of: "_", with: "_\u{200B}")).type(.caption, quiet || gone ? .regular : .medium, mono: true)
+                .strikethrough(gone)
+                .foregroundStyle(gone ? .fgSubtle : quiet ? .fgMuted : .fg)
+                .fixedSize(horizontal: false, vertical: true)
+            if shared { Icon(.globe, size: 16).foregroundStyle(.fgMuted).frame(height: TypedMetrics.line).help("Shared by the project") }
+        }
+        .modifier(InColumn())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(shared ? "\(name), shared by the project" : name)
     }
 }
 
@@ -374,12 +380,18 @@ struct AddingRow: View {
     }
 }
 
-// MARK: - From Servera
+// MARK: - From elsewhere
 
-/// The variables Servera provides a service: one folded row, since nobody has to do anything with them.
+/// What a service receives beside its own variables: one folded row, since nobody has to do anything
+/// with them here.
 struct ProvidedVariables: View {
+    /// Those of the project, which are changed in its settings.
+    let shared: [String]
+    /// Those of Servera.
     let names: [String]
     let values: [String: String]
+    /// Names whose value nobody may read.
+    let sealed: Set<String>
     /// Looked for by name, the ones that match show without a press.
     let open: Bool
     let shown: Bool
@@ -387,22 +399,30 @@ struct ProvidedVariables: View {
     @State private var seen: Set<String> = []
     @Environment(\.scenePhase) private var phase
 
-    var body: some View {
-        ActionRow("\(names.count) from Servera", icon: unfolded || open ? .chevronDown : .chevronRight) { withAnimation(.panel) { unfolded.toggle() } }
-            .accessibilityHint(unfolded || open ? "Hides them" : "Shows them")
-            .onChange(of: phase) { _, now in if now == .background { seen = [] } }
-        if unfolded || open { ForEach(names, id: \.self, content: row) }
+    static func title(shared: Int, provided: Int) -> String {
+        [shared > 0 ? "\(shared) shared" : nil, provided > 0 ? "\(provided) from Servera" : nil].compactMap(\.self).joined(separator: ", ")
     }
 
-    private func row(_ name: String) -> some View {
-        let value = values[name] ?? ""
+    var body: some View {
+        ActionRow(Self.title(shared: shared.count, provided: names.count), icon: unfolded || open ? .chevronDown : .chevronRight) { withAnimation(.panel) { unfolded.toggle() } }
+            .accessibilityHint(unfolded || open ? "Hides them" : "Shows them")
+            .onChange(of: phase) { _, now in if now == .background { seen = [] } }
+        if unfolded || open {
+            ForEach(shared, id: \.self) { row($0, ours: true) }
+            ForEach(names, id: \.self) { row($0, ours: false) }
+        }
+    }
+
+    private func row(_ name: String, ours: Bool) -> some View {
+        let value = values[name] ?? "", sealed = sealed.contains(name)
         // A name or an address stands in the open; what lets someone in is behind dots.
-        let secret = !VariableList.isFact(name) && !shown && !value.isEmpty
-        return VariableLine(label: "\(seen.contains(name) ? "Hide" : "Show") \(name)", copies: value.isEmpty ? nil : value, copyLabel: "Copy \(name)", action: secret ? { seen.formSymmetricDifference([name]) } : nil) {
-            VariableName(name: name, quiet: true)
+        let secret = (ours || !VariableList.isFact(name)) && !shown && !value.isEmpty && !sealed
+        return VariableLine(label: "\(seen.contains(name) ? "Hide" : "Show") \(name)", copies: value.isEmpty || sealed ? nil : value, copyLabel: "Copy \(name)",
+                            action: secret ? { seen.formSymmetricDifference([name]) } : nil) {
+            VariableName(name: name, quiet: true, shared: ours)
         } value: {
             Group {
-                if value.isEmpty { Text("Empty").type(.caption).foregroundStyle(.fgSubtle) } else if secret, !seen.contains(name) { MaskedValue() } else {
+                if sealed { SealedWord() } else if value.isEmpty { Text("Empty").type(.caption).foregroundStyle(.fgSubtle) } else if secret, !seen.contains(name) { MaskedValue() } else {
                     Text(value.followed).type(.caption, mono: true).foregroundStyle(.fgMuted).lineLimit(4).accessibilityLabel(value)
                 }
             }

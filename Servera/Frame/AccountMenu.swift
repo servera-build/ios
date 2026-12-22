@@ -26,9 +26,9 @@ struct AccountMenu: View {
             }
             Section {
                 Picker(selection: look) {
-                    Label("Light", systemImage: "sun.max").tag("light")
-                    Label("Dark", systemImage: "moon").tag("dark")
-                    Label("Automatic", systemImage: "circle.lefthalf.filled").tag("automatic")
+                    Label { Text("Light") } icon: { Icons.sun.image }.tag("light")
+                    Label { Text("Dark") } icon: { Icons.moon.image }.tag("dark")
+                    Label { Text("Automatic") } icon: { Icons.monitor.image }.tag("automatic")
                 } label: {
                     EmptyView()
                 }

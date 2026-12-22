@@ -209,6 +209,7 @@ private struct WebhookRow: View {
     }
 
     private func test() async {
+        guard !testing else { return }
         testing = true
         do {
             let delivery: Webhook.Delivery = try await project.client.call("POST", "/webhooks/\(webhook.id.uuidString)/test")

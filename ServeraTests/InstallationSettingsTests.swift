@@ -130,6 +130,9 @@ struct InstallationSettingsTests {
         #expect(LogWords.sentence(try entry("auth.passkey.rename", #"{"was":"iPhone","passkey":"Phone"}"#)) == "renamed the passkey iPhone to Phone")
         #expect(LogWords.sentence(try entry("approval.allow", #"{"asker":"Bot","what":"delete the service api"}"#)) == "allowed Bot to delete the service api")
         #expect(LogWords.details(try entry("approval.ask", #"{"asker":"Bot","what":"restart api"}"#)).facts.isEmpty)
+        #expect(LogWords.details(try entry("approval.ask", #"{"facts":["Storefront","Production"]}"#)).facts.map(\.1) == ["Storefront · Production"])
+        #expect(LogWords.sentence(try entry("service.public_variable", #"{"name":"SITE_KEY","public":true}"#)).hasPrefix("said that SITE_KEY of "))
+        #expect(LogWords.sentence(try entry("service.public_variable", #"{"public":false}"#)).hasSuffix(" is a secret again"))
     }
 
     // MARK: Passkeys

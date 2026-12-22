@@ -162,9 +162,9 @@ struct CanvasService: Decodable, Sendable, Identifiable {
     /// How it is. An installation from before the server said so (1.12) leaves it to its deployments.
     var condition: ServiceState {
         if let state { return state }
-        if let next { return ServiceState(is: deployment?.status == .active ? "online" : "none", doing: next.status.rawValue) }
+        if let next { return ServiceState(is: deployment?.status == .active ? "online" : "none", doing: next.phase) }
         guard let deployment else { return ServiceState(is: "none") }
-        if deployment.inProgress { return ServiceState(is: "none", doing: deployment.status.rawValue) }
+        if deployment.inProgress { return ServiceState(is: "none", doing: deployment.phase) }
         switch deployment.status {
         case .active:
             if asleep == true { return ServiceState(is: "asleep") }
@@ -188,7 +188,7 @@ struct CanvasService: Decodable, Sendable, Identifiable {
     func with(started d: Deployment) -> CanvasService {
         var item = self
         if let deployment, deployment.status != .removed { item.next = d } else { item.deployment = d }
-        item.state?.doing = d.status.rawValue
+        item.state?.doing = d.phase
         // An older one deployed again takes only some of the changes; which, the server says. One that is put back takes all of them away.
         if d.trigger != "redeploy" { (item.settingsChanged, item.variablesChanged, item.changes, item.justFailed) = (false, false, 0, false) }
         return item
@@ -296,6 +296,10 @@ struct ServiceConfig: Decodable, Sendable {
         /// Set when a function scales with its requests (serverless): its instances come and go.
         let scale: JSONValue?
     }
+    struct Bucket: Decodable, Sendable {
+        /// Whether pages in a browser may use it.
+        var cors: Bool?
+    }
     struct Networking: Decodable, Sendable {
         let port: Int?
         let aliases: [String]?
@@ -320,6 +324,7 @@ struct ServiceConfig: Decodable, Sendable {
     let source: Source?
     let deploy: Deploy?
     let networking: Networking?
+    var bucket: Bucket?
     let backup: Backup?
     let database: Database?
 }

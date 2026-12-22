@@ -53,10 +53,10 @@ hand. It has no ground of its own; what scrolls under it fades out.
 - Where a window is narrower than `Size.roomy`, an arrow stands for the names above the open one and the
   state is a dot with its count. An environment that is not the usual one then stands under the
   service's name.
-- What is short of room gives it up in this order: a menu's arrow, the end of a name's middle, the
-  places. Search, **+**, the state and the person always stay. A viewer has no **+**.
+- What is short of room gives it up in this order: a menu's arrow, on a phone the picture before a
+  name, a name's middle, the places. Search, **+**, the state and the person always stay. A viewer has no **+**.
 - Where Servera itself does not answer, the state says so in words at every width, "Cannot check"; where it
-  is tight **+** makes room for them. What is on the page stops claiming anything (`isAway`): dots are grey
+  is tight Search and **+** make room for them and for the name of what is open. What is on the page stops claiming anything (`isAway`): dots are grey
   and still, clocks stand (`Ticking`), a card has no coloured edge, and a service says when Servera last
   answered. Every unanswered question is asked about at once (`Silence`), then again every three seconds.
 - Menus are the system's own, with words and no icons.
@@ -169,6 +169,8 @@ its name is blue where changes wait; then only the names are left, and at last o
 
 A double click is one press: what comes under the pointer (the page a card grew into, the next change
 in Review, a card under the pill that just left) does not take its second half (`Motion.doubleClick`).
+One press also sends one request: the client takes the same change asked for again, while it is on its way
+or within a double click, as the same press (`OnePress`), so no button has to see to that itself.
 
 A deploy is an amber light that travels round its card, drawn by Core Animation (`DeployRing`). When it
 is live the ring closes once in green and a check is drawn; when it fails the card says why, in red.

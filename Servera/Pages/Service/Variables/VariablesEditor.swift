@@ -78,7 +78,9 @@ struct VariablesEditor: View {
     private func pane(_ list: VariableList) -> some View {
         let rows = looked.isEmpty ? store.rows : store.rows.filter { $0.found(looked) }
         let provided = looked.isEmpty ? list.provided : list.provided.filter { VariableList.named($0, looked) }
-        let nothing = !looked.isEmpty && rows.isEmpty && provided.isEmpty
+        // One the service has itself, or had until the next deploy, stands among its own.
+        let shared = list.shared.filter { name in VariableList.named(name, looked) && !store.rows.contains { $0.key == name } }
+        let nothing = !looked.isEmpty && rows.isEmpty && provided.isEmpty && shared.isEmpty
         return Pane {
             ForEach(rows) { row in
                 if let v = row.variable {
@@ -94,7 +96,9 @@ struct VariablesEditor: View {
             } else {
                 ActionRow("Add Variable", icon: .plus) { add(nothing) } end: { listMenu }
             }
-            if !provided.isEmpty { ProvidedVariables(names: provided, values: list.resolved, open: !looked.isEmpty, shown: store.shown) }
+            if !provided.isEmpty || !shared.isEmpty {
+                ProvidedVariables(shared: shared, names: provided, values: list.resolved, sealed: list.unreadable, open: !looked.isEmpty, shown: store.shown)
+            }
         }
     }
 
