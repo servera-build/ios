@@ -119,42 +119,48 @@ struct WorkButton: View {
     var scale: PillStyle.Scale = .regular
     var fill = false
     var done: String?
+    /// Counts up when Return in a field of its form should press it.
+    var presses = 0
     let action: () async throws -> Void
     @State private var working = false
     @State private var finished = false
     @Environment(Toasts.self) private var toasts: Toasts?
     @Environment(\.fillsActions) private var fills
+    @Environment(\.isEnabled) private var enabled
 
     init(_ title: String, icon: Icons? = nil, _ kind: PillStyle.Kind = .secondary, _ scale: PillStyle.Scale = .regular, fill: Bool = false,
-         done: String? = nil, action: @escaping () async throws -> Void) {
+         done: String? = nil, presses: Int = 0, action: @escaping () async throws -> Void) {
         self.title = title
         self.icon = icon
         self.kind = kind
         self.scale = scale
         self.fill = fill
         self.done = done
+        self.presses = presses
         self.action = action
     }
 
-    var body: some View {
-        Button {
-            guard !working, !finished else { return }
-            working = true
-            Task {
-                do {
-                    try await action()
-                    working = false
-                    if done != nil {
-                        withAnimation(.surface) { finished = true }
-                        try? await Task.sleep(for: .seconds(1.6))
-                        withAnimation(.surface) { finished = false }
-                    }
-                } catch {
-                    working = false
-                    if !(error is CancellationError) { toasts?.fail(error) }
+    private func press() {
+        guard !working, !finished else { return }
+        working = true
+        Task {
+            do {
+                try await action()
+                working = false
+                if done != nil {
+                    withAnimation(.surface) { finished = true }
+                    try? await Task.sleep(for: .seconds(1.6))
+                    withAnimation(.surface) { finished = false }
                 }
+            } catch {
+                working = false
+                if !(error is CancellationError) { toasts?.fail(error) }
             }
-        } label: {
+        }
+    }
+
+    var body: some View {
+        Button(action: press) {
             HStack(spacing: scale == .small ? 6 : 8) {
                 if working { Spinner(size: 14) } else if finished { DrawnCheck(size: 14) } else if let icon { Icon(icon, size: 16) }
                 Text(finished ? done ?? title : title).contentTransition(.opacity)
@@ -163,6 +169,7 @@ struct WorkButton: View {
         .buttonStyle(.pill(kind, fills ? .tall : scale, fill: fill || fills))
         .environment(\.isWorking, working)
         .disabled(working)
+        .onChange(of: presses) { if enabled { press() } }
         .sensoryFeedback(.success, trigger: finished) { _, now in now }
     }
 }

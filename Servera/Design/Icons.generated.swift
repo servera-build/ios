@@ -51,6 +51,7 @@ enum DSIcons: String, CaseIterable, Sendable {
     case combine
     case command
     case component
+    case computer
     case container
     case copy
     case copyleft
@@ -97,6 +98,7 @@ enum DSIcons: String, CaseIterable, Sendable {
     case globe
     case grid
     case group
+    case hammer
     case hardDrive
     case hash
     case heading
@@ -280,6 +282,7 @@ enum DSIcons: String, CaseIterable, Sendable {
         case .combine: [.path("M14 3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1"), .path("M19 3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1"), .path("m7 15 3 3"), .path("m7 21 3-3H5a2 2 0 0 1-2-2v-2"), .rect(14, 14, 7, 7, 1), .rect(3, 3, 7, 7, 1)]
         case .command: [.path("M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3")]
         case .component: [.path("M15.536 11.293a1 1 0 0 0 0 1.414l2.376 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z"), .path("M2.297 11.293a1 1 0 0 0 0 1.414l2.377 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414L6.088 8.916a1 1 0 0 0-1.414 0z"), .path("M8.916 17.912a1 1 0 0 0 0 1.415l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.415l-2.377-2.376a1 1 0 0 0-1.414 0z"), .path("M8.916 4.674a1 1 0 0 0 0 1.414l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z")]
+        case .computer: [.path("M12 18h6"), .path("M6 18h.01"), .path("M8 6h1"), .rect(2, 14, 20, 8, 2), .rect(4, 2, 16, 12, 2)]
         case .container: [.path("M22 7.7c0-.6-.4-1.2-.8-1.5l-6.3-3.9a1.72 1.72 0 0 0-1.7 0l-10.3 6c-.5.2-.9.8-.9 1.4v6.6c0 .5.4 1.2.8 1.5l6.3 3.9a1.72 1.72 0 0 0 1.7 0l10.3-6c.5-.3.9-1 .9-1.5Z"), .path("M10 21.9V14L2.1 9.1"), .path("m10 14 11.9-6.9"), .path("M14 19.8v-8.1"), .path("M18 17.5V9.4")]
         case .copy: [.rect(8, 8, 14, 14, 2), .path("M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2")]
         case .copyleft: [.circle(12, 12, 10), .path("M9.17 14.83a4 4 0 1 0 0-5.66")]
@@ -326,6 +329,7 @@ enum DSIcons: String, CaseIterable, Sendable {
         case .globe: [.circle(12, 12, 10), .path("M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"), .path("M2 12h20")]
         case .grid: [.rect(3, 3, 18, 18, 2), .path("M3 9h18"), .path("M3 15h18"), .path("M9 3v18"), .path("M15 3v18")]
         case .group: [.path("M3 7V5c0-1.1.9-2 2-2h2"), .path("M17 3h2c1.1 0 2 .9 2 2v2"), .path("M21 17v2c0 1.1-.9 2-2 2h-2"), .path("M7 21H5c-1.1 0-2-.9-2-2v-2"), .rect(7, 7, 7, 5, 1), .rect(10, 12, 7, 5, 1)]
+        case .hammer: [.path("m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"), .path("m18 15 4-4"), .path("m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5")]
         case .hardDrive: [.path("M10 16h.01"), .path("M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"), .path("M21.946 12.013H2.054"), .path("M6 16h.01")]
         case .hash: [.path("M4 9L20 9"), .path("M4 15L20 15"), .path("M10 3L8 21"), .path("M16 3L14 21")]
         case .heading: [.path("M18 20V4"), .path("M6 12h12"), .path("M6 20V4")]

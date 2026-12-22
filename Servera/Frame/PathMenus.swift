@@ -123,6 +123,7 @@ struct ProjectMenu: View {
 struct EnvironmentMenu: View {
     let project: ProjectModel
     @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
     @State private var adding = false
     @State private var syncing = false
 
@@ -132,8 +133,8 @@ struct EnvironmentMenu: View {
             Section { ForEach(own) { row($0) } }
             if !previews.isEmpty { Section("Pull Requests") { ForEach(previews) { row($0) } } }
             Section {
-                Button("Sync From…") { syncing = true }
-                Button("New Environment…") { adding = true }
+                if project.environments.count > 1, session.deploys(in: project) { Button("Sync From…") { syncing = true } }
+                if session.administers(project) { Button("New Environment…") { adding = true } }
             }
         }
         .dialog(isPresented: $adding) { NewEnvironmentDialog(project: project) }

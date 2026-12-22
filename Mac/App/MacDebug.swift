@@ -138,6 +138,7 @@ private extension NSApplication {
 
 /// Drives the front window with synthetic events, as a person would, for checks without a pointer:
 /// `-macDrive "wait:3;drag:400,300,600,420;scroll:500,400,0,-120;key:cmd+k;click:300,200;type:abc"`.
+/// `menu:400,300,Rename…` opens the menu there and picks that item.
 /// Points are in the window's content, from its top left, in points. Events go through
 /// `NSApp.sendEvent`, so they reach gestures, menus and event monitors as real ones do.
 @MainActor
@@ -154,6 +155,7 @@ enum MacDriver {
                 try? await Task.sleep(for: .seconds(numbers.first ?? 1))
                 if !MacDebug.quiet { window?.makeKeyAndOrderFront(nil) }
             case "click" where numbers.count >= 2: await click(CGPoint(x: numbers[0], y: numbers[1]))
+            case "menu" where numbers.count >= 2: await menu(at: CGPoint(x: numbers[0], y: numbers[1]), pick: args.split(separator: ",").dropFirst(2).joined(separator: ","))
             case "hidclick" where numbers.count >= 2:
                 if let window {
                     let screen = window.convertPoint(toScreen: windowPoint(CGPoint(x: numbers[0], y: numbers[1]), in: window))
@@ -233,6 +235,22 @@ enum MacDriver {
         mouse(.leftMouseDown, p, in: window)
         try? await Task.sleep(for: .milliseconds(60))
         mouse(.leftMouseUp, p, in: window)
+    }
+
+    /// Opens the menu at a point and picks the item with that title. A menu runs a loop of its own, so its opening is waited for before the click.
+    static func menu(at p: CGPoint, pick title: String) async {
+        let opened = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
+            nonisolated(unsafe) let menu = note.object as? NSMenu
+            RunLoop.main.perform(inModes: [.common, .eventTracking]) {
+                MainActor.assumeIsolated {
+                    guard let menu, let item = menu.items.first(where: { $0.title == title }) else { return NSLog("macDrive: no item \(title)") }
+                    menu.cancelTracking()
+                    menu.performActionForItem(at: menu.index(of: item))
+                }
+            }
+        }
+        await click(p)
+        NotificationCenter.default.removeObserver(opened)
     }
 
     static func drag(from a: CGPoint, to b: CGPoint) async {
