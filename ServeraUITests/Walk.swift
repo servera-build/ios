@@ -18,6 +18,11 @@ class Walk: XCTestCase {
 
     func button(_ id: String) -> XCUIElement { app.buttons[id].firstMatch }
 
+    /// Whatever says this.
+    func any(_ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
     func press(_ id: String, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
         let button = button(id)
         XCTAssertTrue(button.waitForExistence(timeout: 15), "\(id) is not there. \(message)", file: file, line: line)
