@@ -162,22 +162,54 @@ private struct Confirm: View {
     let danger: Bool
     let typing: String?
     let perform: () async throws -> Void
-    @State private var typed = ""
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        DialogFrame(title, text: text) {
+        QuestionFrame(title, text: text, action: action, danger: danger, typing: typing) {
+            try await perform()
+            dismiss()
+        }
+    }
+}
+
+/// A question as a dialog's content, for one that turns into another. `perform` closes it.
+struct QuestionFrame: View {
+    let title: String
+    var warning = false
+    var text: String?
+    /// The words of whatever went wrong, as they came.
+    var details: String?
+    let action: String
+    var danger = true
+    /// What must be typed first.
+    var typing: String?
+    let perform: () async throws -> Void
+    @State private var typed = ""
+    @Environment(\.dismiss) private var dismiss
+
+    init(_ title: String, warning: Bool = false, text: String? = nil, details: String? = nil, action: String, danger: Bool = true, typing: String? = nil,
+         perform: @escaping () async throws -> Void) {
+        self.title = title
+        self.warning = warning
+        self.text = text
+        self.details = details
+        self.action = action
+        self.danger = danger
+        self.typing = typing
+        self.perform = perform
+    }
+
+    var body: some View {
+        DialogFrame(title, text: text, warning: warning) {
+            if let details { CodeBlock(details, copies: details) }
             if let typing {
                 FormField("Type \(typing) to confirm") { Field("Name", text: $typed, mono: true, focusesFirst: true) }
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton(action, danger ? .danger : .primary) {
-                try await perform()
-                dismiss()
-            }
-            .dialogButton()
-            .disabled(typing != nil && typed != typing)
+            WorkButton(action, danger ? .danger : .primary, action: perform)
+                .dialogButton()
+                .disabled(typing != nil && typed != typing)
         }
     }
 }

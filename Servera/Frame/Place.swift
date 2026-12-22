@@ -123,6 +123,10 @@ struct Place: Hashable, Codable, Sendable {
     /// A pane of the service's Settings, or a group on another of its pages, that was asked for.
     var section: String?
     var deployment: UUID?
+    /// A shell in the service, over its page.
+    var terminal = false
+    /// What the project's Logs were asked to show.
+    var logs: String?
 
     /// How close it is: 0 everything, 1 a project, 2 one of its services or volumes.
     var distance: Int { project == nil ? 0 : service == nil && volume == nil ? 1 : 2 }
@@ -135,7 +139,7 @@ extension Place {
         var place = self
         if page != nil { place.page = nil; return place }
         if distance == 2 {
-            if deployment != nil { place.deployment = nil } else { place.leaveService() }
+            if terminal { place.terminal = false } else if deployment != nil { place.deployment = nil } else { place.leaveService() }
             return place
         }
         if project != nil { place.leaveProject(); return place }
@@ -150,6 +154,7 @@ extension Place {
         volume = nil
         deployment = nil
         section = nil
+        terminal = false
     }
 
     mutating func leaveProject() {
@@ -157,6 +162,7 @@ extension Place {
         project = nil
         environment = nil
         projectPane = nil
+        logs = nil
     }
 }
 
@@ -180,7 +186,9 @@ extension Place {
             self.project = project
             environment = id("env")
             switch parts.count > 2 ? parts[2] : nil {
-            case "logs": projectPlace = .logs
+            case "logs":
+                projectPlace = .logs
+                logs = value("q")
             case "health", "observability": projectPlace = .health
             case "settings":
                 projectPlace = .settings
@@ -190,6 +198,7 @@ extension Place {
                 volume = id("volume")
                 deployment = id("deployment")
                 section = value("section")
+                terminal = service != nil && (value("terminal") == "true" || value("tab") == "terminal")
                 let asked = value("tab").flatMap(ServicePlace.init(address:))
                 servicePlace = asked ?? (deployment != nil ? .deployments : section != nil ? .settings : .overview)
             }
@@ -221,4 +230,14 @@ extension Place {
 
 extension PanelTab {
     var place: ServicePlace { ServicePlace(address: slug) ?? .overview }
+}
+
+extension Installation {
+    /// Whether an address is one of its dashboard's. This Mac's own installation has three: the API's,
+    /// the one its dashboard opens at, and its public one.
+    func has(_ url: URL) -> Bool {
+        func port(_ url: URL) -> Int { url.port ?? (url.scheme?.lowercased() == "http" ? 80 : 443) }
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), let host = url.host()?.lowercased() else { return false }
+        return [server, dashboardURL, local?.publicURL].compactMap { $0 }.contains { $0.host()?.lowercased() == host && port($0) == port(url) }
+    }
 }

@@ -104,7 +104,6 @@ targets:
           - Info.plist
           - Servera.entitlements
           - Assets.xcassets/AppIcon.appiconset
-          - Views/InstallationView.swift
       - Shared
       - Mac
       - HostShared

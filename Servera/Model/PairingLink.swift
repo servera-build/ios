@@ -31,3 +31,7 @@ struct PairingLink: Equatable, Sendable {
         self.init(url)
     }
 }
+
+extension PairingLink: Identifiable {
+    var id: String { code }
+}

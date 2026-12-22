@@ -84,17 +84,22 @@ final class AppModel {
 
     var current: Installation? { installations.first { $0.id == currentID } }
 
-    /// Where the app is to go: set by a notification or a link, taken step by step by the screens
-    /// on the way (the installation opens the project, the project the service).
-    var destination: Destination?
-
-    /// Opens a place: switches to its installation, when this device is paired with it, and leaves
-    /// the rest for the screens to follow.
-    func open(_ destination: Destination) {
-        guard installations.contains(where: { $0.id == destination.installationID }) else { return }
-        select(destination.installationID)
-        self.destination = destination
+    /// A place a window is to go to: set by a notification, a link or a widget, and taken by the
+    /// window that goes there.
+    struct Errand: Equatable {
+        let installation: UUID
+        let place: Place
     }
+    var errand: Errand?
+
+    /// Opens a place: switches to its installation, when this device is paired with it.
+    func open(_ place: Place, on installation: UUID) {
+        guard installations.contains(where: { $0.id == installation }) else { return }
+        select(installation)
+        errand = Errand(installation: installation, place: place)
+    }
+
+    func open(_ destination: Destination) { open(Place(destination), on: destination.installationID) }
 
     func select(_ id: UUID) {
         currentID = id

@@ -196,7 +196,7 @@ struct HomeWelcomeSheet: View {
                         .foregroundStyle(Theme.success)
                 }
                 NavigationLink {
-                    SettingsScreen()
+                    SetPaneView(pane: .github)
                 } label: {
                     Text("Open Settings → \(step.settingsPane ?? "")")
                 }

@@ -62,7 +62,7 @@ extension SettingsPane {
             case .people: return member
             case .thisMac:
                 #if os(macOS)
-                return MacHome.shared.shown
+                return session.installation.local != nil
                 #else
                 return false
                 #endif

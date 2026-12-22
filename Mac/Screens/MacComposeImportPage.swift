@@ -508,7 +508,7 @@ private struct MacComposeCanvas: View {
     let inspectorOpen: Bool
     @State private var heights: [String: CGFloat] = [:]
 
-    private static let width = ProjectCanvas.nodeWidth
+    private static let width = CGFloat(280)
 
     private var boxes: [String: CGRect] {
         var out: [String: CGRect] = [:]
@@ -679,7 +679,7 @@ private struct MacPlannedNode: View {
                 .help((s.volumes ?? []).map(\.path).joined(separator: "\n"))
             }
         }
-        .frame(width: ProjectCanvas.nodeWidth)
+        .frame(width: CGFloat(280))
         .background {
             if hovering && !selected {
                 RoundedRectangle(cornerRadius: DS.Radius.card + 8, style: .continuous).fill(DS.fg.opacity(0.13)).padding(-8)

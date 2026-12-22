@@ -24,7 +24,7 @@ struct MapPage: View {
             }
             .ignoresSafeArea()
             .contextMenu {
-                Button("Add…") { route.adding = .init() }
+                Button("Add…") { route.add() }
                 Button("Arrange") { Task { await arrange() } }.disabled((project.services?.count ?? 0) < 2)
                 Button("Show Everything") { refit += 1 }.disabled((project.services ?? []).isEmpty)
             }
@@ -60,7 +60,7 @@ struct EmptyProject: View {
     @Environment(Route.self) private var route
 
     var body: some View {
-        Button { route.adding = .init() } label: { Label("Add Your First Service", .plus) }
+        Button { route.add() } label: { Label("Add Your First Service", .plus) }
             .buttonStyle(.pill(.primary, .tall))
     }
 }

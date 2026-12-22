@@ -25,7 +25,7 @@ struct MacStatusMenu: View {
             VStack(alignment: .leading, spacing: 2) {
                 menuButton("Open Servera", systemImage: "macwindow") { show(nil) }
                 menuButton("Settings…", systemImage: "gearshape") {
-                    MacSettingsState.shared.open()
+                    MacWindows.shared.open()
                 }
                 menuButton("Quit Servera", systemImage: "power") { NSApp.terminate(nil) }
             }

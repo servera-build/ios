@@ -277,7 +277,7 @@ struct SvcSettingsPage<Content: View, Footer: View>: View {
     /// The service the page is for: a link or a "needs attention" fix can ask for one of its sections.
     @Environment(\.macServiceID) private var serviceID
     @FocusState private var filterFocused: Bool
-    @State private var links = MacLinks.shared
+    @Environment(Route.self) private var route
     #endif
 
     /// Brings a section into view, as its chip does.
@@ -346,10 +346,8 @@ struct SvcSettingsPage<Content: View, Footer: View>: View {
             #if os(macOS)
             // "/" focuses the filter, as on the dashboard (Esc in it clears it).
             .macKey(character: "/") { filterFocused = true }
-            .task(id: links.serviceSection?.section) {
-                guard let asked = links.serviceSection, asked.service == serviceID,
-                      let section = SvcSectionID(rawValue: asked.section), sections.contains(section) else { return }
-                links.serviceSection = nil
+            .task(id: route.place.section) {
+                guard let section = route.place.section.flatMap(SvcSectionID.init(rawValue:)), sections.contains(section) else { return }
                 filter = ""
                 try? await Task.sleep(for: .milliseconds(400))
                 jump(to: section, proxy)

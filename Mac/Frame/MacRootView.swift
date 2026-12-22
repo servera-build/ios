@@ -1,0 +1,123 @@
+import AppKit
+import SwiftUI
+
+/// A window: the installation in view, or how to connect one. A pairing link opened from anywhere
+/// asks before it connects.
+struct MacRootView: View {
+    @Environment(AppModel.self) private var app
+    @State private var links = MacLinks.shared
+
+    var body: some View {
+        Group {
+            if let installation = app.current {
+                MacHomeGate(installation: installation) {
+                    // Everything below keeps the address it was made with.
+                    InstallationFrame(installation).id(installation.server)
+                }
+                .id(installation.id)
+            } else {
+                // The entrance runs up under a clear title bar.
+                WelcomeView(onLink: { links.offered = $0 }, onDemo: { app.startDemo() })
+                    .navigationTitle("Servera")
+                    .toolbar(removing: .title)
+                    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                    .ignoresSafeArea(.container, edges: .top)
+            }
+        }
+        .frame(minWidth: 760, minHeight: 520)
+        .macWindowRoot()
+        .sheet(item: $links.offered) { link in
+            ConnectSheet(link: link).frame(width: 460, height: 380)
+        }
+    }
+}
+
+/// A window of its own for one place, a project most of all.
+struct MacPlaceWindow: View {
+    let at: MacPlace
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let installation = app.installations.first(where: { $0.id == at.installation }) {
+            MacHomeGate(installation: installation) {
+                InstallationFrame(installation, place: at.place).id(installation.server)
+            }
+            .frame(minWidth: 760, minHeight: 520)
+            .macWindowRoot()
+        } else {
+            EmptyState("Not connected", text: "This Mac is not signed in to that Servera any more.") {}
+                .frame(minWidth: 480, minHeight: 320)
+        }
+    }
+}
+
+/// A place of an installation, as a window remembers it.
+struct MacPlace: Codable, Hashable {
+    let installation: UUID
+    let place: Place
+}
+
+/// What only a Mac's window has: its name, its part in the menu bar, its keys, and what is dropped
+/// on it.
+struct MacWindowParts: ViewModifier {
+    @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
+    @Environment(InstallationModel.self) private var model
+    @Environment(Toasts.self) private var toasts
+    @Environment(AppModel.self) private var app
+    @State private var openingLink = false
+    @State private var links = MacLinks.shared
+
+    func body(content: Content) -> some View {
+        let places = Places(route.place, route: route, session: session, model: model)
+        content
+            .navigationTitle(title)
+            .background(MacWindowReader { window in
+                let entry = MacWindows.shared.entry(window)
+                (entry.route, entry.session, entry.model, entry.toasts) = (route, session, model, toasts)
+                entry.openLink = { openingLink = true }
+            })
+            // The menu bar says the places of the window in front.
+            .focusedSceneValue(\.macPlaces, places?.words.map(\.label) ?? [])
+            .focusedSceneValue(\.macInProject, route.place.project != nil)
+            .background {
+                // Esc goes one distance back, and a digit to a place, while nothing is being typed.
+                Color.clear.macKey(53, modifiers: []) { route.farther() }
+                ForEach(Array((places?.words ?? []).prefix(9).enumerated()), id: \.offset) { index, word in
+                    Color.clear.macKey(Self.digits[index], modifiers: []) { places?.choose(word.id) }
+                }
+            }
+            .sheet(isPresented: $openingLink) { MacOpenLinkSheet() }
+            .sheet(isPresented: Bindable(route).showingShortcuts) { ShortcutsDialog() }
+            // An address of the dashboard dropped on the window opens its place.
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let url = urls.first, !url.isFileURL else { return false }
+                return links.handle(url, model: app)
+            }
+            .alert("Not opened", isPresented: Binding(present: $links.failure)) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(links.failure ?? "")
+            }
+            .task(id: session.isAdmin) {
+                // The release, for the one who updates it.
+                while session.isAdmin, !Task.isCancelled {
+                    await model.loadVersion()
+                    try? await Task.sleep(for: .seconds(600))
+                }
+            }
+    }
+
+    /// The keys 1 to 9 of the row above the letters, whatever the keyboard's layout prints on them.
+    private static let digits: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
+
+    private var title: String {
+        let place = route.place
+        if let id = place.project {
+            let project = model.open(id)
+            if let item = project.item(place.service) ?? project.item(volume: place.volume) { return item.service.name }
+            return project.project?.name ?? model.project(id)?.name ?? "Project"
+        }
+        return place.pane?.label ?? place.home.label
+    }
+}

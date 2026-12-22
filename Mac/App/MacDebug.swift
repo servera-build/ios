@@ -7,16 +7,14 @@ import UserNotifications
 /// Launch arguments a development build takes, for screenshots and checks without a pointer:
 ///
 /// - `-macSignIn "https://host|email|password"` signs in and pairs at launch.
-/// - `-macNav projects|servers|agents|project:<name>` opens a place in the main window.
-/// - `-macSection observability|logs|settings` opens a project's section.
+/// - `-at`, `-show`: see DebugStart.
+/// - `-macQuiet YES` keeps the app out of the Dock and its windows behind everything, awake and drawn
+///   as if in front, for pictures while someone works on this Mac.
 /// - `-openLink servera://open?…` opens a place, as a notification would.
 /// - `-macAppearance dark|light` sets the app's appearance.
 /// - `-macSize 900x600` sets the main window's size.
-/// - `-macOpenPanel activity|attention|notifications|status` opens a toolbar popover at launch.
 /// - `-macStore <name>` keeps a list of installations of its own; `-macIgnoreMouse YES` lets the
 ///   real pointer pass, so captures show no hover.
-/// - `-macSettings <pane>|mac.<notifications|appearance|installations>` opens Settings on a pane.
-/// - `-macPalette add|all` opens the command palette.
 /// - `-macDropFixture static|node|mono|compose|prisma|php|git|photos` drops a folder written in the app's container
 ///   on the projects page, as if from Finder (MacFolderDrop); `-macDropSimulate YES` makes the
 ///   pointer drag a folder while it is over the page, to look at the liquid without Finder.
@@ -24,10 +22,7 @@ import UserNotifications
 ///   (title and text, public), to check what the notification extension made of them.
 @MainActor
 enum MacDebug {
-    static var nav: String? { UserDefaults.standard.string(forKey: "macNav") }
-    static var section: String? { UserDefaults.standard.string(forKey: "macSection") }
-    static var settings: String? { UserDefaults.standard.string(forKey: "macSettings") }
-    static var palette: String? { UserDefaults.standard.string(forKey: "macPalette") }
+    static var quiet: Bool { UserDefaults.standard.bool(forKey: "macQuiet") }
 
     /// `-macInstall "installer URL|images URL|version|names service URL"`: what Use This Mac installs, in
     /// place of the newest release (docs/mac.md).
@@ -37,6 +32,7 @@ enum MacDebug {
     }
 
     static func launched(model: AppModel) {
+        if quiet { MacQuiet.start() }
         if let appearance = UserDefaults.standard.string(forKey: "macAppearance") {
             NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
         }
@@ -98,6 +94,44 @@ enum MacDebug {
     }
 }
 
+/// The app at work for pictures only: no Dock icon, no window in front of anyone's own, and still
+/// drawn as the window in use.
+@MainActor
+enum MacQuiet {
+    static func start() {
+        NSApp.setActivationPolicy(.accessory)
+        ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "pictures")
+        swap(NSWindow.self, #selector(getter: NSWindow.isKeyWindow), #selector(getter: NSWindow.quietIsKey))
+        swap(NSWindow.self, #selector(getter: NSWindow.isMainWindow), #selector(getter: NSWindow.quietIsMain))
+        swap(NSWindow.self, #selector(NSWindow.makeKeyAndOrderFront(_:)), #selector(NSWindow.quietFront(_:)))
+        swap(NSApplication.self, #selector(getter: NSApplication.isActive), #selector(getter: NSApplication.quietIsActive))
+        Task {
+            while true {
+                for window in NSApp.windows where window.isVisible && window.frame.width > 300 && window.sheetParent == nil && window.parent == nil {
+                    window.level = NSWindow.Level(Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+                    window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+                }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+    }
+
+    private static func swap(_ type: AnyClass, _ a: Selector, _ b: Selector) {
+        guard let one = class_getInstanceMethod(type, a), let other = class_getInstanceMethod(type, b) else { return }
+        method_exchangeImplementations(one, other)
+    }
+}
+
+private extension NSWindow {
+    @objc dynamic var quietIsKey: Bool { frame.width > 300 && attachedSheet == nil }
+    @objc dynamic var quietIsMain: Bool { frame.width > 300 }
+    @objc func quietFront(_ sender: Any?) { orderBack(sender) }
+}
+
+private extension NSApplication {
+    @objc dynamic var quietIsActive: Bool { true }
+}
+
 /// Drives the front window with synthetic events, as a person would, for checks without a pointer:
 /// `-macDrive "wait:3;drag:400,300,600,420;scroll:500,400,0,-120;key:cmd+k;click:300,200;type:abc"`.
 /// Points are in the window's content, from its top left, in points. Events go through
@@ -105,7 +139,7 @@ enum MacDebug {
 @MainActor
 enum MacDriver {
     static func run(_ script: String) async {
-        NSApp.activate(ignoringOtherApps: true)
+        if !MacDebug.quiet { NSApp.activate(ignoringOtherApps: true) }
         for step in script.split(separator: ";").map({ $0.trimmingCharacters(in: .whitespaces) }) {
             let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
             guard let verb = parts.first else { continue }
@@ -114,7 +148,7 @@ enum MacDriver {
             switch verb {
             case "wait":
                 try? await Task.sleep(for: .seconds(numbers.first ?? 1))
-                window?.makeKeyAndOrderFront(nil)
+                if !MacDebug.quiet { window?.makeKeyAndOrderFront(nil) }
             case "click" where numbers.count >= 2: await click(CGPoint(x: numbers[0], y: numbers[1]))
             case "hidclick" where numbers.count >= 2:
                 if let window {
@@ -253,21 +287,6 @@ enum MacDriver {
                                                isARepeat: false, keyCode: code)
             else { continue }
             NSApp.sendEvent(event)
-        }
-    }
-}
-
-/// Opens Settings at launch when `-macSettings` asks for it.
-struct MacDebugSettingsOpener: View {
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Color.clear.task {
-            guard MacDebug.settings != nil else { return }
-            try? await Task.sleep(for: .seconds(1.5))
-            let name = MacDebug.settings ?? ""
-            MacSettingsState.shared.open(name.hasPrefix("mac.") ? MacPane(rawValue: String(name.dropFirst(4))).map(MacSettingsItem.mac)
-                                                                : SetPane(rawValue: name).map(MacSettingsItem.pane))
         }
     }
 }

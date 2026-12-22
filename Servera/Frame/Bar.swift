@@ -157,6 +157,54 @@ struct PlaceWords: View {
     }
 }
 
+/// The places of what is open: the words of the bar, and ⌘1 to ⌘9 on a Mac.
+@MainActor
+struct Places {
+    let words: [PlaceWords.Word]
+    let current: String
+    /// What they belong to: another one brings its own in.
+    let level: AnyHashable
+    let choose: (String) -> Void
+
+    init?(_ place: Place, route: Route, session: Session, model: InstallationModel) {
+        guard place.page == nil else { return nil }
+        if place.distance == 2, let id = place.project {
+            let project = model.open(id), places: [ServicePlace]
+            if let item = project.item(place.service) {
+                places = ServicePlace.of(item)
+            } else if let item = project.item(volume: place.volume) {
+                places = ServicePlace.ofVolume(database: item.service.kind == "database")
+            } else {
+                return nil
+            }
+            words = places.map { .init(id: $0.rawValue, label: place.volume != nil && $0 == .overview ? "Usage" : $0.label) }
+            current = (places.contains(place.servicePlace) ? place.servicePlace : .overview).rawValue
+            level = place.near
+            choose = { id in
+                guard let to = ServicePlace(rawValue: id) else { return }
+                route.go { $0.servicePlace = to; $0.section = nil; $0.deployment = nil }
+            }
+        } else if let id = place.project {
+            words = ProjectPlace.allCases.map { .init(id: $0.rawValue, label: $0.label) }
+            current = place.projectPlace.rawValue
+            level = id
+            choose = { id in
+                guard let to = ProjectPlace(rawValue: id) else { return }
+                route.go { $0.projectPlace = to; $0.projectPane = nil }
+            }
+        } else {
+            // Servers are the installation's: its administrator's place (ADR 0042).
+            words = HomePlace.allCases.filter { $0 != .servers || session.isAdmin }.map { .init(id: $0.rawValue, label: $0.label) }
+            current = place.home.rawValue
+            level = "home"
+            choose = { id in
+                guard let to = HomePlace(rawValue: id) else { return }
+                route.go { $0.home = to; $0.server = nil; $0.pane = nil }
+            }
+        }
+    }
+}
+
 /// The places of what is open, wherever they stand.
 struct BarPlaces: View {
     let place: Place
@@ -166,39 +214,9 @@ struct BarPlaces: View {
     @Environment(InstallationModel.self) private var model
 
     var body: some View {
-        if place.page != nil {
-            EmptyView()
-        } else if let id = place.project {
-            let project = model.open(id)
-            if place.distance == 2 {
-                if let places = Self.places(of: place, in: project) {
-                    let current = places.contains(place.servicePlace) ? place.servicePlace : .overview
-                    PlaceWords(words: places.map { .init(id: $0.rawValue, label: place.volume != nil && $0 == .overview ? "Usage" : $0.label) },
-                               current: current.rawValue, level: place.service ?? place.volume, floats: floats) { id in
-                        guard let to = ServicePlace(rawValue: id) else { return }
-                        route.go { $0.servicePlace = to; $0.section = nil; $0.deployment = nil }
-                    }
-                }
-            } else {
-                PlaceWords(words: ProjectPlace.allCases.map { .init(id: $0.rawValue, label: $0.label) }, current: place.projectPlace.rawValue, level: id, floats: floats) { id in
-                    guard let to = ProjectPlace(rawValue: id) else { return }
-                    route.go { $0.projectPlace = to; $0.projectPane = nil }
-                }
-            }
-        } else {
-            // Servers are the installation's: its administrator's place (ADR 0042).
-            let places = HomePlace.allCases.filter { $0 != .servers || session.isAdmin }
-            PlaceWords(words: places.map { .init(id: $0.rawValue, label: $0.label) }, current: place.home.rawValue, level: "home", floats: floats) { id in
-                guard let to = HomePlace(rawValue: id) else { return }
-                route.go { $0.home = to; $0.server = nil; $0.pane = nil }
-            }
+        if let places = Places(place, route: route, session: session, model: model) {
+            PlaceWords(words: places.words, current: places.current, level: places.level, floats: floats, choose: places.choose)
         }
-    }
-
-    static func places(of place: Place, in project: ProjectModel) -> [ServicePlace]? {
-        if let item = project.item(place.service) { return ServicePlace.of(item) }
-        if let item = project.item(volume: place.volume) { return ServicePlace.ofVolume(database: item.service.kind == "database") }
-        return nil
     }
 }
 
@@ -210,7 +228,7 @@ struct BarActions: View {
     var body: some View {
         HStack(spacing: Size.target > 40 ? 0 : 2) {
             BarButton(.search, "Search", keys: "⌘K") { route.searching = true }
-            BarButton(.plus, place.project == nil ? "New Project" : "Add", keys: place.project == nil ? "⇧⌘N" : "⌘N") { route.adding = .init() }
+            BarButton(.plus, place.project == nil ? "New Project" : "Add", keys: place.project == nil ? "⇧⌘N" : "⌘N") { route.add() }
             StateControl(project: place.project)
             AccountMenu()
         }

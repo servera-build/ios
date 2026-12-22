@@ -60,11 +60,6 @@ extension FullPage: Identifiable {
     var id: Self { self }
 }
 
-extension EnvironmentValues {
-    /// Where cards and the pages they open into find each other (a phone's zoom).
-    @Entry var zoomCards: Namespace.ID?
-}
-
 /// One page of the stack above the first. What it shows is in the route: going from one service to
 /// the next changes the page in place.
 enum Step: Hashable {

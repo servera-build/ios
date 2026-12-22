@@ -496,9 +496,9 @@ struct MacNewProjectPage: View {
     private func repoFooter(_ model: HomeNewProjectModel) -> some View {
         HStack {
             if repos.value == nil, case .failed = repos {
-                MacQuietLink(title: "Connect a Git provider in Settings") { MacSettingsState.shared.open(.pane(.github)) }
+                MacQuietLink(title: "Connect a Git provider in Settings") { MacWindows.shared.open(settings: .sources) }
             } else {
-                MacQuietLink(title: "Git servers") { MacSettingsState.shared.open(.pane(.github)) }
+                MacQuietLink(title: "Git servers") { MacWindows.shared.open(settings: .sources) }
             }
             Spacer()
             MacQuietLink(title: "Refresh") { Task { await loadRepos(model) } }

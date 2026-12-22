@@ -15,6 +15,10 @@ final class Route {
     var searching = false
     /// Something is being added to the project in view, or a project is being started.
     var adding: AddRequest?
+    /// A service is about to be stopped or deleted.
+    var asking: ServiceQuestion?
+    /// The list of what needs someone is open.
+    var showingState = false
     /// The list of shortcuts is open.
     var showingShortcuts = false
 
@@ -54,6 +58,22 @@ final class Route {
     /// that has been shown.
     func settle(_ change: (inout Place) -> Void) { change(&place) }
 
+    // MARK: Asked for
+
+    /// Adds to the project in view; outside one, starts a project.
+    func add(_ start: String? = nil) {
+        if place.project == nil { show(.newProject) } else { adding = AddRequest(start: start) }
+    }
+
+    /// A look at the map asked for by a menu or a key.
+    struct MapLook: Equatable {
+        enum Kind { case closer, farther, actual, all }
+        let kind: Kind
+        let id = UUID()
+    }
+    var mapLook: MapLook?
+    func look(_ kind: MapLook.Kind) { mapLook = MapLook(kind: kind) }
+
     // MARK: Ways
 
     func home(_ to: HomePlace = .projects) {
@@ -89,6 +109,19 @@ final class Route {
             p.volume = id
             p.servicePlace = place
         }
+    }
+
+    func open(terminal id: UUID) {
+        go { p in
+            if p.service != id { p.leaveService(); p.service = id; p.servicePlace = .overview }
+            p.projectPlace = .services
+            p.terminal = true
+        }
+    }
+
+    /// The project's Logs, showing what `query` asks for.
+    func open(logs query: String?) {
+        go { $0.leaveService(); $0.projectPlace = .logs; $0.logs = query }
     }
 
     func open(deployment id: UUID) { go { $0.servicePlace = .deployments; $0.deployment = id } }

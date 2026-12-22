@@ -78,8 +78,7 @@ struct RootView: View {
     var body: some View {
         Group {
             if let installation = model.current {
-                MainTabs(installation: installation)
-                    .id(installation.id)
+                InstallationFrame(installation).id(installation.id)
             } else {
                 WelcomeView(onLink: { offered = $0 }, onDemo: { model.startDemo() })
             }
@@ -95,6 +94,7 @@ struct RootView: View {
         // UI tests hand links in as launch arguments (-pairLink …, -openLink …): the system's
         // "Open in Servera?" prompt for a URL is not the app's to tap through.
         .task {
+            DebugStart.look()
             if let text = UserDefaults.standard.string(forKey: "pairLink"), let link = PairingLink(text: text) { offered = link }
             if let text = UserDefaults.standard.string(forKey: "openLink"), let url = URL(string: text), let destination = Destination(url) {
                 model.open(destination)
@@ -142,8 +142,4 @@ struct RootView: View {
             ConnectSheet(link: link)
         }
     }
-}
-
-extension PairingLink: Identifiable {
-    var id: String { code }
 }

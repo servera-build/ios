@@ -1,10 +1,9 @@
 import SwiftUI
 import UserNotifications
 
-/// Servera on the Mac: the iPhone app's screens in a Mac window. A sidebar holds the workspace and
-/// its projects, the project's canvas fills the window with the dashboard's floating service panel,
-/// a project can open in a window of its own, Settings is the Mac's Settings window, and the menu
-/// bar shows how everything is doing.
+/// Servera on the Mac: the pages both apps share, in the Mac's windows, with its menus, its keys and
+/// what is dropped on them. Any place can have a window of its own, and the menu bar shows how
+/// everything is.
 @main
 struct ServeraMacApp: App {
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var delegate
@@ -26,15 +25,11 @@ struct ServeraMacApp: App {
         .windowToolbarStyle(.unified)
         // Links go to the app delegate, and on to the window in front: none opens a window of its own.
         .handlesExternalEvents(matching: [])
-        .commands {
-            MacCommands(model: delegate.model)
-            // View → Show/Hide Sidebar, ⌃⌘S.
-            SidebarCommands()
-        }
+        .commands { MacCommands() }
 
-        WindowGroup("Project", id: "project", for: MacProjectRef.self) { $ref in
-            if let ref {
-                MacProjectWindow(ref: ref)
+        WindowGroup("Project", id: "place", for: MacPlace.self) { $at in
+            if let at {
+                MacPlaceWindow(at: at)
                     .macStyle()
                     .environment(delegate.model)
             }
@@ -51,12 +46,6 @@ struct ServeraMacApp: App {
         }
         .menuBarExtraStyle(.window)
     }
-}
-
-/// A project, as a window remembers it.
-struct MacProjectRef: Codable, Hashable {
-    let installationID: UUID
-    let projectID: UUID
 }
 
 /// The app's side of notifications and links: a tapped notification opens the place its `link`
@@ -95,7 +84,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        MacActive.shared.ensureMain()
+        MacWindows.shared.ensureMain()
         for url in urls { MacLinks.shared.handle(url, model: model) }
     }
 
@@ -107,7 +96,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
             MainActor.assumeIsolated {
                 NSApp.activate()
                 if let link, let url = URL(string: link), let destination = Destination(url) {
-                    MacActive.shared.ensureMain()
+                    MacWindows.shared.ensureMain()
                     self.model.open(destination)
                 }
             }
@@ -132,16 +121,8 @@ struct MacUncheckedSendable<T>: @unchecked Sendable {
 final class MacLinks {
     static let shared = MacLinks()
     var offered: PairingLink?
-    /// A dashboard address to follow, for the main window of its installation.
-    var dashboard: MacDashboardLink?
-    /// A project's section a dashboard address asked for, for its project's window.
-    var section: (project: UUID, section: MacProjectSection, settings: ProjSettingsSection?, query: String?)?
     /// Why a link handed over could not be opened.
     var failure: String?
-    /// A section of a service's Settings to bring into view when it opens (a link's `section`, a
-    /// "needs attention" fix).
-    var serviceSection: (service: UUID, section: String)?
-
     /// Opens a link: a pairing link asks first; the app's own links and dashboard addresses of a
     /// paired installation go to their place. Returns whether the link was one of those.
     @discardableResult
@@ -150,9 +131,9 @@ final class MacLinks {
             offered = link
         } else if let destination = Destination(url) {
             model.open(destination)
-        } else if let link = MacDashboardLink(url, installations: model.installations) {
-            if model.currentID != link.installationID { model.select(link.installationID) }
-            dashboard = link
+        } else if let installation = model.installations.first(where: { $0.has(url) }), let place = Place(address: url) {
+            MacWindows.shared.ensureMain()
+            model.open(place, on: installation.id)
         } else {
             failure = url.scheme?.hasPrefix("http") == true
                 ? "\(url.host() ?? "That address") is not an installation this Mac is connected to."
@@ -219,12 +200,4 @@ extension MenuStyle where Self == MacChoicesMenuStyle {
 extension EnvironmentValues {
     /// The service a Settings page is for, so it can take a section asked for it.
     @Entry var macServiceID: UUID?
-    /// While the window's bar settles after the sidebar's split view gives way to a project, the
-    /// project's leading items wait unseen: the bar first lays them out where the sidebar ended.
-    @Entry var macProjectBarHeld = false
-}
-
-extension FocusedValues {
-    /// A project is what the window in front shows.
-    @Entry var macInProject: Bool?
 }

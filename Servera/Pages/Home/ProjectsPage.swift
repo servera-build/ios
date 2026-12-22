@@ -124,7 +124,7 @@ private struct ProjectTile: View {
         .contextMenu {
             Button(project.favorite == true ? "Remove from Favorites" : "Add to Favorites", action: toggleStar)
             #if os(macOS)
-            OpenInWindow(project: project.id)
+            OpenInWindow(place: Place(project: project.id))
             #endif
         }
     }
@@ -164,6 +164,11 @@ struct CardPress: ButtonStyle {
     }
 }
 
+extension EnvironmentValues {
+    /// Where cards and the pages they open into find each other (a phone's zoom).
+    @Entry var zoomCards: Namespace.ID?
+}
+
 /// On a phone the system's own zoom takes the card to its page; elsewhere `Approach` does.
 struct ZoomCard: ViewModifier {
     let id: AnyHashable
@@ -186,14 +191,14 @@ struct ZoomCard: ViewModifier {
 }
 
 #if os(macOS)
-/// A project in a window of its own.
+/// A place in a window of its own.
 struct OpenInWindow: View {
-    let project: UUID
+    let place: Place
     @Environment(\.openWindow) private var openWindow
     @Environment(InstallationModel.self) private var model
 
     var body: some View {
-        Button("Open in New Window") { openWindow(id: "project", value: MacProjectRef(installationID: model.installation.id, projectID: project)) }
+        Button("Open in New Window") { openWindow(id: "place", value: MacPlace(installation: model.installation.id, place: place)) }
     }
 }
 #endif

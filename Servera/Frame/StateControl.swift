@@ -7,14 +7,14 @@ struct StateControl: View {
     let project: UUID?
     @Environment(InstallationModel.self) private var model
     @Environment(\.isWide) private var wide
-    @State private var open = false
+    @Environment(Route.self) private var route
 
     private var known: Bool { model.needs != nil || model.needsUnanswered }
 
     var body: some View {
         let word = model.state
         let calm = word.tone == .success || word.tone == .neutral
-        Button { open = true } label: {
+        Button { route.showingState = true } label: {
             HStack(spacing: 8) {
                 Dot(known ? word.tone : .neutral)
                 if known {
@@ -39,11 +39,11 @@ struct StateControl: View {
         .animation(.surface, value: word)
         .accessibilityLabel(known ? "\(word.label). Show the list" : "Checking how things are")
         .accessibilityIdentifier("state")
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            StateList(project: project) { open = false }
+        .popover(isPresented: Bindable(route).showingState, arrowEdge: .bottom) {
+            StateList(project: project) { route.showingState = false }
                 .modifier(StateSurface())
         }
-        .onChange(of: open) { if open { Task { await model.loadNeeds() } } }
+        .onChange(of: route.showingState) { if route.showingState { Task { await model.loadNeeds() } } }
     }
 }
 

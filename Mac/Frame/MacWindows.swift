@@ -1,0 +1,103 @@
+import AppKit
+import SwiftUI
+
+/// What each window offers the menu bar, by window. The menus ask for the one in front when a command
+/// runs: SwiftUI keeps a menu item's action from the render it was made in, so a value captured there
+/// can be stale.
+@MainActor
+final class MacWindows {
+    static let shared = MacWindows()
+
+    @MainActor final class Entry {
+        weak var route: Route?
+        weak var session: Session?
+        weak var model: InstallationModel?
+        weak var toasts: Toasts?
+        var openLink: () -> Void = {}
+    }
+
+    private var entries: [Int: Entry] = [:]
+    /// Opens a main window, from where there is none.
+    var openMain: (() -> Void)?
+    /// The window last in front: links and notifications open their place there.
+    private weak var lead: Route?
+
+    func entry(_ window: NSWindow) -> Entry {
+        if let entry = entries[window.windowNumber] { return entry }
+        let entry = Entry()
+        entries[window.windowNumber] = entry
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self, weak entry] _ in
+            MainActor.assumeIsolated { self?.lead = entry?.route }
+        }
+        let number = window.windowNumber
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.entries.removeValue(forKey: number) }
+        }
+        return entry
+    }
+
+    var front: Entry? {
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+            // A sheet's commands are its window's.
+            return entries[(window.sheetParent ?? window).windowNumber]
+        }
+        return entries.values.first { $0.route === lead } ?? (entries.count == 1 ? entries.values.first : nil)
+    }
+
+    /// Whether this window is the one a link opens in.
+    func leads(_ route: Route) -> Bool { lead == nil || lead === route }
+
+    /// A window to follow a link in: the one there is, or a new one.
+    func ensureMain() {
+        guard !NSApp.windows.contains(where: { $0.isVisible && entries[$0.windowNumber]?.route != nil }) else { return }
+        lead = nil
+        openMain?()
+    }
+
+    /// Shows a pane of Settings in the window in front.
+    func open(settings pane: SettingsPane? = nil) {
+        NSApp.activate()
+        ensureMain()
+        front?.route?.open(settings: pane)
+    }
+}
+
+extension FocusedValues {
+    /// The words of the bar of the window in front.
+    @Entry var macPlaces: [String]?
+    /// It shows a project.
+    @Entry var macInProject: Bool?
+}
+
+/// Finds the window a view is in.
+struct MacWindowReader: NSViewRepresentable {
+    let found: (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.found = found
+        return view
+    }
+
+    func updateNSView(_ view: ReaderView, context: Context) { view.found = found }
+
+    final class ReaderView: NSView {
+        var found: ((NSWindow) -> Void)?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window, let found { DispatchQueue.main.async { found(window) } }
+        }
+    }
+}
+
+@MainActor
+enum MacAlert {
+    static func show(_ title: String, _ message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        if let window = NSApp.keyWindow { alert.beginSheetModal(for: window) } else { alert.runModal() }
+    }
+}

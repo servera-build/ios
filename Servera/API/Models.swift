@@ -102,6 +102,13 @@ struct Canvas: Decodable, Sendable {
     let connections: [Connection]?
 }
 
+/// A service's use of another, from the canvas answer: `from` reads a variable `to` provides.
+struct Connection: Decodable, Sendable, Hashable {
+    let from: UUID
+    let to: UUID
+    let keys: [String]
+}
+
 struct CanvasService: Decodable, Sendable, Identifiable {
     let service: Service
     let config: ServiceConfig?

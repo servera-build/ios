@@ -32,49 +32,94 @@ struct InstallationFrame: View {
     #endif
 
     var body: some View {
-        Group {
-            if wide { WideFrame() } else if width > 0 { PhoneFrame() }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { Rectangle().fill(.bg).ignoresSafeArea() }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .modifier(ToastLayer())
-        .environment(\.isWide, wide)
-        .environment(route)
-        .environment(session)
-        .environment(model)
-        .environment(live)
-        .environment(marks)
-        .environment(terminals)
-        .environment(toasts)
-        .environment(router)
-        .tint(Ink.fg.color())
+        shared
         .task { model.signedOut = { app.forget(installation.id) } }
         .task { await session.load() }
+        #if DEBUG
+        .task { await DebugStart.follow(route, model) }
+        #endif
         // On a phone only while someone looks: a connection held open in the background is power
         // spent on nothing.
         .task(id: phase == .background) { if phase != .background { await live.run() } }
         .task(id: phase == .background) { if phase != .background { await model.run(live) } }
-        .onChange(of: app.destination, initial: true) { follow() }
-        .onChange(of: router.tab) { ask() }
+        .onChange(of: app.errand, initial: true) { follow() }
+        .onChange(of: router.asked) { ask() }
         .onChange(of: route.place.project) { if route.place.project == nil { terminals.closeAll() } }
         #if os(macOS)
         .onChange(of: live.revision) { LiveNotifier.shared.poke() }
         #endif
     }
 
+    /// The pages, with everything they share.
+    private var shared: some View {
+        dressed
+            .environment(\.isWide, wide)
+            .environment(\.foot, wide ? 0 : 52)
+            .environment(route)
+            .environment(session)
+            .environment(model)
+            .environment(live)
+            .environment(marks)
+            .environment(terminals)
+            .environment(toasts)
+            .environment(router)
+            .tint(Ink.fg.color())
+    }
+
+    private var dressed: some View {
+        pages
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { Rectangle().fill(.bg).ignoresSafeArea() }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .modifier(FrameDialogs(wide: wide))
+            .modifier(ToastLayer())
+            #if os(macOS)
+            .modifier(MacWindowParts())
+            #endif
+    }
+
+    @ViewBuilder
+    private var pages: some View {
+        #if os(macOS)
+        WideFrame()
+        #else
+        if wide { WideFrame() } else if width > 0 { PhoneFrame() }
+        #endif
+    }
+
     /// A notification or a link names a place: the window goes there.
     private func follow() {
-        guard let destination = app.destination, destination.installationID == installation.id else { return }
-        app.destination = nil
-        route.go(to: Place(destination))
+        guard let errand = app.errand, errand.installation == installation.id else { return }
+        #if os(macOS)
+        guard MacWindows.shared.leads(route) else { return }
+        #endif
+        app.errand = nil
+        route.go(to: errand.place)
     }
 
     private func ask() {
-        guard router.tab == .settings else { return }
-        let pane = router.settingsPane.flatMap { SettingsPane(address: $0.rawValue) }
-        router.tab = .projects
-        route.open(settings: pane)
+        guard let pane = router.asked else { return }
+        router.asked = nil
+        route.open(settings: SettingsPane(address: pane.rawValue))
+    }
+}
+
+/// What opens over any page: Search and Add.
+private struct FrameDialogs: ViewModifier {
+    let wide: Bool
+    @Environment(Route.self) private var route
+    @Environment(InstallationModel.self) private var model
+
+    func body(content: Content) -> some View {
+        @Bindable var route = route
+        content
+            .overlay { if wide, route.searching { SearchLayer { route.searching = false } } }
+            .animation(.panel, value: route.searching)
+            .sheet(isPresented: Binding(get: { !wide && route.searching }, set: { route.searching = $0 })) { SearchDialog { route.searching = false } }
+            .dialog(item: $route.asking, size: .small) { ServiceQuestionDialog(question: $0) }
+            .dialog(item: $route.adding, size: .large) { request in
+                if let project = route.place.project { AddDialog(project: model.open(project), start: request.start) }
+            }
     }
 }
 

@@ -301,7 +301,7 @@ private struct HomeRepoPage: View {
                     }
                 case .failed:
                     VStack(alignment: .leading, spacing: 4) {
-                        NavigationLink { SettingsScreen() } label: {
+                        NavigationLink { SetPaneView(pane: .github) } label: {
                             Text("Connect GitHub, GitLab, Gitea or Forgejo").font(.ui.footnote.weight(.medium)).foregroundStyle(Theme.fg).underline()
                         }
                         Text("to list your repositories, or paste a public one's address.").font(.ui.footnote).foregroundStyle(Theme.fgMuted)
@@ -327,7 +327,7 @@ private struct HomeRepoPage: View {
                 }
             }
             HStack {
-                NavigationLink { SettingsScreen() } label: { Text("Git servers") }
+                NavigationLink { SetPaneView(pane: .github) } label: { Text("Git servers") }
                 Spacer()
                 Button {
                     Task { refreshing = true; await load(); refreshing = false }

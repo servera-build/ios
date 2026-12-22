@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The panel's Logs: the service's output as it happens, from its log stream, with a filter.
 struct LogsTab: View {
+    @Environment(Route.self) var route
     let context: ServiceContext
     @State private var lines: [RuntimeLogLine] = []
     @State private var query = ""
@@ -127,7 +128,7 @@ struct LogsTab: View {
             Button {
                 let name = context.service.name
                 let query = "@service:" + (name.contains(" ") ? "\"\(name)\"" : name)
-                MacLinks.shared.section = (context.projectID, .logs, nil, query)
+                route.open(logs: query)
             } label: {
                 Image(systemName: "arrow.up.right").frame(width: 28, height: 28).contentShape(.rect)
             }
@@ -382,7 +383,7 @@ extension LogsTab {
                 DSIconButton(.arrowUpRight, label: "Open in the project's Logs", iconSize: 16) {
                     let name = context.service.name
                     let query = "@service:" + (name.contains(" ") ? "\"\(name)\"" : name)
-                    MacLinks.shared.section = (context.projectID, .logs, nil, query)
+                    route.open(logs: query)
                 }
                 DSIconButton(.download, label: "Download the lines shown", iconSize: 16) {
                     let text = filtered.map { "\(ISO8601DateFormatter.withFraction.string(from: $0.ts)) \($0.line)" }.joined(separator: "\n")

@@ -61,9 +61,7 @@ struct ServiceMap: View {
     @State private var fit: MapCamera?
     @State private var pan: (camera: MapCamera, start: CGPoint)?
     @State private var pinch: MapCamera?
-    #if os(macOS)
-    @Environment(MacProjectCommands.self) private var commands: MacProjectCommands?
-    #endif
+    @Environment(Route.self) private var route
 
     var body: some View {
         let world = worldBounds
@@ -93,12 +91,8 @@ struct ServiceMap: View {
             // Two fingers or a wheel move the view; with ⌘ they come closer.
             .background(MacScrollCatcher { event, point in scrolled(event, at: point); return true })
             .overlay(alignment: .bottomLeading) { MapZoom(zoom: zoom) }
-            .onChange(of: commands?.zoomRequest) {
-                guard let request = commands?.zoomRequest else { return }
-                commands?.zoomRequest = nil
-                zoom(request.kind)
-            }
             #endif
+            .onChange(of: route.mapLook) { if let look = route.mapLook { zoom(look.kind) } }
     }
 
     private var items: [MapLayout.Item] { services.map(MapLayout.Item.init) }
@@ -168,29 +162,30 @@ struct ServiceMap: View {
         }
     }
 
-    private func zoom(_ kind: MacProjectCommands.Zoom) {
+    #endif
+
+    private func zoom(_ kind: Route.MapLook.Kind) {
         let middle = CGPoint(x: size.width / 2, y: size.height / 2)
         switch kind {
-        case .zoomIn: withAnimation(.surface) { camera = camera.zoomed(to: camera.scale * 1.25, about: middle) }
-        case .zoomOut: withAnimation(.surface) { camera = camera.zoomed(to: camera.scale / 1.25, about: middle) }
-        case .actualSize: withAnimation(.surface) { camera = camera.zoomed(to: 1, about: middle) }
-        case .fit: showAll(.panel)
+        case .closer: withAnimation(.surface) { camera = camera.zoomed(to: camera.scale * 1.25, about: middle) }
+        case .farther: withAnimation(.surface) { camera = camera.zoomed(to: camera.scale / 1.25, about: middle) }
+        case .actual: withAnimation(.surface) { camera = camera.zoomed(to: 1, about: middle) }
+        case .all: showAll(.panel)
         }
     }
-    #endif
 }
 
 #if os(macOS)
 /// Zooming by hand, for a mouse without a wheel: it shows while the pointer is over the map.
 private struct MapZoom: View {
-    let zoom: (MacProjectCommands.Zoom) -> Void
+    let zoom: (Route.MapLook.Kind) -> Void
     @State private var near = false
 
     var body: some View {
         HStack(spacing: 0) {
-            IconButton(.minus, "Zoom Out", size: 16) { zoom(.zoomOut) }
-            IconButton(.maximize, "Show Everything", size: 16) { zoom(.fit) }
-            IconButton(.plus, "Zoom In", size: 16) { zoom(.zoomIn) }
+            IconButton(.minus, "Zoom Out", size: 16) { zoom(.farther) }
+            IconButton(.maximize, "Show Everything", size: 16) { zoom(.all) }
+            IconButton(.plus, "Zoom In", size: 16) { zoom(.closer) }
         }
         .padding(4)
         .glass()
