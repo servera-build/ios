@@ -123,8 +123,8 @@ private struct FactLine<End: View>: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(name).type(.body).foregroundStyle(.fgMuted).lineLimit(1).frame(width: 84, alignment: .leading)
-            Text(verbatim: text).type(copies == nil ? .body : .caption, mono: copies != nil).foregroundStyle(copies == nil ? .fgMuted : .fg)
-                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            words.type(copies == nil ? .body : .caption, mono: copies != nil).foregroundStyle(copies == nil ? .fgMuted : .fg)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
             HStack(spacing: 0) {
                 end
@@ -133,6 +133,17 @@ private struct FactLine<End: View>: View {
             .padding(.trailing, -10)
         }
         .frame(minHeight: 48)
+    }
+}
+
+extension FactLine {
+    /// On a touch screen an address takes two lines. It may break anywhere there, or a hyphen that is
+    /// not part of it would stand at the break; what is then in the text is not to be selected.
+    @ViewBuilder
+    fileprivate var words: some View {
+        if Size.target < 40 || copies == nil { Text(verbatim: text).textSelection(.enabled) } else {
+            Text(verbatim: text.map(String.init).joined(separator: "\u{200B}")).accessibilityLabel(text)
+        }
     }
 }
 

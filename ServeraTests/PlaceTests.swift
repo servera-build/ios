@@ -44,7 +44,9 @@ struct PlaceTests {
     @Test func projects() throws {
         #expect(try place(Self.at) == Place(project: Self.project))
         #expect(try place("\(Self.at)?env=\(Self.other)") == Place(project: Self.project, environment: Self.other))
-        #expect(try place("\(Self.at)/logs?q=timeout") == Place(project: Self.project, projectPlace: .logs, logs: "timeout"))
+        let logs = try place("\(Self.at)/logs?q=timeout")
+        #expect(logs.projectPlace == .logs)
+        #expect(logs.asked.q == "timeout")
         for name in ["health", "observability"] { #expect(try place("\(Self.at)/\(name)").projectPlace == .health, "\(name)") }
         for pane in ProjectPane.allCases {
             let expected = Place(project: Self.project, projectPlace: .settings, projectPane: pane)
@@ -60,7 +62,7 @@ struct PlaceTests {
         let service = "\(Self.at)?service=\(Self.service)"
         #expect(try place(service) == Place(project: Self.project, service: Self.service))
         for tab in ServicePlace.allCases { #expect(try place("\(service)&tab=\(tab.rawValue)").servicePlace == tab) }
-        for (name, tab) in [("bucket", ServicePlace.files), ("database", .data), ("metrics", .overview)] {
+        for (name, tab) in [("bucket", ServicePlace.overview), ("files", .overview), ("database", .data), ("metrics", .overview)] {
             #expect(try place("\(service)&tab=\(name)").servicePlace == tab, "\(name)")
         }
         let deployment = try place("\(service)&deployment=\(Self.other)")

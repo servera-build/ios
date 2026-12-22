@@ -10,6 +10,8 @@ struct MacStagePlan: Equatable {
     let k: Double
     /// The words of a step: how large, and how far from the window's edge.
     let words: CGFloat, title: CGFloat, dropTitle: CGFloat, liveTitle: CGFloat, margin: CGFloat
+    /// How wide a form is: the dashboard's, in a small window a little less.
+    let column: CGFloat
     let ask: Hollow, form: Hollow, cast: Hollow, peak: Hollow, drop: Hollow
     /// The radius of the body while it is made, and once it is the mark.
     let body: CGFloat, mark: CGFloat
@@ -31,6 +33,7 @@ struct MacStagePlan: Equatable {
         title = CGFloat(Ease.mix(32, 36, k) + 6 * k2)
         dropTitle = CGFloat(Ease.mix(28, 34, k) + 4 * k2)
         liveTitle = CGFloat(Ease.mix(30, 38, k) + 4 * k2)
+        column = CGFloat((Ease.mix(320, 360, k) / 2).rounded() * 2)
         margin = CGFloat((Ease.mix(44, 64, k) + 24 * k2).rounded())
         ask = hollow(w / 2, h / 2, min(h * Ease.mix(0.445, 0.405, k), w * 0.36))
         form = hollow(w / 2, h / 2, min(h * Ease.mix(0.455, 0.42, k), w * 0.37))

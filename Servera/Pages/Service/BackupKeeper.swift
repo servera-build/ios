@@ -137,6 +137,8 @@ final class BackupKeeper {
     /// It is in the list from the moment it is asked for, though the server lists it a little later;
     /// how it ends is said by the list and by the top of the page.
     func take(base: Bool = false, toasts: Toasts) async {
+        // A second press while the button is on its way out asks for nothing more.
+        guard base ? asked == nil : !backingUp else { return }
         withAnimation(.surface) { asked = Asked(at: .now, base: base, before: Set((list ?? []).map(\.id))) }
         do {
             try await project.client.send("POST", "\(path)/\(base ? "base-backups" : "backups")", query: project.query)
@@ -148,6 +150,7 @@ final class BackupKeeper {
     }
 
     func test(toasts: Toasts) async {
+        guard !testing else { return }
         testAsked = .now
         do { try await project.client.send("POST", "\(path)/backups/drills", query: project.query) } catch {
             testAsked = nil
@@ -206,6 +209,7 @@ final class BackupKeeper {
     }
 
     private func bring(_ kind: String, to: Date?, _ subject: BackupSubject, _ toasts: Toasts, work: @escaping @MainActor () async throws -> @MainActor () -> Void) {
+        guard doing == nil else { return }
         let before = recovery?.restore?.startedAt
         withAnimation(.surface) { bringing = (RecoveryState.Restore(kind: kind, to: to, startedAt: .now), before) }
         Task {
@@ -217,7 +221,8 @@ final class BackupKeeper {
                 await failed(error, before: before, subject, toasts)
             }
             await load()
-        }    }
+        }
+    }
 
     private func failed(_ error: Error, before: Date?, _ subject: BackupSubject, _ toasts: Toasts) async {
         let what = bringing?.state.kind == "import" ? "The import into \(subject.name)" : "The restore of \(subject.name)"

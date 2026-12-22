@@ -7,7 +7,8 @@ struct LogHistogram: View {
     let pick: (LogSpan) -> Void
     @State private var at: Int?
     @State private var start: Int?
-    @Environment(\.isWide) private var wide
+    /// How much larger than usual someone reads.
+    @ScaledMetric(relativeTo: .caption) private var scale: CGFloat = 1
 
     private static let tall: CGFloat = 40
 
@@ -90,12 +91,9 @@ struct LogHistogram: View {
             }
         }
         let from = bars[0].at, until = bars[bars.count - 1].at + step
-        let ticks = TimeTicks(from: from, until: until, most: max(2, Int(size.width / (wide ? 100 : 76))))
-        for date in ticks.at {
-            let text = context.resolve(Text(ticks.name(date)).font(.step(.micro)).monospacedDigit().foregroundStyle(.fgSubtle))
-            let half = text.measure(in: CGSize(width: 200, height: 40)).width / 2
-            let x = CGFloat(date.timeIntervalSince(from) / until.timeIntervalSince(from)) * size.width
-            if x > half, x < size.width - half { context.draw(text, at: CGPoint(x: x, y: Self.tall + 12), anchor: .center) }
+        func words(_ name: String) -> GraphicsContext.ResolvedText { context.resolve(Text(name).font(.step(.micro)).monospacedDigit().foregroundStyle(.fgSubtle)) }
+        for mark in TimeTicks.marks(from: from, until: until, width: size.width, scale: scale, measure: { words($0).measure(in: CGSize(width: 200, height: 40)).width }) {
+            context.draw(words(mark.name), at: CGPoint(x: mark.x, y: Self.tall + 12), anchor: .center)
         }
     }
 

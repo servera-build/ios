@@ -27,6 +27,9 @@ struct MacRootView: View {
                     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
                     .ignoresSafeArea(.container, edges: .top)
                     .transition(.opacity)
+                    #if DEBUG
+                    .transformEnvironment(\._accessibilityReduceMotion) { if MacFirstRun.reduced { $0 = true } }
+                    #endif
             }
         }
         .environment(run)

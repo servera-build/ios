@@ -203,10 +203,3 @@ enum SVGPath {
         }
     }
 }
-
-/// The mark's two halves as one shape, to stroke as an outline (a project without a logo of its own).
-struct MarkOutline: Shape {
-    func path(in rect: CGRect) -> Path {
-        MarkShape(paths: MarkGeometry.halves).path(in: rect)
-    }
-}

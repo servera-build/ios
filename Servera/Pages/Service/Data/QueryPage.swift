@@ -82,12 +82,20 @@ struct QueryPage: View {
                     IconButton(.history, "History") { before = true }
                         .modifier(HistoryCard(open: $before, wide: wide, history: query.history) { query.shown = $0; query.editor.focus() })
                 }
-                WorkButton(query.selecting ? "Run Selection" : "Run", .primary) {
+                // It works whoever asked: Health runs a statement here too.
+                Button {
                     if !wide { query.editor.blur() }
-                    await query.submit()
+                    Task { await query.submit() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if query.running { Spinner(size: 14) }
+                        Text(query.selecting ? "Run Selection" : "Run")
+                    }
                 }
+                .buttonStyle(.pill(.primary))
+                .environment(\.isWorking, query.running)
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(query.shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(query.running || query.shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .padding(.leading, 4)
             }
             .frame(minHeight: 60)

@@ -52,28 +52,8 @@ struct DataPage: View {
         let now = view.wrappedValue, admin = session.isWorkspaceAdmin
         let scene = DataScene(desk: desk, item: item, project: project, open: place.open, pushed: pushed, admin: admin)
         VStack(spacing: 0) {
-            HStack(spacing: wide ? 16 : 8) {
-                if !pushed {
-                    Segmented("View", selection: view, options: DataPlace.allCases.map { ($0, $0.label) })
-                }
-                HStack(spacing: 4) {
-                    switch now {
-                    case .browse:
-                        switch engine {
-                        case "mongo": DocumentControls(scene: scene)
-                        case "redis": KeyControls(scene: scene)
-                        default: TableControls(scene: scene)
-                        }
-                    case .query: Spacer(minLength: 0)
-                    case .health: HealthControls(scene: scene)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .padding(.horizontal, 20)
-            .frame(height: 60)
-            // One line, whatever the size of the text: larger, it would not fit a phone.
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            // A phone's page of one key has its controls beside what the key is.
+            if !pushed || wide || engine != "redis" || now != .browse { controls(scene, engine, now) }
             ZStack {
                 switch now {
                 case .browse:
@@ -93,6 +73,31 @@ struct DataPage: View {
             HeldPill(desk: desk).padding(.bottom, (wide ? 24 : 12) + (item.pending > 0 ? 56 : 0))
         }
         .onChange(of: now, initial: true) { desk.view = now }
+    }
+
+    private func controls(_ scene: DataScene, _ engine: String, _ now: DataPlace) -> some View {
+        HStack(spacing: wide ? 16 : 8) {
+            if !pushed {
+                Segmented("View", selection: view, options: DataPlace.allCases.map { ($0, $0.label) })
+            }
+            HStack(spacing: 4) {
+                switch now {
+                case .browse:
+                    switch engine {
+                    case "mongo": DocumentControls(scene: scene)
+                    case "redis": KeyControls(scene: scene)
+                    default: TableControls(scene: scene)
+                    }
+                case .query: Spacer(minLength: 0)
+                case .health: HealthControls(scene: scene)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 60)
+        // One line, whatever the size of the text: larger, it would not fit a phone.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
@@ -163,6 +168,9 @@ struct OverLine<Controls: View>: View {
         }
         .padding(.horizontal, 20)
         .frame(height: 60)
+        #if os(macOS)
+        .background(MacEscapeKept())
+        #endif
     }
 }
 

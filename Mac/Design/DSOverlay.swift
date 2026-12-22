@@ -102,37 +102,6 @@ extension View {
     }
 }
 
-/// Puts one floating thing in the preference while it is shown.
-struct DSPresent: ViewModifier {
-    let id: String
-    @Binding var isPresented: Bool
-    let kind: DSOverlayKind
-    let anchored: Bool
-    let content: AnyView
-    @State private var key = UUID().uuidString
-
-    func body(content base: Content) -> some View {
-        Group {
-            if anchored {
-                base.anchorPreference(key: DSOverlayKey.self, value: .bounds) { anchor in
-                    isPresented ? [entry(anchor)] : []
-                }
-            } else {
-                base.transformPreference(DSOverlayKey.self) { value in
-                    if isPresented { value.append(entry(nil)) }
-                }
-                .transformPreference(DSDialogOpenKey.self) { if isPresented { $0 = true } }
-            }
-        }
-    }
-
-    private func entry(_ anchor: Anchor<CGRect>?) -> DSOverlayEntry {
-        let binding = $isPresented
-        return DSOverlayEntry(id: "\(id)-\(key)", kind: kind, anchor: anchor, content: content,
-                              dismiss: { binding.wrappedValue = false })
-    }
-}
-
 /// Draws the floating things its content asks for, above it.
 struct DSOverlayHost: ViewModifier {
     /// A dialog is open: the page behind it blurs (backdrop-blur-[6px]).
@@ -271,19 +240,6 @@ struct DSDialogBackdrop<Content: View>: View {
     }
 }
 
-/// Closes the dialog on Escape, unless it is busy.
-struct DSDialogLayer<Content: View>: View {
-    let dismissable: Bool
-    let close: () -> Void
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content
-            .onExitCommand { if dismissable { close() } }
-            .environment(\.dsDialogClose, dismissable ? close : nil)
-    }
-}
-
 /// A closure never compares equal to another, so it is kept out of @Entry (which warns that its
 /// dependents would update every time); a plain key leaves that to the views that read it.
 private struct DSDialogCloseKey: EnvironmentKey {
@@ -295,19 +251,5 @@ extension EnvironmentValues {
     var dsDialogClose: (() -> Void)? {
         get { self[DSDialogCloseKey.self] }
         set { self[DSDialogCloseKey.self] = newValue }
-    }
-}
-
-/// A popover's surface: the menus' material, rounded-card, the float shadow.
-struct DSPopoverSurface<Content: View>: View {
-    let width: CGFloat?
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content
-            .frame(width: width)
-            .clipShape(.rect(cornerRadius: DS.Radius.card, style: .continuous))
-            .dsMaterial(radius: DS.Radius.card)
-            .transition(.opacity)
     }
 }

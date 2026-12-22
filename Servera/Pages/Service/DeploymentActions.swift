@@ -46,6 +46,7 @@ extension ProjectModel {
     }
 
     private func began(_ deployment: Deployment?, _ item: CanvasService, _ route: Route) async -> Deployment? {
+        if let deployment { show(started: deployment, of: item.id) }
         if let deployment, let context = context(for: item, route: route) { DeployActivities.start(deployment, context: context) }
         await loadServices()
         return deployment

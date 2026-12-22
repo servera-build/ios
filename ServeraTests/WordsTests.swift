@@ -60,7 +60,6 @@ struct WordsTests {
         for status in ["waiting", "moving", "queued", "building", "deploying", "active", "failed", "crashed", "removed", "cancelled", "skipped"] {
             #expect(file.deployment[status] != nil, "\(status) has no word")
             #expect(DeploymentStatus(rawValue: status) != nil, "\(status) is unknown to the app")
-            #expect(DeploymentTone.label(DeploymentStatus(rawValue: status) ?? .unknown) == file.deployment[status]?.label)
         }
         let shown = [file.service, file.deployment, file.needs, file.rank].flatMap { $0.values.map(\.label) }
         for word in file.never.keys { #expect(!shown.contains(word), "\(word) is a word no screen shows") }

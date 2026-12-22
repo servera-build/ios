@@ -317,7 +317,6 @@ private struct SearchLayer: View {
         FloatLayer(inset: EdgeInsets(top: top, leading: 16, bottom: 16, trailing: 16)) { close(nil) } content: {
             SearchDialog(close: close)
                 .frame(width: min(640, max(320, window.width - 32)), height: min(full, max(200, window.height - top - 16)))
-                .accessibilityIdentifier("search")
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { window = $0 }
     }

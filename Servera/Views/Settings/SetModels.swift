@@ -11,15 +11,6 @@ struct SetProblem: Decodable, Sendable, Equatable {
 
 // MARK: - Workspace
 
-/// A project as the list gives it, for what Settings asks of projects: their workspace, name, logo.
-struct SetProject: Decodable, Sendable, Identifiable, Hashable {
-    let id: UUID
-    let workspaceId: UUID?
-    let name: String
-    let logo: String?
-    let preview: [ServicePreview]?
-}
-
 struct SetMembers: Decodable, Sendable {
     let members: [SetMember]
     let invites: [SetInvite]?
@@ -71,53 +62,7 @@ struct SetSavedRegistry: Decodable, Sendable {
     let problem: SetProblem?
 }
 
-struct SetAuditPage: Decodable, Sendable {
-    let entries: [SetAuditEntry]
-    let actors: [SetAuditActor]?
-    let next: String?
-}
-
-struct SetAuditActor: Decodable, Sendable, Hashable {
-    let id: UUID?
-    let kind: String
-    let name: String?
-    let email: String?
-    let avatar: String?
-}
-
-struct SetAuditEntry: Decodable, Sendable, Identifiable {
-    let id: UUID
-    let at: Date
-    let actor: SetAuditActor
-    let action: String
-    let targetKind: String
-    let targetName: String?
-    let project: String?
-    let data: JSONValue?
-}
-
 // MARK: - Installation
-
-struct SetSignInSettings: Decodable, Sendable {
-    struct Policy: Decodable, Sendable { let providersOnly: Bool }
-    let providers: [SetSignInProvider]
-    let policy: Policy
-    let redirectUri: String
-}
-
-struct SetSignInProvider: Decodable, Sendable, Identifiable {
-    struct Mapping: Decodable, Sendable { let group: String }
-    let id: UUID
-    let kind: String
-    let name: String
-    let issuer: String?
-    let samlMetadataUrl: String?
-    let allowedDomains: [String]
-    let joinWorkspaceId: UUID?
-    let joinRole: String
-    let groupMappings: [Mapping]
-    let scim: Bool
-}
 
 struct SetGitHubStatus: Decodable, Sendable {
     struct App: Decodable, Sendable {
@@ -343,21 +288,4 @@ struct SetToken: Decodable, Sendable, Identifiable, Equatable {
     var loginHost: String? {
         name.hasPrefix("CLI on ") && role == nil && projects == nil ? String(name.dropFirst(7)) : nil
     }
-}
-
-struct SetCreatedToken: Decodable, Sendable {
-    let id: UUID
-    let token: String
-}
-
-/// The roles of a workspace, with what each may do (MembersSection.tsx, ROLES).
-enum SetRole {
-    static let all: [(role: String, label: String, hint: String)] = [
-        ("viewer", "Viewer", "Sees projects, logs and metrics, not variables; changes nothing."),
-        ("member", "Member", "Deploys, and changes services, variables and domains."),
-        ("admin", "Admin", "Also invites people and changes project settings."),
-        ("owner", "Owner", "Everything, including deleting projects and the workspace."),
-    ]
-
-    static func label(_ role: String) -> String { all.first { $0.role == role }?.label ?? role }
 }

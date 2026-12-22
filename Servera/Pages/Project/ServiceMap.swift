@@ -133,7 +133,12 @@ struct ServiceMap: View {
     /// Going back leaves the keys on the card that was open.
     private func crossed(from was: Near?, to now: Near?) {
         if case .service(let id) = now { cards.last = id }
-        guard now == nil, case .service(let id) = was else { cards.focus(nil, loud: false); return }
+        let id = switch was {
+        case .service(let id): id
+        case .volume(let id): project.item(volume: id)?.id
+        case nil: nil as UUID?
+        }
+        guard now == nil, let id else { cards.focus(nil, loud: false); return }
         #if os(macOS)
         cards.focus(id, loud: NSApp.currentEvent.map { [.keyDown, .keyUp].contains($0.type) } ?? false)
         #else

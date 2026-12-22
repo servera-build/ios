@@ -333,8 +333,8 @@ struct RedLine: View {
 }
 
 extension String {
-    /// The server's words as a sentence.
-    var asSentence: String { prefix(1).uppercased() + dropFirst() }
+    /// The server's words as a sentence. One that begins with an address keeps it as it is written.
+    var asSentence: String { firstMatch(of: /^[a-z]+(?=[\s,:]|$)/) == nil ? self : prefix(1).uppercased() + dropFirst() }
 
     /// Long addresses in it break after their own marks. Without this, a line may end in a hyphen that is not in the address.
     var breaking: String { replacing(/[.@\/:_+-](?=[^\s.])/) { "\($0.output)\u{200B}" } }

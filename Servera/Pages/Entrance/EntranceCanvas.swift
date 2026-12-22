@@ -117,7 +117,8 @@ private final class EntranceView: MTKView, MTKViewDelegate {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         watch(UIApplication.didEnterBackgroundNotification, nil)
-        watch(UIApplication.willEnterForegroundNotification, nil, more: true)
+        // While it returns the app still counts as in the background: the clock starts once it is back.
+        watch(UIApplication.didBecomeActiveNotification, nil, more: true)
     }
     #endif
 

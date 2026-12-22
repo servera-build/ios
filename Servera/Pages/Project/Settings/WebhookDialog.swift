@@ -159,7 +159,7 @@ struct WebhookDialog: View {
                     ForEach($headers) { $header in
                         HStack(spacing: 8) {
                             Field("Header name", text: $header.name, prompt: "Name", mono: true, focusesFirst: !header.stored).asIdentifier().disabled(header.stored).frame(maxWidth: 200)
-                            Field("Value of \(header.name.isEmpty ? "the header" : header.name)", text: $header.value, prompt: header.stored ? "Leave empty to keep it" : "Value", mono: true, secure: true)
+                            Field("Value of \(header.name.isEmpty ? "the header" : header.name)", text: $header.value, prompt: header.stored ? wide ? "Leave empty to keep it" : "Unchanged" : "Value", mono: true, secure: true)
                             IconButton(.x, "Remove \(header.name.isEmpty ? "header" : header.name)") { withAnimation(.surface) { headers.removeAll { $0.id == header.id } } }
                                 .padding(.trailing, -8)
                         }

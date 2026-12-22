@@ -8,8 +8,14 @@ struct ConnectSheet: View {
     @State private var failure: String?
     /// The code was used or is too old: only a new one helps.
     @State private var over = false
+    @State private var work: Task<Void, Error>?
 
     var body: some View {
+        // Closed while it connects, it does not connect.
+        question.onDisappear { work?.cancel() }
+    }
+
+    private var question: some View {
         DialogFrame("Connect to This Servera?", text: "Only if you just asked it for this code.") {
             VStack(alignment: .leading, spacing: 12) {
                 Text(address).type(.subtitle, .medium).foregroundStyle(.fg).textSelection(.enabled)
@@ -38,7 +44,9 @@ struct ConnectSheet: View {
     private func connect() async {
         failure = nil
         do {
-            try await model.pair(link)
+            let work = Task { try await model.pair(link) }
+            self.work = work
+            try await work.value
             dismiss()
         } catch is URLError {
             failure = "No answer. Check that this \(Self.device) can reach it."

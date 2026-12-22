@@ -12,36 +12,6 @@ enum SvcEvents {
 
 // MARK: Settings
 
-/// Backup schedules in words (lib/backupSchedule.ts).
-let svcBackupPresets: [(id: String, label: String, cron: String)] = [
-    ("daily", "Every day", "17 3 * * *"), ("six-hours", "Every 6 hours", "17 */6 * * *"),
-    ("hourly", "Every hour", "17 * * * *"), ("off", "Off", ""),
-]
-
-func svcBackupPreset(_ cron: String?) -> String {
-    svcBackupPresets.first { $0.cron == (cron ?? "").trimmingCharacters(in: .whitespaces) }?.id ?? "custom"
-}
-
-func svcDescribeBackup(_ cron: String?) -> String {
-    svcBackupPresets.first { $0.cron == (cron ?? "").trimmingCharacters(in: .whitespaces) }.map { $0.label.lowercased() } ?? "on \(cron ?? "")"
-}
-
-/// A domain's state in words, from what its DNS says and the provider it points to (dnsState).
-func svcDNSState(_ state: String?, provider: String?) -> (label: String, tone: SvcTone) {
-    switch state {
-    case "live": ("Live", .success)
-    case "local": ("Local", .neutral)
-    case "ready": ("Waiting for certificate", .warning)
-    case "proxied": ("Behind Cloudflare proxy", .warning)
-    case "elsewhere": (provider.map { "Points to \($0)" } ?? "Points elsewhere", .warning)
-    case "missing": ("No DNS record", .warning)
-    case "error": ("Check failed", .danger)
-    default: ("Checking…", .neutral)
-    }
-}
-
-enum SvcTone { case success, warning, danger, neutral }
-
 /// A repository as the dashboard names it (lib/github.ts).
 enum SvcRepo {
     static func name(_ repo: String?) -> String {

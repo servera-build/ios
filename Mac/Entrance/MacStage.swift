@@ -31,6 +31,8 @@ final class MacStage: EntranceScene {
     // Everything that moves. Times are the system's.
     @ObservationIgnored private var born = 0.0
     @ObservationIgnored private var changedAt = -10.0
+    /// With Reduce Motion: when the last change will be there to draw.
+    @ObservationIgnored private var there = -10.0
     @ObservationIgnored private var last = 0.0
     @ObservationIgnored private var place = Travel()
     @ObservationIgnored private var m = Moves()
@@ -220,7 +222,7 @@ final class MacStage: EntranceScene {
     // MARK: The hand
 
     func hover(_ on: Bool) {
-        m.hover.go(on ? 1 : 0, at: now, over: 0.5, on ? Ease.out : Ease.smooth)
+        go(&m.hover, on ? 1 : 0, over: 0.5, on ? Ease.out : Ease.smooth)
         changed?()
     }
 
@@ -256,7 +258,10 @@ final class MacStage: EntranceScene {
 
     /// A tween inside this stage; with Reduce Motion it is there at once, under the dissolve.
     private func go(_ tween: inout Tween, _ to: Double, after delay: Double = 0, over time: Double, _ curve: @escaping @Sendable (Double) -> Double = Ease.inOut) {
-        if reduced { tween.go(to, at: now, after: 0.2, over: 0) } else { tween.go(to, at: now, after: delay, over: time, curve) }
+        if reduced {
+            tween.go(to, at: now, after: 0.2, over: 0)
+            there = now + 0.25
+        } else { tween.go(to, at: now, after: delay, over: time, curve) }
     }
 
     /// The hollow travels between the plan's places: worked out from the plan each frame, it stays right
@@ -285,7 +290,7 @@ final class MacStage: EntranceScene {
     }
 
     private func contain() {
-        let base = plan[keyPath: place.to].radius, need = content > 0 ? hypot(Double(content) / 2, 160) + 26 : 0
+        let base = plan[keyPath: place.to].radius, need = content > 0 ? hypot(Double(content) / 2, Double(plan.column) / 2) + 26 : 0
         let more = max(0, need - base)
         guard abs(more - m.spare.target) > 0.5 else { return }
         go(&m.spare, more, over: scene == .gone || place.way.at(now) == 0 ? 0 : 0.4)
@@ -299,7 +304,7 @@ final class MacStage: EntranceScene {
 
     // MARK: Drawing
 
-    var still: Bool { frozen || (reduced && now > changedAt + 0.9) }
+    var still: Bool { frozen || (reduced && now > max(changedAt + 0.9, there)) }
 
     func moving(at now: Double) -> Bool {
         now < changedAt + 5 || now < born + 4 || carried || scene == .building || m.halt.at(now) > 0 && m.halt.at(now) < 1

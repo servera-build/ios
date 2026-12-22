@@ -22,6 +22,12 @@ struct LogSpan: Hashable, Sendable {
         (.init(from: "1h"), "Last hour"), (.init(from: "6h"), "Last 6 hours"), (.init(from: "24h"), "Last 24 hours"), (.init(from: "168h"), "Last 7 days"),
     ]
 
+    /// What a menu of spans lists: the usual ones, and the one shown when it reaches back otherwise.
+    var offered: [(span: LogSpan, name: String)] {
+        guard let back, !Self.presets.contains(where: { $0.span.back == back }) else { return Self.presets }
+        return (Self.presets + [(self, name())]).sorted { ($0.span.back ?? 0) < ($1.span.back ?? 0) }
+    }
+
     /// How long a span back from now is.
     var back: TimeInterval? {
         guard let m = from.wholeMatch(of: /(\d+)([smh])/), let n = Double(m.1) else { return nil }
