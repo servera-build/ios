@@ -36,6 +36,19 @@ struct PushWordsTests {
         #expect(words.body == "\(word) \(Format.time(at, seconds: false)). users, orders, payments and 11 more, about 104,000 rows. A deploy of api was running. Servera can open them again.")
     }
 
+    /// Which project's database it was stands before the time, as with every other notification.
+    @Test(arguments: [
+        ("14 tables disappeared from postgres (shop/production) at 12:02 UTC.", "14 tables disappeared from postgres", "shop · at "),
+        ("The table users in postgres (shop/staging) lost its rows at 12:02 UTC.", "The table users in postgres lost its rows", "shop, staging · at "),
+        ("The database shop disappeared from postgres (shop/production) around 12:02 UTC.", "The database shop disappeared from postgres", "shop · around "),
+    ])
+    func lostTablesOfAProject(said: String, title: String, begins: String) throws {
+        let sent = try Date("2026-12-22T12:04:10Z", strategy: .iso8601), at = try Date("2026-12-22T12:02:00Z", strategy: .iso8601)
+        let words = PushWords(type: "database.tables_gone", title: "Tables disappeared · postgres", body: "\(said) Servera can open them again.", sent: sent)
+        #expect(words.title == title)
+        #expect(words.body == "\(begins)\(Format.time(at, seconds: false)). Servera can open them again.")
+    }
+
     /// A tap opens where it is mended: the server, or the service's deployments.
     @Test func link() throws {
         let installation = UUID(), one = UUID(), two = UUID()

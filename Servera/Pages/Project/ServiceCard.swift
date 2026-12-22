@@ -72,6 +72,8 @@ struct CardFace: Equatable {
             let memory = (item.replicas ?? []).contains { $0.oomKilled == true }
             return Line(text: memory ? "It ran out of memory" : reason(item.deployment) ?? word.label, tone: .danger)
         }
+        // The tables are gone whatever became of the last deployment, and whether the server answers or not.
+        if let lost = item.attention?.first(where: { $0.broken == true }) { return Line(text: lost.title, tone: .danger) }
         if state.lastFailed == true { return Line(text: reason(item.failed) ?? upper(Words.lastFailed.label), tone: state.lastHeld == true ? .warning : .danger) }
         // Nobody can say whether the rest is still so.
         if state.is == "unknown" { return Line(text: word.label, tone: .quiet) }
@@ -187,6 +189,8 @@ struct CardSizes: Equatable {
     var corner: CGFloat { Corner.card * scale }
     var name: CGFloat { distance <= .names ? 11 : 16 * scale * max(1, 0.8125 / z) }
     var line: CGFloat { 13 * scale * max(1, 0.923 / z) }
+    /// Small letters stand apart by themselves. The dashboard makes large ones small, and more of them fit.
+    var lineTracking: CGFloat { -0.1 * (max(1, 0.923 / z) - 1) * line }
     var logo: CGFloat { scale * min(2.1, max(1, 0.6 / z)) }
     var state: CGFloat { scale * min(2.4, max(1, 0.8 / z)) }
     /// Rims and rings, which would vanish if they shrank with the rest.
@@ -325,7 +329,7 @@ struct CardWords: View {
                         .minimumScaleFactor(distance == .far ? 0.85 : 1)
                     if let line = face.line, distance >= .middle {
                         words(line)
-                            .font(.system(size: sizes.line)).foregroundStyle(line.ink)
+                            .font(.system(size: sizes.line)).tracking(sizes.lineTracking).foregroundStyle(line.ink)
                             .lineLimit(distance == .near && face.trouble ? 2 : 1)
                             .padding(.top, 0.25 * sizes.line)
                             .transition(.opacity)

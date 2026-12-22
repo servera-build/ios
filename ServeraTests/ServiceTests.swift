@@ -28,6 +28,7 @@ struct ServiceTests {
         ("deployment failed: not healthy before timeout: port 8080 is not accepting connections; it listens on 9000; it last printed: Ready", "Nothing answers on port 8080", "Nothing answers on port 8080. It listens on 9000.", "Use Port 9000"),
         ("deployment failed: container exited with code 127; it last printed: exec: \"/bin/sh\": stat /bin/sh: no such file or directory", "This image has no shell, so it cannot run a start command", nil, "Change Start Command"),
         ("pre-deploy command exited with code 127; it last printed: exec: \"sh\": executable file not found in $PATH", "This image has no shell, so it cannot run a pre-deploy command", nil, "Change Pre-Deploy Command"),
+        ("the server's disk is full. Make room on it, then deploy again", "The server's disk is full", "The server's disk is full. Make room on it, then deploy again.", "Servers"),
         ("deployment failed: container exited with code 0; it last printed: done", "It finished at once", "It finished at once. Nothing in it keeps running.", "Set Start Command"),
     ] as [(String, String, String?, String?)])
     func reasons(_ detail: String, _ title: String, _ row: String?, _ fix: String?) throws {
@@ -77,6 +78,24 @@ struct ServiceTests {
         #expect(try deployment("active", "", #""trigger": "manual""#).byWhom(nil) == nil && deployment("active", "", #""trigger": "manual""#).byWhom("Ada") == "Deployed by Ada")
     }
 
+    /// Files sent without a word are called after what they changed, which is no name for putting them back;
+    /// what a person wrote is.
+    @Test(arguments: [("server.js changed", true), ("Dockerfile added", true), ("price list.csv deleted", true), ("3 files changed", true), ("Uploaded shop", true), ("Uploaded", true),
+                      ("Fix the price", false), ("The price changed", false)])
+    func putBackUploads(_ message: String, _ byServera: Bool) throws {
+        let sent = try deployment("removed", "", #""trigger": "manual", "source": {"upload": "a1", "message": "\#(message)"}"#)
+        let back = try deployment("active", "", #""trigger": "rollback", "source": {"putBack": "\#(sent.id.uuidString)", "upload": "a1", "message": "\#(message)"}"#)
+        #expect(sent.title(nil) == message)
+        #expect(back.title(nil, among: [back, sent]) == "Put back: \(byServera ? Format.dayTime(sent.createdAt) : message)")
+        let pushed = try deployment("removed", "", #""trigger": "push", "source": {"message": "\#(message)"}"#)
+        let again = try deployment("active", "", #""trigger": "rollback", "source": {"putBack": "\#(pushed.id.uuidString)", "message": "\#(message)"}"#)
+        #expect(again.title(nil, among: [again, pushed]) == "Put back: \(message)", "a commit's words are a person's")
+    }
+
+    /// Its steps say that it starts, and once it is checked that is over.
+    @Test(arguments: [("starting containers", nil), ("port 9999 is not accepting connections", "Port 9999 does not answer"), ("health check /up returned 503", "/up answers 503"), ("waiting for the volume", "Waiting for the volume")])
+    func waitsFor(_ detail: String, _ says: String?) throws { #expect(try deployment("deploying", detail).waitsFor == says) }
+
     /// Only a deployment of what the service is now takes what waits along; an older one deployed again
     /// takes some of it, and one that is put back leaves nothing waiting.
     @Test(arguments: [("manual", 0), ("rollback", 0), ("redeploy", 2)])
@@ -107,9 +126,28 @@ struct ServiceTests {
         #expect(try line("deployment failed: not healthy before timeout: port 9999 is not accepting connections; it last printed: Listening on :80") == "Nothing answers on port 9999")
         #expect(try line("pull image: there is no image ghcr.io/acme/web:9: manifest unknown") == "There is no web:9")
         #expect(try line("deployment failed: container exited with code 1; it last printed: Missing PORT") == "Missing PORT")
+        #expect(try line("the server's disk is full. Make room on it, then deploy again") == "The server's disk is full")
         #expect(try line("deployment failed: container exited with code 127; it last printed: exec: \"sh\": executable file not found in $PATH") == "This image has no shell, so it cannot run a start command")
         let waits = try service(#""state": {"is": "none", "doing": "queued"}, "deployment": {"id": "\#(UUID().uuidString)", "status": "queued", "statusDetail": "Waiting for Postgres", "createdAt": "2026-12-20T10:00:00Z"}"#)
         #expect(CardFace.line(of: waits, installation: nil)?.text == "Waiting for Postgres")
+    }
+
+    /// What is broken for good comes after what is under way and before a deployment that failed.
+    @Test(arguments: [
+        (#"{"is": "online"}"#, "14 tables disappeared"), (#"{"is": "online", "lastFailed": true}"#, "14 tables disappeared"),
+        (#"{"is": "unknown"}"#, "14 tables disappeared"), (#"{"is": "down"}"#, "Down"), (#"{"is": "online", "doing": "queued"}"#, "Queued"),
+    ])
+    func lostOnACard(_ state: String, _ says: String) throws {
+        let item = try service(#""state": \#(state), "attention": [{"kind": "port", "title": "Nothing answers on port 80", "tab": "settings"}, {"kind": "tables", "title": "14 tables disappeared", "tab": "overview", "broken": true}]"#)
+        let line = try #require(CardFace.line(of: item, installation: nil))
+        #expect(line.text == says && (line.tone == .danger) == (says != "Queued"))
+    }
+
+    /// Without the server's word that it is broken, as from an older one, it is something to see to.
+    @Test func needsOnACard() throws {
+        let item = try service(#""state": {"is": "online"}, "attention": [{"kind": "secret", "title": "Shows everybody a secret", "tab": "deployments", "target": "\#(UUID().uuidString)"}]"#)
+        #expect(CardFace.line(of: item, installation: nil) == .init(text: "Shows everybody a secret", tone: .warning))
+        #expect(item.attention?.first?.place == "Deployment")
     }
 
     /// The button of a job whose run goes on stops it, rather than offer a second one that is refused.

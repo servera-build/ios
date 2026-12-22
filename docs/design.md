@@ -96,6 +96,7 @@ button closes it), nor has one with Done; one without has the X. Escape closes b
 
 **The largest text.** On a phone buttons as wide as the dialog grow with it, up to three lines. The bar
 and round buttons keep their height.
+A deployment then scrolls as a whole, down to its log; otherwise the log keeps its half of the page.
 
 Never a pane in a pane, a border around a pane, an icon on a tinted tile, or a sentence that explains
 what the title says.
@@ -175,7 +176,8 @@ or within a double click, as the same press (`OnePress`), so no button has to se
 A deploy is an amber light that travels round its card, drawn by Core Animation (`DeployRing`). When it
 is live the ring closes once in green and a check is drawn; when it fails the card says why, in red.
 What was held back before it went live (ADR 0105) is no failure: its light rests in amber, and every place that
-names it, from the card to the notification, says "held back" in amber.
+names it, from the card to the notification, says "held back" in amber. Tables that are gone
+are said in red before a deployment that failed: that harm is done, whatever became of it.
 Where motion is reduced only the words change. Nothing is drawn while nothing is deployed.
 
 ## Coming closer
@@ -230,7 +232,9 @@ dashboard's words (`Servera/Pages/Approve/`): what it wants, what is known about
 beside **Allow Once** or **Allow for an Hour**. Both weigh the same. To allow asks for the owner, as a stop
 does. The row in the list behind the state, a notification and a link all lead there.
 
-It is asked over the place someone is at, and its last button leads back there (`Route.follow`). With
+It is asked over the place someone is at, and leads back there (`Route.follow`). **Not Now** under the two
+answers leaves it unanswered in the list, as Escape does; after the last answer the button is **Done**. These are
+the only ways back: over a question the bar is empty. With
 something in hand it opens over that and leaves it as it was: a sheet on an iPhone and iPad
 (`ApproveSheet`), a window of its own on a Mac. The way back from the question closes that window; Settings
 or a link opened in it stays in it.

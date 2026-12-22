@@ -49,6 +49,8 @@ struct ProjAttention: Decodable, Sendable, Hashable {
     var target: String?
     /// Only worth doing: it is in the list of the whole installation, not among what the service needs.
     var idea: Bool?
+    /// Something is lost, although the service runs: red, and before what else its card could say.
+    var broken: Bool?
     /// A deleted service whose return mends it.
     var deleted: Gone?
     /// The ports it listens on, where nothing answers on the one it is asked at.
@@ -63,6 +65,7 @@ struct ProjAttention: Decodable, Sendable, Hashable {
     var place: String {
         if tab == "variables" { return "Variables" }
         if kind == "port" { return "Port" }
+        if kind == "secret" { return "Deployment" }
         if section == "networking" { return "Domains" }
         if section == "source" { return "Source" }
         return "Settings"

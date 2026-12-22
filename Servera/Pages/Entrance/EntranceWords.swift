@@ -50,7 +50,7 @@ struct QuietWord: ButtonStyle {
                 .type(phone ? .lead : .body)
                 .foregroundStyle(hovered || configuration.isPressed ? .fg : .fgMuted)
                 .padding(.horizontal, 6)
-                .frame(height: phone ? 44 : 28)
+                .frame(minHeight: phone ? 44 : 28)
                 .contentShape(.rect)
                 .animation(.press, value: hovered)
                 .onHover { hovered = $0 }

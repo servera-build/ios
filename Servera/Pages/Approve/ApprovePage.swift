@@ -44,6 +44,7 @@ private struct ApproveQuestion: View {
                     Mark(motion: question == nil && unread == nil ? .loop : .still).frame(width: 36, height: 36).foregroundStyle(.fg)
                         .modifier(Late(waits: question == nil && unread == nil))
                     words.frame(maxWidth: 360).id(question?.state)
+                    if question == nil, unread == nil { notNow.modifier(Late(waits: true)) }
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 48)
@@ -53,13 +54,8 @@ private struct ApproveQuestion: View {
                 .multilineTextAlignment(.center)
             }
             .scrollBounceBehavior(.basedOnSize)
-            // So large that the words scroll, they stop under the cross.
-            .padding(.top, textSize.isAccessibilitySize && !wide ? 52 : 0)
         }
-        .overlay(alignment: .topLeading) {
-            // Wide, the bar has the way back.
-            if !wide, !hasWayOut { IconButton(.x, "Close", size: 20, action: leave).padding(.horizontal, 10).padding(.top, 8) }
-        }
+        .accessibilityAction(.escape, leave)
         .background { Rectangle().fill(.bg).ignoresSafeArea() }
         // It can be answered on another device, run out or be used while this page is open.
         .task(id: phase == .background) {
@@ -79,15 +75,9 @@ private struct ApproveQuestion: View {
     }
 
     private func top(_ geo: GeometryProxy) -> CGFloat {
-        if textSize.isAccessibilitySize { return wide ? 24 : 0 }
+        if textSize.isAccessibilitySize { return 24 }
         let above = geo.safeAreaInsets.top
         return max(24, (geo.size.height + above + geo.safeAreaInsets.bottom) / 2 - 190 - above)
-    }
-
-    /// One of the page's buttons closes it.
-    private var hasWayOut: Bool {
-        guard let question else { return unread?.gone == true }
-        return question.state == .waiting ? !question.canAnswer : next == .some(nil)
     }
 
     // MARK: What it says
@@ -103,6 +93,7 @@ private struct ApproveQuestion: View {
             } else {
                 head("No Answer", line: unread.why)
                 WorkButton("Try Again", .secondary, .tall, fill: true) { await load() }.padding(.top, 32)
+                notNow
             }
         }
     }
@@ -123,6 +114,7 @@ private struct ApproveQuestion: View {
             } else { done }
         }
         .padding(.top, question.facts.isEmpty ? 0 : 32)
+        if question.canAnswer { notNow }
         Group {
             if let failure { trouble(failure.why) } else {
                 TimelineView(.periodic(from: question.createdAt, by: 60)) { time in
@@ -149,6 +141,7 @@ private struct ApproveQuestion: View {
                 } else { done }
             }
             .padding(.top, 32)
+            if next != nil { notNow }
         }
         if question.canTakeBack, let failure { trouble(failure.why).padding(.top, 16) }
     }
@@ -166,7 +159,10 @@ private struct ApproveQuestion: View {
 
     private func trouble(_ why: String) -> some View { Balanced { Text(why).type(.caption).foregroundStyle(.danger) } }
 
-    private var done: some View { Button("Done", action: leave).buttonStyle(.pill(.secondary, .tall, fill: true)) }
+    private var done: some View { Button("Done", action: leave).buttonStyle(.pill(.secondary, .tall, fill: true)).keyboardShortcut(.cancelAction) }
+
+    /// The question stays in the list.
+    private var notNow: some View { Button("Not Now", action: leave).buttonStyle(QuietWord()).keyboardShortcut(.cancelAction).padding(.top, 12) }
 
     private func answer(_ title: String, _ allow: Bool, _ question: Approval) -> some View {
         Button { Task { await say(allow, question) } } label: {

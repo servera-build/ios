@@ -109,7 +109,6 @@ private struct Health: View {
 
     @ViewBuilder
     private func head(_ view: HealthView, _ blocks: [HealthBlock]?) -> some View {
-        let range = Segmented("Range", selection: Binding { hours } set: { next in route.settle { $0.asked.from = next == 1 ? nil : "\(next)h" } }, options: HealthModel.ranges)
         // The names stand right above the charts, so under what went wrong.
         let named = !model.isWrong && model.ready
         if wide {
@@ -123,6 +122,24 @@ private struct Health: View {
                 if named { legend(view, blocks ?? []) }
             }
         }
+    }
+
+    /// What the charts cover, said and changed as in the logs.
+    private var range: some View {
+        Menu {
+            ForEach(HealthModel.ranges, id: \.value) { range in
+                Toggle(range.label, isOn: Binding { range.value == hours } set: { _ in route.settle { $0.asked.from = range.value == 1 ? nil : "\(range.value)h" } })
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(HealthModel.ranges.first { $0.value == hours }?.label ?? "").lineLimit(1)
+                Icon(.chevronDown, size: 16).foregroundStyle(.fgMuted)
+            }
+            .padding(.trailing, -4)
+        }
+        .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(.pill())
+        .fixedSize()
+        .accessibilityLabel("Range").accessibilityValue(HealthModel.ranges.first { $0.value == hours }?.label ?? "")
     }
 
     @ViewBuilder
@@ -296,7 +313,9 @@ private struct HealthTrouble<Under: View>: View {
         } label: {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    // In the largest words the time stands under the name, which would leave its line.
+                    let line = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                    line {
                         Text(f.name).type(.body, .medium).foregroundStyle(.fg).lineLimit(1)
                         if !wide { Text(Format.ago(f.at)).type(.caption).monospacedDigit().foregroundStyle(.fgMuted).fixedSize() }
                     }

@@ -17,11 +17,14 @@ struct PushWords: Equatable {
             self.body = [Self.place(found.2, found.3), found.4.map(String.init)].compactMap { $0 }.joined(separator: " · ")
             return
         }
-        // "14 tables disappeared from postgres at 12:02 UTC. users, orders and 12 more. Servera can open them again."
+        // "14 tables disappeared from postgres (shop/production) at 12:02 UTC. users, orders and 12 more. Servera can open them again."
         if type == "database.tables_gone", let found = sentence.firstMatch(of: /^(.+?) (at|around) (\d\d):(\d\d) UTC\.\s*(.*)$/.dotMatchesNewlines()),
            let hour = Int(found.3), let minute = Int(found.4) {
-            self.title = String(found.1)
-            self.body = "\(Self.capital(String(found.2))) \(Self.clock(hour, minute, before: sent ?? .now)). \(found.5)".trimmingCharacters(in: .whitespaces)
+            // The place stands behind the database's name, also in the middle: "The table users in postgres (shop/production) lost its rows".
+            let what = String(found.1), at = what.firstMatch(of: /\ \(([^()]+)\/([^()\/]+)\)/)
+            let rest = "\(found.2) \(Self.clock(hour, minute, before: sent ?? .now)). \(found.5)".trimmingCharacters(in: .whitespaces)
+            self.title = at.map { what.replacingCharacters(in: $0.range, with: "") } ?? what
+            self.body = at.map { "\(Self.place($0.1, $0.2)) · \(rest)" } ?? Self.capital(rest)
             return
         }
         guard let name = title.split(separator: " · ", maxSplits: 1).dropFirst().first.map(String.init),

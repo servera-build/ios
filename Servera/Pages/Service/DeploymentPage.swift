@@ -23,6 +23,8 @@ struct DeploymentPage: View {
     @State private var showsSettings = false
     /// The variables that are meant to be public, once read: until then nothing is said of a secret.
     @State private var meant: [String]?
+    /// They could not be read, as by a viewer: then the server's own sentence says what everybody can read.
+    @State private var unread = false
     /// The list it is in, once read: the one it puts back is told by its title.
     @State private var known: [Deployment] = []
     @State private var asking: Deployment?
@@ -74,34 +76,56 @@ struct DeploymentPage: View {
 
     private func readMeant() async {
         guard let d = stream.deployment, !d.shownSecrets([]).isEmpty else { return }
-        if let names = try? await project.publicVariables(of: item.id) { meant = names }
+        do { meant = try await project.publicVariables(of: item.id) ?? [] } catch { unread = true }
     }
 
     private func page(_ d: Deployment) -> some View {
         let steps = d.steps(stream.lines), problem = d.problem
-        return VStack(alignment: .leading, spacing: 0) {
-            bar(d)
-            // The words of a failure can be many; the log keeps at least half of the page.
-            ScrollView {
-                head(d, steps: steps, problem: problem)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+        return Group {
+            if large.isAccessibilitySize {
+                // Words this large leave no room for a part that scrolls: the page scrolls as a whole, down to its log.
+                ScrollViewReader { page in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            bar(d)
+                            head(d, steps: steps, problem: problem)
+                            tools(steps) { withAnimation(.surface) { page.scrollTo("log", anchor: .bottom) } }
+                            log(d).frame(maxWidth: .infinity, alignment: .topLeading).frame(height: stream.lines.isEmpty ? nil : height * 0.75, alignment: .top).id("log")
+                        }
+                    }
+                    .onChange(of: searching) { if searching { withAnimation(.surface) { page.scrollTo("log", anchor: .bottom) } } }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    bar(d)
+                    // The words of a failure can be many; the log keeps its half of the page.
+                    ScrollView {
+                        head(d, steps: steps, problem: problem)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(height: min(headHeight, max(120, height * 0.5)))
+                    tools(steps) {}
+                    log(d).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(headHeight, max(120, height * 0.5)))
-            HStack(alignment: .top, spacing: 16) {
-                if !searching || wide { DeploymentSteps(steps: steps) { query = ""; jump = LogView.Jump(line: $0) }.frame(maxWidth: .infinity, alignment: .leading) }
-                if searching { search }
-            }
-            .padding(.leading, wide ? 60 : 20)
-            .padding(.trailing, wide ? 24 : 20)
-            .padding(.bottom, 8)
-            log(d).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .animation(.surface, value: searching)
         .animation(.surface, value: d.status)
         .background(.bg)
+    }
+
+    /// Over the log: its steps, and the field that searches it.
+    private func tools(_ steps: [DeployStep], shows: @escaping () -> Void) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            if !searching || wide { DeploymentSteps(steps: steps) { query = ""; jump = LogView.Jump(line: $0); shows() }.frame(maxWidth: .infinity, alignment: .leading) }
+            if searching { search }
+        }
+        .padding(.leading, wide ? 60 : 20)
+        .padding(.trailing, wide ? 24 : 20)
+        .padding(.bottom, 8)
     }
 
     // MARK: What was deployed
@@ -265,6 +289,7 @@ struct DeploymentPage: View {
                     mend(d, problem).padding(.top, 14)
                 }
                 if let meant { exposed(d.shownSecrets(meant)) }
+                else if unread, let said = item.attention?.first(where: { $0.kind == "secret" && $0.target.flatMap(UUID.init) == d.id })?.detail { exposed(said) }
                 if !wide, !d.inProgress { facts(d).padding(.top, 8) }
             }
             .frame(maxWidth: 880, alignment: .leading)
@@ -299,11 +324,14 @@ struct DeploymentPage: View {
     private func exposed(_ leaks: [DeploymentCheck.Leak]) -> some View {
         let names = Deployment.names(leaks)
         ForEach(leaks, id: \.self) { leak in
-            Text(leak.name == ".git" ? "The source code can be read in /.git." : "\(leak.name) can be read in \(leak.path).")
-                .type(.lead).lineSpacing(3).foregroundStyle(.warning).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: Self.measure, alignment: .leading).padding(.top, 4)
+            exposed(leak.name == ".git" ? "The source code can be read in /.git." : "\(leak.name) can be read in \(leak.path).")
         }
         if session.canDeploy, (1...2).contains(names.count), !names.contains(".git") { publish(names).padding(.top, 14) }
+    }
+
+    private func exposed(_ said: String) -> some View {
+        Text(said).type(.lead).lineSpacing(3).foregroundStyle(.warning).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: Self.measure, alignment: .leading).padding(.top, 4)
     }
 
     private func publish(_ names: [String], held: Deployment? = nil) -> some View {
@@ -444,7 +472,8 @@ final class DeploymentStream {
     /// The newest word on it counts, whichever way it came, and that it is over counts always.
     private func take(_ d: Deployment) {
         if let mine = deployment, mine.id == d.id, d.inProgress || !mine.inProgress, let old = mine.updatedAt, let new = d.updatedAt, new < old { return }
-        failure = nil
+        // That its log could not be read stays true.
+        if deployment == nil { failure = nil }
         // What it changed is not told along with its log.
         var d = d
         if d.changes == nil, deployment?.id == d.id { d.changes = deployment?.changes }
@@ -518,19 +547,8 @@ private struct DeploymentSteps: View {
     /// The times come all at once when it is over: one after the other they would push the steps to come aside.
     private var over: Bool { steps.allSatisfy { $0.state != .now && $0.state != .later } }
 
-    @Environment(\.dynamicTypeSize) private var size
-
     var body: some View {
-        // Very large, they would take the log's place line by line: they stay one line that scrolls.
-        if size.isAccessibilitySize {
-            ScrollView(.horizontal) { row(HStackLayout(spacing: 0)) }.scrollIndicators(.hidden).defaultScrollAnchor(.trailing, for: .initialOffset)
-        } else {
-            row(FlowRow(spacing: 0, lines: 0))
-        }
-    }
-
-    private func row(_ layout: some Layout) -> some View {
-        layout {
+        FlowRow(spacing: 0, lines: 0) {
             ForEach(steps) { step in
                 Button { if let seq = step.seq { show(seq) } } label: {
                     HStack(spacing: 6) {
