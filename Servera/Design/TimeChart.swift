@@ -164,6 +164,8 @@ struct TimeChart: View {
                 #endif
             }
             .frame(height: height)
+            // The marks of a drawing this small stop growing before they cover it; everything is spoken as well.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .zIndex(1)
             if legend, series.count > 1 { names }
         }

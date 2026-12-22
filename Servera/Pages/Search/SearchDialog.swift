@@ -26,7 +26,7 @@ struct SearchDialog: View {
 
     var body: some View {
         let found = found
-        let _ = choice.lines = found.lines
+        let _ = (choice.lines, choice.ready) = (found.lines, found.ready)
         VStack(spacing: 0) {
             field
             Hairline().opacity(scrolled ? 1 : 0)
@@ -105,7 +105,8 @@ struct SearchDialog: View {
             if let summary = model.project(id), w.at.environment == SearchIndex.opening(summary)?.id { w.at.environment = nil }
         }
         w.doings = { [model, session] at in
-            guard let item = model.open(at.project).item(at.service) else { return [] }
+            let project = model.open(at.project)
+            guard let item = project.item(at.service) else { return project.services == nil && project.failure == nil && !project.gone ? nil : [] }
             let role = session.workspaces.first { $0.id == model.project(at.project)?.workspaceId }?.role
             return ServiceAction.of(item, admin: role == "owner" || role == "admin", viewer: role == "viewer").map { .init(action: $0, label: $0.label(item)) }
         }
@@ -118,8 +119,14 @@ struct SearchDialog: View {
         // Without the projects it would be a list that moves once they are there.
         if text.allSatisfy(\.isWhitespace), model.projects == nil, again.isEmpty { return .init() }
         let index = SearchIndex(world)
-        var found = text.allSatisfy(\.isWhitespace) ? index.beginning(rows: Self.rows - again.count) : index.find(text)
-        found.lines += again
+        if !text.allSatisfy(\.isWhitespace) {
+            var found = index.find(text)
+            found.lines += again
+            return found
+        }
+        var found = index.beginning(rows: Self.rows - again.count)
+        found.lines = again + found.lines
+        found.ready = found.ready || !again.isEmpty
         return found
     }
 
@@ -174,17 +181,20 @@ private struct SearchServer: Decodable, Sendable, Equatable {
 final class SearchChoice {
     private var chosen: String?
     @ObservationIgnored var lines: [SearchLine] = []
+    /// The first one may be taken before anyone chose.
+    @ObservationIgnored var ready = true
     /// Set by the keys: the list then brings the row into view.
     private(set) var stepped = 0
     @ObservationIgnored private var pointer: CGPoint?
 
-    var current: SearchLine? { lines.first { $0.id == chosen } ?? lines.first }
+    var current: SearchLine? { lines.first { $0.id == chosen } ?? (ready ? lines.first : nil) }
 
     func reset() { if chosen != nil { chosen = nil } }
 
     func step(_ by: Int, round: Bool = true) {
         guard !lines.isEmpty else { return }
-        let at = lines.firstIndex { $0.id == chosen } ?? 0, next = at + by
+        // With none chosen the first step down is to the first one.
+        let at = lines.firstIndex { $0.id == current?.id } ?? (by > 0 ? -1 : 0), next = at + by
         chosen = lines[round ? (next + lines.count) % lines.count : min(max(next, 0), lines.count - 1)].id
         stepped += 1
     }
@@ -314,7 +324,7 @@ private struct SearchLayer: View {
         // Nine rows, the line under the field and the space at the end.
         let full = 64 + 1 + CGFloat(SearchDialog.rows) * (Size.target > 40 ? 50 : 44) + 18
         let top = min(window.height * 0.14, max(16, window.height - full - 16))
-        FloatLayer(inset: EdgeInsets(top: top, leading: 16, bottom: 16, trailing: 16)) { close(nil) } content: {
+        FloatLayer(inset: EdgeInsets(top: top, leading: 16, bottom: 16, trailing: 16), dims: true) { close(nil) } content: {
             SearchDialog(close: close)
                 .frame(width: min(640, max(320, window.width - 32)), height: min(full, max(200, window.height - top - 16)))
         }
@@ -394,7 +404,8 @@ private struct SearchDeeds: ViewModifier {
         case .service(let at, let action):
             let project = model.open(at.project)
             if let item = project.item(at.service) { try await project.perform(action, on: item, route: route, toasts: toasts) }
-        case .deploy(let services): try await deploy(services)
+        case .deploy(let services): await deploy(services)
+        case .review: route.dialog = .review
         case .appearance(let look):
             appearance = look
             Appearance.apply(look)
@@ -408,6 +419,9 @@ private struct SearchDeeds: ViewModifier {
         case .newEnvironment: route.dialog = .newEnvironment
         case .sync: route.dialog = .sync
         case .newWorkspace: route.dialog = .newWorkspace
+        case .addServer:
+            route.home(.servers)
+            route.dialog = .addServer
         case .shortcuts: route.showingShortcuts = true
         case .deleted: route.dialog = .deleted
         case .connect: route.dialog = .connect
@@ -416,23 +430,13 @@ private struct SearchDeeds: ViewModifier {
         }
     }
 
-    private func deploy(_ services: [UUID]) async throws {
+    private func deploy(_ services: [UUID]) async {
         guard let project = route.place.project.map(model.open) else { return }
-        #if os(iOS)
-        guard await OwnerCheck.confirm("Deploy the changes") else { return }
-        #endif
-        struct Body: Encodable, Sendable { let services: [UUID] }
-        struct Answer: Decodable, Sendable {
-            struct Failure: Decodable, Sendable { let name: String; let error: String }
-            struct Started: Decodable, Sendable {}
-            let deployments: [Started]?
-            let failed: [Failure]?
-        }
-        let answer: Answer = try await project.client.call("POST", "/projects/\(project.id.uuidString)/changes/deploy", query: project.query, body: Body(services: services))
-        for failure in answer.failed ?? [] { toasts.fail("\(failure.name): \(failure.error)") }
-        let started = answer.deployments?.count ?? 0
-        if started > 0 { toasts.show("Deploying \(services.count == 1 ? project.item(services[0])?.service.name ?? "1 service" : Format.plural(started, "service"))") }
-        await project.loadServices()
+        let said = await project.deployChanges(of: services, note: nil)
+        for problem in said.problems { toasts.fail(problem) }
+        guard said.started else { return }
+        let started = services.count - said.problems.count
+        toasts.show("Deploying \(services.count == 1 ? project.item(services[0])?.service.name ?? "1 service" : Format.plural(started, "service"))")
     }
 
     /// Lays the map out again from its lines, as its own menu does. Undo puts every card back.

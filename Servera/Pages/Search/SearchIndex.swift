@@ -22,12 +22,14 @@ struct SearchIndex {
         let near: Double
         var at = SearchService(project: UUID(), service: UUID())
         var kind = SearchSettings.Kind(kind: "")
+        /// The name of the project it is in.
         var project = ""
         /// It is in the open project, whose name need not be said.
         var here = false
         /// A viewer of its project may only look.
         var look = false
         var place: String { here ? name : "\(name) · \(project)" }
+        var of: [String] { project.isEmpty ? [name] : [name, project] }
     }
 
     init(_ world: SearchWorld) {
@@ -65,6 +67,19 @@ struct SearchIndex {
         return [s.template, templateWords[s.template] ?? "", s.kind == "database" ? "db" : "", repo ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
+    private static func called(_ kind: SearchSettings.Kind) -> String? {
+        ["database", "bucket"].contains(kind.kind) ? kind.kind : kind.source == "code" ? "function" : nil
+    }
+
+    /// Of a service in another project it is not known whether its function keeps running: most do not.
+    private static func kind(of s: ServicePreview, _ live: CanvasService?) -> SearchSettings.Kind {
+        let deploy = live?.config?.deploy, code = s.sourceType == "code"
+        let cron = live == nil ? s.state?.is == "scheduled" : deploy?.cronSchedule?.isEmpty == false
+        let worker = code && live?.config?.source?.mode == "worker"
+        return .init(kind: s.kind, template: s.template, source: s.sourceType, standby: live?.service.standbyOf != nil, cron: cron, worker: worker,
+                     serverless: code && !cron && !worker && (live == nil || deploy?.scale != nil))
+    }
+
     private static func to(_ project: UUID, _ environment: UUID? = nil, _ change: (inout Place) -> Void = { _ in }) -> SearchLine.Lead {
         var place = Place(project: project, environment: environment)
         change(&place)
@@ -78,8 +93,8 @@ struct SearchIndex {
             let open = p.id == w.at.project, first = opening(p)?.id, environment = open ? w.at.environment : nil
             // Grey says where something is, when that is not here.
             let place = open ? nil : p.name, within = open ? p.name : ""
-            lines.append(SearchLine(id: "project:\(p.id.uuidString)", name: p.name, words: "project",
-                                    place: w.workspaces.count > 1 ? w.workspaces.first { $0.id == p.workspaceId }?.name : nil,
+            let workspace = w.workspaces.first { $0.id == p.workspaceId }?.name, elsewhere = p.workspaceId != w.workspace
+            lines.append(SearchLine(id: "project:\(p.id.uuidString)", name: p.name, words: "project", place: elsewhere ? workspace : nil, within: elsewhere ? "" : workspace ?? "",
                                     near: thing + (open ? 0 : seen(w, .project, p.id.uuidString)),
                                     icon: p.logo.flatMap { $0.isEmpty ? nil : .logo($0) } ?? .icon(.folderKanban), leads: to(p.id)))
             let environments = p.environments ?? []
@@ -91,24 +106,24 @@ struct SearchIndex {
                 if open { lead = w.at; lead.page = nil }
                 lead.environment = e.id == first ? nil : e.id
                 lines.append(SearchLine(id: "environment:\(e.id.uuidString)", name: known?.label ?? e.name,
-                                        words: preview ? "switch environment pull request pr preview" : "switch environment", place: place, within: within,
-                                        kind: "environment", near: open ? here : 0, icon: .icon(preview ? .gitPullRequest : .layers), leads: .to(lead)))
+                                        words: preview ? "switch environment pull request pr preview" : "switch environment",
+                                        place: open ? "Environments" : p.name, within: within, of: [p.name], kind: "environment", near: open ? here : 0, icon: .icon(preview ? .gitPullRequest : .layers), leads: .to(lead)))
             }
             for s in p.preview ?? [] {
                 let live = open ? w.services.first { $0.id == s.id } : nil
-                let kind = SearchSettings.Kind(kind: s.kind, template: s.template, source: s.sourceType, standby: live?.service.standbyOf != nil)
+                let kind = kind(of: s, live)
                 let name = live?.service.name ?? s.name, words = words(s), last = seen(w, .service, s.id.uuidString), itself = s.id == w.at.service
-                let called = ["database", "bucket"].contains(s.kind) ? s.kind : s.sourceType == "code" ? "function" : nil
+                let called = called(kind)
                 hosts.append(Host(id: s.id, name: name, words: words, near: itself ? here : open ? around - 5 + last / 12 : last / 4,
                                   at: SearchService(project: p.id, service: s.id, environment: environment), kind: kind, project: p.name, here: open,
                                   look: role(in: p, w) == "viewer"))
-                lines.append(SearchLine(id: "service:\(s.id.uuidString)", name: name, words: "\(words) \(called ?? "")", place: place, within: within, kind: called,
+                lines.append(SearchLine(id: "service:\(s.id.uuidString)", name: name, words: "\(words) \(called ?? "")", place: place, within: within, of: [p.name], kind: called,
                                         near: thing + (itself ? 0 : open ? 62 + last / 12 : last), icon: .service(s), leads: to(p.id, environment) { $0.service = s.id }))
                 let volumes: [(id: UUID, name: String, environment: UUID?)] = live.map { ($0.volumes ?? []).compactMap { v in v.id.map { ($0, v.name ?? "volume", w.at.environment) } } }
                     ?? (s.volumes ?? []).map { ($0.id, $0.name, $0.environmentId == first ? nil : $0.environmentId) }
                 for v in volumes where !open || v.environment == w.at.environment {
                     lines.append(SearchLine(id: "volume:\(v.id.uuidString)", name: v.name, words: "volume disk storage", place: open ? name : "\(name) · \(p.name)",
-                                            within: p.name, kind: "volume", near: Self.place + (v.id == w.at.volume ? 0 : open ? 62 : seen(w, .volume, v.id.uuidString)),
+                                            within: p.name, of: [name, p.name], kind: "volume", near: Self.place + (v.id == w.at.volume ? 0 : open ? 62 : seen(w, .volume, v.id.uuidString)),
                                             icon: .icon(.hardDrive), leads: to(p.id, v.environment) { $0.volume = v.id }))
                 }
             }
@@ -137,51 +152,79 @@ struct SearchIndex {
 
     private static func label(_ place: ServicePlace, volume: Bool) -> String { volume && place == .overview ? "Usage" : place.label }
 
+    /// The places of a thing, the first of which shows other things in a database, a bucket or a volume.
+    private static func places(_ kind: String, _ places: [ServicePlace], _ line: (ServicePlace, String) -> SearchLine, near: Double) -> [SearchLine] {
+        places.enumerated().map { i, p in
+            var line = line(p, i == 0 ? SearchSettings.first[kind] ?? SearchSettings.places[p] ?? "" : SearchSettings.places[p] ?? "")
+            (line.kind, line.part, line.near, line.icon) = (SearchSettings.called[p], true, near + place - Double(i) / 10, icon(p))
+            return line
+        }
+    }
+
     private func parts(_ s: Host, guess: Bool) -> [SearchLine] {
         let far = guess && !s.here, within = "\(s.project) \(s.words)", id = "service:\(s.id.uuidString)"
-        let places = ServicePlace.of(kind: s.kind.kind, code: s.kind.source == "code", standby: s.kind.standby)
-        // Variables hold secrets: whoever only looks does not see them.
-        return places.filter { $0 != .variables || !s.look }.enumerated().map { i, p in
-            SearchLine(id: "\(id):\(p.rawValue)", name: p.label, words: SearchSettings.places[p] ?? "", place: s.place, within: within, part: true, far: far,
-                       near: s.near + Self.place - Double(i) / 10, icon: Self.icon(p), leads: Self.to(s.at.project, s.at.environment) { $0.service = s.id; $0.servicePlace = p })
-        } + SearchSettings.service.filter { $0.fits(s.kind) }.map { e in
-            SearchLine(id: "\(id):\(e.section):\(e.entry.name)", name: e.entry.name, words: e.entry.words, place: s.place, within: within, part: true, far: far, near: s.near,
-                       icon: .icon(.settings), leads: Self.to(s.at.project, s.at.environment) { $0.service = s.id; $0.servicePlace = .settings; $0.section = e.section })
+        func to(_ place: ServicePlace, _ section: String? = nil) -> SearchLine.Lead {
+            Self.to(s.at.project, s.at.environment) { $0.service = s.id; $0.servicePlace = place; $0.section = section }
         }
+        // Variables hold secrets: whoever only looks does not see them.
+        let places = ServicePlace.of(kind: s.kind.kind, code: s.kind.source == "code", standby: s.kind.standby).filter { $0 != .variables || !s.look }
+        return Self.places(s.kind.kind, places, { p, words in
+            SearchLine(id: "\(id):\(p.rawValue)", name: p.label, words: words, place: s.place, within: within, of: s.of, far: far, icon: .icon(.settings), leads: to(p))
+        }, near: s.near) + SearchSettings.service.filter { $0.fits(s.kind) }.map { e in
+            SearchLine(id: "\(id):\(e.section):\(e.entry.name)", name: e.entry.name, words: e.entry.words, place: s.place, within: within, of: s.of, part: true, far: far, near: s.near,
+                       icon: .icon(.settings), leads: e.section == "backups" ? to(.backups) : to(.settings, e.section))
+        }
+    }
+
+    /// What none of these has, in the nearest service that has it: "dockerfile" where nothing is built.
+    private func otherParts(_ these: [Host]) -> [SearchLine] {
+        // The Overview of a bucket is another one than that of an app: its words tell them apart.
+        func what(_ line: SearchLine) -> String { "\(line.id.split(separator: ":").dropFirst(2).joined(separator: ":")) \(line.words)" }
+        struct Sort: Hashable { let kind: SearchSettings.Kind; let look: Bool }
+        let has = Set(these.flatMap { parts($0, guess: true).map(what) })
+        var known = Set<Sort>()
+        return services.enumerated().sorted { ($0.element.near, -$0.offset) > ($1.element.near, -$1.offset) }.map(\.element)
+            .filter { known.insert(Sort(kind: $0.kind, look: $0.look)).inserted }
+            .flatMap { parts($0, guess: true).filter { !has.contains(what($0)) } }
     }
 
     private func volumeParts() -> [SearchLine] {
         guard let project = w.at.project, let volume = w.at.volume,
               let node = w.services.first(where: { ($0.volumes ?? []).contains { $0.id == volume } }) else { return [] }
-        let name = node.volumes?.first { $0.id == volume }?.name ?? "volume", id = "volume:\(volume.uuidString)"
-        func to(_ place: ServicePlace) -> SearchLine.Lead { Self.to(project, w.at.environment) { $0.volume = volume; $0.servicePlace = place } }
-        return ServicePlace.ofVolume(database: node.service.kind == "database").enumerated().map { i, p in
-            SearchLine(id: "\(id):\(p.rawValue)", name: Self.label(p, volume: true), words: SearchSettings.places[p] ?? "", place: name, part: true,
-                       near: Self.here + Self.place - Double(i) / 10, icon: Self.icon(p), leads: to(p))
-        } + SearchSettings.volume.map {
-            SearchLine(id: "\(id):\($0.name)", name: $0.name, words: $0.words, place: name, part: true, near: Self.here, icon: .icon(.settings), leads: to(.settings))
+        let name = node.volumes?.first { $0.id == volume }?.name ?? "volume", id = "volume:\(volume.uuidString)", ofDatabase = node.service.kind == "database"
+        func line(_ part: String, _ entry: SearchSettings.Entry, _ place: ServicePlace) -> SearchLine {
+            SearchLine(id: "\(id):\(part)", name: entry.name, words: entry.words, place: name, of: [name], part: true, near: Self.here, icon: .icon(.settings),
+                       leads: Self.to(project, w.at.environment) { $0.volume = volume; $0.servicePlace = place })
         }
+        return Self.places("volume", ServicePlace.ofVolume(database: ofDatabase), { line($0.rawValue, .init(Self.label($0, volume: true), $1), $0) }, near: Self.here)
+            + SearchSettings.volume.map { line($0.name, $0, .settings) }
+            + (ofDatabase ? [] : SearchSettings.volumeBackups.map { line($0.name, $0, .backups) })
     }
 
     private func parts(_ project: Host, far: Bool) -> [SearchLine] {
         let environment = project.id == w.at.project ? w.at.environment : nil
         func line(_ entry: SearchSettings.Entry, _ icon: Icons, _ place: ProjectPlace, _ pane: ProjectPane? = nil, _ near: Double) -> SearchLine {
             SearchLine(id: "project:\(project.id.uuidString):\(place.rawValue):\(pane?.rawValue ?? ""):\(entry.name)", name: entry.name, words: entry.words, place: project.name,
-                       part: true, far: far, near: near, icon: .icon(icon), leads: Self.to(project.id, environment) { $0.projectPlace = place; $0.projectPane = pane })
+                       of: [project.name], kind: entry.kind, part: true, far: far, near: near, icon: .icon(icon),
+                       leads: Self.to(project.id, environment) { $0.projectPlace = place; $0.projectPane = pane })
         }
         let looks = w.projects.first { $0.id == project.id }.map { Self.role(in: $0, w) == "viewer" } ?? false
         let icons: [ProjectPlace: Icons] = [.services: .network, .logs: .scrollText, .health: .chartNoAxesColumn, .settings: .settings]
         return ProjectPlace.allCases.compactMap { place in
             SearchSettings.projectPlaces[place].map { line($0, icons[place] ?? .settings, place, nil, project.near + Self.place - (place == .settings ? 1 : 0)) }
-        } + ProjectPane.allCases.filter { $0 != .variables || !looks }.flatMap { pane in (SearchSettings.project[pane] ?? []).map { line($0, .settings, .settings, pane, project.near) } }
+        // Its own name comes before that of a service nobody named.
+        } + ProjectPane.allCases.filter { $0 != .variables || !looks }.flatMap { pane in
+            (SearchSettings.project[pane] ?? []).map { line($0, .settings, .settings, pane, project.near + (pane == .general ? Self.place - 1 : 0)) }
+        }
     }
 
     /// The things whose parts are worth looking through: the open one, and those that a second word
     /// names ("postgres password"). When there is neither, the three that are nearest, as a guess.
     private func meant(_ typed: [String], _ all: [Host], open: UUID?) -> (of: [Host], guess: Bool) {
+        func inFull(_ name: String) -> Int { !name.isEmpty && SearchRank.typed(name).allSatisfy(typed.contains) ? 1 : 0 }
         func named(_ h: Host) -> Int {
             let name = SearchRank.fold(h.name), words = SearchRank.fold(h.words), own = name.split(separator: " ")
-            return typed.reduce(0) { n, t in
+            return inFull(h.name) + inFull(h.project) + typed.reduce(0) { n, t in
                 n + (t.count < 2 ? 0 : own.contains { $0 == t } ? 3 : SearchRank.hasWord(name, t) ? 2 : SearchRank.hasWord(words, t) ? 1 : 0)
             }
         }
@@ -210,12 +253,23 @@ struct SearchIndex {
 
     private var pages: [SearchLine] {
         [Self.page("page:projects", "Projects", "home dashboard all", .folderKanban, Place())]
-            + (w.admin ? [Self.page("page:servers", "Servers", "nodes machines cluster add server join capacity", .server, Place(home: .servers))] : [])
+            + (w.admin ? [Self.page("page:servers", "Servers", "nodes machines cluster capacity", .server, Place(home: .servers))] : [])
             + [Self.page("page:settings", "Settings", "preferences options configuration", .settings, Place(home: .settings))]
     }
 
-    private var newProject: SearchLine {
-        Self.page("page:new", "New Project", "create add deploy start import railway template", .plus, full(.newProject))
+    private static let kinds = "service create database bucket function template postgres redis mysql mongodb"
+    private var newProject: SearchLine { Self.page("page:new", "New Project", "\(Self.kinds) add deploy start", .plus, full(.newProject)) }
+
+    /// The ways to begin that have a page of their own.
+    private var beginnings: [SearchLine] {
+        var project = newProject
+        // Without a project to add it to, a new service begins one.
+        if w.at.project == nil { project.kind = "new service" }
+        var compose = Self.page("page:compose", "Compose File", "docker import yaml yml stack", .plus, full(.importCompose(project: w.at.project)))
+        compose.place = w.projects.first { $0.id == w.at.project }?.name ?? project.name
+        var railway = Self.page("page:railway", "Move from Railway", "import migrate migration", .plus, full(.importRailway))
+        railway.place = project.name
+        return [project, compose, railway]
     }
 
     private var always: [SearchLine] {
@@ -228,9 +282,8 @@ struct SearchIndex {
             SearchLine(id: id, name: name, words: words, near: 2, icon: .icon(icon), leads: .out(url))
         }
         var lines = pages + w.panes.flatMap { paneLines($0) }
-        if w.role != "viewer" {
-            lines += [newProject, Self.page("page:compose", "Import from Docker Compose", "yaml yml file stack", .plus, full(.importCompose(project: w.at.project)))]
-        }
+        if w.role != "viewer" { lines += beginnings }
+        if w.admin { lines.append(Self.does("add-server", "Add Server…", "new server join node machine", .plus, .addServer, near: Self.everywhere + Self.place)) }
         lines += [look("light", "Light", .sun), look("dark", "Dark", .moon), look("automatic", "Automatic", .monitor)]
         lines += w.workspaces.filter { $0.id != w.workspace }.map { ws in
             var line = Self.does("workspace:\(ws.id.uuidString)", ws.name, "workspace switch team", .building2, .workspace(ws.id), place: "Workspaces")
@@ -305,10 +358,10 @@ struct SearchIndex {
         + [ServiceAction.deploy, .redeploy, .run, .wake, .start, .terminal, .stop, .delete].map { words($0) }).joined(separator: " ")
 
     private func doings(of s: Host, guess: Bool) -> [SearchLine] {
-        w.doings(s.at).map { doing in
+        (w.doings(s.at) ?? []).map { doing in
             let leads: SearchLine.Lead = doing.action == .terminal
                 ? Self.to(s.at.project, s.at.environment) { $0.service = s.id; $0.terminal = true } : .does(.service(s.at, doing.action))
-            return SearchLine(id: "doing:\(s.id.uuidString):\(doing.action)", name: doing.label, words: Self.words(doing.action), place: s.place, within: s.project,
+            return SearchLine(id: "doing:\(s.id.uuidString):\(doing.action)", name: doing.label, words: Self.words(doing.action), place: s.place, within: "\(s.project) \(s.words)", of: s.of,
                               kind: Self.kind(doing.action), part: true, far: guess && !s.here, near: s.near + Self.place + 5, icon: .icon(Self.icon(doing.action)),
                               leads: leads, danger: doing.action.danger)
         }
@@ -321,7 +374,7 @@ struct SearchIndex {
             return domains.filter(\.openable).compactMap { d -> SearchLine? in
                 guard let url = d.url(w.installation) else { return nil }
                 return SearchLine(id: "web:\(item.id.uuidString):\(d.hostname)", name: "Open \(d.shown)", words: "visit website url address link \(d.shown) \(d.hostname)",
-                                  place: item.service.name, part: true, near: (item.id == w.at.service ? Self.here + Self.place : Self.around) + (d.hostname == first ? 5 : 0),
+                                  place: item.service.name, of: [item.service.name], part: true, near: (item.id == w.at.service ? Self.here + Self.place : Self.around) + (d.hostname == first ? 5 : 0),
                                   icon: .icon(.arrowUpRight), leads: .out(url))
             }
         }
@@ -348,7 +401,10 @@ struct SearchIndex {
         let fit = cards ? [line("fit", "Show Everything", "zoom fit center map", .maximize, .everything)] : []
         if role == "viewer" { return fit }
         var lines = deployChanges(w.services, in: project.name)
-        lines.append(line("add", "Add…", "new service create database bucket function template image repository volume cron postgres redis mysql mongodb", .plus, .add))
+        if !lines.isEmpty { lines.append(line("review", "Review Changes…", "diff pending compare discard", .fileDiff, .review)) }
+        var add = line("add", "Add…", "new \(Self.kinds) image repository volume cron", .plus, .add)
+        add.kind = "new service"
+        lines.append(add)
         if cards { lines.append(line("arrange", "Arrange", "tidy layout order cards map", .layoutDashboard, .arrange)) }
         lines += fit
         if role != "member" { lines.append(line("new-environment", "New Environment…", "create add staging branch copy", .plus, .newEnvironment)) }
@@ -369,9 +425,14 @@ struct SearchIndex {
         var lines: [SearchLine] = []
         /// The first of what can be done here, after what was opened last.
         var doings: String?
+        /// Enter may take the first one.
+        var ready = true
         /// The services whose doings it asks about.
         var ask: [SearchService] = []
     }
+
+    /// Said to Search as one would say it to somebody: "logs of the api", "change password".
+    private static let aside = Set("open go to show see view find get me the my a an in of for on at from with change edit set configure manage how do i where is".split(separator: " ").map(String.init))
 
     /// Nothing typed: what was opened last, then what can be done where one is. As many lines as the
     /// list shows.
@@ -395,9 +456,17 @@ struct SearchIndex {
         // Little was opened yet: then what is here, and the projects that were worked on last.
         if w.at.volume == nil { for s in w.projects.first(where: { $0.id == w.at.project })?.preview ?? [] { add(by["service:\(s.id.uuidString)"]) } }
         for p in Self.byUse(w.projects) { add(by["project:\(p.id.uuidString)"]) }
-        // All of what can be done here is done to what is open.
-        let here = doings.map { line in var line = line; line.place = nil; return line }
-        return Found(lines: recent + here, doings: recent.isEmpty ? nil : here.first?.id, ask: service.map { $0.look ? [] : [$0.at] } ?? [])
+        // What can be done here is done to what is open; only another environment is not that. The one just
+        // left is there already, as what was opened last.
+        let led = recent.compactMap(\.target)
+        let here = doings.filter { $0.target.map { !led.contains($0) } ?? true }.map { line in
+            var line = line
+            if line.kind != "environment" { line.place = nil }
+            return line
+        }
+        // Nothing was typed and nothing opened before: then nothing is done either.
+        let ready = !recent.isEmpty || here.first?.target != nil
+        return Found(lines: recent + here, doings: recent.isEmpty ? nil : here.first?.id, ready: ready, ask: service.map { $0.look ? [] : [$0.at] } ?? [])
     }
 
     private func here(_ service: Host?) -> [SearchLine] {
@@ -434,17 +503,43 @@ struct SearchIndex {
     /// What fits what is typed, best first.
     func find(_ query: String) -> Found {
         let typed = SearchRank.typed(query)
-        guard !typed.isEmpty else { return Found() }
+        guard !typed.isEmpty else { return Found(ready: false) }
+        let found = look(query, typed), said = typed.filter { !Self.aside.contains($0) }
+        if let first = found.lines.first, SearchRank.fit(query, first, near: false) >= SearchRank.called { return found }
+        if said.isEmpty || said.count == typed.count { return found }
+        let short = look(said.joined(separator: " "), said)
+        return short.lines.isEmpty ? found : short
+    }
+
+    private func look(_ query: String, _ typed: [String]) -> Found {
         let inServices = meant(typed, services, open: w.at.service)
         let inProjects = meant(typed, w.projects.map { Host(id: $0.id, name: $0.name, near: $0.id == w.at.project ? Self.around : Self.seen(w, .project, $0.id.uuidString) / 4) }, open: w.at.project)
         let asks = typed.contains { $0.count > 1 && SearchRank.hasWord(Self.asks, $0) }
         let asked = (asks ? Array(inServices.of.prefix(3)) : inServices.of.filter { $0.id == w.at.service }).filter { !$0.look }
         var all = lines
         for s in inServices.of { all += parts(s, guess: inServices.guess) }
+        all += otherParts(inServices.of)
         all += volumeParts()
         for p in inProjects.of { all += parts(p, far: inProjects.guess) }
         for s in asked { all += doings(of: s, guess: inServices.guess) }
         all += websites + projectDoings + always
-        return Found(lines: SearchRank.rank(query, all), ask: asked.map(\.at))
+        let found = SearchRank.rank(query, all)
+        return Found(lines: found, ready: clear(query, found.first, among: inServices.guess ? services : inServices.of), ask: asked.map(\.at))
+    }
+
+    /// "restart", and nothing says which: what is done at once is only ready when no other service fits as well.
+    private func clear(_ query: String, _ first: SearchLine?, among hosts: [Host]) -> Bool {
+        guard let first, case .does(.service(let at, let action)) = first.leads, !first.name.hasSuffix("…"), at.service != w.at.service,
+              let of = hosts.first(where: { $0.id == at.service }) else { return true }
+        func fits(_ s: Host) -> Double {
+            var line = first
+            (line.place, line.within, line.of) = (s.place, "\(s.project) \(s.words)", s.of)
+            return SearchRank.fit(query, line, near: false)
+        }
+        let best = fits(of)
+        // One that was not asked or has not answered yet may have it too.
+        return !hosts.contains { s in
+            s.id != of.id && (s.here || !of.here) && !s.look && (w.doings(s.at)?.contains { $0.action == action } ?? true) && fits(s) == best
+        }
     }
 }

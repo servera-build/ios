@@ -183,6 +183,7 @@ extension ProjectModel {
             let deployments: [Started]?
             let failed: [Failure]?
         }
+        await Saving.done()
         #if os(iOS)
         // A phone asks for its owner before it changes what runs (ADR 0075).
         guard await OwnerCheck.confirm("Deploy \(Format.plural(services.count, "service"))") else { return (false, []) }

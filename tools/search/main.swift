@@ -22,7 +22,7 @@ enum AppLinks {
 enum Session {
     struct Workspace { let id: UUID; let name: String; let role: String?; var logo: String? }
 }
-struct Destination { var projectID, environmentID, serviceID, deploymentID: UUID?; var tab: PanelTab? }
+struct Destination { var address: String?; var projectID, environmentID, serviceID, deploymentID: UUID?; var tab: PanelTab? }
 enum PanelTab { case overview; var slug: String { "" } }
 struct SvcVolume { let id: UUID; let name: String; let mountPath: String; let nodeId: UUID?; let usedBytes: Int64?; let createdAt: Date }
 enum DSIconElement: Sendable { case path(String), circle(CGFloat, CGFloat, CGFloat), ellipse(CGFloat, CGFloat, CGFloat, CGFloat), rect(CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) }
@@ -51,9 +51,9 @@ var failures = 0, checks = 0
 
 struct Item: Findable {
     var name: String
-    var words = "", place: String?, within = "", kind: String?, part = false, far = false, near = 0.0
-    init(_ name: String, words: String = "", place: String? = nil, within: String = "", kind: String? = nil, part: Bool = false, far: Bool = false, near: Double = 0) {
-        (self.name, self.words, self.place, self.within, self.kind, self.part, self.far, self.near) = (name, words, place, within, kind, part, far, near)
+    var words = "", place: String?, within = "", of: [String] = [], kind: String?, part = false, far = false, near = 0.0
+    init(_ name: String, words: String = "", place: String? = nil, within: String = "", of: [String] = [], kind: String? = nil, part: Bool = false, far: Bool = false, near: Double = 0) {
+        (self.name, self.words, self.place, self.within, self.of, self.kind, self.part, self.far, self.near) = (name, words, place, within, of, kind, part, far, near)
     }
 }
 @MainActor func names(_ query: String, _ items: [Item]) -> [String] { SearchRank.rank(query, items).map(\.name) }
@@ -83,6 +83,13 @@ expect(names("memory", [memory]), ["Memory"])
 @MainActor func volume(_ name: String) -> Item { Item(name, kind: "volume") }
 expect(names("volume", [volume("uploads"), Item("volume-mounter"), volume("pgdata"), Item("web")]), ["pgdata", "uploads", "volume-mounter"])
 expect(names("volume up", [volume("uploads"), volume("pgdata")]), ["uploads"])
+do {
+    func logs(_ of: String..., near: Double = 0) -> Item { Item("Logs", place: of[0], within: of.count > 1 ? of[1] : "", of: of, part: true, near: near) }
+    expect(SearchRank.rank("api logs", [logs("api-gateway", "shop", near: 80), logs("api", "docs")])[0].of, ["api", "docs"])
+    expect(SearchRank.rank("shop logs", [logs("api", "shop"), logs("shop")])[0].of, ["shop"])
+}
+expect(names("shop api", [Item("Open api-shop.example.com", place: "api", of: ["api", "shop"], part: true, near: 80), Item("api", place: "shop", of: ["shop"], near: 78)]), ["api", "Open api-shop.example.com"])
+expect(names("deploy", [Item("Pre-deploy command"), Item("Redeploy", words: "deploy restart"), Item("Deployments")]), ["Deployments", "Redeploy", "Pre-deploy command"])
 expect(SearchRank.fold("Storefront_API  v2"), "storefront api v2")
 expect(SearchRank.fold("İşlem-ığüşöç"), "islem igusoc")
 expect(names("STOREFRONT API", ["storefront-api"]), ["storefront-api"])
@@ -118,13 +125,13 @@ let prod = id("e1"), staging = id("e2")
     decoder.dateDecodingStrategy = .iso8601
     return try! decoder.decode(T.self, from: JSONSerialization.data(withJSONObject: json))
 }
-struct Sv { var name: String, kind = "app", template = "", source = "repo", repo: String? = nil, volume: String? = nil }
-@MainActor func project(_ name: String, _ services: [Sv], environments: [(UUID, String)] = [(prod, "production")]) -> ProjectSummary {
-    make(["id": id("p-\(name)").uuidString, "workspaceId": id("w1").uuidString, "name": name, "favorite": false, "updatedAt": "2026-01-01T00:00:00Z",
+struct Sv { var name: String, kind = "app", template = "", source = "repo", repo: String? = nil, volume: String? = nil, state = "online" }
+@MainActor func project(_ name: String, _ services: [Sv], environments: [(UUID, String)] = [(prod, "production")], workspace: String = "w1") -> ProjectSummary {
+    make(["id": id("p-\(name)").uuidString, "workspaceId": id(workspace).uuidString, "name": name, "favorite": false, "updatedAt": "2026-01-01T00:00:00Z",
           "services": services.count, "running": services.count, "failing": 0, "deploying": 0,
           "environments": environments.map { ["id": $0.0.uuidString, "name": $0.1, "services": 1, "running": 1, "failing": 0, "deploying": 0] },
           "preview": services.map { s in
-              var p: [String: Any] = ["id": id("\(name)/\(s.name)").uuidString, "name": s.name, "kind": s.kind, "template": s.template, "icon": "", "sourceType": s.source]
+              var p: [String: Any] = ["id": id("\(name)/\(s.name)").uuidString, "name": s.name, "kind": s.kind, "template": s.template, "icon": "", "sourceType": s.source, "state": ["is": s.state]]
               if let repo = s.repo { p["repo"] = repo }
               if let volume = s.volume { p["volumes"] = [["id": id("v-\(volume)").uuidString, "name": volume, "environmentId": prod.uuidString]] }
               return p
@@ -150,7 +157,7 @@ home.servers = [(id("n1"), "fsn1-a")]
 home.workspaces = [Session.Workspace(id: id("w1"), name: "Acme", role: "owner")]
 home.workspace = id("w1")
 home.appearance = "dark"
-home.panes = SettingsPane.allCases.filter { $0 != .thisMac && $0 != .tokens }
+home.panes = SettingsPane.allCases.filter { $0 != .thisMac }
 home.mac = true
 @MainActor func with(_ world: SearchWorld, _ change: (inout SearchWorld) -> Void) -> SearchWorld { var w = world; change(&w); return w }
 let map = with(home) {
@@ -178,9 +185,9 @@ expect(top("fsn", home), ["fsn1-a · Servers"])
 expect(first("fsn", home).target, Place(home: .servers, server: id("n1")))
 expect(top("sql", home), ["postgres · storefront"])
 expect(top("function", home), ["ingest · analytics"])
-expect(top("database", home, 3), ["postgres · storefront", "redis · analytics", "Servera’s own backup · Backups"])
+expect(top("database", home, 3), ["postgres · storefront", "redis · analytics", "New Project"])
 expect(top("volume", home), ["pgdata · postgres · storefront"])
-expect(top("environment", map), ["staging"])
+expect(top("environment", map), ["staging · Environments"])
 expect(top("server", home, 2), ["fsn1-a · Servers", "Servers"])
 expect(top("backend", home), ["api · storefront"])
 expect(top("work", home, 2), ["worker · storefront", "Workspace name and picture · People"])
@@ -189,6 +196,14 @@ let visited = with(home) { $0.visits = [visit { $0.project = id("p-analytics"); 
 expect(top("api", visited, 2), ["api · analytics", "api · storefront"])
 expect(top("api", with(map) { $0.visits = visited.visits }, 2), ["api", "api · analytics"])
 expect(top("analytics api", map), ["api · analytics"])
+
+let second = with(home) {
+    $0.projects += [project("site", [], workspace: "w2")]
+    $0.workspaces.append(Session.Workspace(id: id("w2"), name: "Northwind", role: "owner"))
+}
+expect(top("site", second), ["site · Northwind"])
+expect(top("storefront", second), ["storefront"])
+expect(top("acme storefront", second), ["storefront"])
 
 // Settings
 @MainActor func at(_ query: String) -> String { "\(says(first(query, home))) > \(first(query, home).target?.pane?.rawValue ?? first(query, home).target?.home.rawValue ?? "")" }
@@ -218,6 +233,63 @@ do {
     let named = lines.firstIndex { $0.name == "search" } ?? .max, guessed = lines.firstIndex { $0.part && $0.place?.contains("·") == true } ?? .max
     expect(named < guessed)
 }
+// In the nearest service that has them, when what is open does not
+expect(top("retention", inApi), ["Keep backups for · postgres"])
+expect(top("postgis", inApi), ["Extensions · postgres"])
+expect(top("bun", inApi), ["Runtime · ingest · analytics"])
+expect(top("connection string", inApi), ["Connection · postgres"])
+expect(first("restore drill", inApi).target?.servicePlace, .backups)
+expect(top("endpoint", with(home) { $0.projects = [shop, project("media", [Sv(name: "uploads", kind: "bucket", template: "bucket", source: "")])] }), ["Overview · uploads · media"])
+expect(top("dockerfile", with(home) { $0.projects = [project("site", [Sv(name: "web", source: "image")]), shop] }), ["Dockerfile path · api · storefront"])
+// Of the thing typed in full, however lately another was open
+let more = with(home) {
+    $0.projects = [project("shop", [Sv(name: "api-gateway"), Sv(name: "api")]), project("docs", [Sv(name: "site")])]
+    $0.visits = [visit { $0.project = id("p-shop"); $0.service = id("shop/api-gateway") }]
+}
+expect(top("api logs", more), ["Logs · api · shop"])
+expect(top("api gateway logs", more), ["Logs · api-gateway · shop"])
+expect(top("docs memory", with(more) { $0.projects += [analytics, shop] }, 2), ["Health · docs", "Memory limit · site · docs"])
+expect(top("delete docs", more), ["Delete project · docs"])
+expect(top("docs name", more), ["Project name · docs"])
+// The way one would ask somebody
+expect(top("logs of the api", inApi), ["Logs · api"])
+expect(top("open settings", home), ["Settings"])
+expect(top("project settings", inApi), ["Settings · storefront"])
+expect(top("change password", home), ["Password · You"])
+expect([top("new service", map), top("new service", home)], [["Add… · storefront"], ["New Project"]])
+expect(top("the shop", with(home) { $0.projects = [project("the-shop", []), project("shop", [])] }), ["the-shop"])
+expect(top("go", with(home) { $0.projects = [project("go", [])] }), ["go"])
+expect(top("env", inApi, 2), ["Variables · api", "Environments · storefront"])
+expect(top("scale", inApi), ["Replicas · api"])
+expect(top("restore", map), ["Backups · postgres"])
+// Those that mean something for what it is
+let elsewhere = with(home) {
+    $0.projects = [project("jobs", [Sv(name: "nightly", state: "scheduled"), Sv(name: "resize", source: "code"), Sv(name: "uploads", kind: "bucket", template: "bucket")])]
+}
+expect(top("nightly replicas", elsewhere), [])
+expect(top("resize replicas", elsewhere), [])
+expect(top("resize scale to zero", elsewhere), ["Scale to zero · resize · jobs"])
+expect(top("uploads endpoint", elsewhere), ["Overview · uploads · jobs"])
+let resizing = with(elsewhere) {
+    $0.at = Place(project: id("p-jobs"))
+    $0.environments = [environment(prod, "production")]
+    $0.services = [service("resize", ["service": ["id": id("jobs/resize").uuidString, "name": "resize", "kind": "app", "template": ""], "config": ["source": ["type": "code", "mode": "worker"]]])]
+}
+expect(top("resize replicas", resizing), ["Replicas · resize"])
+expect(top("resize scale to zero", resizing), [])
+// Of a volume
+@MainActor func volumeOf(_ name: String, kind: String = "app") -> SearchWorld {
+    with(map) {
+        $0.at.volume = id("v1")
+        $0.services = [service("api"), service(name, ["service": ["id": id("storefront/\(name)").uuidString, "name": name, "kind": kind, "template": kind == "app" ? "" : name],
+                                                     "volumes": [["id": id("v1").uuidString, "name": "uploads"]]])]
+    }
+}
+expect(top("mount", volumeOf("web")), ["Mount path · uploads"])
+expect(top("retention", volumeOf("web")), ["Keep backups for · uploads"])
+expect(first("retention", volumeOf("web")).target, Place(project: store, volume: id("v1"), servicePlace: .backups))
+expect(!top("retention", volumeOf("postgres", kind: "database"), 9).contains("Keep backups for · uploads"))
+
 let member = with(home) { $0.admin = false; $0.role = "member"; $0.servers = []; $0.panes = [.you, .sources, .people, .agents, .notifications] }
 expect(top("smtp", member), [])
 expect(!top("servers", member).contains("Servers"))
@@ -247,10 +319,42 @@ expect(top("delete", inApi), ["Delete Service… · api"])
 expect(first("stop", inApi).leads, .does(.service(SearchService(project: store, service: api), .stop)))
 expect(first("dark", home).leads, .does(.appearance("dark")))
 expect(top("theme", home, 3), ["Light · Appearance", "Dark · Appearance", "Automatic · Appearance"])
+expect(top("docker compose", map), ["Compose File · storefront"])
+expect(top("railway", home), ["Move from Railway · New Project"])
+expect(all("compose", acting("viewer")), [])
+expect(top("add server", home), ["Add Server…"])
 expect(top("logout", home), ["Sign Out…"])
 expect(top("trash", home), ["Recently Deleted"])
 expect(top("new", map, 2), ["New Environment… · storefront", "New Project"])
 expect(top("new", home), ["New Project"])
+// Not ready on Enter while nothing says to which service
+do {
+    func can(_ names: [String], not: [String] = []) -> (SearchService) -> [SearchWorld.Doing]? {
+        let can = Set(names.map { id($0) }), cannot = Set(not.map { id($0) })
+        return { can.contains($0.service) ? [.init(action: .redeploy, label: "Redeploy"), .init(action: .stop, label: "Stop…")] : cannot.contains($0.service) ? [] : nil }
+    }
+    func ready(_ query: String, _ w: SearchWorld) -> String {
+        let found = find(query, w)
+        return "\(found.lines.first.map(says) ?? ""): \(found.ready)"
+    }
+    let some = can(["storefront/api", "storefront/web", "storefront/worker", "storefront/postgres", "analytics/api"])
+    expect(ready("redeploy", with(inApi) { $0.doings = some }), "Redeploy · api: true")
+    expect(ready("redeploy", with(map) { $0.doings = some }), "Redeploy · api: false")
+    expect(ready("redeploy web", with(map) { $0.doings = some }), "Redeploy · web: true")
+    expect(ready("redeploy web", with(home) { $0.projects = [shop, project("docs", [Sv(name: "web")])]; $0.doings = can(["storefront/web"]) }), "Redeploy · web · storefront: false")
+    let many = ["a", "b", "c", "d", "e"].map { project($0, [Sv(name: "web")]) }
+    let one = with(home) { $0.projects = many; $0.doings = can(["a/web"], not: ["b/web", "c/web"]) }
+    expect(ready("redeploy web", one), "Redeploy · web · a: false")
+    expect(ready("redeploy", one), "Redeploy · web · a: false")
+    // The only one here that can be.
+    expect(ready("redeploy", with(map) { $0.projects = [project("storefront", [Sv(name: "web"), Sv(name: "api")])] + many; $0.doings = can(["storefront/web"], not: ["storefront/api"]) }), "Redeploy · web: true")
+    // The one here is meant, though another project has one too; from outside either may be.
+    expect(ready("redeploy api", with(map) { $0.doings = some }), "Redeploy · api: true")
+    expect(ready("redeploy api", with(home) { $0.doings = some }), "Redeploy · api · storefront: false")
+    expect(ready("redeploy analytics api", with(home) { $0.doings = some }), "Redeploy · api · analytics: true")
+    // This one asks first.
+    expect(ready("stop", with(map) { $0.doings = some }), "Stop… · api: true")
+}
 let waiting = with(map) { $0.services = [service("api", ["variablesChanged": true, "changes": 2]), service("web", ["settingsChanged": true]), service("worker")] }
 expect(first("deploy", waiting).name, "Deploy 3 Changes")
 expect(first("deploy", waiting).leads, .does(.deploy([api, id("storefront/web")])))
@@ -285,6 +389,11 @@ expect(here(map), ["Add…", "Arrange", "Show Everything", "staging"])
 expect(here(with(home) { $0.at = Place(home: .settings, pane: .you) }), [])
 let changed = service("api", ["variablesChanged": true, "domains": [["id": id("d1").uuidString, "hostname": "api.example.com", "kind": "custom", "dns": ["state": "live"]]]])
 expect(here(with(inApi) { $0.services = [changed] }), ["Deploy 1 Change", "Open api.example.com", "Redeploy", "Terminal", "Stop…"])
+do {
+    let back = SearchIndex(with(map) { $0.at.environment = staging; $0.visits = [visit { $0.project = store }] }).beginning(rows: 9)
+    expect(says(back.lines[0]), "storefront · production")
+    expect(!back.lines.map(says).contains("production · Environments"))
+}
 for w in [home, map, inApi, with(home) { $0.visits = visits }] { expect(SearchIndex(w).beginning(rows: 9).lines.count <= 9) }
 expect(SearchIndex(with(home) { $0.projects = [] }).beginning(rows: 9).lines.map(\.name), ["New Project", "Servers", "Settings"])
 
@@ -307,8 +416,7 @@ do {
 }
 let repo = SearchSettings.Kind(kind: "app", source: "repo"), image = SearchSettings.Kind(kind: "app", source: "image"), code = SearchSettings.Kind(kind: "app", source: "code")
 let postgres = SearchSettings.Kind(kind: "database", template: "postgres", source: "image"), bucket = SearchSettings.Kind(kind: "bucket", template: "bucket")
-// Tokens have no words of their own: they are with the agents that use them.
-expect(Set(SearchSettings.installation.keys), Set(SettingsPane.allCases).subtracting([.tokens]))
+expect(Set(SearchSettings.installation.keys), Set(SettingsPane.allCases))
 expect(Set(SearchSettings.project.keys), Set(ProjectPane.allCases))
 expect(Set(SearchSettings.places.keys), Set(ServicePlace.allCases))
 expect(section("dockerfile", repo), ["source"])
@@ -320,7 +428,12 @@ expect(section("replicas", postgres), [])
 expect(section("bun", code), ["source"])
 expect(section("failover", .init(kind: "database", template: "mysql", source: "image")), [])
 expect(section("password", .init(kind: "database", template: "postgres", source: "image", standby: true)), [])
-expect(SearchSettings.service.filter { $0.fits(bucket) }.map(\.entry.name), ["Name"])
+expect(SearchSettings.service.filter { $0.fits(bucket) }.map(\.entry.name), ["Name", "Browser access (CORS)", "Keys"])
+// A function starts its code itself, and nothing that runs on a schedule keeps running.
+expect(section("entrypoint", code), [])
+expect(section("entrypoint", postgres), ["deploy"])
+expect(section("crash", .init(kind: "app", source: "image", cron: true)), [])
+expect(section("sigterm", .init(kind: "app", source: "image", cron: true)), [])
 
 // MARK: What was opened (visits.test.ts)
 

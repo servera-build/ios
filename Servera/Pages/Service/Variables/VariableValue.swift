@@ -26,13 +26,17 @@ struct VariableValue: View {
             } else if store.shown, let resolved, !broken {
                 // What it is now; the mark still says that it comes from elsewhere.
                 HStack(alignment: .top, spacing: 6) {
-                    if parts.count == 1, let r = parts[0].reference { mark(r) }
-                    if resolved.isEmpty { word("Empty") } else { plain(resolved) }
+                    if parts.count == 1, let r = parts[0].reference, marked(r) { mark(r) }
+                    if resolved.isEmpty { word("Empty") } else { plain(resolved.followed) }
                 }
             } else {
-                Wrap(gap: 6, line: TypedMetrics.spacing) {
+                Wrap(gap: 0, line: TypedMetrics.spacing) {
                     ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                        if let r = part.reference { path(r) } else { Text(store.shown ? part.text : "•••").type(.caption, mono: true).foregroundStyle(.fgSubtle) }
+                        // A step before a mark and before dots; what only separates stands close.
+                        if let r = part.reference { path(r).layoutValue(key: Wrap.Step.self, value: marked(r) ? 5 : 0) } else {
+                            let text = store.shown ? part.text : VariableList.veiled(part.text)
+                            Text(text).type(.caption, mono: true).foregroundStyle(.fgSubtle).layoutValue(key: Wrap.Step.self, value: text.hasPrefix("•") ? 5 : 0)
+                        }
                     }
                 }
                 .help(list.unreadable.contains(v.key) ? "Sealed" : broken || (resolved ?? "").isEmpty ? "" : VariableList.hushed(resolved!))
@@ -52,18 +56,24 @@ struct VariableValue: View {
         let scope = Text(r.scope.isEmpty ? "" : "\(r.scope).\u{200B}").foregroundStyle(gap == .service ? .warning : .fgMuted)
         let key = Text(r.key.replacingOccurrences(of: "_", with: "_\u{200B}")).foregroundStyle(gap == nil ? .fg : .warning)
         return HStack(alignment: .top, spacing: 6) {
-            mark(r)
+            if marked(r) { mark(r) }
             Text("\(scope)\(key)").type(.caption, mono: true).fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    @ViewBuilder
-    private func mark(_ r: Reference) -> some View {
-        if let refs = store.refs {
-            let service = r.isShared ? nil : r.scope.isEmpty ? refs.service(id: store.own) : refs.service(r.scope)
-            if r.isShared || service != nil { ReferenceMark(service: service, size: 16).frame(height: TypedMetrics.line) }
-        }
+    private func service(_ r: Reference) -> References.Scope? {
+        r.isShared ? nil : r.scope.isEmpty ? store.refs?.service(id: store.own) : store.refs?.service(r.scope)
     }
+
+    private func marked(_ r: Reference) -> Bool { store.refs != nil && (r.isShared || service(r) != nil) }
+
+    private func mark(_ r: Reference) -> some View { ReferenceMark(service: service(r), size: 16).frame(height: TypedMetrics.line) }
+}
+
+extension String {
+    /// What a reference leads to, mostly an address: shown, it breaks between its parts, and within one
+    /// only where that is longer than a line. Never copied like this.
+    var followed: String { count > 1000 ? self : replacing(#/[\/@:?&=,](?=[^\/@:?&=,])/#) { "\($0.output)\u{200B}" } }
 }
 
 struct MaskedValue: View {
@@ -100,8 +110,8 @@ struct LeadsTo: View {
                 Text("Leads to a sealed value").type(.caption).foregroundStyle(.fgMuted)
             } else if let resolved = list.resolved[v.key] {
                 if resolved.isEmpty { Text("Leads to an empty value").type(.caption).foregroundStyle(.fgMuted) } else {
-                    Text(resolved).type(.caption, mono: true).lineSpacing(TypedMetrics.spacing).foregroundStyle(.fgMuted).lineLimit(6)
-                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Text(resolved.followed).type(.caption, mono: true).lineSpacing(TypedMetrics.spacing).foregroundStyle(.fgMuted).lineLimit(6)
+                        .fixedSize(horizontal: false, vertical: true).accessibilityLabel(resolved)
                 }
             }
         }
@@ -113,6 +123,9 @@ struct Wrap: Layout {
     var gap: CGFloat = 6
     var line: CGFloat = 4
 
+    /// More room before one of them, where it does not begin a line.
+    struct Step: LayoutValueKey { static let defaultValue: CGFloat = 0 }
+
     private func lay(_ width: CGFloat, _ parts: Subviews) -> (places: [CGRect], size: CGSize) {
         var out: [CGRect] = [], x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0, first = 0
         func close() {
@@ -123,16 +136,18 @@ struct Wrap: Layout {
         for part in parts {
             var size = part.sizeThatFits(.unspecified)
             if size.width > width { size = part.sizeThatFits(.init(width: width, height: nil)) }
-            if x > 0, x + size.width > width {
+            let step = out.count > first ? gap + part[Step.self] : 0
+            if out.count > first, x + step + size.width > width {
                 close()
                 y += row + line
                 x = 0
                 row = 0
             }
+            if out.count > first { x += step }
             out.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
-            x += size.width + gap
+            x += size.width
             row = max(row, size.height)
-            widest = max(widest, x - gap)
+            widest = max(widest, x)
         }
         close()
         return (out, CGSize(width: min(widest, width), height: y + row))

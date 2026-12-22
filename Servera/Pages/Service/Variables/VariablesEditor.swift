@@ -27,8 +27,12 @@ struct VariablesEditor: View {
             } else if store.list == nil, let failure = store.failure {
                 PageError(failure) { await store.load() }
             } else {
-                if store.rows.count > Self.many || !store.find.isEmpty { FindVariable(text: $store.find, focused: $finding) }
-                if let list = store.list { pane(list) } else { SkeletonRows(store.lastCount) }
+                if store.list == nil ? store.lastCount > Self.many : store.rows.count > Self.many || !store.find.isEmpty {
+                    // It comes with its list, and has its place before.
+                    FindVariable(text: $store.find, focused: $finding).opacity(store.list == nil ? 0 : 1).disabled(store.list == nil)
+                }
+                // The last ones are Add Variable, and what Servera provides to a service.
+                if let list = store.list { pane(list) } else { SkeletonRows(min(store.lastCount, 20) + (store.service == nil ? 1 : 2)) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -45,7 +49,8 @@ struct VariablesEditor: View {
             AsTextDialog(store: store, text: $0, height: min(420, max(200, room * (wide ? 0.55 : 0.42))))
         }
         .dialog(item: $sheet) { VariableSheet(store: store, of: $0) }
-        .onAppear { store.toasts = toasts }
+        .onAppear { store.toasts = toasts; store.came() }
+        .onDisappear { store.went() }
         .onChange(of: phase) { _, now in if now == .background { store.hide() } }
         .task { await store.run(live) }
     }
@@ -114,7 +119,7 @@ private struct FindVariable: View {
     var body: some View {
         HStack(spacing: 10) {
             Icon(.search, size: 16).foregroundStyle(.fgSubtle)
-            TextField("Find a variable", text: $text, prompt: Text("Find a variable").foregroundStyle(.fgSubtle))
+            TextField("Search variables", text: $text, prompt: Text("Search").foregroundStyle(.fgSubtle))
                 .textFieldStyle(.plain)
                 .type(.body)
                 .foregroundStyle(.fg)
@@ -158,17 +163,21 @@ private struct AsTextDialog: View {
         let edit = text.edit
         let ahead = text.ahead(edit.patch)
         let wrong = edit.errors.first.map { "Line \($0.line): \($0.why)" + (edit.errors.count > 1 ? ", and \(Format.plural(edit.errors.count - 1, "more line"))" : "") }
+        let says = Text(text.error ?? wrong ?? (ahead.isEmpty ? " " : ahead)).type(.caption)
+            .foregroundStyle(text.error ?? wrong == nil ? .fgMuted : .danger).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            .contentTransition(.opacity)
         DialogFrame("Edit as Text") {
             VStack(alignment: .leading, spacing: 10) {
                 TypedField(label: "Variables as text", typed: text.typed, prompt: "NAME=value", wrong: text.error != nil, height: height)
                     .coveredWhileAway()
-                Text(text.error ?? wrong ?? (ahead.isEmpty ? " " : ahead)).type(.caption)
-                    .foregroundStyle(text.error ?? wrong == nil ? .fgMuted : .danger).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity)
+                if !wide { says }
             }
-            .padding(.bottom, -12)
+            .padding(.bottom, wide ? 0 : -12)
         } footer: {
-            if wide { Button("Cancel") { store.text = nil }.dialogButton() }
+            if wide {
+                says.frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
+                Button("Cancel") { store.text = nil }.dialogButton()
+            }
             WorkButton("Save", .primary) {
                 do {
                     try await store.save(text)
