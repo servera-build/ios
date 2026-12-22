@@ -586,7 +586,10 @@ private struct TextEditorView: UIViewRepresentable {
         }
 
         func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            guard text == "\n", let view = view as? Editor else { return true }
+            guard let view = view as? Editor else { return true }
+            // The Tab of an iPad's own keyboard.
+            if text == "\t", typed.offers || !view.many { return !typed.press(.tab) && !typed.isName }
+            guard text == "\n" else { return true }
             if typed.offers { return !typed.press(.enter) }
             return view.many ? true : !typed.press(.enter)
         }

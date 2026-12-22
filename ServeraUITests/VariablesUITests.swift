@@ -1,22 +1,18 @@
 import XCTest
 
-/// Walks the variables of a service on a phone: looks at one, changes it, chooses a reference, adds
-/// one, pastes a .env file, deletes one. VARS_AT names a demo server of the main repository
-/// (http://127.0.0.1:8124) and VARS_COOKIE its state; SHOTS a folder for pictures.
+/// Walks the variables of a service. On a phone: looks at one, changes it, chooses a reference, adds
+/// one, pastes a .env file, deletes one. On an iPad the same in the rows, by keys. VARS_AT names a
+/// demo server of the main repository (http://127.0.0.1:8124) and VARS_COOKIE its state; SHOTS a
+/// folder for pictures.
 final class VariablesUITests: XCTestCase {
     private var env: [String: String] { ProcessInfo.processInfo.environment }
 
     @MainActor
     func testVariables() throws {
-        guard let at = env["VARS_AT"] else { throw XCTSkip("no VARS_AT") }
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments = ["-server", at, "-token", "demo", "-at", "/projects/storefront?service=api&tab=variables",
-                               "-cookie", env["VARS_COOKIE"] ?? "vars=few;s=\(UUID().uuidString)"]
-        if let size = env["VARS_SIZE"] { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
-        app.launch()
+        let app = try open()
+        guard app.windows.firstMatch.frame.width < 700 else { throw XCTSkip("the rows are edited here") }
 
-        // One press shows a value, a second line of the form its fate.
+        // One press shows a value.
         let level = row(app, "LOG_LEVEL")
         XCTAssertTrue(level.waitForExistence(timeout: 30), "the variables did not come")
         level.tap()
@@ -107,6 +103,67 @@ final class VariablesUITests: XCTestCase {
         app.buttons["Edit as Text"].tap()
         sleep(2)
         shot(app, "13-text")
+    }
+
+    @MainActor
+    func testVariablesInRows() throws {
+        let app = try open()
+        guard app.windows.firstMatch.frame.width >= 700 else { throw XCTSkip("a phone has sheets") }
+
+        let level = row(app, "LOG_LEVEL")
+        XCTAssertTrue(level.waitForExistence(timeout: 30), "the variables did not come")
+        shot(app, "w1-list")
+        level.tap()
+        let value = app.textViews["Value of LOG_LEVEL"]
+        XCTAssertTrue(value.waitForExistence(timeout: 5), "a press did not open the row")
+        sleep(2)
+        shot(app, "w2-open")
+        app.typeText("debug\n")
+        XCTAssertTrue(value.waitForNonExistence(timeout: 5), "Return did not save")
+        sleep(1)
+        shot(app, "w3-saved")
+
+        // $ lists what it can lead to; the keys choose.
+        row(app, "SMTP_FROM").tap()
+        let from = app.textViews["Value of SMTP_FROM"]
+        XCTAssertTrue(from.waitForExistence(timeout: 5))
+        sleep(2)
+        app.typeText("$redis")
+        sleep(1)
+        shot(app, "w4-references")
+        app.typeText("\n")
+        XCTAssertEqual(from.value as? String, "${{redis.REDIS_URL}}")
+        app.typeText("\n")
+        XCTAssertTrue(from.waitForNonExistence(timeout: 5))
+
+        // One after the other at the end of the list.
+        app.buttons["variable-new"].tap()
+        sleep(2)
+        app.typeText("FIRST\tone\n")
+        XCTAssertTrue(row(app, "FIRST").waitForExistence(timeout: 8), "the new one is not listed")
+        app.typeText("SECOND\ttwo\n")
+        XCTAssertTrue(row(app, "SECOND").waitForExistence(timeout: 8), "the second one is not listed")
+        shot(app, "w5-added")
+        app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
+        XCTAssertTrue(app.buttons["variable-new"].waitForExistence(timeout: 5), "Esc did not close the row")
+
+        // A .env file pasted on the page itself.
+        UIPasteboard.general.string = "PORT=3000\nNODE_ENV=production\n"
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(app.staticTexts["2 variables added"].waitForExistence(timeout: 8), "the page did not take what was pasted")
+        shot(app, "w6-pasted")
+    }
+
+    @MainActor
+    private func open() throws -> XCUIApplication {
+        guard let at = env["VARS_AT"] else { throw XCTSkip("no VARS_AT") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-server", at, "-token", "demo", "-at", "/projects/storefront?service=api&tab=variables",
+                               "-cookie", env["VARS_COOKIE"] ?? "vars=few;s=\(UUID().uuidString)"]
+        if let size = env["VARS_SIZE"] { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+        app.launch()
+        return app
     }
 
     private func row(_ app: XCUIApplication, _ name: String) -> XCUIElement {

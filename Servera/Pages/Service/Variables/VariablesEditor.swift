@@ -164,6 +164,7 @@ private struct AsTextDialog: View {
     let text: ListAsText
     let height: CGFloat
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isWide) private var wide
 
     var body: some View {
         let edit = text.edit
@@ -178,7 +179,7 @@ private struct AsTextDialog: View {
             }
             .padding(.bottom, -12)
         } footer: {
-            Button("Cancel") { store.text = nil }.dialogButton()
+            if wide { Button("Cancel") { store.text = nil }.dialogButton() }
             WorkButton("Save", .primary) {
                 do {
                     try await store.save(text)
