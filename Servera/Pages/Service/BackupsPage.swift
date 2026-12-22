@@ -185,10 +185,12 @@ struct BackupHead<Actions: View>: View {
         .animation(.surface, value: says)
     }
 
+    private func loose(_ words: String) -> String { large ? words.replacing("\u{00a0}", with: " ") : words }
+
     private func title(_ says: BackupHeadline) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Dot(says.tone, busy: says.busy, size: 12).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + middle }
-            Text("\(Text(large ? says.title.replacing("\u{00a0}", with: " ") : says.title).type(.heading, .semibold).foregroundStyle(.fg))\(aside(says))")
+            Text("\(Text(loose(says.title)).type(.heading, .semibold).foregroundStyle(.fg))\(aside(says))")
                 .monospacedDigit()
                 .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.opacity)
@@ -199,7 +201,7 @@ struct BackupHead<Actions: View>: View {
     }
 
     private func aside(_ says: BackupHeadline) -> Text {
-        (trouble?.words ?? says.aside).map { Text("  \($0.replacing(" ", with: "\u{00a0}"))").type(.lead).foregroundStyle(trouble?.tone.ink ?? .fgMuted) } ?? Text(verbatim: "")
+        (trouble?.words ?? says.aside).map { Text("  \(loose($0.replacing(" ", with: "\u{00a0}")))").type(.lead).foregroundStyle(trouble?.tone.ink ?? .fgMuted) } ?? Text(verbatim: "")
     }
 
     @ViewBuilder
@@ -234,9 +236,9 @@ struct BackupHead<Actions: View>: View {
     @ViewBuilder
     private func line(_ fact: BackupFact) -> some View {
         if fact.id == .test {
-            Button(action: tests) { Text(fact.text).type(.body).contentShape(.rect) }.buttonStyle(QuietWordStyle())
+            Button(action: tests) { Text(loose(fact.text)).type(.body).contentShape(.rect) }.buttonStyle(QuietWordStyle())
         } else {
-            Text(fact.text).type(.body).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+            Text(loose(fact.text)).type(.body).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

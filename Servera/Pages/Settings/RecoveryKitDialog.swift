@@ -30,7 +30,7 @@ struct RecoveryKitDialog: View {
             DialogFrame("Recovery Kit", text: "Copies elsewhere are encrypted. If this server is lost, only the key in this file opens them: keep it in a password manager or printed, never only here.") {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Servera’s own backup needs its secret key too. Read it on the server, and keep it with the file.").type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
-                    CopyField("grep SERVERA_SECRET_KEY /opt/servera/.env")
+                    CopyField("grep SERVERA_SECRET_KEY /opt/servera/.env").minimumScaleFactor(0.8)
                 }
             } footer: {
                 WorkButton(has || savedAt != nil ? again : word, has || savedAt != nil ? .secondary : .primary) { try await get() }
