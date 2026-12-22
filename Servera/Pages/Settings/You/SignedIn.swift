@@ -1,0 +1,76 @@
+import Foundation
+
+/// What `GET /me/security` says about signing in.
+struct AccountSecurity: Decodable, Sendable, Equatable {
+    struct Browser: Decodable, Sendable, Equatable, Identifiable {
+        let id: String
+        let userAgent: String
+        let ip: String
+        let createdAt: Date
+        let lastSeenAt: Date?
+    }
+
+    struct Provider: Decodable, Sendable, Equatable, Identifiable {
+        let id: UUID
+        let kind: String
+        let name: String
+        let connected: Bool
+    }
+
+    let twoStep: Bool
+    /// False for an account that an identity provider made: its second step is the provider's too.
+    let password: Bool?
+    let recoveryCodesLeft: Int
+    let sessions: [Browser]
+    let providers: [Provider]?
+}
+
+/// A place the account is signed in: a browser, or this app on an iPhone or a Mac.
+struct SignedIn: Identifiable, Equatable {
+    enum Shape { case laptop, tablet, phone }
+
+    let id: String
+    let isApp: Bool
+    let name: String
+    let shape: Shape
+    let current: Bool
+    let lastSeen: Date?
+    /// What tells it from another one like it, a line each.
+    let facts: [String]
+
+    /// Everywhere the account is signed in: this device first, then by when each was last used.
+    static func all(_ browsers: [AccountSecurity.Browser], _ devices: [SetDevice], this: UUID) -> [SignedIn] {
+        let browsers = browsers.map { b in
+            SignedIn(id: b.id, isApp: false, name: browserName(b.userAgent), shape: browserShape(b.userAgent), current: false, lastSeen: b.lastSeenAt,
+                     facts: [b.ip, "Signed in \(Format.ago(b.createdAt))"])
+        }
+        let apps = devices.map { d in
+            SignedIn(id: d.id.uuidString, isApp: true, name: "Servera on \(d.name)", shape: appShape(d.model), current: d.id == this, lastSeen: d.lastUsedAt,
+                     facts: [d.model, "Connected \(Format.ago(d.createdAt))", d.notifications == true ? "Gets notifications" : ""])
+        }
+        return (browsers + apps).sorted { ($0.current ? 1 : 0, $0.lastSeen ?? .distantPast) > ($1.current ? 1 : 0, $1.lastSeen ?? .distantPast) }
+    }
+
+    private static let browsers = [("Edg(e|A|iOS)?/", "Edge"), ("OPR/|Opera", "Opera"), ("SamsungBrowser/", "Samsung Internet"), ("Firefox/|FxiOS/", "Firefox"),
+                                   ("Chrome/|CriOS/", "Chrome"), ("Safari/", "Safari")]
+    private static let systems = [("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Macintosh|Mac OS X", "Mac"), ("Windows", "Windows"),
+                                  ("CrOS", "ChromeOS"), ("Linux", "Linux")]
+
+    private static func has(_ text: String, _ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
+
+    /// "Safari on Mac", from what a browser calls itself; a program by its own name ("curl").
+    static func browserName(_ agent: String) -> String {
+        let system = systems.first { has(agent, $0.0) }?.1
+        if let browser = browsers.first(where: { has(agent, $0.0) })?.1 { return system.map { "\(browser) on \($0)" } ?? browser }
+        let own = agent.split(separator: "/", maxSplits: 1).first.map(String.init) ?? ""
+        return own.isEmpty || own == "Mozilla" || own == agent ? "Unknown browser" : own
+    }
+
+    private static func browserShape(_ agent: String) -> Shape {
+        if has(agent, "iPad") || (has(agent, "Android") && !has(agent, "Mobile")) { return .tablet }
+        return has(agent, "iPhone|Android") ? .phone : .laptop
+    }
+
+    /// An app is paired with its device's model: "iPhone 17 Pro", "iPad Air", "MacBook Pro", "iMac".
+    private static func appShape(_ model: String) -> Shape { has(model, "^(Mac|iMac)") ? .laptop : model.hasPrefix("iPad") ? .tablet : .phone }
+}

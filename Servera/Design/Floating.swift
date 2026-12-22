@@ -9,15 +9,18 @@ struct DialogFrame<Content: View, Footer: View>: View {
     var text: String?
     /// Something went wrong, and the question is about going on anyway.
     var warning = false
+    /// Off for what is shown once: it ends with its own button only.
+    var closes = true
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
     @Environment(\.dismiss) private var dismiss
     @Environment(\.interactiveDismissOff) private var locked
 
-    init(_ title: String, text: String? = nil, warning: Bool = false, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+    init(_ title: String, text: String? = nil, warning: Bool = false, closes: Bool = true, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
         self.title = title
         self.text = text
         self.warning = warning
+        self.closes = closes
         self.content = content()
         self.footer = footer()
     }
@@ -33,11 +36,13 @@ struct DialogFrame<Content: View, Footer: View>: View {
                     if let text { Text(text).type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 0)
-                IconButton(.x, "Close", size: 20) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(locked)
-                    .padding(.top, -6)
-                    .padding(.trailing, -8)
+                if closes {
+                    IconButton(.x, "Close", size: 20) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(locked)
+                        .padding(.top, -6)
+                        .padding(.trailing, -8)
+                }
             }
             .padding(.bottom, Content.self == EmptyView.self ? 0 : 20)
             content
