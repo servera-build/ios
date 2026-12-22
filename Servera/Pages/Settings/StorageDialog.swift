@@ -50,6 +50,7 @@ struct StorageDialog: View {
             case .trust: trust
             }
         }
+        .takesOnePress(step)
         .onChange(of: draft) { if !busy { failure = nil } }
         .onChange(of: draft.provider) { advanced = draft.unusual }
         .onChange(of: draft.insecure) { if draft.insecure { withAnimation(.panel) { advanced = true } } }
@@ -58,7 +59,7 @@ struct StorageDialog: View {
     // MARK: Which one
 
     private var pick: some View {
-        DialogFrame("Where should copies go?", text: "Backups and buckets, encrypted before they leave.") {
+        DialogFrame("Where Should Copies Go?", text: "Backups and buckets, encrypted before they leave.") {
             VStack(spacing: 0) {
                 ForEach(StorageProvider.allCases) { p in
                     StoragePick(provider: p) {
@@ -97,7 +98,7 @@ struct StorageDialog: View {
             if current == nil {
                 Button("Back") { failure = nil; withAnimation(.panel) { step = .pick } }.dialogButton().disabled(busy)
             } else {
-                Button("Remove…", action: remove).modifier(StartsRow()).disabled(busy)
+                Button("Remove…", action: remove).modifier(RemoveAside()).disabled(busy)
                 Button("Cancel") { dismiss() }.dialogButton()
             }
             WorkButton(works ? "It Works" : current == nil ? "Connect" : same ? "Test" : "Save", icon: works ? .check : nil, .primary) { await submit() }
@@ -120,7 +121,7 @@ struct StorageDialog: View {
     // MARK: Its identity
 
     private var trust: some View {
-        DialogFrame(changed ? "It has another identity now" : "Is this your server?",
+        DialogFrame(changed ? "It Has Another Identity Now" : "Is This Your Server?",
                     text: changed ? "Trust it only if you know why: it was reinstalled, or it moved. Otherwise somebody else may be answering for it."
                         : "Compare this fingerprint with the one your provider shows. From now on Servera connects to no other.", warning: changed) {
             if let offered {
@@ -295,7 +296,7 @@ private struct StorageFields: View {
                 .frame(width: 96)
             }
         }
-        FormField("User") { Field("User", text: $draft.user) }
+        FormField("Username") { Field("Username", text: $draft.user) }
         Group {
             if draft.usesKey {
                 FormField("Private key", hint: keeps ?? "OpenSSH or PEM, without a passphrase.") {
@@ -410,15 +411,6 @@ private struct ScrollsWhenTall: ViewModifier {
         #else
         content
         #endif
-    }
-}
-
-/// The button that takes something away stands apart from the others, at the start of their row: over
-/// the gap the row leaves before its first button.
-private struct StartsRow: ViewModifier {
-    @Environment(\.fillsActions) private var fills
-    func body(content: Content) -> some View {
-        if fills { content.buttonStyle(.pill(.destructive, .tall, fill: true)) } else { content.buttonStyle(.pill(.destructive)).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, -8).layoutPriority(1) }
     }
 }
 
