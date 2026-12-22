@@ -8,11 +8,12 @@ struct ServiceStage: View {
     /// A step of a phone's stack of its own, without the list before it: a pane of Settings, a table.
     var pushed = false
     @Environment(\.isWide) private var wide
+    @Environment(Session.self) private var session
     /// The page in view has a pill of its own at the foot.
     @State private var ownFoot = false
 
     private var current: ServicePlace {
-        ServicePlace.of(item).contains(place.servicePlace) ? place.servicePlace : .overview
+        ServicePlace.of(item, reads: session.reads).contains(place.servicePlace) ? place.servicePlace : .overview
     }
 
     var body: some View {

@@ -166,8 +166,7 @@ struct SearchIndex {
         func to(_ place: ServicePlace, _ section: String? = nil, row: String? = nil) -> SearchLine.Lead {
             Self.to(s.at.project, s.at.environment) { $0.service = s.id; $0.servicePlace = place; $0.section = section; if let row { $0.asked.requests = row } }
         }
-        // Variables hold secrets: whoever only looks does not see them.
-        let places = ServicePlace.of(kind: s.kind.kind, code: s.kind.source == "code", standby: s.kind.standby).filter { $0 != .variables || !s.look }
+        let places = ServicePlace.of(kind: s.kind.kind, code: s.kind.source == "code", standby: s.kind.standby).filter { !s.look || !$0.hidden }
         return Self.places(s.kind.kind, places, { p, words in
             SearchLine(id: "\(id):\(p.rawValue)", name: p.label, words: words, place: s.place, within: within, of: s.of, far: far, icon: .icon(.settings), leads: to(p))
         }, near: s.near) + SearchSettings.service.filter { $0.fits(s.kind) }.map { e in

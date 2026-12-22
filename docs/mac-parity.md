@@ -368,22 +368,11 @@ The structure, section list, shared draft with its Unsaved changes bar, filter b
 - **Alerts (monitors):** no gaps.
 - **Danger Zone:** no gaps.
 
-## 12. Database tools (Database tab)
+## 12. Data and a database's settings
 
-Web: `features/database/DatabaseTab.tsx`, `PgData.tsx`, `DataGrid.tsx`, `MongoData.tsx`, `RedisData.tsx`, `QueryView.tsx`, `HealthView.tsx`, `JsonTree.tsx`. iPhone: `Service/DatabaseTab.swift`, `Service/Database/*`.
+Web: `features/database/`. Both apps: `Servera/Pages/Service/DataPage.swift`, `Service/Data/`, `Service/Database/`.
 
-Present on the iPhone:
-- SQL data: tables, paging, sort, a filter builder, a row sheet, and staged changes with Apply/Discard.
-- Mongo: documents, filter, sort, edit, new, delete.
-- Redis: keys, TTL, edit, delete.
-- Query: history, allow writes, back up first, ⌘↵.
-- Health: findings with their actions.
-
-Gaps:
-
-- **Partial: Health actions that need a deploy.** On the web they mark the panel pending at once (`onPendingDeploy`). On the iPhone the changes bar appears only on the next refresh, up to 15 s later.
-- **Mongo document editor keys:** ⌘↵ saves and Esc cancels (`MongoData.tsx`), even while typing: at parity on the Mac, missing on the iPhone.
-- *Mac note:* the web `DataGrid` is a spreadsheet-like grid. On a Mac, a `Table` with column resizing and keyboard row navigation would match it better than the phone's row sheets.
+At parity: Browse, Query and Health of every engine, and the rows and dialogs of a database's Settings.
 
 ## 13. Volumes, buckets, functions
 
