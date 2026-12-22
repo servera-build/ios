@@ -228,9 +228,14 @@ struct ServiceConfig: Decodable, Sendable {
         let port: Int?
         let aliases: [String]?
     }
+    struct Database: Decodable, Sendable {
+        /// Extensions that need more than the database itself to load.
+        let extensions: [String]?
+    }
     let source: Source?
     let deploy: Deploy?
     let networking: Networking?
+    let database: Database?
 }
 
 struct DomainSummary: Decodable, Sendable, Identifiable {

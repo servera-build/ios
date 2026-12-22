@@ -5,7 +5,7 @@ struct ServiceStage: View {
     let project: ProjectModel
     let item: CanvasService
     let place: Place
-    /// A step of a phone's stack of its own: a pane of Settings, without the list before it.
+    /// A step of a phone's stack of its own, without the list before it: a pane of Settings, a table.
     var pushed = false
     @Environment(\.isWide) private var wide
 
@@ -36,7 +36,7 @@ struct ServiceStage: View {
         case .overview:
             if item.service.kind == "bucket" { BucketOverviewPage(project: project, item: item) } else { ServiceOverviewPage(project: project, item: item) }
         case .code: CodePage(project: project, item: item)
-        case .data: DataPage(project: project, item: item)
+        case .data: DataPage(project: project, item: item, place: place, pushed: pushed)
         case .deployments: DeploymentsPage(project: project, item: item)
         case .files: FilesPage(project: project, item: item)
         case .backups: BackupsPage(project: project, item: item)
