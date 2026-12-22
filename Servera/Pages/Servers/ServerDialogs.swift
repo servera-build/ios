@@ -368,7 +368,8 @@ struct AddServerDialog: View {
                     }
                 } else {
                     #if os(macOS)
-                    ThisMacForm(servers: servers)
+                    // It ends with buttons of its own: the room for the dialog's is not needed.
+                    ThisMacForm(servers: servers).padding(.bottom, -24)
                     #else
                     Text("Open **Servera for Mac** on it, choose **Add Server** in Servers, then **This Mac**.")
                         .type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
