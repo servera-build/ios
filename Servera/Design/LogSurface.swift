@@ -866,6 +866,8 @@ final class LogScroll: UIScrollView, LogHost, UIScrollViewDelegate, UIContextMen
     }
 
     @objc private func tapped(_ gesture: UITapGestureRecognizer) {
+        // While someone writes in the search, a tap beside it leaves it and opens nothing.
+        if let field = window?.fieldInUse { field.resignFirstResponder(); return }
         let point = gesture.location(in: driver.canvas)
         guard point.y < driver.layout.height, driver.props.onSelect != nil, let spot = driver.canvas.spot(at: point) else { return }
         driver.press(spot.line)
@@ -885,5 +887,10 @@ final class LogScroll: UIScrollView, LogHost, UIScrollViewDelegate, UIContextMen
         parameters.backgroundColor = UIColor(Ink.bg.color())
         return UITargetedPreview(view: driver.canvas, parameters: parameters)
     }
+}
+
+private extension UIView {
+    /// The field someone writes in.
+    var fieldInUse: UIView? { isFirstResponder && self is any UITextInput ? self : subviews.lazy.compactMap(\.fieldInUse).first }
 }
 #endif
