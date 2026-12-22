@@ -22,6 +22,11 @@ final class HostXPC: NSObject, HostProtocol {
     func recoveryFile(reply: @escaping (Data?, String?) -> Void) { HostService.shared.recoveryFile(reply) }
     func removeInstallation(reply: @escaping (String?) -> Void) { reply(HostService.shared.remove(.installation)) }
     func setRunning(_ running: Bool, reply: @escaping (String?) -> Void) { reply(HostService.shared.setRunning(running)) }
+    func resize(_ size: Data, reply: @escaping (String?) -> Void) {
+        guard let s = try? JSONDecoder().decode(HostSize.self, from: size) else { return reply("The size could not be read") }
+        reply(HostService.shared.resize(s))
+    }
+
     func setKeepAwake(_ on: Bool, reply: @escaping (String?) -> Void) { reply(HostService.shared.setKeepAwake(on)) }
     func remove(reply: @escaping (String?) -> Void) { reply(HostService.shared.remove(.node)) }
 }

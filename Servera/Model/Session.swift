@@ -83,6 +83,13 @@ final class Session {
         workspaces = me.workspaces ?? []
         invitations = me.invitations ?? []
         baseDomain = me.baseDomain
+        // Published, from here or in a browser, or private again: what is opened and copied follows.
+        if installation.local != nil {
+            struct Named: Decodable, Sendable { let panelUrl: String }
+            if me.door == "none" { installation.publishedURL = nil } else if me.door != nil, let named: Named = try? await client.get("/settings/domains") {
+                installation.publishedURL = URL(string: named.panelUrl)
+            }
+        }
         door = me.door
         if workspace?.id != workspaceID { workspaceID = workspace?.id }
         struct People: Decodable, Sendable {

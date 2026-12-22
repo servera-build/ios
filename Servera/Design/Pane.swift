@@ -362,16 +362,24 @@ extension ActionRow where End == EmptyView {
 /// A pane with nothing in it yet: one line, and the first thing to do.
 struct EmptyRow<Action: View>: View {
     let text: String
+    /// What the first thing to do brings, where its name does not say it.
+    var note: String?
     @ViewBuilder var action: Action
 
-    init(_ text: String, @ViewBuilder action: () -> Action) {
+    init(_ text: String, note: String? = nil, @ViewBuilder action: () -> Action) {
         self.text = text
+        self.note = note
         self.action = action()
     }
 
     var body: some View {
         HStack(spacing: 16) {
-            Text(text).type(.body).foregroundStyle(.fgMuted).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text).type(.body)
+                if let note { Text(note).type(.caption).fixedSize(horizontal: false, vertical: true) }
+            }
+            .foregroundStyle(.fgMuted)
+            .frame(maxWidth: .infinity, alignment: .leading)
             action
         }
         .padding(.horizontal, 20)

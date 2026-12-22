@@ -51,11 +51,12 @@ struct PrivateAddress: View {
 /// The public addresses of an app: its domains, then the ports it has on the internet.
 private struct Addresses: View {
     enum Asked: Identifiable {
-        case domain, port, details(UUID), limit(ServiceDomain), proxy(ServiceDomain), back(ServiceDomain), remove(ServiceDomain), close(ServicePort)
+        case domain, port, publish(Publishing), details(UUID), limit(ServiceDomain), proxy(ServiceDomain), back(ServiceDomain), remove(ServiceDomain), close(ServicePort)
         var id: String {
             switch self {
             case .domain: "domain"
             case .port: "port"
+            case .publish: "publish"
             case .details(let id): "details-\(id)"
             case .limit(let d): "limit-\(d.id)"
             case .proxy(let d): "proxy-\(d.id)"
@@ -85,6 +86,11 @@ private struct Addresses: View {
                 switch asked {
                 case .domain: AddDomain()
                 case .port: AddPort()
+                case .publish(let publishing):
+                    PublishDialog(publishing) {
+                        await addresses.loadDomains()
+                        await settings.project.loadServices()
+                    }
                 case .details(let id): DomainDetails(id: id)
                 case .limit(let domain): RateLimitDialog(domain: domain)
                 case .proxy(let domain): ProxyQuestion(domain: domain)
@@ -115,6 +121,7 @@ private struct Addresses: View {
                 SettingRow(title, note: failure, tone: .danger) { WorkButton("Try Again", .secondary, .small) { await addresses.load() } }
             }
             if names.isEmpty, ports.isEmpty, failures.isEmpty { EmptyRow("Not reachable from the internet") }
+            if !names.isEmpty { PublishRow { asked = .publish($0) } }
             if settings.canEdit, failures.count < 2 {
                 Menu { choices } label: {
                     HStack(spacing: 16) {
@@ -183,13 +190,13 @@ private struct Addresses: View {
         var body: some View {
             let state = domain.condition, url = domain.isWildcard ? nil : settings.project.installation.url(domain.hostname, localHostname: domain.localHostname)
             let until = domain.dns?.certExpiresAt.map { ", certificate until \(Format.date($0))" } ?? ""
-            // A local one works, as its name says: grey would mean that nobody can tell.
+            // A local one works, as its name says, and the line under them all says for whom.
             AddressLine(name: domain.shown, dot: domain.state == "local" ? nil : Dot(state.tone, busy: state.busy, label: state.label + until),
                         state: domain.isOff || domain.state == "unchecked" ? state : nil, facts: domain.facts, open: url.map { url in { openURL(url) } }) {
                 if domain.isOff {
                     Button(domain.toMake && domain.records?.isEmpty == false ? "Set Up" : "Details") { ask(.details(domain.id)) }.buttonStyle(.pill(.secondary, .small))
                 }
-                RowMenu("\(domain.hostname): more") {
+                RowMenu("\(domain.shown): more") {
                     if let url { Button("Open") { openURL(url) } }
                     Button("Copy Address") { Clipboard.copy(settings.project.installation.address(domain.hostname, localHostname: domain.localHostname)) }
                     if domain.state == "live" || domain.state == "unchecked" { Button("DNS and Certificate…") { ask(.details(domain.id)) } }
@@ -229,7 +236,6 @@ private struct Addresses: View {
 /// One address: how it is, its name, what is unusual about it, and what can be done with it.
 private struct AddressLine<Trail: View>: View {
     let name: String
-    /// Without one its place stays, and the names stay in line.
     let dot: Dot?
     var state: (label: String, tone: Tone, busy: Bool)?
     let facts: String
@@ -245,7 +251,7 @@ private struct AddressLine<Trail: View>: View {
         let stacks = type.isAccessibilitySize && state != nil
         (stacks ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 16))) {
             HStack(spacing: 16) {
-                ZStack { dot }.frame(width: 20).help(dot?.label ?? "")
+                if let dot { dot.frame(width: 20).help(dot.label ?? "") }
                 VStack(alignment: .leading, spacing: 2) {
                     Group {
                         if let open {
@@ -265,7 +271,7 @@ private struct AddressLine<Trail: View>: View {
             }
             if !stacks { Spacer(minLength: 0) }
             if !under, !facts.isEmpty { Text(alone).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).fixedSize() }
-            HStack(spacing: 4) { trail }.padding(.leading, stacks ? 36 : 0)
+            HStack(spacing: 4) { trail }.padding(.leading, stacks && dot != nil ? 36 : 0)
         }
         .padding(.leading, 20)
         .padding(.trailing, 20)

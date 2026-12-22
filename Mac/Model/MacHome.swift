@@ -6,7 +6,7 @@ import ServiceManagement
 /// account and this app's pairing with it, and keeps the pairing at the ports it is at. The helper
 /// does the long part and outlives the app; this picks up wherever that stands.
 @MainActor @Observable
-final class MacHome {
+final class MacHome: MacStanding {
     static let shared = MacHome()
 
     /// Use This Mac was asked for, and the helper has not begun yet.
@@ -38,12 +38,17 @@ final class MacHome {
     /// The helper holds, or is making, a whole installation.
     var exists: Bool { status?.mode == .installation && status?.phase != HostStatus.Phase.none }
     var running: Bool { exists && status?.installed == true && status?.phase == .running }
+    var made: Bool { exists && status?.installed == true }
     var paired: Installation? { model?.installations.first { $0.local != nil } }
+    var connected: Bool { paired != nil }
+    /// The installation elsewhere this Mac is a server of, by its address. The helper keeps that until
+    /// it is removed here: a dashboard takes the server off its list and cannot reach this Mac.
+    var elsewhere: String? { status?.elsewhere }
 
     /// Setting up needs the person's OK in Login Items first.
     var needsApproval: Bool { asked && host.agent == .requiresApproval }
     /// The helper is deleting it.
-    var isRemoving: Bool { exists && status?.phase == .removing }
+    var isRemoving: Bool { status?.phase == .removing }
     var settingUp: Bool {
         guard failure == nil else { return false }
         if asked || connecting { return true }
@@ -156,6 +161,20 @@ final class MacHome {
         return nil
     }
 
+    /// Ends serving another installation, whatever that one still thinks: its VM goes, and this Mac is free.
+    func leaveElsewhere() async throws {
+        defer { poke() }
+        // One the app is signed in to is asked first: it keeps a server that still runs or holds
+        // something. One that does not answer, or lets this app do nothing, does not hold this Mac.
+        if let status = host.status, status.installationURL != nil, let id = status.nodeID,
+           let installation = model?.installations.first(where: { !$0.isDemo && $0.local == nil && status.serves($0) }) {
+            let servers = ServersModel.of(installation)
+            do { try await servers.client.delete("/nodes/\(id.uuidString)") } catch let error as APIError where error.status == 409 { throw error } catch {}
+            Task { await servers.load() }
+        }
+        try await host.leave(nil)
+    }
+
     /// Remove was asked for and the helper is still registered. Kept, for an app that is closed while
     /// the helper deletes: the next start finishes what is left.
     @ObservationIgnored private var removing: Bool {
@@ -187,7 +206,7 @@ final class MacHome {
     }
 
     private func pause() async {
-        let quick = settingUp || needsApproval || (exists && [.starting, .stopping, .removing].contains(status?.phase ?? .none))
+        let quick = settingUp || needsApproval || isRemoving || (exists && [.starting, .stopping].contains(status?.phase ?? .none))
         // A Mac that runs none has nothing to follow until it is asked to.
         let idle = !quick && !exists && paired == nil && !asked
         if poked {
@@ -236,16 +255,18 @@ final class MacHome {
             try? await Task.sleep(for: .seconds(1))
             return register()
         }
-        if status.mode == .node, status.phase != .none {
-            let other = status.installationURL.flatMap { URL(string: $0)?.host() } ?? "another installation"
-            return stop("This Mac is already a server of \(other). Remove it there first, on the Servers page.")
+        // The entrance says so, with the way out of it.
+        if status.elsewhere != nil {
+            asked = false
+            account = nil
+            return
         }
         if status.mode == .installation, status.installed || status.phase == .installing {
             asked = false
             return
         }
-        var setup = HostInstall(nodeName: HostClient.defaultNodeName, cpus: max(2, HostClient.cores / 2),
-                                memoryGB: min(16, max(4, HostClient.memoryGB / 4)), diskGB: 100, keepAwake: true)
+        let share = HostClient.share
+        var setup = HostInstall(nodeName: HostClient.defaultNodeName, cpus: share.cpus, memoryGB: share.memoryGB, diskGB: share.diskGB, keepAwake: true)
         #if DEBUG
         setup.dev = MacDebug.install
         #endif

@@ -29,7 +29,7 @@ extension HostService {
         return (try? JSONDecoder().decode(Mark.self, from: data)) ?? Mark(installed: true)
     }
 
-    private func writeMark() -> Bool {
+    func writeMark() -> Bool {
         let st = currentStatus()
         let mark = Mark(nodeName: st.nodeName, cpus: st.cpus, memoryGB: st.memoryGB, diskGB: st.diskGB,
                         panelPort: st.panelPort, appsPort: st.appsPort, installed: st.installed)

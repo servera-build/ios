@@ -423,7 +423,7 @@ extension DomainSummary {
     var word: Word? {
         switch dns?.state {
         case "live", "local", "unchecked", nil: nil
-        case "ready": Word("Waiting for certificate", .warning, busy: true)
+        case "ready": Word(dns?.provider == "Cloudflare" ? "Waiting for Cloudflare" : "Waiting for certificate", .warning, busy: true)
         case "proxied": Word("Behind Cloudflare proxy", .warning)
         case "elsewhere": Word(dns?.provider.flatMap { $0.isEmpty ? nil : "Points to \($0)" } ?? "Points elsewhere", .warning)
         case "missing": Word("No DNS record", .warning)

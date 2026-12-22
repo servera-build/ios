@@ -318,6 +318,6 @@ extension Installation {
     func has(_ url: URL) -> Bool {
         func port(_ url: URL) -> Int { url.port ?? (url.scheme?.lowercased() == "http" ? 80 : 443) }
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), let host = url.host()?.lowercased() else { return false }
-        return [server, dashboardURL, local?.publicURL].compactMap { $0 }.contains { $0.host()?.lowercased() == host && port($0) == port(url) }
+        return [server, dashboardURL, ownDashboardURL, local?.publicURL].compactMap { $0 }.contains { $0.host()?.lowercased() == host && port($0) == port(url) }
     }
 }

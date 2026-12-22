@@ -12,6 +12,7 @@ struct ThisMac: View {
     @State private var host = HostClient.shared
     @State private var setting = false
     @State private var removing = false
+    @State private var sizing = false
 
     var body: some View {
         let status = host.status
@@ -25,13 +26,17 @@ struct ThisMac: View {
                         }
                     }
                 } else if let status, status.mode != .installation, status.phase != .none, status.serves(model.installation) {
-                    Pane { line(status) }
+                    Pane { if left(status, ServersModel.of(model.installation)) { goneLine(status) } else { line(status) } }
                 }
             }
         }
         .dialog(isPresented: $setting, size: .large) {
             DialogFrame("Use This Mac") { ThisMacForm(servers: .of(model.installation)) } footer: {}
         }
+        .dialog(isPresented: $sizing, size: .large) {
+            if let now = status?.size { MacShareForm(now: now, runs: status?.phase == .running) }
+        }
+        .onChange(of: status?.sizeProblem) { _, why in if let why { toasts.fail(HostError(message: why)) } }
         .confirm("Stop Serving From This Mac?", isPresented: $removing, text: "Its VM and everything in it is deleted, and it leaves this Servera.", action: "Remove") {
             try await host.leave(ServersModel.of(model.installation))
         }
@@ -41,6 +46,15 @@ struct ThisMac: View {
                 let moving = [.creating, .starting, .joining, .stopping, .removing].contains(host.status?.phase ?? .none)
                 try? await Task.sleep(for: .seconds(moving ? 1 : 5))
             }
+        }
+    }
+
+    private func goneLine(_ status: HostStatus) -> some View {
+        let failed = status.phase == .failed
+        return Row("This Mac", lead: Dot(failed ? .danger : .neutral),
+                   note: failed ? "Not a server here any more, but still on this Mac: \(status.detail)" : "Not a server here any more. What it ran is still on this Mac.",
+                   tone: failed ? .danger : nil) {
+            Button("Remove…") { removing = true }.buttonStyle(.pill(.secondary, .small))
         }
     }
 
@@ -77,6 +91,7 @@ struct ThisMac: View {
                     }
                 })
             }
+            if status.joined, status.size != nil { Button("What It May Use…") { sizing = true } }
             if status.phase == .running { Button("Stop") { Task { do { try await run(false) } catch { toasts.fail(error) } } } }
             Divider()
             Button("Remove…", role: .destructive) { removing = true }
@@ -89,19 +104,23 @@ struct ThisMac: View {
     }
 }
 
+/// It was taken off the installation's list, there or on another device, and is still set up here.
+@MainActor
+private func left(_ status: HostStatus, _ servers: ServersModel) -> Bool {
+    guard let list = servers.list, let id = status.nodeID, [.running, .stopped].contains(status.phase) || (status.phase == .failed && status.joined) else { return false }
+    return !list.contains { $0.id == id }
+}
+
 /// What the VM may take of this Mac, and the one button; or why this Mac cannot be a server here.
 struct ThisMacForm: View {
     let servers: ServersModel
     @Environment(\.dismiss) private var dismiss
     @State private var host = HostClient.shared
     @State private var name = HostClient.defaultNodeName
-    @State private var cpus = max(2, HostClient.cores / 2)
-    @State private var memory = 0
-    @State private var disk = 100
+    @State private var size = HostClient.share
     @State private var keepAwake = true
     @State private var removing = false
 
-    private static let memories = [2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256].filter { $0 <= max(2, HostClient.memoryGB - 4) }
     private var valid: Bool { !name.isEmpty && name.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") } }
 
     var body: some View {
@@ -115,6 +134,10 @@ struct ThisMacForm: View {
                 taken("This Mac is a server of \(URL(string: status.installationURL ?? "")?.host() ?? "another Servera").") {
                     Button("Remove…") { removing = true }.dialogButton()
                 }
+            } else if let status = host.status, left(status, servers) {
+                taken("This Mac was a server here before. Remove what is left of it first.") {
+                    Button("Remove…") { removing = true }.dialogButton()
+                }
             } else if let status = host.status, ![.none, .failed].contains(status.phase) || status.joined {
                 taken("This Mac is a server already.") {}
             } else {
@@ -125,7 +148,6 @@ struct ThisMacForm: View {
             try await host.leave(nil)
         }
         .task {
-            memory = Self.memories.last { $0 <= max(4, HostClient.memoryGB / 4) && $0 <= 16 } ?? Self.memories[0]
             await host.refresh()
         }
     }
@@ -145,17 +167,7 @@ struct ThisMacForm: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 20) {
             FormField("Name", error: valid || name.isEmpty ? nil : Self.form, wants: valid ? nil : name.isEmpty ? "Enter a name" : Self.form) { Field("Name", text: $name, wrong: !valid && !name.isEmpty) }
-            FieldRow {
-                FormField("CPU") {
-                    PickerButton("CPU", selection: $cpus, options: (1...max(2, HostClient.cores)).map { ($0, "\($0) vCPU") }, asField: true)
-                }
-                FormField("Memory") {
-                    PickerButton("Memory", selection: $memory, options: Self.memories.map { ($0, "\($0) GB") }, asField: true)
-                }
-                FormField("Disk", hint: "Taken as it fills") {
-                    PickerButton("Disk", selection: $disk, options: [50, 100, 200, 500, 1000].map { ($0, $0 >= 1000 ? "1 TB" : "\($0) GB") }, asField: true)
-                }
-            }
+            MacShare(size: $size)
             HStack {
                 Text("Keep this Mac awake").type(.body, .medium).foregroundStyle(.fg)
                 Spacer()
@@ -201,7 +213,7 @@ struct ThisMacForm: View {
             node.command += " --version v" + v.current.trimmingPrefix("v")
         }
         let setup = HostSetup(installationURL: servers.installation.server.absoluteString, nodeID: node.id, nodeName: node.name, joinCommand: node.command,
-                              cpus: cpus, memoryGB: memory, diskGB: disk, keepAwake: keepAwake)
+                              cpus: size.cpus, memoryGB: size.memoryGB, diskGB: size.diskGB, keepAwake: keepAwake)
         if let error = await host.setUp(setup) { throw APIError(status: 0, message: error) }
         await host.refresh()
         await servers.load()
@@ -209,7 +221,62 @@ struct ThisMacForm: View {
     }
 }
 
-private extension HostStatus {
+/// How much of this Mac its server may use. `now` is what one that is made has: its disk only grows.
+struct MacShare: View {
+    @Binding var size: HostSize
+    var now: HostSize?
+
+    var body: some View {
+        FieldRow {
+            FormField("CPU") {
+                PickerButton("CPU", selection: $size.cpus, options: Self.steps(Array(1...max(2, HostClient.cores)), size.cpus).map { ($0, "\($0) vCPU") }, asField: true)
+            }
+            FormField("Memory") {
+                PickerButton("Memory", selection: $size.memoryGB, options: Self.memories(size.memoryGB, of: HostClient.memoryGB).map { ($0, "\($0) GB") }, asField: true)
+            }
+            FormField("Disk", hint: now == nil ? "Taken as it fills" : "It can only grow") {
+                PickerButton("Disk", selection: $size.diskGB, options: Self.disks(size.diskGB, from: now?.diskGB).map { ($0, $0 >= 1000 ? "\($0 / 1000) TB" : "\($0) GB") }, asField: true)
+            }
+        }
+    }
+
+    /// The usual steps, and what is chosen whether it is one or not.
+    nonisolated static func steps(_ usual: [Int], _ chosen: Int) -> [Int] { Set(usual + [chosen]).sorted() }
+    nonisolated static func memories(_ chosen: Int, of mac: Int) -> [Int] {
+        steps([2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256].filter { $0 <= max(2, mac - 4) }, chosen)
+    }
+    nonisolated static func disks(_ chosen: Int, from now: Int?) -> [Int] { steps([50, 100, 200, 500, 1000, 2000].filter { $0 >= now ?? 0 }, chosen) }
+}
+
+/// Changes what the server on this Mac may use.
+struct MacShareForm: View {
+    let now: HostSize
+    let runs: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var size: HostSize
+
+    init(now: HostSize, runs: Bool) {
+        (self.now, self.runs) = (now, runs)
+        _size = State(initialValue: now)
+    }
+
+    var body: some View {
+        DialogFrame("What It May Use", text: runs ? "It restarts, and its services are down for a minute." : nil) {
+            MacShare(size: $size, now: now)
+        } footer: {
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
+            WorkButton(runs ? "Change and Restart" : "Change", .primary) {
+                if let error = await HostClient.shared.resize(size) { throw HostError(message: error) }
+                await HostClient.shared.refresh()
+                dismiss()
+            }
+            .disabled(size == now)
+            .keyboardShortcut(.defaultAction)
+        }
+    }
+}
+
+extension HostStatus {
     /// It is a server of this installation, not of another.
     func serves(_ installation: Installation) -> Bool {
         guard let installationURL else { return true }
@@ -217,7 +284,7 @@ private extension HostStatus {
     }
 }
 
-private extension HostClient {
+extension HostClient {
     /// The server leaves the installation first: one that still runs services or holds volumes cannot,
     /// and then its VM stays too.
     func leave(_ servers: ServersModel?) async throws {

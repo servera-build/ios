@@ -19,6 +19,7 @@ struct WelcomeView: View {
     @State private var form = MacDoor()
     @State private var size = CGSize.zero
     @State private var pasteFailed = false
+    @State private var freeing = false
     /// How tall the page in the hollow is, and how tall it is with nothing wrong on it.
     @State private var tall: CGFloat = 0
     @State private var calm: CGFloat = 0
@@ -38,19 +39,8 @@ struct WelcomeView: View {
         if let staged = run.staged { return staged.page }
         #endif
         if stage == .signIn { return form.page(.signIn) }
-        if home.isRemoving { return .removing }
-        if home.needsApproval { return .approve }
-        if home.settingUp, !home.dismissed { return .settingUp }
-        if home.stopped, !home.dismissed { return .stopped }
-        // Made but not connected: the app was closed before the account, or signed out.
-        if home.exists, home.status?.installed == true, home.paired == nil {
-            if stage == .thisMac || (home.needsOwner == true && !home.dismissed) {
-                guard home.running, let needsOwner = home.needsOwner else { return .waiting }
-                return needsOwner ? .account : form.page(.accountOnThisMac)
-            }
-            return .choose
-        }
-        return stage == .thisMac ? .account : .choose
+        let page = MacFirstRun.Page.of(home, asked: stage == .thisMac, watched: run.watching)
+        return page == .accountOnThisMac ? form.page(page) : page
     }
 
     var body: some View {
@@ -81,6 +71,10 @@ struct WelcomeView: View {
         }
         .modifier(ToastLayer())
         .environment(toasts)
+        // Here, not on its page: that one gives way to "Removing" while this still works.
+        .confirm("Stop serving \(elsewhere)?", isPresented: $freeing,
+                 text: "What it runs on this Mac stops, and the data here is deleted. This cannot be undone.",
+                 action: "Remove", typing: "This Mac") { try await home.leaveElsewhere() }
         .dialog(isPresented: $pasteFailed, size: .small) {
             DialogFrame("No link to paste", text: "Copy the link under the code your dashboard shows, then paste it here.") {
                 EmptyView()
@@ -100,8 +94,6 @@ struct WelcomeView: View {
         case .settingUp: run.watch(home, done: landed)
         case .stopped: run.stopped(home)
         case .choose:
-            // Set up while it was watched: `watch` takes it from here.
-            if old == .settingUp, home.paired != nil { return }
             run.unwatch()
             run.stage.enter(.welcome)
         default:
@@ -134,6 +126,7 @@ struct WelcomeView: View {
                     case .account: account(plan)
                     case .approve: approve(plan)
                     case .waiting: waiting(plan)
+                    case .taken: taken(plan)
                     case .removing:
                         VStack(spacing: 24) {
                             StageTitle("Removing Servera", size: plan.title).rise(0)
@@ -234,7 +227,13 @@ struct WelcomeView: View {
             stage = .thisMac
             home.setUp(email: email, password: password)
         } foot: {
-            BackWord { leave() }
+            VStack(spacing: 14) {
+                if !home.running {
+                    let share = HostClient.share
+                    Text("It may use \(share.cpus) cores and \(share.memoryGB) GB of memory. Settings changes that.").type(.body).foregroundStyle(.fgMuted)
+                }
+                BackWord { leave() }
+            }
         }
         .onAppear { if form.email.isEmpty { form.email = home.email } }
     }
@@ -250,6 +249,31 @@ struct WelcomeView: View {
                 .rise(2)
             BackWord { leave() }.padding(.top, 14).rise(3)
         }
+    }
+
+    /// It serves another installation, or did: one that was only taken off that one's list is still here.
+    private func taken(_ plan: MacStagePlan) -> some View {
+        VStack(spacing: 0) {
+            StageTitle("This Mac is in use", size: plan.title).fixedSize().accessibilityAddTraits(.isHeader).rise(0)
+            Text("It is a server of \(elsewhere).").type(.subtitle).foregroundStyle(.fgMuted).multilineTextAlignment(.center).padding(.top, 10).rise(1)
+            // A try that failed says why.
+            if home.status?.phase == .failed, let why = home.status?.detail, !why.isEmpty {
+                Text(why).type(.lead).foregroundStyle(.danger).multilineTextAlignment(.center).textSelection(.enabled).padding(.top, 10)
+            }
+            Button("Remove It…") { freeing = true }
+                .buttonStyle(.pill(.primary, .tall))
+                .keyboardShortcut(.defaultAction)
+                .padding(.top, 28)
+                .rise(2)
+            BackWord { leave() }.padding(.top, 14).rise(3)
+        }
+    }
+
+    private var elsewhere: String {
+        #if DEBUG
+        if let staged = run.staged { return staged.reason }
+        #endif
+        return home.elsewhere ?? "another Servera"
     }
 
     /// This Mac's Servera is on its way, or stands still, before its account can be made or signed in to.

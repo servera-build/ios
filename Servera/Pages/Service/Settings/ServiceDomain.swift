@@ -68,8 +68,8 @@ struct ServiceDomain: Decodable, Sendable, Identifiable {
     var condition: (label: String, tone: Tone, busy: Bool) {
         switch state {
         case "live": ("Live", .success, false)
-        case "local": ("Local", .neutral, false)
-        case "ready": ("Waiting for certificate", .warning, true)
+        case "local": ("On this computer only", .neutral, false)
+        case "ready": (dns?.provider == "Cloudflare" ? "Waiting for Cloudflare" : "Waiting for certificate", .warning, true)
         case "proxied": ("Behind Cloudflare proxy", .warning, false)
         case "elsewhere": (dns?.provider.map { "Points to \($0)" } ?? "Points elsewhere", .warning, false)
         case "missing": ("No DNS record", .warning, false)

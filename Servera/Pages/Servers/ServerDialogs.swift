@@ -172,7 +172,7 @@ struct ServerRemove: View {
         } else if services + volumes > 0 {
             inUse(services, volumes)
         } else {
-            QuestionFrame("Remove \(node.name)?", text: node.joining ? "Its join command stops working." : "It leaves this Servera. \(contents?.lost ?? "To have it back, add it again.")",
+            QuestionFrame("Remove \(node.name)?", text: node.joining ? "Its join command stops working." : "It leaves this Servera\(here ? ", and what it ran is deleted from this Mac" : ""). \(contents?.lost ?? "To have it back, add it again.")",
                           action: "Remove", ready: node.joining || contents != nil) {
                 try await servers.remove(node) {
                     dismiss()
@@ -180,6 +180,15 @@ struct ServerRemove: View {
                 }
             }
         }
+    }
+
+    /// It is this Mac: its Linux goes with it.
+    private var here: Bool {
+        #if os(macOS)
+        HostClient.shared.status?.nodeID == node.id
+        #else
+        false
+        #endif
     }
 
     private func inUse(_ services: Int, _ volumes: Int) -> some View {
@@ -334,7 +343,7 @@ struct AddServerDialog: View {
         if session.door == "cloudflare" || servers.list?.contains(where: { $0.tunnel == true }) == true {
             return "This Servera is reached through a Cloudflare Tunnel, and runs on one server for now."
         }
-        return session.isPrivate ? "This Servera is private, on this computer only. Other servers can join once it is published." : nil
+        return session.isPrivate ? "This Servera is private, on this computer only. Other servers cannot join it." : nil
     }
 
     var body: some View {

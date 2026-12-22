@@ -109,6 +109,11 @@ the main repository). A Mac is either this or a server of another installation, 
   installer run inside with `--private`, the dashboard answering. Each step looks whether it is done
   before doing it, so a helper that was killed goes on when launchd starts it again.
   `Host/HostDownload.swift` downloads with ranges and continues a part file.
+- Removing the server on the installation's dashboard does not reach this Mac: the helper keeps the VM
+  and the installation's address. Whoever then wants another Servera here gets out of it in the app:
+  **Use This Mac** in the entrance says whose server it is and removes it (typed, since its data goes),
+  the page of servers shows it as "Not a server here any more", and removing this Mac on that page
+  deletes the VM as well.
 - A mark beside the VM's disk says that it holds an installation. Only **Remove** deletes such a VM;
   losing `state.json` does not.
 - The dashboard and the apps are forwarded to two free ports of the Mac's loopback, from 4081 and
@@ -117,9 +122,20 @@ the main repository). A Mac is either this or a server of another installation, 
   the setup token, pairs the Mac and keeps the recovery keys in the Keychain.
   `Mac/Entrance/` holds the screens until then ([design.md](design.md#the-entrance));
   `Mac/Screens/MacHomeGate.swift` stands in the window's place while the installation is stopped, and
-  Settings → This Mac (`Servera/Pages/Settings/ThisMacPane.swift`) shows what the VM may use, keeps
-  the Mac awake, stops the installation and removes it.
-- `Installation.local` marks this installation in the app: its addresses open under `.localhost`.
+  Settings → This Mac (`Servera/Pages/Settings/ThisMacPane.swift`) shows and changes what the VM may
+  use, keeps the Mac awake, stops the installation and removes it.
+- Setting up asks nothing about size: the VM gets half the cores, a quarter of the memory (4 to 16 GB)
+  and a disk of 100 GB that is taken as it fills (`HostClient.share`). A change stops the VM, writes
+  the new size with `limactl edit` and starts it again; the disk only grows. A change Lima refuses is
+  said on the page (`HostStatus.sizeProblem`), and the VM runs on as before.
+- `Installation.local` marks this installation in the app: its addresses open under `.localhost`, and
+  the app shows those, never the names it would have outside.
+- **Publish…** (Settings → Domains, and the Networking of a service) opens it to everyone through a
+  Cloudflare Tunnel in the person's own account (ADR 0113 in the main repository): the token, the
+  free `servera.run` name or a domain with what opens at it, then the wait until it answers
+  (`Servera/Pages/Settings/Domains/PublishDialog.swift`). **Stop Publishing…** is the way back. The app
+  goes on talking to this Mac's own address and needs no internet for it; only what it opens in a
+  browser or copies leads to the public one (`Installation.publishedURL`, read with `GET /me`).
 
 ### Trying it without touching the real helper
 

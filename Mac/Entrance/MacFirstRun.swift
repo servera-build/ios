@@ -35,9 +35,11 @@ enum MacSetupStep: Int, CaseIterable, Comparable {
 @MainActor
 @Observable
 final class MacFirstRun {
-    enum Page: Equatable { case choose, signIn, code, recovery, lockedOut, account, accountOnThisMac, waiting, approve, settingUp, stopped, removing }
+    enum Page: Equatable { case choose, signIn, code, recovery, lockedOut, account, accountOnThisMac, waiting, taken, approve, settingUp, stopped, removing }
 
     let stage = MacStage()
+    /// Setting up is in view, until the person is let in (`watch`).
+    var watching: Bool { following != nil }
     /// The entrance is over the window, and the window's own page is under it.
     private(set) var shows = false
     private(set) var through = false
@@ -49,7 +51,7 @@ final class MacFirstRun {
     enum MarkPlace { case peak, bar }
     private(set) var mark: MarkPlace?
     private(set) var drop: MacFirstDrop?
-    /// The name this Mac's Servera has outside.
+    /// Where this Mac's Servera opens in a browser: here, until it is published.
     private(set) var address: String?
     #if DEBUG
     /// The page a picture is taken of, and what it says (-macSetup).
@@ -68,7 +70,7 @@ final class MacFirstRun {
     private var workspace: UUID?
 
     @ObservationIgnored private var shownAt = 0.0
-    @ObservationIgnored private var following: Task<Void, Never>?
+    private var following: Task<Void, Never>?
     @ObservationIgnored private var landing: Task<Void, Never>?
 
     /// The installation in view changed: in, or back out.
@@ -160,7 +162,7 @@ final class MacFirstRun {
     /// This Mac is a server: the mark is whole, says so, and steps to its place in the bar while the
     /// window's page comes up under it. The empty mould stays for the first folder.
     func land(_ installation: Installation) {
-        address = installation.local?.publicURL.host().flatMap { $0 == "localhost" || $0.hasPrefix("127.") ? nil : $0 }
+        address = installation.dashboardURL.place
         stage.enter(.ready)
         AccessibilityNotification.Announcement("This Mac is a server.").post()
         let slow = stage.reduced ? 0.0 : 1.0
@@ -205,6 +207,43 @@ final class MacFirstRun {
     }
 }
 
+/// What decides the page: where this Mac stands (MacHome).
+@MainActor
+protocol MacStanding {
+    var isRemoving: Bool { get }
+    var needsApproval: Bool { get }
+    var elsewhere: String? { get }
+    var settingUp: Bool { get }
+    var stopped: Bool { get }
+    var dismissed: Bool { get }
+    /// It is whole on this Mac.
+    var made: Bool { get }
+    var running: Bool { get }
+    var needsOwner: Bool? { get }
+    /// This app is signed in to it.
+    var connected: Bool { get }
+}
+
+extension MacFirstRun.Page {
+    /// The page over this Mac's own state. `asked`: the person chose Use This Mac.
+    @MainActor static func of(_ home: some MacStanding, asked: Bool, watched: Bool) -> Self {
+        if home.isRemoving { return .removing }
+        if home.needsApproval { return .approve }
+        if asked, home.elsewhere != nil { return .taken }
+        if home.settingUp, !home.dismissed { return .settingUp }
+        // Done, a moment before the mark is whole: the picture ends first, and lets the person in.
+        if home.connected, watched { return .settingUp }
+        if home.stopped, !home.dismissed { return .stopped }
+        // Made but not connected: the app was closed before the account, or signed out.
+        if home.made, !home.connected {
+            guard asked || (home.needsOwner == true && !home.dismissed) else { return .choose }
+            guard home.running, let needsOwner = home.needsOwner else { return .waiting }
+            return needsOwner ? .account : .accountOnThisMac
+        }
+        return asked && !home.connected ? .account : .choose
+    }
+}
+
 #if DEBUG
 /// `-macSetup "step,percent"`: the entrance in any state, without the helper, for pictures and films
 /// (docs/design.md, "Launch arguments"). `play` walks from the welcome to the first folder by itself.
@@ -232,7 +271,7 @@ extension MacFirstRun {
             began = Date.now.addingTimeInterval(-seconds)
             if at > .download { for s in MacSetupStep.allCases where s > .download && s <= at { stage.begin(s) } }
         }
-        address = "k7f3q.servera.run"
+        address = "k7f3q.servera.run.localhost:4080"
         switch what {
         case "account": words(.account)
         case "signin": words(.signIn)
@@ -244,6 +283,7 @@ extension MacFirstRun {
         case "starting": words(.waiting)
         case "off": words(.waiting, .form, "Linux did not start: the disk is full.")
         case "removing": words(.removing)
+        case "taken": words(.taken, .form, "servera.example.com")
         case "download":
             making(.download)
             part = (number ?? 42) / 100
