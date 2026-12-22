@@ -142,6 +142,12 @@ struct DeploymentPage: View {
         }
     }
 
+    /// It is what the service has now: the one that serves, or the last there was.
+    private func isNewest(_ d: Deployment) -> Bool {
+        guard let now = item.deployment else { return false }
+        return [.active, .crashed].contains(now.status) ? [.active, .crashed].contains(d.status) : now.id == d.id
+    }
+
     /// The one thing to do next, by how it is; everything else waits in the menu.
     private enum Next { case cancel, open(URL), putBack, again }
     private func next(_ d: Deployment) -> Next? {
@@ -149,7 +155,7 @@ struct DeploymentPage: View {
         if d.status == .active { return item.domains?.primary?.url(project.installation).map { .open($0) } }
         // What failed has its buttons beside the reason.
         if d.problem != nil { return nil }
-        return d.isPast ? .putBack : .again
+        return d.isPast(newest: isNewest(d)) ? .putBack : .again
     }
 
     @ViewBuilder
@@ -165,7 +171,7 @@ struct DeploymentPage: View {
             .buttonStyle(.pill())
         case .cancel where session.canDeploy: WorkButton("Cancel") { try await act(.cancel, d) }
         case .putBack where session.canDeploy: WorkButton("Put This One Back") { try await act(.putBack, d) }
-        case .again where session.canDeploy: WorkButton(d.againLabel) { try await act(.redeploy, d) }
+        case .again where session.canDeploy: WorkButton(d.againLabel(newest: isNewest(d))) { try await act(.redeploy, d) }
         default: EmptyView()
         }
     }
@@ -183,14 +189,13 @@ struct DeploymentPage: View {
 
     @ViewBuilder
     private func items(_ d: Deployment) -> some View {
-        let live = item.deployment.map { [.active, .crashed].contains($0.status) } ?? false
         let beside: DeployAct? = switch next(d) {
         case .cancel: .cancel
         case .putBack: .putBack
         case .again: .redeploy
         default: nil
         }
-        DeploymentItems(project: project, item: item, deployment: d, newest: live ? [.active, .crashed].contains(d.status) : item.deployment?.id == d.id,
+        DeploymentItems(project: project, item: item, deployment: d, newest: isNewest(d),
                         today: today, beside: beside, began: began)
         Divider()
         Button("Search Log") { searching = true }.disabled(stream.lines.isEmpty)

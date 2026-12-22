@@ -99,7 +99,11 @@ struct DeploymentsPage: View {
 
     /// On the screen at once, before the list is read again.
     private func begin(_ started: Deployment) {
-        if let list, !list.contains(where: { $0.id == started.id }) { self.list = [started] + list }
+        guard let list, !list.contains(where: { $0.id == started.id }) else { return }
+        var started = started
+        // The same code again: its title does not turn from a commit into "Redeployed" a moment later.
+        if started.changes == nil, ["redeploy", "rollback"].contains(started.trigger) { started.changes = DeploymentChanges(code: false, settings: [], variables: nil) }
+        self.list = [started] + list
     }
 
     private func keep(_ more: [Deployment]) {

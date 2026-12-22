@@ -66,9 +66,10 @@ extension Route {
 }
 
 extension Deployment {
-    /// Served once and does not any more: it can be put back.
-    var isPast: Bool { ![.active, .crashed].contains(status) && !inProgress && wasLive && !wasStopped }
-    var againLabel: String { wasStopped ? "Start" : "Redeploy" }
+    /// Served once and does not any more: it can be put back. One that a person stopped is started
+    /// again, unless a newer one took its place since.
+    func isPast(newest: Bool) -> Bool { ![.active, .crashed].contains(status) && !inProgress && wasLive && !(wasStopped && newest) }
+    func againLabel(newest: Bool) -> String { wasStopped && newest ? "Start" : "Redeploy" }
 }
 
 /// The way to what mends a failed deployment: a place, or the one press that does it.
@@ -109,14 +110,14 @@ struct DeploymentItems: View {
 
     var body: some View {
         let d = deployment, live = [.active, .crashed].contains(d.status), type = item.config?.source?.type ?? ""
-        let same = d.sameSettings(today) ?? true
+        let same = d.sameSettings(today) ?? true, past = d.isPast(newest: newest), again = d.againLabel(newest: newest)
         if session.canDeploy {
             if d.inProgress {
                 if beside != .cancel { button("Cancel", .cancel) }
             } else {
-                if d.isPast, beside != .putBack { button("Put This One Back", .putBack, hint: same ? nil : "With the settings it had") }
-                if !(d.isPast && same), beside != .redeploy { button(d.againLabel, .redeploy, hint: same ? nil : "With the settings of today") }
-                if !d.isPast, !same { button("\(d.againLabel) as It Was", .putBack, hint: "With the settings it had") }
+                if past, beside != .putBack { button("Put This One Back", .putBack, hint: same ? nil : "With the settings it had") }
+                if !(past && same), beside != .redeploy { button(again, .redeploy, hint: same ? nil : "With the settings of today") }
+                if !past, !same { button("\(again) as It Was", .putBack, hint: "With the settings it had") }
                 if newest, !type.isEmpty, type != "code" { button(type == "image" ? "Deploy Latest Image" : "Deploy Latest Commit", .latest) }
             }
         }

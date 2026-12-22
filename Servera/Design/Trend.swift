@@ -50,8 +50,11 @@ struct Trend: View {
                         Rectangle().fill(.borderStrong).frame(height: 1).offset(y: place.y(limit))
                     }
                     TrendLine(lines: lines, place: place, closed: false).stroke(.fg, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                    ForEach(lines.filter { $0.count == 1 }.flatMap(\.self), id: \.date) { alone in
-                        Circle().fill(.fg).frame(width: 4, height: 4).position(x: place.x(alone.date), y: place.y(alone.value))
+                    // The first reading of all is the figure itself: a dot of it says nothing.
+                    if all.count > 1 {
+                        ForEach(lines.filter { $0.count == 1 }.flatMap(\.self), id: \.date) { alone in
+                            Circle().fill(.fg).frame(width: 4, height: 4).position(x: min(max(place.x(alone.date), 3), box.size.width - 3), y: place.y(alone.value))
+                        }
                     }
                     if let hover { Rectangle().fill(.fgSubtle).frame(width: 1).offset(x: place.x(hover.date)) }
                 }
