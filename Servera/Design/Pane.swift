@@ -265,8 +265,9 @@ struct ActionRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                if let icon { Icon(icon) }
+            HStack(spacing: 16) {
+                // As wide as the marks of the rows over it, so that its words stand under their names.
+                if let icon { Icon(icon).frame(width: 20) }
                 Text(title).type(.body, .medium)
                 Spacer(minLength: 0)
             }

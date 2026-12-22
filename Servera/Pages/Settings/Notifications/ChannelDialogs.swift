@@ -24,7 +24,7 @@ struct AddChannelDialog: View {
                     .padding(.bottom, -8)
                 }
             case .server:
-                EmailServerForm(smtp: settings.smtp, title: "Set up the email server", text: "Servera needs one to send emails.", action: "Test and Continue", back: back) {
+                EmailServerForm(smtp: settings.smtp, title: "Set up the email server", text: "Servera needs one to send emails.", back: back) {
                     await reload()
                     step = .kind(.email)
                 }
@@ -73,7 +73,7 @@ struct EditChannelDialog: View {
     }
 
     var body: some View {
-        let title = "Edit \(channel.name)"
+        let title = "Edit channel"
         let back = ("Cancel", { dismiss() })
         switch ChannelKind(rawValue: channel.kind) ?? .webhook {
         case .telegram: TelegramForm(title: title, bot: bot, channel: channel, settings: settings, back: back, saved: done)
@@ -104,7 +104,8 @@ struct ChannelForm<Fields: View>: View {
     let saved: (SetChannel, String?) -> Void
     @ViewBuilder var fields: Fields
     @Environment(Session.self) private var session
-    @State private var name: String
+    /// As it was typed; until then it follows where the channel goes.
+    @State private var name: String?
     @State private var scope: ChannelScope
     @State private var tried = Tried()
     private let was: ChannelScope?
@@ -121,12 +122,18 @@ struct ChannelForm<Fields: View>: View {
         self.saved = saved
         self.fields = fields()
         was = channel.map { ChannelScope($0.events, in: settings) }
-        _name = State(initialValue: channel?.name ?? "")
         _scope = State(initialValue: was ?? .problems)
     }
 
     private var others: [SetChannel] { settings.channels.filter { $0.id != channel?.id } }
-    private var fallback: String { channel?.name ?? kind.name(for: target, taken: others.map(\.name)) }
+    private var fallback: String {
+        let taken = others.map(\.name)
+        guard let channel else { return kind.name(for: target, taken: taken) }
+        // One that is called after where it went is called after where it goes now; a name it was given stays.
+        let went = ChannelTarget(url: channel.target, chatName: channel.chatName, email: channel.target)
+        guard !target.fields.isEmpty, channel.name == kind.name(for: went, taken: []) else { return channel.name }
+        return kind.name(for: went.with(target), taken: taken)
+    }
     /// A webhook's address says nothing about its channel: a second one is told apart by its name.
     private var asksName: Bool { channel != nil || ((kind == .slack || kind == .discord) && others.contains { $0.kind == kind.rawValue }) }
     /// Only what reaches somewhere is worth a test: a new name saves at once.
@@ -134,7 +141,7 @@ struct ChannelForm<Fields: View>: View {
 
     private var changes: [String: JSONValue] {
         var out = target.fields
-        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let called = typed.isEmpty ? fallback : typed
         if called != channel?.name { out["name"] = .string(called) }
         if scope != was, scope != .some { out["events"] = .array(scope.events(in: settings).map(JSONValue.string)) }
@@ -150,7 +157,9 @@ struct ChannelForm<Fields: View>: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("What it gets").type(.body, .medium).foregroundStyle(.fg)
                     Segmented("What it gets", selection: $scope, options: [(.problems, "Problems"), (.all, "Everything"), (.servers, "Servers Only")])
-                    Text(gets).type(.caption).foregroundStyle(.fgSubtle)
+                    if scope == .some {
+                        Text("\(Format.plural(channel?.events.count ?? 0, "event")), chosen through the API").type(.caption).foregroundStyle(.fgSubtle)
+                    }
                 }
                 tried.note
             }
@@ -167,16 +176,7 @@ struct ChannelForm<Fields: View>: View {
     }
 
     private var nameField: some View {
-        FormField("Name") { Field("Name", text: $name, prompt: fallback) }
-    }
-
-    private var gets: String {
-        switch scope {
-        case .problems: "What fails, and when it works again"
-        case .all: "Also every deployment that goes well"
-        case .servers: "Nothing from projects"
-        case .some: "\(Format.plural(channel?.events.count ?? 0, "event")), chosen through the API"
-        }
+        FormField("Name") { Field("Name", text: Binding(get: { name ?? (channel == nil ? "" : fallback) }, set: { name = $0 }), prompt: fallback) }
     }
 
     private func run(test: Bool) async throws {
@@ -234,14 +234,16 @@ private struct AddressForm: View {
             if channel == nil, kind == .discord {
                 NumberedSteps(["Open the channel’s settings in Discord, then Integrations", "Make a webhook there and copy its URL"])
             }
-            FormField(label, hint: channel != nil ? "Leave it empty to keep the saved one." : kind == .webhook ? "It gets signed JSON." : nil) {
-                Field(label, text: $url, prompt: channel?.target ?? prompt, focusesFirst: channel == nil).addressWords()
+            FormField(label, hint: channel != nil && kind == .webhook ? "Leave empty to keep it" : nil) {
+                Field(label, text: $url, prompt: prompt, focusesFirst: channel == nil).addressWords()
             }
         }
     }
 
     private var prompt: String {
-        switch kind {
+        // The address of a webhook names its receiver; the others are secrets that say nothing.
+        if let channel { return kind == .webhook ? channel.target : "Unchanged" }
+        return switch kind {
         case .slack: "https://hooks.slack.com/services/…"
         case .discord: "https://discord.com/api/webhooks/…"
         default: "https://example.com/alerts"
@@ -287,8 +289,7 @@ extension View {
 struct EmailServerForm: View {
     let smtp: SetSMTP
     let title: String
-    let text: String
-    let action: String
+    var text: String?
     /// Set when it is a step on the way to something else.
     let back: (() -> Void)?
     let saved: () async -> Void
@@ -303,18 +304,17 @@ struct EmailServerForm: View {
     @State private var tls: String?
     @State private var tried = Tried()
 
-    init(smtp: SetSMTP, title: String, text: String, action: String, back: (() -> Void)?, saved: @escaping () async -> Void) {
+    init(smtp: SetSMTP, title: String, text: String? = nil, back: (() -> Void)?, saved: @escaping () async -> Void) {
         self.smtp = smtp
         self.title = title
         self.text = text
-        self.action = action
         self.back = back
         self.saved = saved
         _host = State(initialValue: smtp.host ?? "")
         _port = State(initialValue: String(smtp.port ?? 587))
         _username = State(initialValue: smtp.username ?? "")
         _from = State(initialValue: smtp.from.flatMap { $0.isEmpty ? nil : $0 })
-        _tls = State(initialValue: smtp.tls.flatMap { $0.isEmpty ? nil : $0 })
+        _tls = State(initialValue: smtp.tls.flatMap { $0.isEmpty || $0 == Self.security(String(smtp.port ?? 587)) ? nil : $0 })
     }
 
     private struct Input: Encodable, Sendable, Equatable {
@@ -325,9 +325,11 @@ struct EmailServerForm: View {
         func plain(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
         return Input(host: plain(host), port: Int(port) ?? 0, username: plain(username), password: password,
                      from: plain(from ?? (username.contains("@") ? username : "")),
-                     // Encrypted from the start on 465, once asked on the others, as is the custom.
-                     tls: tls ?? (port == "465" ? "tls" : "starttls"))
+                     tls: tls ?? Self.security(port))
     }
+
+    /// Encrypted from the start on 465, once asked on the others, as is the custom.
+    private static func security(_ port: String) -> String { port == "465" ? "tls" : "starttls" }
 
     private var kept: Bool {
         smtp.configured && smtp.username?.isEmpty == false && input.host == smtp.host && input.username == smtp.username
@@ -363,7 +365,7 @@ struct EmailServerForm: View {
         } footer: {
             Button(back == nil ? "Cancel" : "Back") { if let back { back() } else { dismiss() } }.dialogButton()
             if tried.problem != nil, !tried.answer.isEmpty { WorkButton("Save Anyway") { try await run(test: false) } }
-            WorkButton(action, .primary, done: "Sent") { try await run(test: true) }.disabled(!ready).keyboardShortcut(.defaultAction)
+            WorkButton("Test and Save", .primary, done: "Sent") { try await run(test: true) }.disabled(!ready).keyboardShortcut(.defaultAction)
         }
         .onChange(of: input) { tried.clear() }
     }

@@ -211,7 +211,7 @@ struct RegistryForm: View {
         self.saved = saved
         // A second account there asks for its owner.
         let second = registry == nil && registries.contains { $0.registry == host }
-        _typed = State(initialValue: second ? "" : host)
+        _typed = State(initialValue: second ? "\(host)/" : host)
         _username = State(initialValue: registry?.username ?? "")
     }
 
@@ -221,9 +221,7 @@ struct RegistryForm: View {
     /// As it is typed or pasted: "https://Ghcr.io/Acme/" is ghcr.io/acme.
     private var name: String {
         if let registry { return registry.registry }
-        let plain = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacing(/^https?:\/\//, with: "").replacing(/\/+$/, with: "")
-        // Just the owner, where the registry is known.
-        return other == nil || plain.isEmpty || plain == host || plain.hasPrefix("\(host)/") ? plain : "\(host)/\(plain)"
+        return typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacing(/^https?:\/\//, with: "").replacing(/\/+$/, with: "")
     }
 
     /// Where a registry's sign-in comes from, for the ones whose way is known.
@@ -247,11 +245,11 @@ struct RegistryForm: View {
             VStack(alignment: .leading, spacing: 20) {
                 if registry == nil, host.isEmpty || other != nil {
                     HintField("Registry", hint: registryHint) {
-                        Field("Registry", text: $typed, prompt: other == nil ? "registry.example.com" : "\(host)/acme", focusesFirst: true).addressWords()
+                        Field("Registry", text: $typed, prompt: "registry.example.com", focusesFirst: true).addressWords()
                     }
                 }
                 FormField(signIn.user) { Field(signIn.user, text: $username, focusesFirst: registry != nil || (!host.isEmpty && other == nil)).plainWords() }
-                HintField(signIn.token, hint: registry == nil ? signIn.hint : ["Leave it empty to keep the saved one.", signIn.hint].compactMap(\.self).joined(separator: " ")) {
+                HintField(signIn.token, hint: signIn.hint) {
                     Field(signIn.token, text: $password, prompt: registry == nil ? "" : "Unchanged", secure: true)
                 }
                 if let problem { TroubleNote(problem.problem, error: problem.error ?? "The sign-in failed") }
@@ -265,7 +263,7 @@ struct RegistryForm: View {
     }
 
     private var registryHint: String {
-        if let other { return "\(other.username) signs in there already. Name the owner whose images this account is for." }
+        if let other { return "\(other.username) signs in there already. Add the owner this account is for, as in \(host)/acme." }
         return name.contains("/") ? "Used for images under \(name) only." : "Add an owner, as in registry.example.com/acme, for its images only."
     }
 

@@ -182,14 +182,13 @@ private struct SourceRow: View {
         HStack(spacing: 16) {
             BrandLogo(source.logo)
             VStack(alignment: .leading, spacing: 2) {
-                Text(source.name).type(.body, .medium).foregroundStyle(.fg)
-                if !wide, action == nil { place }
+                NameLine(source.name) { if action == nil { Text(source.place) } }
                 if let trouble = source.trouble { Text(trouble.text).type(.caption).foregroundStyle(trouble.tone.ink) }
                 if !wide, let action { action.padding(.top, 4) }
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if wide { if let action { action } else { place.lineLimit(1).truncationMode(.middle) } }
+            if wide, let action { action }
             if hasMenu { RowMenu("More for \(source.name)") { menu } }
         }
         .padding(.leading, 20)
@@ -197,8 +196,6 @@ private struct SourceRow: View {
         .padding(.vertical, 10)
         .frame(minHeight: Size.row)
     }
-
-    private var place: some View { Text(source.place).type(.body).foregroundStyle(.fgMuted) }
 
     /// The one thing it waits for.
     private var action: AnyView? {
@@ -260,7 +257,7 @@ private struct RemoveSource: View {
     var body: some View {
         switch source.of {
         case .server(let c):
-            QuestionFrame("Remove \(c.name)?",
+            QuestionFrame("Remove \(c.account) on \(CodeSource.address(c.baseUrl))?",
                           text: "Servera takes its webhooks there away. Services from its private repositories cannot be built again; what runs keeps running.",
                           action: "Remove") {
                 try await session.client.delete("/git/connections/\(c.id)")
@@ -318,8 +315,10 @@ private struct WorkspacesDialog: View {
     private func save() async {
         failure = nil
         let account = source.account ?? ""
+        let changed = workspaces.filter { on.contains($0.id) != CodeSource.mayUse($0.accounts, account) }
+        guard !changed.isEmpty else { return dismiss() }
         do {
-            for w in workspaces where on.contains(w.id) != CodeSource.mayUse(w.accounts, account) {
+            for w in changed {
                 try await session.client.send("PUT", "/workspaces/\(w.id.uuidString)/github",
                                               body: ["accounts": CodeSource.accounts(w.accounts, of: every, account, on: on.contains(w.id))])
             }

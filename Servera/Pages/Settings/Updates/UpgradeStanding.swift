@@ -99,6 +99,11 @@ extension SetUpgrade {
         Version.isRelease(v.current) ? others.filter { !$0.version.isEmpty && !Version.same($0.version, v.current) } : []
     }
 
+    /// The servers that an upgrade of theirs alone is about: the ones it has been to, and the ones still to come.
+    func ownServers(_ v: SetVersion) -> [String] {
+        nodesDone.map(\.node) + lagging(v).map(\.name).filter { name in !nodesDone.contains { $0.node == name } }
+    }
+
     /// Why a server stayed behind, when it was tried.
     func why(_ name: String) -> String? {
         let now = nodesDone.first { $0.node == name && !$0.ok }?.detail

@@ -52,12 +52,13 @@ struct UpdatesPane: View {
         if let u {
             switch at {
             case .upgrading(let to, let serversOnly):
-                if serversOnly { ServerSteps(v: v, u: u) } else {
+                // A server alone is in the head already.
+                if serversOnly { if u.ownServers(v).count > 1 { ServerSteps(v: v, u: u) } } else {
                     UpgradeSteps(u: u, step: UpgradeStep(u, away: upgrades.away, to: to))
                     LogPane(text: u.status?.log)
                 }
             case .failed(_, _, let log): LogPane(text: log)
-            case .behind(let servers):
+            case .behind(let servers) where servers.count > 1:
                 Pane {
                     ForEach(servers) { n in
                         Row(n.name, note: n.online ? u.why(n.name) : "Offline", tone: n.online ? .danger : nil, value: "\(Version.plain(n.version)) → \(Version.plain(v.current))")
@@ -82,7 +83,8 @@ struct UpdatesPane: View {
         let version = Version.plain(v.current)
         switch at {
         case .upgrading(let to, let serversOnly):
-            return Says(tone: .warning, busy: true, title: serversOnly ? "Upgrading the servers" : "Upgrading to \(Version.plain(to))",
+            let own = serversOnly ? u?.ownServers(v) ?? [] : []
+            return Says(tone: .warning, busy: true, title: serversOnly ? "Upgrading \(own.count == 1 ? own[0] : "the servers")" : "Upgrading to \(Version.plain(to))",
                         since: serversOnly ? nil : u?.plan?.startedAt ?? u?.status.flatMap { Version.date($0.startedAt) },
                         why: upgrades.away ? "Servera is restarting. This page comes back by itself." : "Apps keep running, and you can leave this page.")
         case .failed(let to, let why, _): return Says(tone: .danger, title: "The upgrade to \(Version.plain(to)) failed", aside: "still on \(version)", why: why)
@@ -93,7 +95,12 @@ struct UpdatesPane: View {
             default: v.mustUpdate ? v.urgency : nil
             }
             return Says(tone: v.mustUpdate ? .warning : .success, title: "\(Version.plain(release.version)) is available", aside: "you run \(version)", why: why)
-        case .behind(let servers): return Says(tone: .warning, title: servers.count == 1 ? "\(servers[0].name) runs an older Servera" : "\(servers.count) servers run an older Servera")
+        case .behind(let servers):
+            let why = servers.lazy.compactMap { $0.online ? u?.why($0.name) : nil }.first
+            let tone: Tone = why == nil ? .warning : .danger
+            guard servers.count == 1 else { return Says(tone: tone, title: "\(servers.count) servers run an older Servera") }
+            return Says(tone: tone, title: "\(servers[0].name) runs an older Servera", aside: "\(Version.plain(servers[0].version)) → \(version)",
+                        why: servers[0].online ? why : "It is offline. Upgrade it once it is back.")
         case .source: return Says(tone: .neutral, title: "Development build", aside: version == "dev" ? nil : version)
         case .off: return Says(tone: .neutral, title: "Checks for updates are off", aside: version, why: "SERVERA_UPDATE_CHECK is off on the server.")
         case .unreachable(let why): return Says(tone: .neutral, title: "Could not check for updates", aside: version, why: Version.unreachable(why))

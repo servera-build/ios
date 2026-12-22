@@ -24,11 +24,11 @@ struct DomainsPane: View {
     var body: some View {
         Loaded(found, failure: failure, rows: 3, retry: load) { d in
             Pane {
-                DomainRow(title: "Dashboard", address: d.panel, note: panelNote(d), action: opens(d, .panel))
-                DomainRow(title: "New Services", address: "*.\(d.base)", note: d.moveNote(base: true), action: opens(d, .base))
+                HostRow(title: "Dashboard", address: d.panel, note: panelNote(d), action: opens(d, .panel))
+                HostRow(title: "New Services", address: "*.\(d.base)", note: d.moveNote(base: true), action: opens(d, .base))
                 if let old = d.previous {
                     let left = (d.todo ?? []).count { $0.state == "pending" }
-                    DomainRow(title: "Old Addresses", address: old.panel != d.panel ? old.panel : "*.\(old.base)",
+                    HostRow(title: "Old Addresses", address: old.panel != d.panel ? old.panel : "*.\(old.base)",
                                note: left == 0 ? nil : ("\(Format.plural(left, "thing still uses", "things still use")) them", .warning)) { asking = .old }
                 }
                 CloudflareRow()
@@ -113,7 +113,7 @@ struct DomainsPane: View {
 }
 
 /// One address: at the end of its row, or under its name where there is no room for both.
-private struct DomainRow: View {
+struct HostRow: View {
     let title: String
     let address: String
     var note: (text: String, tone: Tone)?

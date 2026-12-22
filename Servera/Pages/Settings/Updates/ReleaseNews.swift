@@ -168,7 +168,7 @@ struct NewsDialog: View {
     private func list(_ news: ReleaseNews) -> some View {
         VStack(spacing: 0) {
             ForEach(news.items) { item in
-                if item.id != news.items.first?.id { Hairline() }
+                if item.id != news.items.first?.id { Hairline().padding(.horizontal, 20) }
                 NewsRow(item: item)
             }
         }
