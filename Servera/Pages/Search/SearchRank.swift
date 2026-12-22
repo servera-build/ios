@@ -12,6 +12,9 @@ protocol Findable {
     var place: String? { get }
     /// What it is in beyond that, which is not shown.
     var within: String { get }
+    /// The names of what it belongs to, the nearest first. The one typed in full is meant: "api logs" is
+    /// not about api-gateway.
+    var of: [String] { get }
     /// What it is or does, as good as its name: "volume" finds the volumes, "restart" what restarts.
     var kind: String? { get }
     /// A place or a setting of something: its own name has to be typed, not only that of what it belongs to.
@@ -26,8 +29,8 @@ protocol Findable {
 enum SearchRank {
     private static let exact = 900.0, starts = 800.0, word = 750.0
     /// A whole other word for it: "2fa" for two-step sign-in. What can be seen to fit comes before it.
-    private static let called = 700.0
-    private static let related = 600.0, inside = 500.0, inPlace = 400.0, far = 200.0
+    static let called = 700.0
+    private static let related = 600.0, inside = 500.0, inPlace = 400.0, belongs = 100.0, far = 200.0
 
     private nonisolated static let folded: [Unicode.Scalar: String] = ["ı": "i", "ß": "ss", "ø": "o", "æ": "ae", "œ": "oe", "ð": "d", "þ": "th", "ł": "l"]
 
@@ -105,7 +108,7 @@ enum SearchRank {
         if name.hasWord(q) { return word }
         // "apitoken", "two step": spaces and dashes are no reason not to find it.
         if q.count > 3, name.close.starts(with: q.close) { return word }
-        if words.hasWhole(q) { return called }
+        if words.hasWhole(q) { return name.contains(q) ? word : called }
         if words.hasWord(q) { return related }
         if q.count > 1, name.contains(q) { return inside }
         return 0
@@ -116,10 +119,25 @@ enum SearchRank {
         item.near * 0.9 + 9 * min(1, Double(q.count) / Double(max(1, letters(item.name).count)))
     }
 
+    /// For the names it belongs to that are typed in full, as long as something is left that means the
+    /// item itself.
+    private static func named(_ typed: [Letters], _ of: [String]) -> Double {
+        var left = typed.map { $0.bytes[...] }, sum = 0.0
+        for (i, name) in of.enumerated() {
+            let words = letters(name).words
+            guard words.allSatisfy({ left.contains($0) }) else { continue }
+            left.removeAll { words.contains($0) }
+            sum += i > 0 ? belongs / 2 : belongs
+        }
+        return left.isEmpty ? 0 : sum
+    }
+
     /// How well an item fits; 0 when it does not. Every word typed has to be somewhere in it.
-    static func fit(_ query: String, _ item: some Findable) -> Double {
+    static func fit(_ query: String, _ item: some Findable, near: Bool = true) -> Double {
         let q = Letters(fold(query))
-        return q.isEmpty ? 0 : fit(q, q.words.map { Letters(bytes: Array($0)) }, item)
+        guard !q.isEmpty else { return 0 }
+        let fit = fit(q, q.words.map { Letters(bytes: Array($0)) }, item)
+        return near || fit == 0 ? fit : fit - item.near * 0.9
     }
 
     private static func fit(_ q: Letters, _ typed: [Letters], _ item: some Findable) -> Double {
@@ -135,7 +153,7 @@ enum SearchRank {
             sum += at
         }
         if item.part, !own { return 0 }
-        return max(whole, sum / Double(typed.count)) + near
+        return max(whole, sum / Double(typed.count) + (typed.count > 1 ? named(typed, item.of) : 0)) + near
     }
 
     // MARK: Guesses
