@@ -526,20 +526,15 @@ enum ProjSetting {
     }
 }
 
-/// A deployment's state as a word and a tone (lib/status.ts deploymentStatusInfo).
+/// A deployment's state as a word and a tone.
 func projDeploymentStatus(_ status: String) -> (label: String, tone: ProjTone, busy: Bool) {
-    switch status {
-    case "active": ("Running", .success, false)
-    case "waiting": ("Waiting", .info, true)
-    case "moving": ("Moving", .info, true)
-    case "queued": ("Queued", .warning, true)
-    case "building": ("Building", .warning, true)
-    case "deploying": ("Deploying", .warning, true)
-    case "failed": ("Failed", .danger, false)
-    case "crashed": ("Crashed", .danger, false)
-    case "removed": ("Removed", .neutral, false)
-    case "cancelled": ("Cancelled", .neutral, false)
-    case "skipped": ("Skipped", .neutral, false)
-    default: (status, .neutral, false)
+    let word = Words.deployment(status)
+    let tone: ProjTone = switch word.tone {
+    case .success: .success
+    case .warning: .warning
+    case .danger: .danger
+    case .change: .info
+    case .neutral: .neutral
     }
+    return (word.label, tone, word.busy)
 }

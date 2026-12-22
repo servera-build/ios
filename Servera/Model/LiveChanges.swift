@@ -15,8 +15,8 @@ struct LiveChange: Decodable, Sendable {
 /// open: the installation streams which project changed, and the screens that show it load again
 /// at once instead of on their next poll. Changes that arrive together are taken as one batch.
 ///
-/// Only the Mac follows the stream for now; a screen with none in its environment polls as before
-/// (`LiveChanges.wait(nil, …)` is its plain sleep).
+/// A window follows the stream while someone looks at it, on the Mac and on a phone alike. Where there
+/// is none (an older installation, the demo) `wait` is the poll it was.
 @MainActor
 @Observable
 final class LiveChanges {

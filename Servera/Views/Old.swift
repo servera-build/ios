@@ -509,20 +509,5 @@ enum DeploymentTone {
         }
     }
 
-    static func label(_ status: DeploymentStatus) -> String {
-        switch status {
-        case .waiting: "Waiting"
-        case .moving: "Moving"
-        case .queued: "Queued"
-        case .building: "Building"
-        case .deploying: "Deploying"
-        case .active: "Running"
-        case .failed: "Failed"
-        case .crashed: "Crashed"
-        case .removed: "Removed"
-        case .cancelled: "Cancelled"
-        case .skipped: "Skipped"
-        case .unknown: "Unknown"
-        }
-    }
+    static func label(_ status: DeploymentStatus) -> String { Words.deployment(status.rawValue).label }
 }
