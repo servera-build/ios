@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 import Testing
 import UIKit
@@ -48,3 +49,4 @@ struct CodeFieldTests {
     /// What is said without a place stands under the field, not in it.
     @Test func leavesOutWhatHasNoPlace() throws { #expect(try note(field("select 1", Refusal(text: "The database did not answer."))) == nil) }
 }
+#endif
