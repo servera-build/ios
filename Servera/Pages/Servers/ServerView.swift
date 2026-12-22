@@ -23,7 +23,7 @@ struct ServerView: View {
     @State private var freed: Double?
 
     private var others: [ServerNode] { (servers.list ?? []).filter { $0.id != node.id } }
-    private var canMove: Bool { others.contains { $0.online && $0.schedulable } }
+    private var canMove: Bool { others.contains(where: \.takesWork) }
 
     var body: some View {
         let now = node.standing(told)
@@ -54,11 +54,16 @@ struct ServerView: View {
     private func state(_ now: ServerStanding) -> some View {
         let wrong = node.online ? node.troubles(told) : []
         let ofDisk = wrong.contains(where: \.ofDisk)
-        let offer: (() -> Void)? = ofDisk ? nil : { free() }
-        ServerWrong(node: node, now: now, found: wrong, named: wide || !pushed, canMove: canMove, freeing: freeing,
+        let contents = servers.contents[node.id]
+        let away = !node.online && !now.busy
+        // Data is all there is to show of one that is away when nothing else is on it, or when Servera
+        // itself was restarted since and only its volumes are known.
+        let onlyData = away && contents.map { $0.services.isEmpty && !$0.volumes.isEmpty } == true
+        let offer: (() -> Void)? = ofDisk || !node.online ? nil : { free() }
+        ServerWrong(node: node, now: now, contents: contents, found: wrong, named: wide || !pushed, canMove: canMove, freeing: freeing,
                     free: { free() }, move: { asking = .move }, take: { try await servers.take(node, new: true) })
         ServerMeters(node: node, client: servers.client, answers: now.answers, chosen: Binding(get: { chosen }, set: { choose($0) }))
-        ServerTakers(node: node, contents: servers.contents[node.id], failure: servers.contentsFailure[node.id], measure: by ?? (ofDisk ? .disk : .memory),
+        ServerTakers(node: node, contents: contents, failure: servers.contentsFailure[node.id], away: away, measure: by ?? (ofDisk || onlyData ? .disk : .memory),
                      freeing: freeing, freed: freed, free: offer) { await servers.loadContents(node.id) }
     }
 
@@ -97,13 +102,18 @@ struct ServerView: View {
 
     // MARK: Its name
 
+    /// Half as high as the capitals of its name: what stands beside it is in the middle of its first line.
+    @ScaledMetric(relativeTo: .title) private var rise = 10.0
+
     private func head(_ now: ServerStanding) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            HStack(spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
                 if wide, pushed, !others.isEmpty {
-                    IconButton(.arrowLeft, "All Servers") { route.farther() }.padding(.leading, -10).padding(.trailing, -6)
+                    IconButton(.chevronLeft, "All Servers") { route.farther() }.padding(.leading, -10).padding(.trailing, -6)
+                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + rise }
                 }
                 Dot(wide || !pushed ? now.tone : now.answers && !now.busy ? .success : now.tone, busy: now.busy, size: 12, label: now.word ?? "Online")
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + rise }
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 12) { names(now) }
                     VStack(alignment: .leading, spacing: 2) { names(now) }
@@ -111,7 +121,7 @@ struct ServerView: View {
                 Spacer(minLength: 0)
             }
             .frame(minHeight: Size.button)
-            Menu { ServerMenuItems(node: node, others: others, behind: servers.behind(node), ask: { asking = $0 }, command: { commanding = true },
+            Menu { ServerMenuItems(node: node, several: !others.isEmpty, canMove: canMove, behind: servers.behind(node), ask: { asking = $0 }, command: { commanding = true },
                                    add: others.isEmpty ? { adding = true } : nil, free: free) { new in
                 do { try await servers.take(node, new: new) } catch { toasts.fail(error) }
             } } label: {
@@ -164,6 +174,7 @@ private struct CopiedText: View {
                 .monospacedDigit()
                 .foregroundStyle(hovered ? .fg : .fgMuted)
                 .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .contentTransition(.opacity)
                 .contentShape(.rect)
         }
@@ -187,6 +198,7 @@ private struct CopiedText: View {
 private struct ServerWrong: View {
     let node: ServerNode
     let now: ServerStanding
+    let contents: ServerContents?
     let found: [ServerTrouble]
     /// The page's head says its name, so how it is stands here.
     let named: Bool
@@ -201,12 +213,14 @@ private struct ServerWrong: View {
     var body: some View {
         let away = !node.online && !now.busy
         let paused = node.online && !node.schedulable
-        if away || paused || !found.isEmpty {
+        let meanwhile = node.meanwhile(contents, canMove: canMove)
+        // What can move leaves a server with a public address by itself.
+        let waits = canMove && node.behindRouter && contents?.services.isEmpty == false
+        if away && (named || meanwhile != nil) || paused || !found.isEmpty {
             Pane {
                 if away {
-                    let sentence = "What runs on it starts again when it is back."
-                    WrongRow(tone: .danger, title: named ? now.word ?? "Offline" : sentence, note: named ? sentence : nil) {
-                        if canMove { Button("Move Services…", action: move).buttonStyle(.pill(.secondary, .small)) }
+                    WrongRow(tone: named ? .danger : nil, title: named ? now.word ?? "Offline" : meanwhile ?? "Offline", note: named ? meanwhile : nil) {
+                        if waits { Button("Move Services…", action: move).buttonStyle(.pill(.secondary, .small)) }
                     }
                 }
                 ForEach(found) { trouble in
@@ -223,7 +237,7 @@ private struct ServerWrong: View {
     private func mend(_ trouble: ServerTrouble) -> some View {
         switch trouble.kind {
         case .disk, .diskSoon: FreeButton(node: node, working: freeing, free: free)
-        case .version: Button("Update") { route.open(settings: .updates) }.buttonStyle(.pill(.secondary, .small))
+        case .version: Button("Update…") { route.open(settings: .updates) }.buttonStyle(.pill(.secondary, .small))
         case .failingDisk, .raid: if canMove { Button("Move Services…", action: move).buttonStyle(.pill(.secondary, .small)) }
         case .mesh, .memory: EmptyView()
         }
@@ -232,7 +246,8 @@ private struct ServerWrong: View {
 
 /// One thing that is wrong, read to its end; on a phone its button stands under it.
 private struct WrongRow<Action: View>: View {
-    let tone: Tone
+    /// Without one its dot stands elsewhere already.
+    var tone: Tone?
     let title: String
     var note: String?
     @ViewBuilder let action: Action
@@ -241,7 +256,7 @@ private struct WrongRow<Action: View>: View {
     var body: some View {
         let layout = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
         HStack(alignment: .firstTextBaseline, spacing: 16) {
-            Dot(tone).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
+            if let tone { Dot(tone).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 } }
             layout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).type(.body, .medium).foregroundStyle(.fg)
@@ -344,10 +359,12 @@ private struct ServerTakers: View {
     let node: ServerNode
     let contents: ServerContents?
     let failure: String?
+    /// It does not answer, and is not just restarting.
+    let away: Bool
     let measure: ServerMeasure
     let freeing: Bool
     let freed: Double?
-    /// Offered here unless a problem above offers it already.
+    /// Offered here while it answers, unless a problem above offers it already.
     let free: (() -> Void)?
     let retry: () async -> Void
     @Environment(Route.self) private var route
@@ -359,20 +376,23 @@ private struct ServerTakers: View {
             let list = contents.reported || measure == .disk ? ServerTaker.of(node, contents, measure) : []
             let named = list.filter { $0.what != .rest }
             let shown = all || named.count <= few + 1 ? named : Array(named.prefix(few))
-            Pane(list.isEmpty || !node.online && measure != .disk ? nil : measure.label) {
-                ForEach(shown) { taker in
-                    TextRow(title: Text(taker.name, of: taker.of), note: taker.trouble?.text, tone: taker.trouble?.tone, value: taker.figure, inLine: true,
-                            action: taker.open.map { open in { route.go(open) } }) { mark(taker) }
+            // Said above: nothing waits for it.
+            if !list.isEmpty || !away || !contents.reported {
+                Pane(list.isEmpty || !node.online && measure != .disk ? nil : measure.label) {
+                    ForEach(shown) { taker in
+                        TextRow(title: Text(taker.name, of: taker.of), note: taker.trouble?.text, tone: taker.trouble?.tone, value: taker.figure, inLine: true,
+                                action: taker.open.map { open in { route.go(open) } }) { mark(taker) }
+                    }
+                    if shown.count < named.count {
+                        ActionRow("Show \(named.count - shown.count) More") { withAnimation(.panel) { all = true } }
+                    }
+                    ForEach(list.filter { $0.what == .rest }) { rest($0) }
+                    if list.isEmpty {
+                        EmptyRow(contents.reported ? "Nothing runs here" : "What runs here shows \(node.online ? "in a moment" : "once it is back")")
+                    }
                 }
-                if shown.count < named.count {
-                    ActionRow("Show \(named.count - shown.count) More") { withAnimation(.panel) { all = true } }
-                }
-                ForEach(list.filter { $0.what == .rest }) { rest($0) }
-                if list.isEmpty {
-                    EmptyRow(!node.online ? "Cannot tell until it is back" : contents.reported ? "Nothing runs here yet" : "It has not said yet")
-                }
+                .animation(.panel, value: measure)
             }
-            .animation(.panel, value: measure)
         } else if let failure {
             Pane { EmptyRow(failure) { WorkButton("Try Again", .secondary, .small) { await retry() } } }
         } else {
@@ -382,17 +402,18 @@ private struct ServerTakers: View {
         }
     }
 
-    /// The images, builds, logs and the system.
-    @ViewBuilder
     private func rest(_ taker: ServerTaker) -> some View {
         let said = freed.map { $0 > 0 ? "\(Format.bytes($0)) freed" : "Nothing to free" }
-        if let free {
-            TextRow(title: Text(taker.name, of: nil), value: said ?? taker.figure) { mark(taker) } trail: {
-                FreeButton(node: node, working: freeing, free: free)
+        return Group {
+            if let free {
+                TextRow(title: Text(taker.name, of: nil), value: said ?? taker.figure) { mark(taker) } trail: {
+                    FreeButton(node: node, working: freeing, free: free)
+                }
+            } else {
+                TextRow(title: Text(taker.name, of: nil), value: said ?? taker.figure, inLine: true) { mark(taker) }
             }
-        } else {
-            TextRow(title: Text(taker.name, of: nil), value: said ?? taker.figure, inLine: true) { mark(taker) }
         }
+        .help("Images, builds, logs and the system")
     }
 
     @ViewBuilder

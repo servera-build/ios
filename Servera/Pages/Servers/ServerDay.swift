@@ -31,7 +31,7 @@ struct ServerDay: View {
             }
             .frame(minHeight: 36)
             TimeChart(measure.label, times: line.map(\.0), series: [.init(id: measure.label, name: measure.label, values: line.map(\.1))],
-                      unit: measure == .cpu ? .cores : .bytes, step: step, span: to.addingTimeInterval(Double(-hours) * 3600)...to,
+                      unit: measure == .cpu ? .cores : .bytes, step: step, span: Self.drawn(points, step, from: to.addingTimeInterval(Double(-hours) * 3600), to: to),
                       height: 200, empty: failed ? "Could not be read" : read[hours] == nil ? "" : "Nothing measured yet")
         }
         .padding(.horizontal, 20)
@@ -71,6 +71,13 @@ struct ServerDay: View {
     private static func step(_ points: [(Date, Double)]) -> TimeInterval {
         let gaps = zip(points.dropFirst(), points).map { $0.0.timeIntervalSince($1.0) }.sorted()
         return gaps.isEmpty ? 60 : gaps[gaps.count / 2]
+    }
+
+    /// From when to when it is drawn. A measurement stands for the time around it, so a line that has
+    /// something of its first and last moments reaches both edges.
+    private static func drawn(_ points: [(Date, Double)], _ step: TimeInterval, from: Date, to: Date) -> ClosedRange<Date> {
+        guard points.count > 1, let first = points.first?.0, let last = points.last?.0 else { return from...to }
+        return (first.timeIntervalSince(from) < step * 2 ? first : from)...(to.timeIntervalSince(last) < step * 2.5 ? last : to)
     }
 
     /// The points, with an empty one wherever nothing was measured for longer than usual.

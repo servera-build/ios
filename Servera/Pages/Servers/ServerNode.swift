@@ -31,7 +31,7 @@ struct ServerNode: Decodable, Sendable, Identifiable, Equatable {
     /// The servers it has had no word from for minutes (ADR 0085).
     let meshUnreachable: [String]?
     var schedulable: Bool
-    let online: Bool
+    var online: Bool
     let services: Int?
     let volumes: Int?
     let controlPlane: Bool?
@@ -44,9 +44,15 @@ struct ServerNode: Decodable, Sendable, Identifiable, Equatable {
     /// It runs Servera itself.
     var leads: Bool { controlPlane == true }
 
+    /// Nothing on the internet reaches it (ADR 0085).
+    var behindRouter: Bool { `public` == false }
+
+    /// Services can be put on it now: what the server asks before it picks one (nodes.go, takesWork).
+    var takesWork: Bool { online && schedulable && !behindRouter }
+
     /// The address it is reached at from outside: its own, else its private network's outer one.
     var publicAddress: String? {
-        guard `public` != false, tunnel != true else { return nil }
+        guard !behindRouter, tunnel != true else { return nil }
         if let address, !address.isEmpty { return address }
         return meshEndpoint.map { $0.replacing(/:\d+$/, with: "") }.flatMap { $0.isEmpty ? nil : $0 }
     }
@@ -54,7 +60,7 @@ struct ServerNode: Decodable, Sendable, Identifiable, Equatable {
     var meshAddress: String? { meshIndex.map { "10.127.0.\($0)" } }
 
     /// Where a server without a public address is, in words.
-    var whereabouts: String? { tunnel == true ? "Cloudflare Tunnel" : `public` == false ? "Behind a router" : nil }
+    var whereabouts: String? { tunnel == true ? "Cloudflare Tunnel" : behindRouter ? "Behind a router" : nil }
 
     var diskUsed: Double? { capacity.flatMap { c in c.diskBytes.flatMap { total in c.diskFree.map { total - $0 } } } }
 
@@ -110,9 +116,37 @@ struct ServerStorage: Decodable, Sendable, Equatable {
         var failing: Bool { !passed || said != nil }
         var said: String? { problem.flatMap { $0.isEmpty ? nil : $0 } }
     }
+    struct Fact { let name, says: String; var wrong = false }
     let arrays: [Array]?
     let disks: [Disk]?
     let smartCheckedAt: Date?
+
+    /// The disks in as few lines as they need: what is well together, the rest one by one.
+    func facts(now: Date = .now) -> [Fact] {
+        let arrays = arrays ?? [], disks = disks ?? []
+        func line(_ parts: String?...) -> String { parts.compactMap { $0.flatMap { $0.isEmpty ? nil : $0 } }.joined(separator: " · ") }
+        func level(_ array: Array) -> String { array.level.uppercased().replacing("RAID", with: "RAID ") }
+        func worn(_ percent: Int) -> String { "\(percent)%\u{a0}worn" }
+        let busy = arrays.filter { $0.degraded || $0.sync?.isEmpty == false }
+        var facts = busy.map { array in
+            Fact(name: array.name, says: line(array.degraded ? "\(array.active) of \(array.devices) disks" : "Healthy", level(array), array.sync), wrong: array.degraded)
+        }
+        let whole = arrays.filter { !$0.degraded && $0.sync?.isEmpty != false }.map(level)
+        if !whole.isEmpty { facts.append(Fact(name: Set(whole).sorted().joined(separator: ", "), says: "Healthy")) }
+        for disk in disks where disk.failing {
+            facts.append(Fact(name: disk.device, says: line(disk.said ?? "Failing", disk.wearPercent.map(worn)), wrong: true))
+        }
+        let well = disks.filter { !$0.failing }, wear = well.compactMap(\.wearPercent)
+        if !well.isEmpty {
+            facts.append(Fact(name: well.count < disks.count ? "Other disks" : "Disks",
+                              says: line("\(well.count) healthy", wear.max().map { (wear.contains { [most = $0] in $0 < most } ? "up to " : "") + worn($0) })))
+        }
+        // They are checked every hour (docs/guides/disks.md): said only once that stopped.
+        if !disks.isEmpty, let smartCheckedAt, now.timeIntervalSince(smartCheckedAt) > 86_400 {
+            facts.append(Fact(name: "Disks last checked", says: Format.ago(smartCheckedAt, now: now)))
+        }
+        return facts
+    }
 }
 
 // MARK: - What is wrong
@@ -179,7 +213,7 @@ extension ServerNode {
             found.append(.init(kind: .diskSoon, tone: .warning, title: soon.title.replacing("The disk of \(name)", with: "The disk"), detail: soon.detail))
         }
         if let old = need("version") {
-            found.append(.init(kind: .version, tone: .warning, title: "Runs an older Servera", detail: old.detail))
+            found.append(.init(kind: .version, tone: .warning, title: "Runs an older Servera", detail: old.detail?.replacing("-", with: "\u{2011}")))
         }
         return found.filter { $0.tone == .danger } + found.filter { $0.tone != .danger }
     }
@@ -198,6 +232,18 @@ extension ServerNode {
         return .init(tone: .success, word: schedulable ? nil : "Takes no new services", answers: true)
     }
 
+    /// What becomes of what runs on a server that is away (docs/guides/multi-node.md, "When a server is
+    /// lost"): what keeps no data starts on the others, except off a server behind a router.
+    func meanwhile(_ contents: ServerContents?, canMove: Bool) -> String? {
+        guard let contents, contents.reported else { return nil }
+        guard !contents.services.isEmpty else { return contents.volumes.isEmpty ? "Nothing waits for it." : nil }
+        if behindRouter || !canMove { return "Its services start again when it is back." }
+        let keep = contents.services.count { s in contents.volumes.contains { $0.serviceId == s.serviceId && $0.environmentId == s.environmentId } }
+        if keep == 0 { return "Its services start on your other servers." }
+        if keep == contents.services.count { return "Its services wait for it: their data is there." }
+        return "Its services with a volume wait for it. The others start on your other servers."
+    }
+
     private func offlineSince(_ now: Date) -> String {
         guard let lastSeenAt else { return "Offline" }
         let ago = Format.ago(lastSeenAt, now: now)
@@ -206,7 +252,7 @@ extension ServerNode {
 }
 
 extension [ServerNode] {
-    /// Trouble first, then what is on its way, then by name.
+    /// Trouble first, then what is on its way, then what is held back, then by name.
     func inOrder(_ told: ServersTold) -> [ServerNode] {
         func rank(_ node: ServerNode) -> Int {
             let now = node.standing(told)
@@ -216,7 +262,7 @@ extension [ServerNode] {
             case .neutral: 2
             case .success: 3
             }
-            return tone * 2 + (now.word != nil && !now.busy ? 0 : 1)
+            return tone * 2 + (now.busy || now.tone == .success && now.word == nil ? 1 : 0)
         }
         let ranks = Dictionary(uniqueKeysWithValues: map { ($0.id, rank($0)) })
         return sorted { a, b in
@@ -271,12 +317,6 @@ struct ServerContents: Decodable, Sendable, Equatable {
     let services: [Service]
     let volumes: [Volume]
     let others: [Other]
-
-    /// "3 services and 1 volume"; nil when it holds nothing.
-    var holds: String? {
-        let parts = [services.isEmpty ? nil : Format.plural(services.count, "service"), volumes.isEmpty ? nil : Format.plural(volumes.count, "volume")]
-        return parts.contains { $0 != nil } ? parts.compactMap(\.self).joined(separator: " and ") : nil
-    }
 }
 
 /// One thing on a server and how much of a measure it takes.
