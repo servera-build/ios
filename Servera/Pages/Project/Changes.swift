@@ -12,8 +12,6 @@ struct ChangesPill: View {
     @State private var reviewing = false
     @State private var working = false
     @State private var problems: [String] = []
-    /// It was edited here, and has no deployment to tell what is different.
-    @State private var edited = false
     /// Where it was a moment ago: the end of a double click on it is not for what lies under it.
     @State private var guards = false
     @State private var size = CGSize.zero
@@ -30,15 +28,13 @@ struct ChangesPill: View {
 
     private var waiting: [CanvasService] { project.changed.filter { only == nil || $0.id == only } }
 
-    private var idle: CanvasService? {
-        guard edited, waiting.isEmpty, let only, let item = project.item(only), item.deployment == nil, item.next == nil, item.hasSource else { return nil }
-        return item
-    }
+    /// Changed, and never deployed: nothing says how much is different.
+    private var idle: [CanvasService] { waiting.isEmpty ? project.undeployed.filter { only == nil || $0.id == only } : [] }
 
     /// Nil while nothing waits, or how much is not known yet.
     private var says: String? {
         if hidden { return nil }
-        if idle != nil { return "Not deployed yet" }
+        if !idle.isEmpty { return "Not deployed yet" }
         guard !waiting.isEmpty, let count else { return nil }
         return Format.plural(count, "change")
     }
@@ -48,7 +44,7 @@ struct ChangesPill: View {
         ZStack {
             if guards { Color.clear.frame(width: size.width, height: size.height).contentShape(.capsule).onTapGesture {}.accessibilityHidden(true) }
             if let says {
-                pill(says, idle.map { [$0] } ?? waiting)
+                pill(says, idle.isEmpty ? waiting : idle)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
                     .transition(.asymmetric(insertion: .offset(y: 12).combined(with: .opacity).animation(.panel), removal: .offset(y: 8).combined(with: .opacity).animation(.leave)))
             }
@@ -65,7 +61,7 @@ struct ChangesPill: View {
         .task(id: waiting.map { Told(id: $0.id, changes: $0.pending) }) { await read(waiting) }
         // The forms of a service say when they saved something.
         .onReceive(NotificationCenter.default.publisher(for: SvcEvents.changed)) { _ in
-            edited = true
+            if let only { project.edited.insert(only) }
             Task { await project.loadServices() }
         }
         .dialog(isPresented: $reviewing, size: .large) { ReviewChanges(project: project, only: only, deployed: arrive) }
@@ -83,7 +79,7 @@ struct ChangesPill: View {
                 .padding(.leading, 6).padding(.trailing, 12)
                 .contentTransition(.numericText())
                 .animation(.surface, value: says)
-            if idle == nil { Button("Review") { reviewing = true }.buttonStyle(.pill(.ghost, .small)).accessibilityIdentifier("pending-review") }
+            if idle.isEmpty { Button("Review") { reviewing = true }.buttonStyle(.pill(.ghost, .small)).accessibilityIdentifier("pending-review") }
             if session.workspace?.role != "viewer" { deployButton(waiting) }
         }
         .padding(.leading, 20)

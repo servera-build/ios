@@ -31,8 +31,11 @@ final class ProjectModel {
     var client: APIClient { installation.client() }
 
     var environment: ProjEnvironment? {
-        environments.first { $0.id == wanted } ?? environments.first { $0.slug == "production" } ?? environments.first
+        environments.first { $0.id == wanted } ?? opening
     }
+
+    /// The one it opens with.
+    var opening: ProjEnvironment? { environments.first { $0.slug == "production" } ?? environments.first }
 
     var environmentID: UUID? { environment?.id ?? wanted }
     var query: [String: String] { environmentID.map { ["environment": $0.uuidString] } ?? [:] }
@@ -42,6 +45,13 @@ final class ProjectModel {
 
     /// Services with settings or variables that wait for a deploy.
     var changed: [CanvasService] { (services ?? []).filter { $0.pending > 0 && !$0.condition.word.busy } }
+
+    /// Services that were changed from here: one that was never deployed has nothing to tell what is different.
+    var edited: Set<UUID> = []
+    /// Of those, the ones that wait for their first deploy.
+    var undeployed: [CanvasService] {
+        (services ?? []).filter { edited.contains($0.id) && $0.deployment == nil && $0.next == nil && $0.hasSource }
+    }
 
     // MARK: Reading
 
