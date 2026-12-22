@@ -66,13 +66,15 @@ private struct WindowControlsRoom: ViewModifier {
 /// Everything there is: the projects, the servers, Settings.
 struct HomeStage: View {
     @Environment(Route.self) private var route
+    @Environment(\.isWide) private var wide
 
     var body: some View {
         let place = route.place
         ZStack {
             switch place.home {
             case .projects: ProjectsPage()
-            case .servers: if let server = place.server { ServerPage(server: server) } else { ServersPage() }
+            // On a phone a server is a page above the list, which a swipe uncovers.
+            case .servers: if wide, let server = place.server { ServerPage(server: server) } else { ServersPage() }
             case .settings: SettingsPage()
             }
         }
