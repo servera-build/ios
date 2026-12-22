@@ -518,18 +518,24 @@ final class TableRows {
         return true
     }
 
-    /// Changes one value: of a new row, or of a stored one, whose shortened value `was` replaces.
-    func set(_ index: Int, _ col: Int, _ typed: String?, was: String?? = nil) {
+    /// Changes one value: of a new row, or of a stored one, whose shortened values `read` holds whole.
+    func set(_ index: Int, _ col: Int, _ typed: String?, read: [String?]? = nil) {
         guard let c = columns?[col] else { return }
         // Nothing typed into a number or a date is no value; into a text it is an empty one.
         let value = typed == "" && c.nullable == true && look[col].kind != .text ? nil : typed
-        desk.edit(table.id) { put(&$0, index, col, value, was: was) }
+        desk.edit(table.id) { put(&$0, index, col, value, read: read) }
     }
 
-    private func put(_ edits: inout TableEdits, _ index: Int, _ col: Int, _ value: String?, was: String?? = nil) {
+    /// What a stored value is known to be, nil where only a part of it was read.
+    static func held(_ col: Int, _ stored: (cells: [String?], cut: Set<Int>), _ read: [String?]?) -> String?? {
+        if let read { return .some(read[col]) }
+        return stored.cut.contains(col) ? nil : .some(stored.cells[col])
+    }
+
+    private func put(_ edits: inout TableEdits, _ index: Int, _ col: Int, _ value: String?, read: [String?]? = nil) {
         guard let c = columns?[col] else { return }
         if index < added.count { edits.set(new: added[index].id, c.name, to: .some(value)) }
-        else if let key = key(index), let stored = stored(index) { edits.set(key, c.name, to: value, was: was ?? (stored.cut.contains(col) ? nil : .some(stored.cells[col]))) }
+        else if let key = key(index), let stored = stored(index) { edits.set(key, c.name, to: value, was: Self.held(col, stored, read)) }
     }
 
     /// A sheet's values go over the cells from `spot` on; rows that came with their names are new

@@ -17,6 +17,14 @@ struct DataTests {
         DBRowChange(op: "update", key: key.fields, values: values, was: was)
     }
 
+    @Test @MainActor func aStoredValueIsKnownUnlessOnlyAPartWasRead() {
+        let stored: (cells: [String?], cut: Set<Int>) = (["1", "Ada", "the beg", nil], [2])
+        #expect(TableRows.held(1, stored, nil) == .some("Ada"))
+        #expect(TableRows.held(2, stored, nil) == .none)
+        #expect(TableRows.held(3, stored, nil) == .some(nil))
+        #expect(TableRows.held(2, stored, ["1", "Ada", "the beginning", nil]) == .some("the beginning"))
+    }
+
     @Test func sendsWhatAColumnHeldWhenItWasRead() {
         var t = edits { $0.set(seven, "status", to: "paid", was: .some("open")) }
         #expect(t.changes == [update(seven, ["status": "paid"], was: ["status": "open"])])
