@@ -36,6 +36,14 @@ struct BarTests {
         }
     }
 
+    @Test func onlyLongNamesGiveWay() {
+        #expect(PathRow.share(400, among: [36, 90, 95, 135]) == [36, 90, 95, 135])
+        #expect(PathRow.share(300, among: [36, 90, 200, 220]) == [36, 88, 88, 88])
+        #expect(PathRow.share(300, among: [36, 60, 200, 220]) == [36, 60, 102, 102])
+        #expect(PathRow.share(0, among: [36, 60]) == [0, 0])
+        #expect(PathRow.share(.infinity, among: [36, 60]) == [36, 60])
+    }
+
     @Test func aDatabaseVolumeHasOnePlace() {
         #expect(ServicePlace.ofVolume(database: true) == [.overview])
         #expect(ServicePlace.ofVolume(database: false).count == 3)

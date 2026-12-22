@@ -29,7 +29,7 @@ struct BarPath: View {
     }
 
     private func names(short tight: Bool) -> some View {
-        HStack(spacing: 2) {
+        PathRow {
             // In a small window the arrow stands for the names that have no room, as on a phone.
             if tight, place.page == nil, place.distance == 2 { backButton } else if wide { markButton } else if place.fartherOnPhone != nil { backButton } else { mark }
             if place.page != nil {
@@ -149,11 +149,51 @@ private struct AtMost: Layout {
     let width: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        subviews.first?.sizeThatFits(ProposedViewSize(width: min(proposal.width ?? .infinity, width), height: proposal.height)) ?? .zero
+        subviews.first?.sizeThatFits(most(proposal)) ?? .zero
+    }
+
+    private func most(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: min(proposal.width ?? .infinity, width), height: proposal.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        // What it was measured with: a row that is offered just what it took shares it out otherwise and cuts a name.
+        subviews.first?.place(at: bounds.origin, proposal: most(proposal))
+    }
+}
+
+/// The names of the path beside each other. Where they have less room than they want, the long ones give
+/// way and the short ones stay whole.
+struct PathRow: Layout {
+    private static let gap: CGFloat = 2
+
+    static func share(_ room: CGFloat, among wanted: [CGFloat]) -> [CGFloat] {
+        var left = room, open = wanted.count, most = CGFloat.infinity
+        for width in wanted.sorted() {
+            if width * CGFloat(open) > left { most = max(0, left / CGFloat(open)); break }
+            left -= width
+            open -= 1
+        }
+        return wanted.map { min($0, most) }
+    }
+
+    private func widths(_ proposal: ProposedViewSize, _ subviews: Subviews) -> [CGFloat] {
+        let room = (proposal.width ?? .infinity) - Self.gap * CGFloat(max(0, subviews.count - 1))
+        return Self.share(room, among: subviews.map { $0.sizeThatFits(.unspecified).width })
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let widths = widths(proposal, subviews)
+        let height = zip(subviews, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: proposal.height)).height }.max() ?? 0
+        return CGSize(width: widths.reduce(0, +) + Self.gap * CGFloat(max(0, widths.count - 1)), height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (view, width) in zip(subviews, widths(proposal, subviews)) {
+            view.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + Self.gap
+        }
     }
 }
 
