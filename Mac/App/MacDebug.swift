@@ -10,7 +10,7 @@ import UserNotifications
 /// - `-at`, `-show`: see DebugStart.
 /// - `-macQuiet YES` keeps the app out of the Dock and its windows behind everything, awake and drawn
 ///   as if in front, for pictures while someone works on this Mac.
-/// - `-macMenu YES` shows the menu bar's menu alone, in a window.
+/// - `-macMenu YES` shows the menu bar's menu in place of the pages.
 /// - `-openLink servera://open?…` opens a place, as a notification would.
 /// - `-macAppearance dark|light` sets the app's appearance.
 /// - `-macSize 900x600` sets the main window's size.
@@ -42,7 +42,6 @@ enum MacDebug {
 
     static func launched(model: AppModel) {
         if quiet { MacQuiet.start() }
-        if UserDefaults.standard.bool(forKey: "macMenu") { MacStatusMenu.picture(model) }
         if let appearance = UserDefaults.standard.string(forKey: "macAppearance") {
             NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
         }
@@ -228,7 +227,7 @@ enum MacDriver {
     /// The main window: points are given in its content, whatever sheet is in front of it.
     private static var window: NSWindow? {
         // Not the system's own little panels, such as the one that offers a password.
-        let key = [NSApp.keyWindow, NSApp.mainWindow].compactMap(\.self).first { $0.frame.height > 160 } ?? NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
+        let key = [NSApp.keyWindow, NSApp.mainWindow].compactMap(\.self).first { $0.isVisible && $0.frame.height > 160 } ?? NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
         return sequence(first: key, next: { $0?.sheetParent }).compactMap { $0 }.last
     }
 

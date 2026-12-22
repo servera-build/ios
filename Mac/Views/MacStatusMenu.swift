@@ -6,6 +6,8 @@ struct MacStatusMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
+    @State private var cursor = MacMenuCursor()
+    @FocusState private var focused: Bool
 
     private var installations: [Installation] { model.installations.filter { !$0.isDemo } }
 
@@ -25,6 +27,17 @@ struct MacStatusMenu: View {
             .padding(6)
         }
         .frame(width: 360)
+        .environment(cursor)
+        .onPreferenceChange(MacMenuOrder.self) { [cursor] in cursor.rows = $0 }
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .onKeyPress(.downArrow) { cursor.step(1) }
+        .onKeyPress(.upArrow) { cursor.step(-1) }
+        .onKeyPress(.return) { cursor.press() }
+        .onKeyPress(.space) { cursor.press() }
+        .onKeyPress(.escape) { dismiss(); return .handled }
+        .onAppear { cursor.at = nil; focused = true }
         .onOver()
     }
 
@@ -53,33 +66,36 @@ private struct MacStatusSection: View {
         // This Mac's own server answers only while it runs.
         let off = installation.local != nil && !home.running
         let word = off ? Word(home.stateLine, .neutral) : notifier.word(installation.id)
-        let answers = !off && !notifier.unanswered.contains(installation.id)
-        let rows = answers ? troubles : [], moving = answers ? deploying : []
+        let silence = off ? nil : notifier.silent[installation.id]
+        let known = !off && silence == nil
+        let rows = known ? troubles : [], moving = known ? deploying : []
         VStack(alignment: .leading, spacing: 0) {
-            MacMenuButton { open(Place(), !rows.isEmpty) } label: {
-                HStack(spacing: 10) {
-                    Dot(word?.tone ?? .neutral)
-                    Text(word?.label ?? "Checking").type(.body, .semibold).monospacedDigit().foregroundStyle(word == nil ? .fgMuted : .fg)
-                    Spacer(minLength: 8)
-                    if named { Text(installation.title).type(.caption).foregroundStyle(.fgSubtle).lineLimit(1).truncationMode(.middle) }
+            MacMenuButton(id: "\(installation.id)") { open(Place(), !rows.isEmpty) } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 10) {
+                        Dot(word?.tone ?? .neutral)
+                        Text(word?.label ?? "Checking").type(.body, .semibold).monospacedDigit().foregroundStyle(word == nil ? .fgMuted : .fg)
+                        Spacer(minLength: 8)
+                        if named { Text(installation.title).type(.caption).foregroundStyle(.fgSubtle).lineLimit(1).truncationMode(.middle) }
+                    }
+                    if let silence {
+                        Text(silence == .signedOut ? "Open Servera to sign in again" : "Servera does not answer").type(.caption).foregroundStyle(.fgMuted)
+                            .padding(.leading, 18)
+                    }
                 }
             }
-            if !off, notifier.unanswered.contains(installation.id) {
-                Text("\(installation.title) does not answer").type(.caption).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle)
-                    .padding(.leading, 28).padding(.trailing, 10).padding(.bottom, 6)
-            }
             ForEach(rows.prefix(Self.most)) { need in
-                MacMenuButton { open(URL(string: need.action.url).flatMap(Place.init(address:)) ?? Place(), false) } label: {
+                MacMenuButton(id: "\(installation.id) \(need.id)") { open(URL(string: need.action.url).flatMap(Place.init(address:)) ?? Place(), false) } label: {
                     MacStatusRow(dot: Dot(need.rank == "broken" ? .danger : .warning), title: need.title, notes: notes(need))
                 }
             }
             if rows.count > Self.most {
-                MacMenuButton { open(Place(), true) } label: {
+                MacMenuButton(id: "\(installation.id) more") { open(Place(), true) } label: {
                     Text("\(rows.count - Self.most) more").type(.caption).foregroundStyle(.fgMuted).padding(.leading, 18)
                 }
             }
             ForEach(moving) { project in
-                MacMenuButton { open(Place(project: project.id), false) } label: {
+                MacMenuButton(id: "\(installation.id) \(project.id)") { open(Place(project: project.id), false) } label: {
                     MacStatusRow(dot: Dot(.warning, busy: true), title: ProjectNote(project).text ?? "Deploying", notes: [project.name])
                 }
             }
@@ -126,11 +142,43 @@ private struct MacStatusRow: View {
     }
 }
 
-/// A row of the menu: a quiet ground under the pointer, as wide as the menu.
+/// The one row that is lit, by the pointer or by the arrows, as in the system's menus.
+@MainActor
+@Observable
+private final class MacMenuCursor {
+    var at: String?
+    /// The row Return was pressed on.
+    private(set) var pressed: String?
+    @ObservationIgnored var rows: [String] = []
+
+    func step(_ by: Int) -> KeyPress.Result {
+        guard !rows.isEmpty else { return .ignored }
+        let from = rows.firstIndex { $0 == at } ?? (by > 0 ? -1 : rows.count)
+        at = rows[min(max(from + by, 0), rows.count - 1)]
+        return .handled
+    }
+
+    func press() -> KeyPress.Result {
+        guard let at, rows.contains(at) else { return .ignored }
+        pressed = at
+        return .handled
+    }
+
+    func done() { pressed = nil }
+}
+
+/// The rows from the top down.
+private struct MacMenuOrder: PreferenceKey {
+    static let defaultValue: [String] = []
+    static func reduce(value: inout [String], nextValue: () -> [String]) { value += nextValue() }
+}
+
+/// A row of the menu, as wide as the menu, with a quiet ground while it is the lit one.
 private struct MacMenuButton<Label: View>: View {
+    let id: String
     let action: () -> Void
     @ViewBuilder let label: Label
-    @State private var hovering = false
+    @Environment(MacMenuCursor.self) private var cursor
 
     var body: some View {
         Button(action: action) {
@@ -138,11 +186,19 @@ private struct MacMenuButton<Label: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(hovering ? AnyShapeStyle(.surface3) : AnyShapeStyle(.clear), in: .rect(cornerRadius: Corner.xs, style: .continuous))
+                .background(cursor.at == id ? AnyShapeStyle(.surface2) : AnyShapeStyle(.clear), in: .rect(cornerRadius: Corner.xs, style: .continuous))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .onHover { inside in
+            if inside { cursor.at = id } else if cursor.at == id { cursor.at = nil }
+        }
+        .onChange(of: cursor.pressed) {
+            guard cursor.pressed == id else { return }
+            cursor.done()
+            action()
+        }
+        .preference(key: MacMenuOrder.self, value: [id])
     }
 }
 
@@ -158,7 +214,7 @@ private struct MacMenuRow: View {
     }
 
     var body: some View {
-        MacMenuButton(action: action) {
+        MacMenuButton(id: title, action: action) {
             HStack {
                 Text(title).type(.body).foregroundStyle(.fg)
                 Spacer()
@@ -200,10 +256,10 @@ struct MacStatusIcon: View {
 }
 
 #if DEBUG
-extension MacStatusMenu {
-    /// `-macMenu YES`: the menu alone in a window of its own, under its icon in both forms, for a picture.
-    static func picture(_ model: AppModel) {
-        let menu = VStack(alignment: .trailing, spacing: 12) {
+/// `-macMenu YES`: the menu alone in the main window, under its icon in both forms, for a picture.
+struct MacStatusPicture: View {
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 12) {
             HStack(spacing: 16) {
                 Image(nsImage: MacStatusIcon.mark)
                 Image(nsImage: MacStatusIcon.dotted)
@@ -214,18 +270,8 @@ extension MacStatusMenu {
             MacStatusMenu().background(.surface, in: .rect(cornerRadius: 14, style: .continuous))
         }
         .padding(20)
-        .frame(width: 400, alignment: .topTrailing)
-        .frame(height: 460, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .background(.bgSubtle)
-        .environment(model)
-        Task {
-            try? await Task.sleep(for: .seconds(2))
-            for window in NSApp.windows { window.orderOut(nil) }
-            let window = NSWindow(contentViewController: NSHostingController(rootView: menu))
-            window.styleMask = [.borderless]
-            window.isReleasedWhenClosed = false
-            window.orderBack(nil)
-        }
     }
 }
 #endif
