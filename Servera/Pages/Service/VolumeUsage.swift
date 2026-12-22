@@ -124,7 +124,7 @@ struct VolumeHistory: Equatable {
 
     /// A time on it: with its day, where it spans several.
     func clock(_ date: Date) -> String {
-        guard let from = times.first, let to = times.last, to.timeIntervalSince(from) > 95_000 else { return Format.time(date, seconds: false) }
+        guard let from = times.first, let to = times.last, to.timeIntervalSince(from) > 80_000 else { return Format.time(date, seconds: false) }
         return Format.dayTime(date)
     }
 }
