@@ -36,6 +36,8 @@ struct VariableList: Sendable, Equatable {
     var provided: [String] = []
     /// What the server could not follow, in its words. None: it was not asked (shared variables).
     var warnings: [String]?
+    /// Names somebody said are meant to be public: no deployment is held back for them (ADR 0105).
+    var isPublic: Set<String> = []
     /// What waits for a deploy, by name.
     var changes: [String: VariableChange] = [:]
 
