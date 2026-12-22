@@ -38,7 +38,7 @@ struct CodeSource: Identifiable {
         }
         for c in servers {
             let trouble: (String, Tone)? = c.hookError.map {
-                ("\($0.asSentence.trimmingCharacters(in: CharacterSet(charactersIn: "."))). New commits are found within 30 seconds.", .warning)
+                ("\($0.asSentence)\(".!?…".contains($0.last ?? " ") ? "" : ".") New commits are found within 30 seconds.", .warning)
             }
             out.append(CodeSource(id: "git-\(c.id)", logo: c.flavor ?? c.kind, name: c.account, place: address(c.baseUrl), trouble: trouble,
                                   account: "\(c.kind):\(c.id)", of: .server(c)))
@@ -51,7 +51,22 @@ struct CodeSource: Identifiable {
 
     /// A server's address as people say it; plain HTTP is worth the scheme.
     static func address(_ baseURL: String) -> String {
-        baseURL.replacing(/^https:\/\//, with: "").replacing(/\/+$/, with: "")
+        baseURL.replacing(/^https:\/\//.ignoresCase(), with: "").replacing(/\/+$/, with: "")
+    }
+
+    /// A server's address as it is typed or pasted: "git.acme.dev/" is https://git.acme.dev.
+    static func typed(server: String) -> String {
+        let base = server.trimmingCharacters(in: .whitespacesAndNewlines).replacing(/\/+$/, with: "")
+        guard !base.isEmpty else { return "" }
+        guard let scheme = base.prefixMatch(of: /https?:\/\//.ignoresCase()) else { return "https://\(base)" }
+        return scheme.output.lowercased() + base[scheme.range.upperBound...]
+    }
+
+    /// Where a token for a server is made, and what it must be allowed: with a link once the address is known.
+    static func tokenHint(_ kind: String, at base: String) -> String {
+        let page = kind == "gitlab" ? "/-/user_settings/personal_access_tokens?name=Servera&scopes=api,read_repository" : "/user/settings/applications"
+        let make = base.contains(/^https?:\/\/[^\/\s()]+/) ? "[Create one](\(base)\(page))" : "Create one there"
+        return "\(make) \(kind == "gitlab" ? "with the api and read_repository scopes" : "with repository read and write, and user read")."
     }
 
     static func name(registry: String) -> String { registry == "docker.io" ? "Docker Hub" : registry }

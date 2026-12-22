@@ -17,6 +17,7 @@ struct SourcesPane: View {
     @State private var adding = false
     @State private var changing: SetRegistry?
     @State private var sharing: CodeSource?
+    @State private var renewing: SetGitConnection?
     @State private var removing: CodeSource?
     @State private var disconnecting = false
     @State private var all = false
@@ -41,7 +42,7 @@ struct SourcesPane: View {
                     ForEach(shown) { source in
                         SourceRow(source: source, app: github?.app, manages: session.isWorkspaceAdmin, install: install, approve: approve,
                                   share: (github?.workspaces?.count ?? 0) > 1 ? { sharing = source } : nil,
-                                  change: { changing = $0 }, remove: { removing = source }, disconnect: { disconnecting = true }, open: open)
+                                  change: { changing = $0 }, renew: { renewing = $0 }, remove: { removing = source }, disconnect: { disconnecting = true }, open: open)
                             .background { Rectangle().fill(.surface3).opacity(fresh == source.id ? 1 : 0) }
                     }
                     ForEach(Part.allCases.filter { failures[$0] != nil }, id: \.self) { part in
@@ -49,13 +50,11 @@ struct SourcesPane: View {
                             WorkButton("Try Again", .secondary, .small) { await load() }
                         }
                     }
-                    if shown.count < list.count { ActionRow("Show \(list.count - shown.count) More") { withAnimation(.panel) { all = true } } }
-                    if list.isEmpty, failures.isEmpty {
-                        EmptyRow(session.isAdmin ? "Only public repositories and images so far" : "Only public images so far") {
-                            if canAdd { Button(session.isAdmin ? "Add Source" : "Add Registry") { adding = true }.buttonStyle(.pill(.primary, .small)) }
-                        }
-                    } else if canAdd {
+                    if shown.count < list.count { ActionRow("Show \(list.count - shown.count) More", icon: .chevronDown) { withAnimation(.panel) { all = true } } }
+                    if canAdd {
                         ActionRow(session.isAdmin ? "Add Source" : "Add Registry", icon: .plus) { adding = true }
+                    } else if list.isEmpty, failures.isEmpty {
+                        EmptyRow("Only public images") {}
                     }
                 }
             } else if session.user == nil {
@@ -87,6 +86,12 @@ struct SourcesPane: View {
                 lightUp("registry-\(id)")
             }
         }
+        .dialog(item: $renewing) { server in
+            ReplaceToken(server: server) {
+                await load()
+                lightUp("git-\(server.id)")
+            }
+        }
         .dialog(item: $sharing) { source in
             WorkspacesDialog(source: source, workspaces: github?.workspaces ?? [], every: sources.compactMap(\.account), saved: load)
         }
@@ -96,10 +101,10 @@ struct SourcesPane: View {
 
     private var disconnect: some View {
         let names = (github?.installations ?? []).map(\.account)
-        let with = names.isEmpty ? "" : " and with it \(names.count > 3 ? Format.plural(names.count, "account") : names.joined(separator: ", "))"
+        let with = names.isEmpty ? "" : ", and \(names.count > 3 ? Format.plural(names.count, "account") : listed(names)) with it"
         return QuestionFrame("Disconnect GitHub?",
-                             text: "Servera forgets its app\(with). Private repositories cannot be built again until you connect GitHub anew; what runs keeps running. The app itself stays on GitHub: delete it there if you no longer need it.",
-                             action: "Disconnect", danger: false) {
+                             text: "Servera forgets its app\(with). Private repositories cannot be built until you connect GitHub again; what runs keeps running. The app stays on GitHub: delete it there if you no longer need it.",
+                             action: "Disconnect") {
             try await session.client.delete("/github")
             disconnecting = false
             await load()
@@ -133,7 +138,16 @@ struct SourcesPane: View {
             failures[part] = nil
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
-        } catch { failures[part] = error.localizedDescription }
+        } catch { if !has(part) { failures[part] = Unread.why(error) } }
+    }
+
+    /// What was read before stays, without a word about an answer that did not come.
+    private func has(_ part: Part) -> Bool {
+        switch part {
+        case .github: github != nil
+        case .servers: servers != nil
+        case .registries: registries != nil
+        }
     }
 
     private func lightUp(_ id: String) {
@@ -174,6 +188,7 @@ private struct SourceRow: View {
     /// Set when there is more than one workspace to tell apart.
     let share: (() -> Void)?
     let change: (SetRegistry) -> Void
+    let renew: (SetGitConnection) -> Void
     let remove: () -> Void
     let disconnect: () -> Void
     let open: (String) -> Void
@@ -228,6 +243,7 @@ private struct SourceRow: View {
         case .app: appMenu
         case .token: shareButton
         case .server(let c):
+            Button("Replace Token…") { renew(c) }
             shareButton
             let host = CodeSource.address(c.baseUrl).replacing(/^http:\/\//, with: "")
             Button("Open \(host)") { open(c.baseUrl) }
@@ -245,7 +261,7 @@ private struct SourceRow: View {
     /// The app stands behind each of its accounts.
     @ViewBuilder private var appMenu: some View {
         if let app { Button("App Settings on GitHub") { open(app.htmlUrl) } }
-        Button("Disconnect GitHub…", action: disconnect)
+        Button("Disconnect GitHub…", role: .destructive, action: disconnect)
     }
 }
 
@@ -259,7 +275,7 @@ private struct RemoveSource: View {
         switch source.of {
         case .server(let c):
             QuestionFrame("Remove \(c.account) on \(CodeSource.address(c.baseUrl))?",
-                          text: "Servera takes its webhooks there away. Services from its private repositories cannot be built again; what runs keeps running.",
+                          text: "Servera deletes its webhooks there. Services from its private repositories cannot be built until you add it again; what runs keeps running.",
                           action: "Remove") {
                 try await session.client.delete("/git/connections/\(c.id)")
                 await removed()
@@ -267,7 +283,7 @@ private struct RemoveSource: View {
         case .registry(let r):
             QuestionFrame("Remove \(r.username) on \(CodeSource.name(registry: r.registry))?",
                           text: r.usedBy == 0 ? "No service uses it now."
-                              : "\(Format.plural(r.usedBy, "service pulls its image", "services pull their images")) with it. What runs keeps running, but cannot pull its image again, on a deploy or a move to another server.",
+                              : "\(Format.plural(r.usedBy, "service pulls its image", "services pull their images")) with it. \(r.usedBy == 1 ? "It keeps" : "They keep") running, but a deploy or a move to another server fails.",
                           action: "Remove") {
                 try await session.client.delete("/workspaces/\(session.workspace?.id.uuidString ?? "")/registries/\(r.id)")
                 await removed()
@@ -300,7 +316,7 @@ private struct WorkspacesDialog: View {
     private var name: String { if case .server = source.of { source.place } else { source.name } }
 
     var body: some View {
-        DialogFrame("Who uses \(name)", text: "Its private repositories can be deployed in the workspaces you choose.") {
+        DialogFrame("Workspaces for \(name)", text: "Its private repositories can be deployed in the workspaces you choose.") {
             VStack(alignment: .leading, spacing: 16) {
                 PickList {
                     ForEach(workspaces) { w in TickLine(w.name, on: on.contains(w.id)) { on.formSymmetricDifference([w.id]) } }
