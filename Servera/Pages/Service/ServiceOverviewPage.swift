@@ -62,6 +62,7 @@ struct ServiceOverviewPage: View {
             // Its button says where; of several, all are told.
             Row(a.title, lead: Dot(.warning), note: a.ports?.count == 1 ? nil : a.detail) {
                 WorkButton("Use Port \(port)", .secondary, .small) { try await project.use(port: port, for: item, deploys: item.pending == 0, route: route) }
+                    .disabled(item.next != nil)
             }
         } else if a.tab == "variables", !session.canDeploy {
             // A viewer has no variables to be taken to.
