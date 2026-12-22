@@ -39,14 +39,11 @@ struct DeploymentsPage: View {
                     // Once its change was put back, a failure is past without another deployment.
                     let broken = last?.status == .skipped || item.condition.is == "down" || item.condition.lastFailed == true ? last?.id : nil
                     TimelineView(.periodic(from: .now, by: list.contains(where: \.inProgress) ? 1 : 30)) { time in
-                        // Of several from one day long past only the clock tells which was which.
-                        let days = Dictionary(grouping: list.filter { time.date.timeIntervalSince($0.createdAt) > 86400 }) { Format.ago($0.createdAt, now: time.date) }.mapValues(\.count)
                         Pane {
                             if list.isEmpty { empty }
                             ForEach(list) { d in
-                                let person = people.name(d, session: session), title = d.title(person, among: list), ago = Format.ago(d.createdAt, now: time.date)
-                                DeploymentRow(deployment: d, title: title, who: ways[d.title(d.triggeredBy?.uuidString, among: list), default: 1] > 1 ? d.who(person) : nil, broken: d.id == broken,
-                                              at: days[ago, default: 0] > 1 ? Format.dayTime(d.createdAt) : ago, now: time.date) {
+                                let person = people.name(d, session: session), title = d.title(person, among: list)
+                                DeploymentRow(deployment: d, word: d.word(in: item), title: title, who: ways[d.title(d.triggeredBy?.uuidString, among: list), default: 1] > 1 ? d.who(person) : nil, broken: d.id == broken, now: time.date) {
                                     route.open(deployment: d.id)
                                 } menu: {
                                     DeploymentItems(project: project, item: item, deployment: d, newest: d.id == lead?.id, asking: $asking) { started in
@@ -148,11 +145,11 @@ struct DeploymentsPage: View {
 /// line says why it failed, or who, where another row reads the same.
 private struct DeploymentRow<Items: View>: View {
     let deployment: Deployment
+    let word: Word
     let title: String
     let who: String?
     /// It failed, and nothing has mended that yet.
     let broken: Bool
-    let at: String
     let now: Date
     let open: () -> Void
     @ViewBuilder let menu: Items
@@ -207,11 +204,11 @@ private struct DeploymentRow<Items: View>: View {
 
     /// "Live · 48 min ago", "Building · 0:42": when, after its word where the word says something.
     private func when(failed: Bool) -> Text {
-        let d = deployment, word = d.word
+        let d = deployment
         if word.busy { return Text("\(word.label) · \(Format.stopwatch(now.timeIntervalSince(d.runningSince)))").monospacedDigit().foregroundStyle(.warning) }
-        let ago = Text(at).monospacedDigit().foregroundStyle(.fgMuted)
+        let ago = Text(Format.ago(d.createdAt, now: now)).monospacedDigit().foregroundStyle(.fgMuted)
         if d.status == .active { return Text("\(Text(word.label).foregroundStyle(.fg))\(Text(" · ").foregroundStyle(.fgMuted))\(ago)") }
-        if !failed, [.cancelled, .skipped].contains(d.status) || d.wasStopped { return Text("\(Text("\(word.label) · ").foregroundStyle(.fgMuted))\(ago)") }
+        if !failed, [.cancelled, .skipped].contains(d.status) || word == Words.service("stopped") { return Text("\(Text("\(word.label) · ").foregroundStyle(.fgMuted))\(ago)") }
         return ago
     }
 }

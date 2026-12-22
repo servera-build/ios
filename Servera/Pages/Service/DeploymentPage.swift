@@ -169,7 +169,7 @@ struct DeploymentPage: View {
         if d.status == .active { return item.domains?.primary?.url(project.installation).map { .open($0) } }
         // What failed has its buttons beside the reason.
         if d.problem != nil { return nil }
-        return d.isPast ? .putBack : .again
+        return d.isPast(item) ? .putBack : .again
     }
 
     @ViewBuilder
@@ -185,7 +185,7 @@ struct DeploymentPage: View {
             .buttonStyle(.pill())
         case .cancel where session.canDeploy: WorkButton("Cancel") { try await act(.cancel, d) }
         case .putBack where session.canDeploy: WorkButton("Put This One Back") { try await act(.putBack, d) }
-        case .again where session.canDeploy: WorkButton(d.againLabel) { try await act(.redeploy, d) }
+        case .again where session.canDeploy: WorkButton(d.againLabel(item)) { try await act(.redeploy, d) }
         default: EmptyView()
         }
     }
@@ -229,7 +229,7 @@ struct DeploymentPage: View {
 
     /// Its ring and its word, or what went wrong with it.
     private func head(_ d: Deployment, steps: [DeployStep], problem: DeployProblem?) -> some View {
-        let word = d.word
+        let word = d.word(in: item)
         return HStack(alignment: .top, spacing: 12) {
             StateRing(tone: problem == nil ? word.tone : .danger, busy: word.busy, reach: d.reach(steps)).frame(height: 36)
             VStack(alignment: .leading, spacing: 0) {
@@ -263,7 +263,7 @@ struct DeploymentPage: View {
     }
 
     private func state(_ d: Deployment, _ problem: DeployProblem?, _ layout: some Layout) -> some View {
-        let word = d.word
+        let word = d.word(in: item)
         return TimelineView(.periodic(from: .now, by: word.busy ? 1 : 30)) { time in
             let aside = word.busy ? Format.stopwatch(time.date.timeIntervalSince(d.runningSince)) : problem == nil || d.status == .crashed ? d.aside : nil
             layout {

@@ -37,14 +37,18 @@ struct ServiceTests {
         if let row { #expect(d.reason == row) } else { #expect(d.reason?.hasPrefix(title) == true, "what it printed says nothing of this: \(d.reason ?? "")") }
     }
 
-    /// One a person stopped is started; one that served before the newest is put back.
+    /// The one a person stopped the service with is started; one that served before the newest is put back,
+    /// also one that a person had stopped once and that was followed by another.
     @Test func stoppedAndPast() throws {
         let live = #""startedAt": "2026-12-20T10:01:00Z", "liveAt": "2026-12-20T10:01:00Z""#
-        let stopped = try deployment("removed", "stopped by user", live)
-        #expect(stopped.againLabel == "Start" && !stopped.isPast)
-        let replaced = try deployment("removed", "replaced by a newer deployment", live)
-        #expect(replaced.againLabel == "Redeploy" && replaced.isPast)
-        #expect(try !deployment("failed").isPast && !deployment("active", "", live).isPast)
+        let stopped = try deployment("removed", "stopped by user", live), replaced = try deployment("removed", "replaced by a newer deployment", live)
+        var item = try service(#""state": {"is": "stopped"}"#)
+        item.deployment = stopped
+        #expect(stopped.againLabel(item) == "Start" && !stopped.isPast(item) && stopped.word(in: item).label == "Stopped")
+        #expect(replaced.againLabel(item) == "Redeploy" && replaced.isPast(item))
+        item.deployment = try deployment("active", "", live)
+        #expect(stopped.isPast(item) && stopped.word(in: item).label == "Removed")
+        #expect(try !deployment("failed").isPast(item) && !deployment("active", "", live).isPast(item))
     }
 
     /// What ends at once is mended where it says what to run: in its code, its command, or its image.
@@ -90,10 +94,12 @@ struct ServiceTests {
         #expect(ServiceAction.of(crashed, admin: false).contains(.stop))
     }
 
-    /// An image is pulled, not built.
+    /// An image is pulled, not built; files sent from a computer are built, though its source is an image.
     @Test func pulled() throws {
-        #expect(try deployment("building", "", #""source": {"image": "nginx:1.27"}, "config": {"source": {"type": "image", "image": "nginx:1.27"}}"#).word.label == "Deploying")
-        #expect(try deployment("building", "", #""config": {"source": {"type": "repo", "repo": "acme/shop"}}"#).word.label == "Building")
+        let item = try service(#""state": {"is": "none"}"#), image = #""config": {"source": {"type": "image", "image": "nginx:1.27"}}"#
+        #expect(try deployment("building", "", #""source": {"image": "nginx:1.27"}, \#(image)"#).word(in: item).label == "Deploying")
+        #expect(try deployment("building", "", #""source": {"upload": "a1"}, \#(image)"#).word(in: item).label == "Building")
+        #expect(try deployment("building", "", #""config": {"source": {"type": "repo", "repo": "acme/shop"}}"#).word(in: item).label == "Building")
     }
 
     @Test func cards() throws {

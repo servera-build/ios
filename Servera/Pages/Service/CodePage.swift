@@ -723,7 +723,7 @@ private struct CodePill: View {
     private func clock(_ now: Date) -> some View {
         let plain = flight.map { [.queued, .building, .deploying].contains($0.status) } ?? true
         return HStack(spacing: 0) {
-            words(plain ? "Deploying" : flight?.word.label ?? "")
+            words(plain ? "Deploying" : flight.map { Words.deployment($0.status.rawValue).label } ?? "")
             Text(Format.stopwatch(now.timeIntervalSince(flight?.runningSince ?? now))).type(.body).monospacedDigit().foregroundStyle(.fgMuted).padding(.trailing, 8)
         }
     }

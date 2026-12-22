@@ -79,9 +79,9 @@ extension Route {
 }
 
 extension Deployment {
-    /// Served once and does not any more: it can be put back. One that a person stopped is started again.
-    var isPast: Bool { ![.active, .crashed].contains(status) && !inProgress && wasLive && !wasStopped }
-    var againLabel: String { wasStopped ? "Start" : "Redeploy" }
+    /// Served once and does not any more: it can be put back. The one the service is stopped with is started again.
+    func isPast(_ item: CanvasService) -> Bool { ![.active, .crashed].contains(status) && !inProgress && wasLive && !isStopped(item) }
+    func againLabel(_ item: CanvasService) -> String { isStopped(item) ? "Start" : "Redeploy" }
 }
 
 /// The way to what mends a failed deployment: a place, or the one press that does it.
@@ -129,9 +129,9 @@ struct DeploymentItems: View {
     var body: some View {
         let d = deployment, source = item.config?.source
         // One act, by how it is. It is not said twice where a button beside the menu does it.
-        let does: DeployAct = d.inProgress ? .cancel : d.isPast ? .putBack : .redeploy
+        let does: DeployAct = d.inProgress ? .cancel : d.isPast(item) ? .putBack : .redeploy
         if session.canDeploy {
-            if does != beside { button(does == .cancel ? "Cancel" : does == .putBack ? "Put This One Back" : d.againLabel, does) }
+            if does != beside { button(does == .cancel ? "Cancel" : does == .putBack ? "Put This One Back" : d.againLabel(item), does) }
             // Where a push deploys by itself, the newest commit is the live one.
             if newest, !d.inProgress, source?.type == "repo", source?.autoDeploy != true { button("Deploy Latest Commit", .latest) }
         }

@@ -176,15 +176,17 @@ extension Deployment {
 extension Deployment {
     private var detail: String { statusDetail ?? "" }
 
-    /// Stopped by a person, and nothing took its place.
-    var wasStopped: Bool { status == .removed && detail == "stopped by user" }
+    private var endedByHand: Bool { status == .removed && detail == "stopped by user" }
+    /// Stopped by a person, and nothing took its place since: it is still the service's own.
+    func isStopped(_ item: CanvasService) -> Bool { endedByHand && item.deployment?.id == id }
     /// Whether it served once: only such a one can be put back.
     var wasLive: Bool { liveAt != nil || (status == .removed && startedAt != nil) }
 
-    /// "Live", "Building", "Failed"; "Stopped" when a person stopped the service.
-    var word: Word {
-        // An image is not built.
-        wasStopped ? Words.service("stopped") : Words.deployment(status == .building && pulled != nil ? "deploying" : status.rawValue)
+    /// "Live", "Building", "Failed"; "Stopped" while the service is stopped with it.
+    func word(in item: CanvasService) -> Word {
+        // An image is not built; what was sent from a computer is, whatever the service has as its source.
+        let pulls = pulled != nil && (source?.upload ?? "").isEmpty
+        return isStopped(item) ? Words.service("stopped") : Words.deployment(status == .building && pulls ? "deploying" : status.rawValue)
     }
 
     /// What its clock counts from: the build's start, or the wait before it.
@@ -198,7 +200,7 @@ extension Deployment {
         case .skipped: return has("newer commit", detail, ignoresCase: true) ? "for a newer commit" : nil
         case .removed:
             if detail.hasPrefix("moving to ") { return "to move to \(detail.dropFirst(10))" }
-            if !detail.isEmpty, !wasStopped, !detail.hasPrefix("replaced by a newer") { return detail }
+            if !detail.isEmpty, !endedByHand, !detail.hasPrefix("replaced by a newer") { return detail }
             guard let liveAt, let end = updatedAt ?? finishedAt else { return nil }
             return "live for \(Format.duration(end.timeIntervalSince(liveAt)))"
         default: return nil
