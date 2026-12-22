@@ -518,6 +518,8 @@ struct ChoiceRow: View {
     let value: String
     /// What the field says, where that is more than the choice's name.
     var shown: String?
+    /// How what is chosen is doing.
+    var dot: Tone?
     var prompt = "Choose"
     let options: [SettingChoice]
     let pick: (String) -> Void
@@ -538,7 +540,10 @@ struct ChoiceRow: View {
                         .disabled(option.disabled)
                     }
                 } label: {
-                    FieldFace { Text(says ?? prompt).type(.body).foregroundStyle(says == nil ? .fgSubtle : .fg).lineLimit(1) }
+                    FieldFace {
+                        if let dot { Dot(dot) }
+                        Text(says ?? prompt).type(.body).foregroundStyle(says == nil ? .fgSubtle : .fg).lineLimit(1)
+                    }
                 }
                 .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(.plain)
                 .accessibilityLabel(title).accessibilityValue(says ?? prompt)
