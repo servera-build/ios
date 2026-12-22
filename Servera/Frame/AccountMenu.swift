@@ -48,7 +48,11 @@ struct AccountMenu: View {
                  text: installation.isDemo ? nil : "Your projects keep running.", action: installation.isDemo ? "Leave Demo" : "Sign Out", danger: false) {
             await app.unpair(installation)
         }
+        #if os(macOS)
         .sheet(isPresented: $connecting) { ConnectAnother { connecting = false } }
+        #else
+        .fullScreenCover(isPresented: $connecting) { ConnectAnother { connecting = false } }
+        #endif
         #if DEBUG
         .task { if UserDefaults.standard.string(forKey: "show") == "connect" { connecting = true } }
         #endif
