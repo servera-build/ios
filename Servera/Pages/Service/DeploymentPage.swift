@@ -163,7 +163,7 @@ struct DeploymentPage: View {
         if d.status == .active { return item.domains?.primary?.url(project.installation).map { .open($0) } }
         // What failed has its buttons beside the reason.
         if d.problem != nil { return nil }
-        return d.isPast(newest: isNewest(d)) ? .putBack : .again
+        return d.isPast ? .putBack : .again
     }
 
     @ViewBuilder
@@ -179,7 +179,7 @@ struct DeploymentPage: View {
             .buttonStyle(.pill())
         case .cancel where session.canDeploy: WorkButton("Cancel") { try await act(.cancel, d) }
         case .putBack where session.canDeploy: WorkButton("Put This One Back") { try await act(.putBack, d) }
-        case .again where session.canDeploy: WorkButton(d.againLabel(newest: isNewest(d))) { try await act(.redeploy, d) }
+        case .again where session.canDeploy: WorkButton(d.againLabel) { try await act(.redeploy, d) }
         default: EmptyView()
         }
     }

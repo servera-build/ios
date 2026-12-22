@@ -323,6 +323,7 @@ struct SearchIndex {
         case .deploy: "release ship build"
         case .redeploy: "deploy restart again rebuild"
         case .run: "cron job trigger execute"
+        case .stopRun: "cron job abort end"
         case .wake: "start sleeping"
         case .start: "deploy resume turn on again"
         case .terminal: "shell ssh console bash exec command line"
@@ -336,6 +337,7 @@ struct SearchIndex {
         switch action {
         case .redeploy: "restart"
         case .run: "run"
+        case .stopRun: "stop"
         case .wake: "start"
         case .delete: "delete"
         default: nil
@@ -349,14 +351,14 @@ struct SearchIndex {
         case .deploy: .upload
         case .redeploy: .rotateCw
         case .terminal: .terminal
-        case .stop: .square
+        case .stop, .stopRun: .square
         case .delete: .trash2
         }
     }
 
     /// One of these typed asks what can be done to the services it could mean.
     private static let asks = (["deploy redeploy start run now wake up terminal stop cancel delete"]
-        + [ServiceAction.cancel, .deploy, .redeploy, .run, .wake, .start, .terminal, .stop, .delete].map { words($0) }).joined(separator: " ")
+        + [ServiceAction.cancel, .deploy, .redeploy, .run, .stopRun, .wake, .start, .terminal, .stop, .delete].map { words($0) }).joined(separator: " ")
 
     private func doings(of s: Host, guess: Bool) -> [SearchLine] {
         (w.doings(s.at) ?? []).map { doing in

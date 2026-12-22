@@ -99,6 +99,8 @@ struct ProjAttention: Decodable, Sendable, Hashable {
     let detail: String?
     let tab: String
     let section: String?
+    /// The row of that section it is about.
+    var target: String?
     /// Only worth doing: it is in the list of the whole installation, not among what the service needs.
     var idea: Bool?
     /// A deleted service whose return mends it.
@@ -161,47 +163,6 @@ extension APIClient {
 
     func projCanvas(_ context: ProjectContext) async throws -> ProjCanvas {
         try await get("/projects/\(context.project.id.uuidString)/canvas", query: context.query)
-    }
-}
-
-/// A setting's name and its values in words (lib/changes.ts), for change sets and Sync.
-enum ProjSetting {
-    private static let labels = [
-        "source.type": "Source", "source.repo": "Repository", "source.branch": "Branch", "source.rootDir": "Root directory",
-        "source.watchPaths": "Watch paths", "source.autoDeploy": "Deploy on push", "source.waitForCI": "Wait for CI",
-        "source.image": "Image", "build.builder": "Builder", "build.dockerfilePath": "Dockerfile path",
-        "build.buildCommand": "Build command", "build.staticDir": "Static directory", "build.spaFallback": "Single-page app fallback",
-        "deploy.startCommand": "Start command", "deploy.preDeployCommand": "Pre-deploy command",
-        "deploy.healthcheckPath": "Healthcheck path", "deploy.healthcheckTimeout": "Healthcheck timeout",
-        "deploy.healthcheckCommand": "Healthcheck command", "deploy.liveness": "Keep checking",
-        "deploy.restartPolicy": "Restart policy", "deploy.maxRestarts": "Maximum restarts", "deploy.replicas": "Replicas",
-        "deploy.cronSchedule": "Cron schedule", "deploy.resources.cpus": "CPU limit", "deploy.resources.memoryMB": "Memory limit",
-        "deploy.drainSeconds": "Draining", "deploy.overlapSeconds": "Overlap", "networking.port": "Port",
-        "networking.aliases": "Private names",
-    ]
-    private static let units = [
-        "deploy.healthcheckTimeout": "s", "deploy.drainSeconds": "s", "deploy.overlapSeconds": "s",
-        "deploy.resources.memoryMB": " MB", "deploy.resources.cpus": " vCPU",
-    ]
-    private static let switches: Set<String> = ["source.autoDeploy", "source.waitForCI", "build.spaFallback", "deploy.liveness"]
-
-    static func label(_ path: String) -> String { labels[path] ?? path }
-
-    /// A value in words; nil when it is not set.
-    static func value(_ path: String, _ value: JSONValue?) -> String? {
-        if switches.contains(path) { return value == .bool(true) ? "on" : "off" }
-        switch value ?? .null {
-        case .null: return nil
-        case .string(let s): return s.isEmpty ? nil : s
-        case .bool(let b): return b ? "on" : "off"
-        case .number(let n):
-            let text = n == n.rounded() ? String(Int(n)) : String(n)
-            return text + (units[path] ?? "")
-        case .array(let a): return a.map { $0.string ?? "\($0)" }.joined(separator: ", ")
-        case .object:
-            let data = (try? JSONEncoder().encode(value)) ?? Data()
-            return String(decoding: data, as: UTF8.self)
-        }
     }
 }
 

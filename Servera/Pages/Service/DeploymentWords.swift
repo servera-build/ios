@@ -212,7 +212,7 @@ extension Deployment {
 struct DeployProblem: Equatable {
     /// Where it is mended.
     enum Fix: Equatable {
-        case place(String, ServicePlace, section: String? = nil)
+        case place(String, ServicePlace, section: String? = nil, target: String? = nil)
         case pane(String, SettingsPane)
         case servers
         case latest
@@ -220,7 +220,7 @@ struct DeployProblem: Equatable {
 
         var label: String {
             switch self {
-            case .place(let label, _, _), .pane(let label, _): label
+            case .place(let label, _, _, _), .pane(let label, _): label
             case .servers: "Servers"
             case .latest: "Deploy Latest Commit"
             case .checks: "View Checks"
@@ -236,11 +236,19 @@ struct DeployProblem: Equatable {
     var line: String?
     var fix: Fix?
 
-    /// In one line, for a row: what the app said itself, else what is known.
-    var reason: String { line ?? (detail.map { "\(title). \($0)" } ?? title) }
+    /// What happened and what else is known, in one line.
+    var summary: String { detail.map { "\(title). \($0)" } ?? title }
 }
 
 extension Deployment {
+    /// Why it did not make it in one line, for a row: what the app said itself, else what is known. One that
+    /// kept running and was never ready did not say why: its last line may be "Listening on :80".
+    var reason: String? {
+        guard let problem else { return nil }
+        if let line = problem.line, !has("not healthy before timeout: (?!health command)", detail) { return line }
+        return problem.summary
+    }
+
     var problem: DeployProblem? {
         let checks = status == .skipped && has("^(CI |Servera cannot read)", detail)
         guard status == .failed || status == .crashed || checks else { return nil }
@@ -253,7 +261,7 @@ extension Deployment {
 
     /// A function is mended in its code, and an image has no build.
     private func inItsPlace(_ problem: DeployProblem) -> DeployProblem {
-        guard case .place(_, _, "build") = problem.fix, sourceType != "repo" else { return problem }
+        guard case .place(_, _, "build", _) = problem.fix, sourceType != "repo" else { return problem }
         var problem = problem
         problem.fix = sourceType == "code" ? .place("Edit Code", .code) : nil
         return problem
@@ -269,9 +277,10 @@ extension Deployment {
         return nil
     }
 
-    private static func settings(_ label: String, _ section: String) -> DeployProblem.Fix { .place(label, .settings, section: section) }
-    private static let build = settings("Build Settings", "build"), from = settings("Source Settings", "source"), start = settings("Change Start Command", "deploy"), prepare = settings("Change Pre-Deploy Command", "deploy")
-    private static let memory = settings("Raise Memory", "scale"), check = settings("Change Health Check", "deploy"), port = settings("Change Port", "networking")
+    private static func settings(_ label: String, _ section: String, _ target: String? = nil) -> DeployProblem.Fix { .place(label, .settings, section: section, target: target) }
+    private static let build = settings("Build Settings", "build"), from = settings("Source Settings", "source"), port = settings("Change Port", "networking")
+    private static let start = settings("Change Start Command", "deploy", "deploy.startCommand"), prepare = settings("Change Pre-Deploy Command", "deploy", "deploy.preDeployCommand")
+    private static let memory = settings("Raise Memory", "scale"), check = settings("Change Health Check", "deploy", "deploy.healthcheckPath")
     private static let variables = DeployProblem.Fix.place("Edit Variables", .variables), access = DeployProblem.Fix.pane("Give Access", .sources), registries = DeployProblem.Fix.pane("Sources", .sources)
 
     private static func exit(_ code: String?) -> String { "Exit code \(code ?? "?")." }
@@ -303,7 +312,7 @@ extension Deployment {
         (#"^(.+) is now at (\S+), not the commit (\S+?) this deployment builds"#, { DeployProblem(title: "\($0[1] ?? "") has moved on", detail: "Its newest commit is \($0[2] ?? "").", fix: .latest) }),
         (#"^cannot build \S+: ([\s\S]*)$"#, { DeployProblem(title: "The repository cannot be built", detail: sentence($0[1]), fix: access) }),
         (#"^pull image: (\S+) is private or does not exist"#, { DeployProblem(title: "The image cannot be pulled", detail: "\($0[1] ?? "") is private or does not exist.", fix: from) }),
-        (#"^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)"#, { DeployProblem(title: "\($0[1] ?? "The registry") refused the saved password", fix: registries) }),
+        (#"^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.,]?(?:\s|$)"#, { DeployProblem(title: "\($0[1].map(Deployment.registry) ?? "The registry") refused the saved password", fix: registries) }),
         (#"^pull image: (\S+) has no build for this server's processor"#, { DeployProblem(title: "The image does not run on this server's processor", detail: "\($0[1] ?? "") has no build for it.", fix: from) }),
         (#"^pull image: (?:there is no image|pull) (\S+?):? [\s\S]*(?:: not found|manifest unknown)"#, { DeployProblem(title: "There is no \(Deployment.imageName($0[1] ?? ""))", fix: from) }),
         (#"(?i)^pull image: pull (\S+): [\s\S]*(?:toomanyrequests|too many requests|rate limit)"#, { full(Deployment.registry($0[1] ?? "")) }),
@@ -326,11 +335,15 @@ extension Deployment {
         (#"^deployment failed: container exited with code (\d+)(?:; it last printed: ([\s\S]+))?"#, { m in
             DeployProblem(title: "It stopped while starting", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: fix(of: m[2]) ?? (m[1] == "127" ? start : nil))
         }),
+        (#"^(?:deployment failed: )?the container could not start: ([\s\S]*)$"#, { DeployProblem(title: "The container could not start", detail: sentence($0[1])) }),
         (#"^deployment failed: the container crashed (\d+) times while starting(?:; (?:it last printed: ([\s\S]+)|check the deploy logs))?"#, { m in
             DeployProblem(title: "It keeps stopping while it starts", detail: m[2] == nil ? "\(m[1] ?? "Several") times in a row." : nil, line: m[2], fix: fix(of: m[2]))
         }),
         (#"^deployment failed: not healthy before timeout: health check (\S+) returned (\d+)(?:; it last printed: ([\s\S]+))?"#, {
             DeployProblem(title: "It never passed its health check", detail: "\($0[1] ?? "") answered \($0[2] ?? "").", line: $0[3], fix: check)
+        }),
+        (#"^deployment failed: not healthy before timeout: health check \S+ Get [^;]*?:(\d+): connect: connection refused(?:; it last printed: ([\s\S]+))?"#, {
+            DeployProblem(title: "Nothing answers on port \($0[1] ?? "")", line: $0[2], fix: port)
         }),
         (#"^deployment failed: not healthy before timeout: health check (\S+?):? ([\s\S]*?)(?:; it last printed: ([\s\S]+))?$"#, { m in
             let why = m[2] ?? "", refused = has("refused", why)

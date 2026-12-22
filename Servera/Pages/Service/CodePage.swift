@@ -149,7 +149,7 @@ private struct CodeDesk: View {
             if !Task.isCancelled { withAnimation(.leave) { over = d.id } }
         }
         // The pill speaks of what was written since.
-        .onChange(of: d?.status) { if let problem = d?.problem, !changed.isEmpty { toasts.fail(problem.reason) } }
+        .onChange(of: d?.status) { if let reason = d?.reason, !changed.isEmpty { toasts.fail(reason) } }
         .animation(.surface, value: desk.testing)
     }
 
@@ -597,7 +597,7 @@ private struct CodePill: View {
             words("Live")
         case .failed:
             Dot(.danger)
-            words(flight?.problem?.reason ?? "").help(flight?.problem?.reason ?? "")
+            words(flight?.reason ?? "").help(flight?.reason ?? "")
             Button("View Log", action: log).buttonStyle(.pill(.ghost, .small))
         }
     }

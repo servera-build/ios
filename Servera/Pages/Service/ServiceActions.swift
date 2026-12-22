@@ -3,20 +3,21 @@ import SwiftUI
 /// What can be done with a service now, in one order and with one set of words, for its page's ⋯, its
 /// card's menu and the Mac's menu bar (docs/design.md, "Actions").
 enum ServiceAction: Identifiable, Hashable {
-    case cancel, wake, run, deploy, redeploy, start, terminal, stop, delete
+    case cancel, wake, run, stopRun, deploy, redeploy, start, terminal, stop, delete
     var id: Self { self }
     var danger: Bool { self == .delete }
 
     /// Only what the person may do. `admin`: of the project. They alone delete a service, and have a
-    /// shell in a database, which is its superuser's. A `viewer` only looks.
-    static func of(_ item: CanvasService, admin: Bool, viewer: Bool = false) -> [ServiceAction] {
+    /// shell in a database, which is its superuser's. A `viewer` only looks. `running`: a run of its
+    /// schedule is under way.
+    static func of(_ item: CanvasService, admin: Bool, viewer: Bool = false, running: Bool = false) -> [ServiceAction] {
         guard !viewer else { return [] }
         guard item.service.kind != "bucket" else { return admin ? [.delete] : [] }
         let state = item.condition, deployment = item.deployment
         var actions: [ServiceAction] = []
         if item.going != nil { actions.append(.cancel) } else {
             if state.is == "asleep" { actions.append(.wake) }
-            if item.schedule != nil, state.serves { actions.append(.run) }
+            if item.schedule != nil, state.serves { actions.append(running ? .stopRun : .run) }
             if let deployment { actions.append(deployment.status == .removed ? .start : .redeploy) } else if item.hasSource { actions.append(.deploy) }
         }
         // It opens in a running container, not in one that is idle or waits for its hour.
@@ -30,7 +31,7 @@ enum ServiceAction: Identifiable, Hashable {
     var button: PillStyle.Kind? {
         switch self {
         case .deploy, .start: .primary
-        case .wake, .run: .secondary
+        case .wake, .run, .stopRun: .secondary
         default: nil
         }
     }
@@ -40,6 +41,7 @@ enum ServiceAction: Identifiable, Hashable {
         case .cancel: "Cancel Deployment"
         case .wake: "Wake Up"
         case .run: "Run Now"
+        case .stopRun: "Stop Run"
         case .deploy: "Deploy"
         case .redeploy: "Redeploy"
         case .start: "Start"
@@ -81,7 +83,12 @@ extension ProjectModel {
             toasts.show("\(name) is waking up")
         case .run:
             try await client.post("\(path)/cron/run", query: query)
-            toasts.show("A run of \(name) started")
+            asksForRuns()
+            // Its page says so itself: the run opens in the list as soon as it is recorded.
+            if route.place.service != item.id { toasts.show("A run of \(name) started") }
+        case .stopRun:
+            try await client.post("\(path)/cron/stop", query: query)
+            asksForRuns()
         case .deploy:
             guard await owner("Deploy \(name)") else { return }
             follow(try await client.call("POST", "\(path)/deployments", query: query), of: item)
@@ -135,7 +142,7 @@ struct ServiceActionItems: View {
     @Environment(Toasts.self) private var toasts
 
     var body: some View {
-        let actions = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: session.workspace?.role == "viewer").filter { $0 != lead }
+        let actions = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: session.workspace?.role == "viewer", running: project.runs(item)).filter { $0 != lead }
         ForEach(actions) { action in
             if action.danger, actions.first != action { Divider() }
             Button(action.label(item), role: action.danger ? .destructive : nil) {
@@ -153,7 +160,7 @@ struct ServiceMore: View {
     @Environment(Session.self) private var session
 
     var body: some View {
-        if ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: !session.canDeploy).contains(where: { $0 != lead }) {
+        if ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: !session.canDeploy, running: project.runs(item)).contains(where: { $0 != lead }) {
             Menu { ServiceActionItems(project: project, item: item, lead: lead) } label: {
                 Icon(.ellipsis).foregroundStyle(.fg).frame(width: Size.button, height: Size.button)
             }

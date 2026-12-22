@@ -17,6 +17,10 @@ final class ProjectModel {
     private(set) var failure: String?
     /// The project is not there any more, or not for this person.
     private(set) var gone = false
+    /// The cron jobs that run at this moment, as far as a list of runs has seen.
+    private(set) var jobs: Set<UUID> = []
+    /// Counts the runs that were started or stopped here: a list of them looks again.
+    private(set) var runsAsked = 0
     /// The environment `services` belongs to.
     private var read: UUID?
     /// Counts what was laid over the services: a reading from before that would take it back.
@@ -100,10 +104,15 @@ final class ProjectModel {
         guard read != nil, read != environmentID else { return }
         services = nil
         connections = []
+        jobs = []
         Task { await loadServices() }
     }
 
     // MARK: Changing
+
+    func runs(_ item: CanvasService) -> Bool { jobs.contains(item.id) }
+    func saw(runs: Bool, of item: CanvasService) { if runs != jobs.contains(item.id) { if runs { jobs.insert(item.id) } else { jobs.remove(item.id) } } }
+    func asksForRuns() { runsAsked += 1 }
 
     /// Shows a deployment the moment the server has answered with it, not after the next reading.
     func show(started deployment: Deployment, of service: UUID) {

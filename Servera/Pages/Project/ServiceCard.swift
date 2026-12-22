@@ -61,15 +61,20 @@ struct CardFace: Equatable {
     static func line(of item: CanvasService, installation: Installation?) -> Line? {
         let state = item.condition, word = state.word
         if word.busy {
+            let d = item.next ?? item.deployment
+            // "Waiting for Postgres": what holds it up says more than that something does.
+            if state.doing != "waiting", let said = d?.statusDetail, said.hasPrefix("Waiting for ") { return Line(text: said, tone: .work) }
             // A deploy that waits for its turn or for the checks has nothing to time yet.
             let runs = ["building", "deploying", "moving"].contains(state.doing ?? "")
-            return Line(text: word.label, tone: .work, since: runs ? (item.next ?? item.deployment).map(began) : nil)
+            return Line(text: word.label, tone: .work, since: runs ? d.map(began) : nil)
         }
         if state.is == "down" {
             let memory = (item.replicas ?? []).contains { $0.oomKilled == true }
             return Line(text: memory ? "It ran out of memory" : reason(item.deployment) ?? word.label, tone: .danger)
         }
         if state.lastFailed == true { return Line(text: reason(item.failed) ?? Words.lastFailed.label, tone: .danger) }
+        // Nobody can say whether the rest is still so.
+        if state.is == "unknown" { return Line(text: word.label, tone: .quiet) }
         if let need = item.attention?.first(where: { $0.idea != true }) { return Line(text: need.title, tone: .warning) }
         if item.pending > 0 { return Line(text: Format.plural(item.pending, "change"), tone: .change) }
         // One that rests answers, but says why it takes a moment.
@@ -102,8 +107,11 @@ struct CardFace: Equatable {
         ("^cannot build .*", "The repository cannot be built"),
         ("^branch, tag or commit \"(.+)\" not found.*", "There is no branch, tag or commit $1"),
         ("^(.+) is now at \\S+, not the commit .*", "$1 has moved on"),
-        ("^pull image: the registry refused the saved credentials for ([^\\s,:]+).*", "$1 refused the saved password"),
+        ("^pull image: the registry refused the saved credentials for ([^\\s/,:]+\\.[^\\s/,]+)[/,].*", "$1 refused the saved password"),
+        ("^pull image: the registry refused the saved credentials\\b.*", "The registry refused the saved password"),
         ("^pull image: \\S+ has no build for .*", "The image does not run on this server's processor"),
+        ("^pull image: there is no image (?:\\S*/)?([^\\s/]+?):?(?:\\s.*)?$", "There is no $1"),
+        ("^pull image: (.+?) limits how often .*", "$1 lets no more be pulled for now"),
         ("^pull image: .*", "The image cannot be pulled"),
         ("^pre-deploy command .*", "The pre-deploy command failed"),
         ("^resolve variables: .*", "A variable cannot be resolved"),
@@ -112,10 +120,13 @@ struct CardFace: Equatable {
         ("^preparing the function failed\\b.*", "The function could not be prepared"),
         ("^this server's agent is older than .*", "Its server needs an update first"),
         ("^the previous deployment did not stop\\b.*", "The previous deployment did not stop"),
+        ("^server offline: the (?:server|node) holding this service's volume .*", "The server its volume is on does not answer"),
         ("^server offline: .*", "No server could take it"),
         ("^container exited .*", "It stopped while starting"),
+        ("^the container could not start\\b.*", "The container could not start"),
         ("^the container crashed .*", "It keeps stopping while it starts"),
         ("^(?:not healthy before timeout: )?port (\\d+) .*", "Nothing answers on port $1"),
+        ("^not healthy before timeout: health check .*:(\\d+): connect: connection refused.*", "Nothing answers on port $1"),
         ("^not healthy before timeout: health check (\\S+): .*", "Nothing answered at $1"),
         ("^not healthy before timeout: health .*", "It never passed its health check"),
         ("^(not healthy before timeout|deployment did not become healthy)\\b.*", "It was not ready in time"),
@@ -129,13 +140,14 @@ struct CardFace: Equatable {
         var detail = (deployment?.statusDetail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if detail.hasPrefix("deployment failed: ") { detail.removeFirst("deployment failed: ".count) }
         if let printed = detail.range(of: "; it last printed: ") {
-            let words = firstSentence(detail[printed.upperBound...])
+            // One that kept running and was never ready did not say why: its last line may be "Listening on :80".
+            let words = detail.hasPrefix("not healthy") ? "" : firstSentence(detail[printed.upperBound...])
             if !words.isEmpty { return words }
             detail = String(detail[..<printed.lowerBound])
         }
         let said = firstSentence(detail)
-        for (server, says) in meanings where said.range(of: server, options: [.regularExpression, .caseInsensitive]) != nil {
-            return said.replacingOccurrences(of: server, with: says, options: [.regularExpression, .caseInsensitive])
+        for (server, says) in meanings where said.range(of: server, options: .regularExpression) != nil {
+            return said.replacingOccurrences(of: server, with: says, options: .regularExpression)
         }
         return said.isEmpty ? nil : said.prefix(1).uppercased() + said.dropFirst()
     }

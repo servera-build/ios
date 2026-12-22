@@ -135,8 +135,8 @@ final class HealthActivity {
         let changes = touched.map { id in
             let s = set.summary.first { $0.serviceId == id }
             let rows = (s?.settings ?? []).map { c in
-                let (a, b) = (ProjSetting.value(c.path, c.from), ProjSetting.value(c.path, c.to))
-                return Happening.Row(name: ProjSetting.label(c.path), value: a.map { "\($0) → \(b ?? "Not set")" } ?? b ?? "Not set")
+                let (a, b) = (ChangeWords.value(c.path, c.from), ChangeWords.value(c.path, c.to))
+                return Happening.Row(name: ChangeWords.label(c.path), value: a.map { "\($0) → \(b ?? "Not set")" } ?? b ?? "Not set")
             } + (s?.variables ?? []).map { Happening.Row(name: $0.key, value: did[$0.change] ?? $0.change) }
                 + (s?.shared ?? []).map { Happening.Row(name: $0.key, value: "\(did[$0.change] ?? $0.change), shared") }
             return Happening.Change(id: id, name: name(id), rows: rows, deployment: of[id])
@@ -185,8 +185,8 @@ final class HealthActivity {
     private static func changed(_ summary: [ProjChangeSets.ChangeSet.Service]) -> (String, whole: Bool) {
         let settings = summary.flatMap(\.settings), variables = summary.flatMap { $0.variables + $0.shared }
         if let only = settings.first, settings.count == 1, variables.isEmpty {
-            let name = lower(ProjSetting.label(only.path))
-            let (was, now) = (ProjSetting.value(only.path, only.from), ProjSetting.value(only.path, only.to))
+            let name = lower(ChangeWords.label(only.path))
+            let (was, now) = (ChangeWords.value(only.path, only.from), ChangeWords.value(only.path, only.to))
             if case .bool? = only.to { return ("Turned \(name) \(now ?? "off")", true) }
             guard let now else { return ("Removed the \(name)", false) }
             // A command or a list of paths is read in what opens under it.
@@ -196,7 +196,7 @@ final class HealthActivity {
             return was.count > short ? ("Set \(name) to \(now)", false) : ("Set \(name) from \(was) to \(now)", true)
         }
         var names: [String] = []
-        for name in settings.map({ lower(ProjSetting.label($0.path)) }) + variables.map(\.key) where !names.contains(name) { names.append(name) }
+        for name in settings.map({ lower(ChangeWords.label($0.path)) }) + variables.map(\.key) where !names.contains(name) { names.append(name) }
         if names.isEmpty { return ("Deployed", false) }
         let same = settings.isEmpty && Set(variables.map(\.change)).count == 1
         return ("\(same ? did[variables[0].change] ?? "Changed" : "Changed") \(listed(names))", same && names.count <= 3 && summary.allSatisfy(\.shared.isEmpty))

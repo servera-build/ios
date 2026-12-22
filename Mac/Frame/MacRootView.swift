@@ -123,8 +123,8 @@ struct MacWindowParts: ViewModifier {
 
     /// What can be done with the service in view.
     private var actions: [MacAction] {
-        guard let id = route.place.project, let item = model.open(id).item(route.place.service) else { return [] }
-        return ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: session.workspace?.role == "viewer").map { MacAction(action: $0, label: $0.label(item)) }
+        guard let id = route.place.project, case let project = model.open(id), let item = project.item(route.place.service) else { return [] }
+        return ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: session.workspace?.role == "viewer", running: project.runs(item)).map { MacAction(action: $0, label: $0.label(item)) }
     }
 
     private var title: String {

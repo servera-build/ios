@@ -57,7 +57,7 @@ extension Route {
     /// Leads to where a problem is mended.
     func open(_ fix: DeployProblem.Fix, of service: UUID) {
         switch fix {
-        case .place(_, let place, let section): open(service: service, at: place, section: section)
+        case .place(_, let place, let section, let target): open(service: service, at: place, section: section, target: target)
         case .pane(_, let pane): open(settings: pane)
         case .servers: home(.servers)
         case .latest, .checks: break
@@ -66,10 +66,9 @@ extension Route {
 }
 
 extension Deployment {
-    /// Served once and does not any more: it can be put back. One that a person stopped is started
-    /// again, unless a newer one took its place since.
-    func isPast(newest: Bool) -> Bool { ![.active, .crashed].contains(status) && !inProgress && wasLive && !(wasStopped && newest) }
-    func againLabel(newest: Bool) -> String { wasStopped && newest ? "Start" : "Redeploy" }
+    /// Served once and does not any more: it can be put back. One that a person stopped is started again.
+    var isPast: Bool { ![.active, .crashed].contains(status) && !inProgress && wasLive && !wasStopped }
+    var againLabel: String { wasStopped ? "Start" : "Redeploy" }
 }
 
 /// The way to what mends a failed deployment: a place, or the one press that does it.
@@ -110,7 +109,7 @@ struct DeploymentItems: View {
 
     var body: some View {
         let d = deployment, live = [.active, .crashed].contains(d.status), type = item.config?.source?.type ?? ""
-        let same = d.sameSettings(today) ?? true, past = d.isPast(newest: newest), again = d.againLabel(newest: newest)
+        let same = d.sameSettings(today) ?? true, past = d.isPast, again = d.againLabel
         if session.canDeploy {
             if d.inProgress {
                 if beside != .cancel { button("Cancel", .cancel) }

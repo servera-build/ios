@@ -536,7 +536,7 @@ enum ChangeWords {
         "deploy.maxRestarts": "Maximum restarts", "deploy.replicas": "Replicas", "deploy.cronSchedule": "Cron schedule",
         "deploy.resources.cpus": "CPU limit", "deploy.resources.memoryMB": "Memory limit", "deploy.drainSeconds": "Draining", "deploy.overlapSeconds": "Overlap",
         "networking.port": "Port", "networking.aliases": "Private names",
-        "deploy.scale.minInstances": "Always running", "deploy.scale.maxInstances": "At most", "deploy.scale.concurrency": "Requests per instance",
+        "deploy.scale.minInstances": "Scale to zero", "deploy.scale.maxInstances": "At most", "deploy.scale.concurrency": "Requests per instance",
         "deploy.scale.pauseAfterSeconds": "Pause after", "deploy.scale.stopAfterSeconds": "Stop after", "deploy.scale.timeoutSeconds": "Request timeout",
     ]
 
@@ -553,11 +553,23 @@ enum ChangeWords {
     /// The server sends an unset one as null, which for them means off.
     private static let switches: Set = ["source.autoDeploy", "source.waitForCI", "build.spaFallback", "deploy.liveness"]
 
+    /// What a choice is called where it is set. Where leaving it alone is a choice too, that has a name.
+    private static let choices = [
+        "source.type": ["repo": "Repository", "image": "Image", "code": "Code"],
+        "source.mode": ["": "On requests", "http": "On requests", "worker": "Always"],
+        "build.builder": ["": "Automatic", "railpack": "Railpack", "dockerfile": "Dockerfile", "static": "Static files"],
+        "deploy.restartPolicy": ["on-failure": "On failure", "always": "Always", "never": "Never"],
+    ]
+
     /// A setting's name; one Servera does not know yet reads as its path.
     static func label(_ path: String) -> String { labels[path] ?? path }
 
     /// A setting's value in words; nil when it is not set.
     static func value(_ path: String, _ value: JSONValue?) -> String? {
+        if let choice = choices[path]?[value?.string ?? ""] { return choice }
+        if let size = value?.double, units[path] == " MB" { return Format.megabytes(size) }
+        // Without a number of instances that always run it does not scale at all: that is the switch.
+        if path == "deploy.scale.minInstances" { return value?.double.map { $0 == 0 ? "on" : "\(Int($0)) always running" } ?? "off" }
         if switches.contains(path) { return value == .bool(true) ? "on" : "off" }
         func plain(_ n: Double) -> String { n == n.rounded() && abs(n) < 1e15 ? String(Int64(n)) : String(n) }
         switch value {

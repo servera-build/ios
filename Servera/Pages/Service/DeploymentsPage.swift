@@ -168,8 +168,11 @@ private struct DeploymentRow<Items: View>: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(size.isAccessibilitySize ? 5 : wide ? 1 : 2)
                         if !wide { when(failed: problem != nil).type(.caption) }
-                        if let problem {
-                            Text(problem.reason).type(.caption).foregroundStyle(broken ? .danger : .fgMuted).lineLimit(size.isAccessibilitySize ? 6 : 2)
+                        // Why it failed, what it waits for, or else who made it.
+                        if let reason = d.reason {
+                            Text(reason).type(.caption).foregroundStyle(broken ? .danger : .fgMuted).lineLimit(size.isAccessibilitySize ? 6 : 2)
+                        } else if let waits = d.waitsFor {
+                            Text(waits).type(.caption).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(1)
                         } else if let who, wide || who != "Deployed" {
                             Text(who).type(.caption).foregroundStyle(.fgMuted).lineLimit(1)
                         }

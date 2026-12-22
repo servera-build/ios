@@ -34,7 +34,7 @@ struct ServiceOverviewPage: View {
 
     @ViewBuilder
     private func needs(_ a: ProjAttention) -> some View {
-        let open = { route.open(service: item.id, at: ServicePlace(address: a.tab) ?? .overview, section: a.section) }
+        let open = { route.open(service: item.id, at: ServicePlace(address: a.tab) ?? .overview, section: a.section, target: a.target) }
         if let gone = a.deleted, session.isWorkspaceAdmin {
             // What it misses comes back from here; everything else is mended where it is set.
             Row(a.title, lead: Dot(.warning), note: a.detail) {
@@ -43,6 +43,9 @@ struct ServiceOverviewPage: View {
                     await project.loadServices()
                 }
             }
+        } else if a.tab == "variables", !session.canDeploy {
+            // A viewer has no variables to be taken to.
+            Row(a.title, lead: Dot(.warning), note: a.detail)
         } else if a.idea == true {
             Row(a.title, note: a.detail, value: a.place, action: open)
         } else {
@@ -168,7 +171,7 @@ struct ServiceHead: View {
     }
 
     private var actions: some View {
-        let all = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: !session.canDeploy)
+        let all = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: !session.canDeploy, running: project.runs(item))
         // What there is to do before anything else can happen is a button; the rest waits in the menu.
         let lead = all.first { $0.button != nil }
         return HStack(spacing: 8) {
@@ -206,7 +209,7 @@ private struct ServiceFailure: View {
             let problem = why(deployment)
             VStack(alignment: .leading, spacing: 0) {
                 if failed { Text("The last deployment failed").type(.body, .semibold).foregroundStyle(.fg).padding(.bottom, 4).accessibilityAddTraits(.isHeader) }
-                Text(problem.detail.map { "\(problem.title). \($0)" } ?? problem.title).type(.lead).lineSpacing(3).foregroundStyle(.fg)
+                Text(problem.summary).type(.lead).lineSpacing(3).foregroundStyle(.fg)
                 if let line = problem.line { Text(line).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).padding(.top, 6) }
                 FlowRow(spacing: 8, lines: 8) {
                     if let fix = problem.fix {
@@ -244,7 +247,7 @@ private extension ServiceFailure {
         if down, (item.replicas ?? []).contains(where: { $0.oomKilled == true }) {
             return DeployProblem(title: "It ran out of memory", fix: .place("Raise Memory", .settings, section: "scale"))
         }
-        return deployment?.problem ?? DeployProblem(title: "It stopped by itself", detail: deployment?.statusDetail.flatMap { $0.isEmpty ? nil : $0 })
+        return deployment?.problem ?? DeployProblem(title: "It stopped by itself")
     }
 }
 
