@@ -160,13 +160,19 @@ struct WorkButton: View {
         let _ = latest.action = action
         Button(action: press) {
             HStack(spacing: scale == .small ? 6 : 8) {
-                if working { Spinner(size: 14) } else if finished { DrawnCheck(size: 14) } else if let icon { Icon(icon, size: 16) }
+                if finished { DrawnCheck(size: 14) } else if let icon { Icon(icon, size: 16) }
                 Text(finished ? done ?? title : title).contentTransition(.opacity)
             }
+            // Its words keep their room, so nothing beside it moves, and a quick answer comes before they would have gone.
+            .opacity(working ? 0 : 1)
+            .overlay { if working { Spinner(size: 14).transition(.opacity) } }
+            .animation(working ? .press.delay(0.2) : nil, value: working)
         }
         .buttonStyle(.pill(kind, fills ? .tall : scale, fill: fill || fills))
         .environment(\.isWorking, working)
         .disabled(working)
+        .accessibilityLabel(finished ? done ?? title : title)
+        .accessibilityValue(working ? "Working" : "")
         .sensoryFeedback(.success, trigger: finished) { _, now in now }
         .onChange(of: returns) { if enabled, kind == .primary || kind == .danger { press() } }
     }
