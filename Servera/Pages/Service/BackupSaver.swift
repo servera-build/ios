@@ -1,3 +1,4 @@
+import CryptoKit
 import os
 import SwiftUI
 
@@ -54,6 +55,21 @@ final class BackupSaver {
     }
 }
 
+enum BackupFile {
+    /// Of the whole file, read a piece at a time: it can be larger than the memory.
+    @concurrent
+    static func checksum(_ file: URL) async throws -> String {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        var sum = SHA256()
+        while let piece = try handle.read(upToCount: 1 << 20), !piece.isEmpty {
+            try Task.checkCancellation()
+            sum.update(data: piece)
+        }
+        return sum.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+}
+
 private extension APIClient {
     func request(_ path: String) -> URLRequest {
         var request = URLRequest(url: server.appending(path: "/api/v1" + path))
@@ -70,15 +86,31 @@ private extension APIClient {
         return response.suggestedFilename.map { $0 == "download" ? "backup" : $0 } ?? "backup"
     }
 
+    /// The file, whole and as it was made. A connection that breaks is taken up where it broke.
     func download(_ path: String, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
-        let (url, response) = try await URLSession.shared.download(for: request(path), delegate: Watcher(progress: progress))
-        do {
-            try Self.check(response, (try? Data(contentsOf: url, options: .mappedIfSafe)).map { $0.prefix(4096) } ?? Data())
-        } catch {
-            try? FileManager.default.removeItem(at: url)
-            throw error
+        let watcher = Watcher(progress: progress)
+        var rest: Data?, broken = 0
+        while true {
+            do {
+                let (url, response) = if let rest { try await URLSession.shared.download(resumeFrom: rest, delegate: watcher) } else {
+                    try await URLSession.shared.download(for: request(path), delegate: watcher)
+                }
+                do {
+                    try Self.check(response, (try? Data(contentsOf: url, options: .mappedIfSafe)).map { $0.prefix(4096) } ?? Data())
+                    if let sum = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Content-SHA256"), try await BackupFile.checksum(url) != sum {
+                        throw APIError(status: 0, message: "The file is not the backup that was made: its checksum differs. Download it again.")
+                    }
+                } catch {
+                    try? FileManager.default.removeItem(at: url)
+                    throw error
+                }
+                return url
+            } catch let error as URLError where error.downloadTaskResumeData != nil && broken < 5 {
+                rest = error.downloadTaskResumeData
+                broken += 1
+                try await Task.sleep(for: .seconds(2))
+            }
         }
-        return url
     }
 
     static func check(_ response: URLResponse, _ body: Data) throws {

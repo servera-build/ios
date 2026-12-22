@@ -45,6 +45,16 @@ struct BackupTests {
 
     private var pitr: RecoveryState { RecoveryState(pitr: true, earliest: Self.local(2026, 12, 12, 14, 2, 11)) }
 
+    @Test func knowsAFileByItsChecksum() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("abc".utf8).write(to: file)
+        #expect(try await BackupFile.checksum(file) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        // Longer than the piece that is read at a time.
+        try Data(repeating: 0x61, count: 3_000_000).write(to: file)
+        #expect(try await BackupFile.checksum(file) == "2a152c894398719c0570f83fac34ac03a0f6e8e474b995c2403aa5434f7b9dd4")
+    }
+
     @Test func saysFromWhenTheDataCanBeBroughtBack() {
         let whole = page([backup(5)], pitr, tests: [test(48, "succeeded")])
         #expect(whole.tone == .success)

@@ -56,6 +56,8 @@ struct RecoveryState: Decodable, Sendable, Equatable {
         /// The new database ends before the moment that was chosen, and where.
         var short: Bool?
         var reached: Date?
+        /// The new database, once a restore to a moment has made it.
+        var serviceId: UUID?
     }
     struct Log: Decodable, Sendable, Equatable {
         let enabled: Bool?

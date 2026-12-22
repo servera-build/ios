@@ -66,8 +66,9 @@ final class BackupKeeper {
     private var followed: Date?
     /// The one whose end was said already.
     @ObservationIgnored private var told: Date?
-    /// A test restore was asked for a moment ago.
-    private var testAsked: Date?
+    /// A test restore that was asked for and is not listed yet, which takes as long as those of other
+    /// databases do. An older installation does not say which it is.
+    private var testAsked: (at: Date, id: String?)?
 
     init(_ subject: BackupSubject) {
         project = subject.project
@@ -150,7 +151,8 @@ final class BackupKeeper {
             if bringing == nil, let theirs = recovery?.restore, theirs.finishedAt == nil { followed = theirs.startedAt }
         } catch { if !Self.cancelled(error), recovery == nil { recoveryFailure = BackupTime.sentence(error.localizedDescription) } }
         if let fresh = await drills {
-            if let testAsked, fresh.first?.startedAt ?? .distantPast >= testAsked.addingTimeInterval(-5) || Date.now.timeIntervalSince(testAsked) > 20 { self.testAsked = nil }
+            if let testAsked, testAsked.id.map({ id in fresh.contains { $0.id == id } }) ?? (fresh.first?.startedAt ?? .distantPast >= testAsked.at.addingTimeInterval(-5))
+                || Date.now.timeIntervalSince(testAsked.at) > (testAsked.id == nil ? 20 : 600) { self.testAsked = nil }
             tests = fresh
         }
         now = .now
@@ -179,8 +181,16 @@ final class BackupKeeper {
 
     func test(toasts: Toasts) async {
         guard !testing else { return }
-        testAsked = .now
-        do { try await project.client.send("POST", "\(path)/backups/drills", query: project.query) } catch {
+        struct Begun: Decodable, Sendable { let id: String? }
+        testAsked = (.now, nil)
+        do {
+            let begun: Begun = try await project.client.call("POST", "\(path)/backups/drills", query: project.query)
+            if let id = begun.id { testAsked = (.now, id) }
+        } catch let error as APIError where error.status == 409 {
+            // Somebody else's runs already.
+            testAsked = nil
+            toasts.show(error.localizedDescription, tone: .neutral)
+        } catch {
             testAsked = nil
             toasts.fail(error)
         }
@@ -200,12 +210,15 @@ final class BackupKeeper {
 
     private struct Moment: Encodable, Sendable { let targetTime: String; let name: String }
     private struct Source: Encodable, Sendable { let sourceUrl: String }
-    private struct Made: Decodable, Sendable { let id: UUID; let name: String }
+    /// A server that is not waited for says that it runs; an older one answers when it is done, with
+    /// what it made.
+    private struct Begun: Decodable, Sendable { let status: String?; let id: UUID? }
+    private static let unwaited = ["wait": "false"]
 
     func restore(_ backup: KeptBackup, of subject: BackupSubject, toasts: Toasts) {
         bring("backup", to: backup.createdAt, subject, toasts) { [project] in
-            try await project.client.send("POST", "/backups/\(backup.id)/restore")
-            return { toasts.show("\(subject.name) is back to \(BackupTime.inSentence(backup.createdAt))") }
+            let begun: Begun = try await project.client.call("POST", "/backups/\(backup.id)/restore", query: Self.unwaited)
+            return Work(runs: begun.status == "pending") { _ in toasts.show("\(subject.name) is back to \(BackupTime.inSentence(backup.createdAt))") }
         }
     }
 
@@ -213,12 +226,14 @@ final class BackupKeeper {
     func restore(to moment: Date, of subject: BackupSubject, route: Route, toasts: Toasts) {
         let iso = ISO8601DateFormatter().string(from: moment)
         bring("moment", to: moment, subject, toasts) { [project, path] in
-            let made: Made = try await project.client.call("POST", "\(path)/pitr", query: project.query,
-                                                           body: Moment(targetTime: iso, name: Clocks.restoredName(subject.service.name, at: moment)))
-            await project.loadServices()
-            return { [weak self] in
-                if self?.here == true { route.open(service: made.id) } else {
-                    toasts.show("\(made.name) is \(subject.startsLast ? "starting" : "ready")", action: "Open") { route.open(service: made.id) }
+            let name = Clocks.restoredName(subject.service.name, at: moment)
+            let begun: Begun = try await project.client.call("POST", "\(path)/pitr", query: project.query.merging(Self.unwaited) { _, b in b },
+                                                             body: Moment(targetTime: iso, name: name))
+            return Work(runs: begun.status == "pending") { [weak self] ended in
+                await project.loadServices()
+                guard let made = begun.id ?? ended?.serviceId else { return }
+                if self?.here == true { route.open(service: made) } else {
+                    toasts.show("\(name) is \(subject.startsLast ? "starting" : "ready")", action: "Open") { route.open(service: made) }
                 }
             }
         }
@@ -228,7 +243,7 @@ final class BackupKeeper {
         bring("import", to: nil, subject, toasts) { [project, path] in
             let result: ImportResult = try await project.client.call("POST", "\(path)/import-data", query: project.query, body: Source(sourceUrl: address))
             let (held, doubt) = result.words(engine: subject.service.database?.engine)
-            return {
+            return Work { _ in
                 if let doubt { toasts.show("The data is in \(subject.name), but not all as it was. \(doubt)", tone: .warning, stays: true, action: "Close") {} } else {
                     toasts.show("The data is in \(subject.name)" + (held.map { ": \($0)" } ?? ""))
                 }
@@ -236,17 +251,25 @@ final class BackupKeeper {
         }
     }
 
-    private func bring(_ kind: String, to: Date?, _ subject: BackupSubject, _ toasts: Toasts, work: @escaping @MainActor () async throws -> @MainActor () -> Void) {
+    /// What was asked for: it is done, or the server goes on with it.
+    private struct Work {
+        var runs = false
+        /// Says that the data is there; of one that was followed, how the server says it ended.
+        let done: @MainActor (RecoveryState.Restore?) async -> Void
+    }
+
+    private func bring(_ kind: String, to: Date?, _ subject: BackupSubject, _ toasts: Toasts, ask: @escaping @MainActor () async throws -> Work) {
         guard doing == nil else { return }
         let before = recovery?.restore?.startedAt
         withAnimation(.surface) { bringing = (RecoveryState.Restore(kind: kind, to: to, startedAt: .now), before) }
         Task {
             do {
-                let say = try await work()
+                let work = try await ask()
+                let ended = work.runs ? try await end(after: before) : nil
                 // What the page still knows of it may be from while it ran.
-                told = recovery?.restore?.startedAt
+                told = ended?.startedAt ?? recovery?.restore?.startedAt
                 withAnimation(.surface) { bringing = nil }
-                say()
+                await work.done(ended)
             } catch {
                 await failed(error, before: before, subject, toasts)
             }
@@ -254,9 +277,31 @@ final class BackupKeeper {
         }
     }
 
+    /// Asks after what runs until it has ended, wherever its person has gone: a question that is not
+    /// answered (no network, an app in the background) is asked again.
+    private func end(after before: Date?) async throws -> RecoveryState.Restore {
+        while true {
+            do {
+                let now: RecoveryState = try await project.client.get("\(path)/recovery", query: project.query)
+                withAnimation(.surface) { recovery = now }
+                guard let own = now.restore, own.startedAt != before else {
+                    throw APIError(status: 409, message: "Servera restarted while the data was being restored. Restore it again.")
+                }
+                if own.finishedAt != nil {
+                    if let error = own.error, !error.isEmpty { throw APIError(status: 409, message: error) }
+                    return own
+                }
+            } catch let error as APIError where (400..<500).contains(error.status) { throw error } catch {}
+            try await Task.sleep(for: .seconds(2))
+        }
+    }
+
+    private static func what(_ kind: String, _ subject: BackupSubject) -> String {
+        kind == "import" ? "The import into \(subject.name)" : "The restore of \(subject.name)"
+    }
+
     private func failed(_ error: Error, before: Date?, _ subject: BackupSubject, _ toasts: Toasts) async {
-        let kind = bringing?.state.kind ?? "backup"
-        let what = kind == "import" ? "The import into \(subject.name)" : "The restore of \(subject.name)"
+        let kind = bringing?.state.kind ?? "backup", what = Self.what(kind, subject)
         let theirs: RecoveryState? = try? await project.client.get("\(path)/recovery", query: project.query)
         let state = theirs?.restore.flatMap { $0.startedAt == before ? nil : $0 }
         if let theirs { recovery = theirs }
@@ -265,7 +310,8 @@ final class BackupKeeper {
         if let state, state.finishedAt == nil, cut {
             // The answer did not come through; what was asked for goes on all the same.
             followed = state.startedAt
-            if !here { toasts.show("\(what) is still running. Its Backups say how it goes.", tone: .warning) }
+            _ = try? await end(after: before)
+            follow(subject, toasts)
         } else if state == nil, cut {
             toasts.show("The server did not answer. \(what) may still be running.", tone: .warning, action: "Close") {}
         } else if !here || state?.error == nil {
@@ -274,14 +320,17 @@ final class BackupKeeper {
         }
     }
 
-    /// Says how the one that is followed ended. That it failed, and why, the top of the page says.
+    /// Says how the one that is followed ended. That it failed, and why, the top of its page says.
     private func follow(_ subject: BackupSubject, _ toasts: Toasts) {
         guard let since = followed, let end = recovery?.restore, end.startedAt == since, end.finishedAt != nil else { return }
         followed = nil
         guard told != since else { return }
         told = since
         Task { await project.loadServices() }
-        guard (end.error ?? "").isEmpty else { return }
+        if let error = end.error, !error.isEmpty {
+            if !here { toasts.fail("\(Self.what(end.kind, subject)) failed: \(BackupReason.restore(end.kind, error).reason)") }
+            return
+        }
         switch (end.kind, end.to) {
         case ("import", _): toasts.show("The data is in \(subject.name)")
         case ("backup", let to?): toasts.show("\(subject.name) is back to \(BackupTime.inSentence(to))")
