@@ -139,6 +139,8 @@ struct Row<Trail: View, Lead: View>: View {
     let trail: Trail
     let lead: Lead
     @Environment(\.isWide) private var wide
+    /// Very large type has no room for a value beside its title: it stands under it.
+    @Environment(\.dynamicTypeSize) private var size
 
     init(_ title: String, lead: Lead, note: String? = nil, tone: Tone? = nil, value: String? = nil, chevron: Bool = true, stacks: Bool = false,
          action: (() -> Void)? = nil, @ViewBuilder trail: () -> Trail) {
@@ -181,15 +183,16 @@ struct Row<Trail: View, Lead: View>: View {
         HStack(spacing: 16) {
             if Lead.self != EmptyView.self { lead }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(note == nil ? 1 : 2).truncationMode(.tail)
+                Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(size.isAccessibilitySize ? 4 : note == nil ? 1 : 2).truncationMode(.tail)
+                if let value, size.isAccessibilitySize { Text(value).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(3) }
                 if let note {
                     Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            if let value {
+            Spacer(minLength: 0).layoutPriority(-1)
+            if let value, !size.isAccessibilitySize {
                 Text(value).type(.body).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
             }
             end()
@@ -241,6 +244,8 @@ struct RowMenu<Content: View>: View {
         }
         .menuIndicator(.hidden)
         .menuStyle(.button)
+        // The Mac's own switches draw nothing in a menu: what can be chosen there is the menu's.
+        .toggleStyle(.automatic)
         .buttonStyle(QuietRound())
         .fixedSize()
         .padding(.trailing, -10)
@@ -249,33 +254,46 @@ struct RowMenu<Content: View>: View {
     }
 }
 
-/// A row that does something to the list it ends: "Add Variable", "Show 9 More".
-struct ActionRow: View {
+/// A row that does something to the list it ends: "Add Variable", "Show 9 More". At its `end` is what
+/// can be done with the whole list.
+struct ActionRow<End: View>: View {
     let title: String
     var icon: Icons?
     var danger = false
     let action: () -> Void
+    @ViewBuilder var end: End
 
-    init(_ title: String, icon: Icons? = nil, danger: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, icon: Icons? = nil, danger: Bool = false, action: @escaping () -> Void, @ViewBuilder end: () -> End) {
         self.title = title
         self.icon = icon
         self.danger = danger
         self.action = action
+        self.end = end()
     }
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                if let icon { Icon(icon) }
-                Text(title).type(.body, .medium)
-                Spacer(minLength: 0)
+        HStack(spacing: 0) {
+            Button(action: action) {
+                HStack(spacing: 16) {
+                    // As wide as the marks of the rows over it, so that its words stand under their names.
+                    if let icon { Icon(icon).frame(width: 20) }
+                    Text(title).type(.body, .medium)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(danger ? .danger : .fgMuted)
+                .padding(.horizontal, 20)
+                .frame(minHeight: Size.row)
+                .contentShape(.rect)
             }
-            .foregroundStyle(danger ? .danger : .fgMuted)
-            .padding(.horizontal, 20)
-            .frame(minHeight: Size.row)
-            .contentShape(.rect)
+            .buttonStyle(RowPressStyle())
+            if End.self != EmptyView.self { end.padding(.trailing, 20) }
         }
-        .buttonStyle(RowPressStyle())
+    }
+}
+
+extension ActionRow where End == EmptyView {
+    init(_ title: String, icon: Icons? = nil, danger: Bool = false, action: @escaping () -> Void) {
+        self.init(title, icon: icon, danger: danger, action: action) { EmptyView() }
     }
 }
 

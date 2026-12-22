@@ -9,7 +9,7 @@ struct DeployLine: View {
     var body: some View {
         let phase = DeployPhase(state.phase)
         HStack(spacing: 14) {
-            DeployRing(phase: phase, size: 40, marked: true)
+            ActivityRing(phase: phase, size: 40, marked: true)
             VStack(alignment: .leading, spacing: 2) {
                 // A long name gives way in its middle; what became of it is always said.
                 HStack(spacing: 4) {
@@ -58,7 +58,7 @@ struct DeployTime: View {
 
 /// The way from building to live: an amber line that closes round the mark, green with a check when
 /// it is live, red where it stopped.
-struct DeployRing: View {
+struct ActivityRing: View {
     let phase: DeployPhase
     let size: CGFloat
     /// With the mark inside while it works, where there is room for one.

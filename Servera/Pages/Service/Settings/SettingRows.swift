@@ -1,0 +1,753 @@
+import SwiftUI
+
+// The rows of a service's settings. A field saves when it is left, a switch or a choice at once; what
+// is saved and not deployed yet has a blue dot; what could not be saved says why under its control.
+
+extension EnvironmentValues {
+    /// How wide the column is that the controls of a pane stand in.
+    @Entry var settingColumn: CGFloat = 320
+}
+
+/// One setting: its name, and at its end its control, its value or its way on. With `stacks` the
+/// control is a field: in a column of its own, on a phone under the name.
+struct SettingRow<Lead: View, Control: View>: View {
+    let title: String
+    /// What the name means, for whoever points at it.
+    var hint: String?
+    /// It is saved and not deployed yet, and what runs instead.
+    var waiting: String?
+    var problem: String?
+    var note: String?
+    var tone: Tone?
+    var value: String?
+    var mono: Bool
+    var stacks: Bool
+    var action: (() -> Void)?
+    let lead: Lead
+    let control: Control
+    @Environment(\.isWide) private var wide
+    @Environment(\.settingColumn) private var column
+
+    init(_ title: String, hint: String? = nil, waiting: String? = nil, problem: String? = nil, note: String? = nil, tone: Tone? = nil,
+         value: String? = nil, mono: Bool = false, stacks: Bool = false, action: (() -> Void)? = nil,
+         @ViewBuilder lead: () -> Lead, @ViewBuilder control: () -> Control) {
+        self.title = title
+        self.hint = hint
+        self.waiting = waiting
+        self.problem = problem
+        self.note = note
+        self.tone = tone
+        self.value = value
+        self.mono = mono
+        self.stacks = stacks
+        self.action = action
+        self.lead = lead()
+        self.control = control()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let action {
+                Button(action: action) { line.contentShape(.rect) }.buttonStyle(RowPressStyle())
+            } else if stacks, !wide {
+                VStack(alignment: .leading, spacing: 8) {
+                    name
+                    control
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 14)
+            } else {
+                line
+            }
+            if let problem {
+                Text(problem).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: stacks && wide ? column : .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.top, wide ? 0 : -4)
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.surface, value: problem)
+    }
+
+    private var name: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Text(title).type(.body, .medium).foregroundStyle(.fg)
+                    .lineLimit(stacks ? 1 : 2)
+                    .fixedSize(horizontal: stacks && wide, vertical: true)
+                    .help(hint ?? "")
+                if let waiting { Dot(.change, label: waiting).help(waiting).transition(.scale.combined(with: .opacity)) }
+            }
+            .animation(.surface, value: waiting)
+            if let note { Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted).fixedSize(horizontal: false, vertical: true) }
+        }
+        .multilineTextAlignment(.leading)
+        .layoutPriority(stacks ? 1 : 0)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(hint ?? "")
+    }
+
+    private var line: some View {
+        HStack(spacing: 16) {
+            if Lead.self != EmptyView.self { lead }
+            name
+            Spacer(minLength: 0)
+            if let value {
+                Text(value).type(mono ? .caption : .body, mono: mono).foregroundStyle(.fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
+                    .textSelection(.disabled)
+            }
+            if stacks { control.frame(width: column) } else { control }
+            if action != nil { Chevron() }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, stacks ? 6 : 10)
+        .frame(minHeight: Size.row)
+    }
+}
+
+extension SettingRow where Lead == EmptyView {
+    init(_ title: String, hint: String? = nil, waiting: String? = nil, problem: String? = nil, note: String? = nil, tone: Tone? = nil,
+         value: String? = nil, mono: Bool = false, stacks: Bool = false, action: (() -> Void)? = nil, @ViewBuilder control: () -> Control) {
+        self.init(title, hint: hint, waiting: waiting, problem: problem, note: note, tone: tone, value: value, mono: mono, stacks: stacks,
+                  action: action, lead: { EmptyView() }, control: control)
+    }
+}
+
+extension SettingRow where Lead == EmptyView, Control == EmptyView {
+    init(_ title: String, hint: String? = nil, waiting: String? = nil, problem: String? = nil, note: String? = nil, tone: Tone? = nil,
+         value: String? = nil, mono: Bool = false, action: (() -> Void)? = nil) {
+        self.init(title, hint: hint, waiting: waiting, problem: problem, note: note, tone: tone, value: value, mono: mono,
+                  action: action, lead: { EmptyView() }, control: { EmptyView() })
+    }
+}
+
+/// An address to take somewhere else, whole: on a phone it stands under its name.
+struct AddressRow: View {
+    let title: String
+    var hint: String?
+    var note: String?
+    let address: String
+    @Environment(\.isWide) private var wide
+
+    var body: some View {
+        if wide {
+            SettingRow(title, hint: hint, note: note, value: address, mono: true) { copy }
+        } else {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).type(.body, .medium).foregroundStyle(.fg)
+                    Text(address).type(.caption, mono: true).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    if let note { Text(note).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) }
+                }
+                Spacer(minLength: 0)
+                copy
+            }
+            .padding(.leading, 20)
+            .padding(.trailing, 8)
+            .padding(.vertical, 10)
+        }
+    }
+
+    private var copy: some View { CopyButton(address, label: "Copy \(address)").padding(.trailing, wide ? -8 : 0) }
+}
+
+// MARK: - Typed
+
+/// A setting that is typed. It saves when the field is left or Return is pressed, and says so with a
+/// check; Esc puts back what was saved. What cannot be saved stays in the field with the reason.
+struct SettingField: View {
+    let title: String
+    var hint: String?
+    var waiting: String?
+    let value: String
+    /// Stands for an empty field, and can be typed for one too: "Automatic", "No limit".
+    var prompt = ""
+    var check: SettingCheck.Check?
+    /// What the number is in, inside the field at its end.
+    var unit: String?
+    /// What is typed into a shell or read by a machine.
+    var mono = false
+    /// A command: it wraps, and the field grows with it.
+    var long = false
+    /// − and + at its end.
+    var steps: ClosedRange<Int>?
+    /// What it can be filled with from a menu at its end, and a line under them.
+    var offers: [String] = []
+    var offersNote: String?
+    /// Shown, but not this person's to change.
+    var locked = false
+    var keys = Keys.code
+    var mark: AnyView?
+    /// What else can be done with what it holds, behind ⋯.
+    var menu: AnyView?
+    let save: (String) async throws -> Void
+
+    enum Keys { case code, name, number }
+
+    @Environment(ServiceSettings.self) private var settings
+    @Environment(Toasts.self) private var toasts
+    @State private var draft: String?
+    @State private var problem: String?
+    @State private var saving: String?
+    @State private var saved = false
+    @State private var pause: Task<Void, Never>?
+    /// Outlives the row: what fails once it is gone is said in a toast.
+    @State private var presence = Presence()
+    @FocusState private var focused: Bool
+
+    private final class Presence { var here = true }
+
+    var body: some View {
+        if !settings.canEdit || locked {
+            SettingRow(title, hint: hint, waiting: waiting, value: value.isEmpty ? prompt : unit.map { "\(value) \($0)" } ?? value, mono: mono && !value.isEmpty) {
+                if let mark { mark }
+            }
+        } else {
+            SettingRow(title, hint: hint, waiting: waiting, problem: problem, stacks: true) { field }
+                .onChange(of: focused) { _, now in if !now { commit() } }
+                .onAppear { presence.here = true }
+                .onDisappear {
+                    presence.here = false
+                    commit()
+                }
+        }
+    }
+
+    private var text: Binding<String> {
+        Binding(get: { draft ?? value }, set: { typed in
+            let before = draft ?? value
+            // Return leaves a field that grows too; a command of several lines is pasted.
+            if long, typed.count == before.count + 1, typed.contains("\n"), typed.replacing("\n", with: "") == before.replacing("\n", with: "") {
+                focused = false
+                return
+            }
+            guard typed != before else { return }
+            draft = typed
+            problem = nil
+        })
+    }
+
+    private var field: some View {
+        HStack(alignment: .center, spacing: 0) {
+            if let mark { mark.padding(.trailing, 10) }
+            TextField(title, text: text, prompt: Text(prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: long ? .vertical : .horizontal)
+                .textFieldStyle(.plain)
+                .labelsHidden()
+                .lineLimit(long ? 1...8 : 1...1)
+                // An empty field is as high as the word that stands for it.
+                .type(mono && !text.wrappedValue.isEmpty ? .caption : .body, mono: mono && !text.wrappedValue.isEmpty)
+                .foregroundStyle(.fg)
+                .focused($focused)
+                .onSubmit { focused = false; commit() }
+                // Tab in a pane's only field comes back to it: it was never left.
+                .onKeyPress(.tab) { commit(); return .ignored }
+                .modifier(Typing(keys: keys))
+                .padding(.vertical, long ? 9 : 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                #if os(macOS)
+                .onExitCommand(perform: putBack)
+                #endif
+            end
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, steps != nil || !offers.isEmpty || menu != nil ? 4 : 14)
+        .frame(minHeight: Size.field)
+        .contentShape(.rect)
+        .onTapGesture { focused = true }
+        .modifier(FieldGround(focused: focused, wrong: problem != nil))
+    }
+
+    @ViewBuilder
+    private var end: some View {
+        if saving != nil {
+            Spinner(size: 14).foregroundStyle(.fgMuted).padding(.horizontal, 6).accessibilityLabel("Saving")
+        } else if saved {
+            DrawnCheck(size: 16).foregroundStyle(.success).padding(.horizontal, 6).accessibilityElement().accessibilityLabel("Saved")
+        } else if let unit {
+            Text(unit).type(.body).foregroundStyle(.fgSubtle).padding(.leading, 8)
+        }
+        if let steps {
+            let now = Int(text.wrappedValue) ?? Int(prompt) ?? steps.lowerBound
+            step(.minus, "Fewer \(title.lowercased())", by: -1).disabled(now <= steps.lowerBound)
+            step(.plus, "More \(title.lowercased())", by: 1).disabled(now >= steps.upperBound)
+        }
+        if !offers.isEmpty { choices }
+        if let menu {
+            Menu { menu } label: { FieldEnd(icon: .ellipsis) }
+                .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(QuietRound()).fixedSize()
+                .accessibilityLabel("More about the \(title.lowercased())")
+        }
+    }
+
+    /// Those that contain what is being typed, or all of them.
+    private var choices: some View {
+        let typed = (draft ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        let hits = typed.isEmpty ? offers : offers.filter { $0.lowercased().contains(typed) }
+        return Menu {
+            Section(offersNote ?? "") {
+                ForEach((hits.isEmpty ? offers : hits).prefix(80), id: \.self) { offer in
+                    Toggle(offer, isOn: chosen(offer == value) {
+                        draft = offer
+                        commit()
+                    })
+                }
+            }
+        } label: { FieldEnd(icon: .chevronDown) }
+            .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(QuietRound()).fixedSize()
+            .accessibilityLabel("\(title): choices")
+    }
+
+    private func step(_ icon: Icons, _ label: String, by amount: Int) -> some View {
+        Button { move(amount) } label: { FieldEnd(icon: icon) }.buttonStyle(QuietRound()).accessibilityLabel(label)
+    }
+
+    /// Someone who steps to 4 passes 2 and 3: it is saved once they stop.
+    private func move(_ by: Int) {
+        guard let steps else { return }
+        let now = Int(text.wrappedValue) ?? Int(prompt) ?? steps.lowerBound
+        draft = String(min(steps.upperBound, max(steps.lowerBound, now + by)))
+        problem = nil
+        pause?.cancel()
+        pause = Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            if !Task.isCancelled { commit() }
+        }
+    }
+
+    private func putBack() {
+        draft = nil
+        problem = nil
+        focused = false
+    }
+
+    private func commit() {
+        pause?.cancel()
+        guard let typed = draft else { return }
+        var next = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if next.lowercased() == prompt.lowercased() { next = "" }
+        guard next != saving else { return }
+        guard next != value else { return putBackQuietly() }
+        problem = check?(next)
+        guard problem == nil else { return }
+        saving = next
+        Task {
+            do {
+                try await save(next)
+                // Unless something else was typed in the meantime.
+                if draft == typed { draft = nil }
+                saving = nil
+                withAnimation(.surface) { saved = true }
+                try? await Task.sleep(for: .seconds(1.8))
+                withAnimation(.surface) { saved = false }
+            } catch {
+                saving = nil
+                if presence.here { problem = error.localizedDescription } else { toasts.fail("\(settings.name): \(error.localizedDescription)") }
+            }
+        }
+    }
+
+    private func putBackQuietly() {
+        draft = nil
+        problem = nil
+    }
+}
+
+/// A mark that can be pressed at the end of a field.
+struct FieldEnd: View {
+    let icon: Icons
+
+    var body: some View {
+        Icon(icon, size: 16).foregroundStyle(.fgMuted)
+            #if os(macOS)
+            .frame(width: 32, height: 32)
+            #else
+            .frame(width: 42, height: 42)
+            #endif
+            .contentShape(.rect)
+    }
+}
+
+/// How a phone's keyboard takes what is typed.
+struct Typing: ViewModifier {
+    let keys: SettingField.Keys
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+            .autocorrectionDisabled(keys != .name)
+            .textInputAutocapitalization(keys == .name ? .sentences : .never)
+            .keyboardType(keys == .number ? .numbersAndPunctuation : .default)
+            .submitLabel(.done)
+        #else
+        content.autocorrectionDisabled()
+        #endif
+    }
+}
+
+/// A setting that is text, by its path.
+struct TextSetting: View {
+    let path: String
+    var hint: String?
+    var prompt = ""
+    var check: SettingCheck.Check?
+    var mono = false
+    var long = false
+    var offers: [String] = []
+    var offersNote: String?
+    var locked = false
+    var mark: AnyView?
+    var menu: AnyView?
+    @Environment(ServiceSettings.self) private var settings
+
+    init(_ path: String, hint: String? = nil, prompt: String = "", check: SettingCheck.Check? = nil, mono: Bool = false, long: Bool = false,
+         offers: [String] = [], offersNote: String? = nil, locked: Bool = false, mark: AnyView? = nil, menu: AnyView? = nil) {
+        self.path = path
+        self.hint = hint
+        self.prompt = prompt
+        self.check = check
+        self.mono = mono
+        self.long = long
+        self.offers = offers
+        self.offersNote = offersNote
+        self.locked = locked
+        self.mark = mark
+        self.menu = menu
+    }
+
+    var body: some View {
+        SettingField(title: SettingRules.labels[path] ?? path, hint: hint, waiting: settings.waiting(path), value: settings[path].string ?? "",
+                     prompt: prompt, check: check, mono: mono, long: long, offers: offers, offersNote: offersNote, locked: locked, mark: mark, menu: menu) {
+            try await settings.save(path, .text($0))
+        }
+    }
+}
+
+/// A setting that is a number: whole and in a range, unless it is read and written in a way of its own.
+struct NumberSetting: View {
+    let path: String
+    var hint: String?
+    var prompt = ""
+    var unit: String?
+    var check: SettingCheck.Check
+    var steps: ClosedRange<Int>?
+    var offers: [String] = []
+    var offersNote: String?
+    var read: (String) -> Double? = { Double($0) }
+    var write: (Double) -> String = SettingCheck.plain
+    @Environment(ServiceSettings.self) private var settings
+
+    var body: some View {
+        SettingField(title: SettingRules.labels[path] ?? path, hint: hint, waiting: settings.waiting(path),
+                     value: settings.isSet(path) ? settings[path].double.map(write) ?? "" : "", prompt: prompt, check: check, unit: unit,
+                     steps: steps, offers: offers, offersNote: offersNote, keys: .number) { text in
+            try await settings.save(path, .number(text.isEmpty ? nil : read(text)))
+        }
+    }
+}
+
+// MARK: - Chosen
+
+/// A switch that saves at once, and says under it why it could not.
+struct SwitchControlRow: View {
+    let title: String
+    var hint: String?
+    var waiting: String?
+    var note: String?
+    var tone: Tone?
+    let isOn: Bool
+    let save: (Bool) async throws -> Void
+    @Environment(ServiceSettings.self) private var settings
+    @State private var problem: String?
+    /// What it was switched to, until that is saved.
+    @State private var next: Bool?
+
+    var body: some View {
+        let on = next ?? isOn
+        SettingRow(title, hint: hint, waiting: waiting, problem: problem, note: note, tone: tone, value: settings.canEdit ? nil : on ? "On" : "Off") {
+            if settings.canEdit {
+                Toggle(title, isOn: Binding(get: { on }, set: { now in
+                    next = now
+                    Task {
+                        do { try await save(now); problem = nil } catch { problem = error.localizedDescription }
+                        next = nil
+                    }
+                }))
+                .labelsHidden().toggleStyle(.design).disabled(next != nil)
+            }
+        }
+    }
+}
+
+/// A setting that is on or off, by its path.
+struct SwitchSetting: View {
+    let path: String
+    var hint: String?
+    @Environment(ServiceSettings.self) private var settings
+
+    init(_ path: String, hint: String? = nil) {
+        self.path = path
+        self.hint = hint
+    }
+
+    var body: some View {
+        SwitchControlRow(title: SettingRules.labels[path] ?? path, hint: hint, waiting: settings.waiting(path), isOn: settings[path].bool == true) {
+            try await settings.save(path, .bool($0))
+        }
+    }
+}
+
+struct SettingChoice: Identifiable {
+    let id: String
+    let label: String
+    /// What it does, in the open menu only.
+    var hint: String?
+    var disabled = false
+}
+
+/// A setting with a few values: a field that opens a menu, where each says what it does.
+struct ChoiceRow: View {
+    let title: String
+    var hint: String?
+    var waiting: String?
+    var problem: String?
+    var note: String?
+    let value: String
+    /// What the field says, where that is more than the choice's name.
+    var shown: String?
+    /// How what is chosen is doing.
+    var dot: Tone?
+    var prompt = "Choose"
+    let options: [SettingChoice]
+    let pick: (String) -> Void
+    @Environment(ServiceSettings.self) private var settings
+
+    var body: some View {
+        let now = options.first { $0.id == value }, says = shown ?? now?.label
+        if !settings.canEdit {
+            SettingRow(title, hint: hint, waiting: waiting, note: note, value: says ?? prompt)
+        } else {
+            SettingRow(title, hint: hint, waiting: waiting, problem: problem, note: note, stacks: true) {
+                Menu {
+                    ForEach(options) { option in
+                        Toggle(isOn: chosen(option.id == value) { pick(option.id) }) {
+                            Text(option.label)
+                            if let hint = option.hint { Text(hint) }
+                        }
+                        .disabled(option.disabled)
+                    }
+                } label: {
+                    FieldFace {
+                        if let dot { Dot(dot) }
+                        Text(says ?? prompt).type(.body).foregroundStyle(says == nil ? .fgSubtle : .fg).lineLimit(1)
+                    }
+                }
+                .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(.plain)
+                .accessibilityLabel(title).accessibilityValue(says ?? prompt)
+            }
+        }
+    }
+}
+
+/// Saves a choice at once, and keeps why it could not.
+struct SavedChoiceRow: View {
+    let path: String
+    var title: String?
+    let value: String
+    let options: [SettingChoice]
+    @Environment(ServiceSettings.self) private var settings
+    @State private var problem: String?
+
+    var body: some View {
+        ChoiceRow(title: title ?? SettingRules.labels[path] ?? path, waiting: settings.waiting(path), problem: problem, value: value, options: options) { next in
+            Task {
+                do { try await settings.save(path, .text(next)); problem = nil } catch { problem = error.localizedDescription }
+            }
+        }
+    }
+}
+
+/// What a field looks like that opens something: what is chosen, and the arrow.
+struct FieldFace<Content: View>: View {
+    var arrow = true
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(spacing: 10) {
+            content
+            Spacer(minLength: 0)
+            if arrow { Icon(.chevronDown, size: 16).foregroundStyle(.fgMuted) }
+        }
+        .padding(.leading, 14)
+        // The arrow stands where a field's own mark does (FieldEnd).
+        #if os(macOS)
+        .padding(.trailing, 12)
+        #else
+        .padding(.trailing, 17)
+        #endif
+        .frame(maxWidth: .infinity, minHeight: Size.field)
+        .background(.field, in: .rect(cornerRadius: Corner.control, style: .continuous))
+        .contentShape(.rect)
+    }
+}
+
+// MARK: - Advanced
+
+/// What most services leave alone, folded at the end of a pane. A row that is set stands above the
+/// fold, where it is seen; which ones do is decided when the pane opens, so none moves while it is used.
+struct Advanced<Content: View>: View {
+    let rows: [(id: String, set: Bool)]
+    let content: (String) -> Content
+    @Environment(ServiceSettings.self) private var settings
+    @State private var shown: Set<String>
+    @State private var open = false
+
+    init(_ rows: [(id: String, set: Bool)], @ViewBuilder content: @escaping (String) -> Content) {
+        self.rows = rows
+        self.content = content
+        _shown = State(initialValue: Set(rows.filter(\.set).map(\.id)))
+    }
+
+    var body: some View {
+        let above = rows.filter { shown.contains($0.id) }.map(\.id), folded = rows.filter { !shown.contains($0.id) }.map(\.id)
+        let open = open || settings.unfolds.map(folded.contains) == true
+        ForEach(above, id: \.self) { content($0) }
+        if !folded.isEmpty {
+            Button {
+                withAnimation(.panel) {
+                    self.open = !open
+                    settings.unfolds = nil
+                }
+            } label: {
+                HStack(spacing: 16) {
+                    Text("Advanced").type(.body, .medium).foregroundStyle(.fgMuted)
+                    Spacer(minLength: 0)
+                    Icon(.chevronDown, size: 16).foregroundStyle(.fgSubtle).rotationEffect(.degrees(open ? 180 : 0)).padding(.trailing, -4)
+                }
+                .padding(.horizontal, 20)
+                .frame(minHeight: Size.row)
+                .contentShape(.rect)
+            }
+            .buttonStyle(RowPressStyle())
+            .accessibilityValue(open ? "Open" : "Closed")
+        }
+        if open { ForEach(folded, id: \.self) { content($0) } }
+    }
+}
+
+// MARK: - In a dialog
+
+/// A dialog that sets something: its fields, why it could not be saved, and its two buttons.
+struct SettingForm<Fields: View, Extra: View>: View {
+    let title: String
+    var text: String?
+    var submit = "Save"
+    var ready = true
+    let save: () async throws -> Void
+    @ViewBuilder var fields: Fields
+    /// Another way out, before the two: "Remove Schedule".
+    @ViewBuilder var extra: Extra
+    @State private var problem: String?
+    @Environment(\.dismiss) private var dismiss
+
+    init(_ title: String, text: String? = nil, submit: String = "Save", ready: Bool = true, save: @escaping () async throws -> Void,
+         @ViewBuilder fields: () -> Fields, @ViewBuilder extra: () -> Extra) {
+        self.title = title
+        self.text = text
+        self.submit = submit
+        self.ready = ready
+        self.save = save
+        self.fields = fields()
+        self.extra = extra()
+    }
+
+    var body: some View {
+        DialogFrame(title, text: text) {
+            VStack(alignment: .leading, spacing: 20) {
+                fields
+                if let problem {
+                    Text(problem).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } footer: {
+            extra
+            Button("Cancel") { dismiss() }.dialogButton()
+            WorkButton(submit, .primary) {
+                do { try await save() } catch { problem = error.localizedDescription }
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(!ready)
+        }
+    }
+}
+
+extension SettingForm where Extra == EmptyView {
+    init(_ title: String, text: String? = nil, submit: String = "Save", ready: Bool = true, save: @escaping () async throws -> Void,
+         @ViewBuilder fields: () -> Fields) {
+        self.init(title, text: text, submit: submit, ready: ready, save: save, fields: fields, extra: { EmptyView() })
+    }
+}
+
+/// A field of a dialog: its name over it, what it is in inside it, and what is wrong under it.
+struct FormInput: View {
+    let label: String
+    @Binding var text: String
+    var prompt = ""
+    var unit: String?
+    var mono = false
+    var long = false
+    var hint: String?
+    var keys = SettingField.Keys.code
+    var focusesFirst = false
+    var check: SettingCheck.Check?
+    /// What is wrong is said once it was left, not while it is typed.
+    var patient = false
+    @State private var left = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let wrong = patient && !left ? nil : check?(text)
+        FormField(label, hint: hint, error: wrong) {
+            HStack(spacing: 8) {
+                TextField(label, text: $text, prompt: Text(prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: long ? .vertical : .horizontal)
+                    .textFieldStyle(.plain)
+                    .labelsHidden()
+                    .lineLimit(long ? 1...6 : 1...1)
+                    .type(mono ? .caption : .body, mono: mono)
+                    .foregroundStyle(.fg)
+                    .focused($focused)
+                    .modifier(Typing(keys: keys))
+                    .padding(.vertical, long ? 9 : 0)
+                if let unit { Text(unit).type(.body).foregroundStyle(.fgSubtle) }
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: Size.field)
+            .contentShape(.rect)
+            .onTapGesture { focused = true }
+            .modifier(FieldGround(focused: focused, wrong: wrong != nil))
+        }
+        .onChange(of: focused) { _, now in left = !now && !text.isEmpty }
+        .onAppear { if focusesFirst { focused = true } }
+    }
+}
+
+/// Something in a dialog that is on or off, and what that does.
+struct FormSwitch: View {
+    let label: String
+    var hint: String?
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 24) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).type(.body, .medium).foregroundStyle(.fg)
+                if let hint { Text(hint).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) }
+            }
+            Spacer(minLength: 0)
+            Toggle(label, isOn: $isOn).labelsHidden().toggleStyle(.design)
+        }
+    }
+}

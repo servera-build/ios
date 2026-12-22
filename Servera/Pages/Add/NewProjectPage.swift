@@ -1,21 +1,29 @@
 import SwiftUI
 
-/// A new project: what it starts with.
+/// A new project (⇧⌘N): whatever is chosen starts one of its own.
 struct NewProjectPage: View {
     @Environment(Route.self) private var route
-    @Environment(Session.self) private var session
-    @Environment(InstallationModel.self) private var model
+    @Environment(\.isWide) private var wide
 
     var body: some View {
-        #if os(macOS)
-        MacNewProjectScreen(installation: model.installation, workspaceID: session.workspace?.id, onCreated: created, onCancel: { route.farther() },
-                            onCompose: { route.go { $0.page = .importCompose(project: nil) } }, onRailway: { route.go { $0.page = .importRailway } })
+        #if os(iOS)
+        if wide { page } else { AddSheet() }
         #else
-        HomeNewProjectSheet(installation: model.installation, workspaceID: session.workspace?.id, start: nil, onCreated: created)
+        page
         #endif
     }
 
-    private func created(_ made: HomeCreated) {
-        Task { await model.load(); route.arrive(at: made) }
+    private var page: some View {
+        GeometryReader { geo in
+            AddSurface(leave: { route.farther() })
+                .onPane(radius: Corner.dialog)
+                .frame(maxWidth: 640)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
+                // As far down as on the dashboard, or as high as a small window needs it.
+                .padding(.top, max(16, min(40 + geo.size.height * 0.04, geo.size.height - AddSurface.height - 24)))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .takesFolders()
     }
 }

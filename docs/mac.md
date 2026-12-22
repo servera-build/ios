@@ -40,9 +40,9 @@ as a Developer ID–signed, notarized disk image.
   it posts a local notification when a deploy goes live, fails, or a service crashes.
 - **Notifications** come as the iPhone's do (ADR 0077, and 0082 in the main repository): through
   the relay, sealed to a key only this Mac holds, delivered by Apple even while the app is closed.
-  `ServeraMacNotifications` (`build.servera.mac.notifications`) opens them. Settings → This Mac →
-  Notifications lists the installation's catalog with a switch for each kind and a test; opening
-  it the first time asks macOS for permission and turns them on once.
+  `ServeraMacNotifications` (`build.servera.mac.notifications`) opens them. Settings →
+  Notifications has the switch for this Mac first; **What it gets** lists the installation's catalog
+  with a switch for each kind and a test. macOS is asked for permission when the switch goes on.
 
 A shared view that needs a Mac hook reads it under `#if os(macOS)`: the service panel offers
 itself to the Service menu, the add menu opens the form the palette asks for, and the terminal and
@@ -124,9 +124,10 @@ the main repository). A Mac is either this or a server of another installation, 
   4080 up. They can change at a start; the app takes them from the helper's status.
 - `Mac/Model/MacHome.swift` is the app's side: it follows the helper, creates the owner's account with
   the setup token, pairs the Mac and keeps the recovery keys in the Keychain.
-  `Mac/Views/MacWelcomeView.swift` and `MacHomeSetup.swift` are the screens until then;
-  `Mac/Screens/MacHomePage.swift` is This Mac in the sidebar, and what stands in the window's place
-  while the installation is stopped.
+  `Mac/Entrance/` holds the screens until then ([design.md](design.md#the-entrance));
+  `Mac/Screens/MacHomeGate.swift` stands in the window's place while the installation is stopped, and
+  Settings → This Mac (`Servera/Pages/Settings/ThisMacPane.swift`) shows what the VM may use, keeps
+  the Mac awake, stops the installation and removes it.
 - `Installation.local` marks this installation in the app: its addresses open under `.localhost`.
 
 ### Trying it without touching the real helper

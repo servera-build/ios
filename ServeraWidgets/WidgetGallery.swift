@@ -91,7 +91,7 @@ struct WidgetGallery: View {
             HStack {
                 Mark().frame(width: 18, height: 18).foregroundStyle(.white)
                 Spacer()
-                DeployRing(phase: DeployPhase(phase), size: 20)
+                ActivityRing(phase: DeployPhase(phase), size: 20)
             }
             .padding(.horizontal, 9)
             .frame(width: 210, height: 37)

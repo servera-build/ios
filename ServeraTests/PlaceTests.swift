@@ -36,7 +36,7 @@ struct PlaceTests {
     }
 
     @Test(arguments: [("account", SettingsPane.you), ("audit", .activity), ("cloudflare", .domains), ("github", .sources), ("members", .people), ("registries", .sources),
-                      ("signin", .signIn), ("workspace", .people), ("phone", .notifications), ("cli", .tokens)])
+                      ("signin", .signIn), ("workspace", .people), ("phone", .notifications), ("cli", .agents), ("tokens", .agents)])
     func oldSettings(name: String, pane: SettingsPane) throws {
         #expect(try place("/settings/\(name)").pane == pane)
     }

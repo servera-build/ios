@@ -19,6 +19,13 @@ extension APIClient {
         // The server sends a keep-alive every 15 seconds; a quiet minute means the connection is gone.
         request.timeoutInterval = 60
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        #if DEBUG
+        // The state a demo server of the main repository answers with, as for every other call.
+        if let cookie = UserDefaults.standard.string(forKey: "cookie") {
+            request.httpShouldHandleCookies = false
+            request.setValue(cookie, forHTTPHeaderField: "Cookie")
+        }
+        #endif
         let finalRequest = request
         return AsyncThrowingStream { continuation in
             let task = Task {

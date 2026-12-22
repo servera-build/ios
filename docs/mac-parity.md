@@ -15,7 +15,7 @@ Nothing on this page is half built in the app: a feature is either complete or l
 ## What the Mac has beyond the iPhone app
 
 - Sign-in with the installation's address, email, password and two-step code, which pairs the Mac
-  with a device token in the Keychain (`Mac/Views/MacWelcomeView.swift`). A pasted `servera://pair`
+  with a device token in the Keychain (`Mac/Entrance/MacSignIn.swift`). A pasted `servera://pair`
   link and `servera://` links opened from anywhere work as on the iPhone.
 - A Mac structure in the dashboard's visual language ([design.md](design.md)): a sidebar
   with the workspace, Projects, Servers, Agents, Settings (a page of the main window, ⌘, or the
@@ -47,8 +47,8 @@ Nothing on this page is half built in the app: a feature is either complete or l
 - **Widgets.** The iPhone's Status widget has no Mac build.
 - **Phone notifications pane.** Hidden on the Mac (it is the phone's); the Mac's own pane is
   Settings → This Mac.
-- **Drag and drop of files.** Compose files dropped on the New Project sheet, and logo
-  files dropped on the logo fields, are missing. (Canvas cards move with a plain drag.)
+- **Drag and drop of files.** Logo files dropped on the logo fields are missing. (Canvas cards move
+  with a plain drag.)
 - **The service Settings table of contents** beside the sections.
 - **Mac App Store build.** The app is distributed as a Developer ID disk image for now.
 
@@ -90,7 +90,7 @@ Nothing on this page is half built in the app: a feature is either complete or l
   `/settings#pane`. Still missing: a `volume`, a log line (`log=`; the search `q=` works),
   `/invite/:token`, `/cli-login?code=`. A browser keeps opening dashboard links itself
   (macOS gives no app a web site's links without the site's own association file).
-- **Update dot on the Settings place: at parity on the Mac.** The sidebar's Settings shows the dashboard's dot when a newer release exists (`/system/version`, for administrators); the iPhone shows the Update notice on Projects instead (`Home/HomeNotices.swift`).
+- **Update dot on the Settings place: at parity on the Mac.** The sidebar's Settings shows the dashboard's dot when a newer release exists (`/system/version`, for administrators); on the iPhone a waiting update is in the list behind the state (`Frame/StateControl.swift`).
 - **Decision: CLI Sign-in and the phone's notifications are not Settings panes on the Mac**, as they
   are not on the web (the CLI's sign-in is its own page there).
 - **Partial: keyboard shortcuts.** See section 18 for what the Mac has and what is still missing.
@@ -108,26 +108,13 @@ Web: `features/projects/ProjectsPage.tsx`, `app/HomeBar.tsx`. iPhone: `Installat
 
 ## 3. New project flows
 
-Web: `features/new/NewProjectPage.tsx`, `features/compose/*`, `features/projects/ImportRailwayDialog.tsx`. iPhone: `Home/HomeNewProject.swift`, `HomeComposeImport.swift`, `HomeRailwayImport.swift`.
+Web: `features/new/NewProjectPage.tsx`, `features/compose/*`, `features/railway/*`. Both apps: `Servera/Pages/Add`.
 
-The palette (repository, database with earlier majors, template catalog with categories, image with examples, bucket, Compose, Railway, empty project, "let your AI agent build it") is at parity. Gaps:
+Add is the dashboard's on both apps ([design.md](design.md), "Add"), but for connecting a first GitHub
+account, which opens the dashboard: GitHub wants a form sent from a browser.
 
-- Compose import into an existing project: at parity on the Mac (the project's + menu and palette,
-  and a `.yml`/`.yaml` dropped on the canvas). The iPhone's + menu item still does nothing.
-- **Missing: drag and drop of the Compose file.**
-  - Web: a drop zone on the File tab (`ComposeImportPage.tsx` `onDrop`).
-  - iPhone: uses `fileImporter` only.
-  - *Mac note:* drag and drop is expected on a Mac.
-- **Partial: Compose editor.**
-  - Web: the YAML is syntax-highlighted (`compose/yamlHighlight.tsx`) and Tab inserts two spaces.
-  - iPhone: a plain text editor.
-  - Mac: Tab inserts two spaces (a tab would break the YAML); no highlighting.
-- **Partial: Compose preview.**
-  - Web: the services are drawn as a canvas preview (`ComposePreviewCanvas.tsx`) and clicking one opens its inspector (`ComposeInspector.tsx`).
-  - iPhone: shows a list and a sheet. *Mac note:* desktop layout only; the same data is shown.
-- **Keyboard (palette):**
-  - Web: arrow keys move through the rows, Enter picks, Esc or Backspace on an empty field goes back a level (`PaletteInput`), and Enter deploys a typed image.
-  - iPhone: none.
+- Importing a Compose file and moving from Railway are one page each for both apps (`Servera/Pages/Add`),
+  at parity with the dashboard.
 
 ## 4. Project canvas
 
@@ -145,9 +132,8 @@ Web: `features/project/ProjectPage.tsx`, `ProjectCanvas.tsx`, `ConnectionEdge.ts
 - **Partial: floating toolbar.**
   - Web: **Find ⌘K** and **Add** buttons over the canvas, both opening the command palette.
   - Mac: the "+" menu and a ⌘ palette button in the window toolbar; no buttons over the canvas itself.
-- **Partial: migration panel placement.**
-  - Web: the Railway move panel sits on the canvas, under the pending-changes bar, and can be folded (`MigrationPanel.tsx`, "Fold").
-  - iPhone: a bar button opens it in a sheet, and only while the current environment is moving.
+- The Railway move: at parity (`Pages/Add/MovingPanel.swift`). A pill over the map opens to its steps; on a
+  phone they are a sheet.
 - **Keyboard:** at parity on the Mac: Esc closes the inspector, ⌘K opens the palette, ⇧↵ deploys the pending changes (not while typing).
 
 ## 5. Project bar and its panels
@@ -258,7 +244,7 @@ The tab set and order are identical:
 - "Public: None" with Generate Domain, and the TCP proxy rows (`domain:port → :appPort`, copy): at parity on the Mac.
 - **Cron schedule:** at parity on the Mac, in the web's words ("runs hourly (UTC)").
   - Web: in words (`describeSchedule`: a preset's name, else the expression).
-  - iPhone: shows the raw cron string. A `describeSchedule` exists, but it is private to `BackupsTab.swift`.
+  - iPhone: shows the raw cron string.
 - Cron Runs: at parity on the Mac (10.9).
 - **Replicas section:** at parity on the Mac (`Mac/Views/MacReplicas.swift`), and "Runs on" names every server of spread replicas.
   - Web: each replica with its state, "Out of memory", its server, CPU, memory, and restarts or uptime.
@@ -311,12 +297,10 @@ The tab set and order are identical:
 - On the Mac the tab is the dashboard's viewer: the filter (with `/`), Output | HTTP, pause, Open in
   Logs and Download on one line, the log in its box with Time and Message, Live under it.
 
-### 10.5 Variables (`VariablesTab.tsx`, `variables/VariablesEditor.tsx`, `ReferenceInput.tsx` vs `VariablesTab.swift`, `ServiceConfig/SvcVariable*.swift`, `SvcReferenceField.swift`)
+### 10.5 Variables (`web/src/features/variables` vs `Pages/Service/Variables`)
 
-- Near parity.
-- **Reference chip tooltip:** at parity on the Mac (the masked resolved value as a tooltip). The iPhone shows it under the chip, cut in the middle when long.
-- **Keyboard, reference field:** ↑/↓ move through the `$` completions, Enter or Tab inserts, Esc closes: at parity on the Mac, in the add row and the variable sheet, with the `{}` button in the field. Missing on the iPhone (touch-only).
-- **Paste of a multi-line `.env`:** at parity on the Mac, where pasting into the add row's value adds the variables at once (`onPasteEnv`). The iPhone has a separate `.env` paste flow.
+- At parity on the Mac and the iPad: one list for a service and for what a project shares, edited in the rows; `$` lists what a value can lead to, by keys; a `.env` file pasted on the page adds what it holds.
+- On the iPhone a press opens one sheet for a variable. A new one takes a whole `.env` file as well.
 
 ### 10.6 Terminal (`TerminalTab.tsx`, `TerminalView.tsx` vs `TerminalTab.swift`, `Service/Code/Term*.swift`)
 
@@ -332,11 +316,7 @@ The tab set and order are identical:
   - active-line, matching-bracket and selection-match highlights (all three on the Mac; none on the iPhone);
   - HTML and XML/SVG syntax colouring (`FnSyntax` has neither).
 
-### 10.8 Backups (`BackupsTab.tsx`, `PitrCard.tsx`, `PointInTimePicker.tsx`, `DrillsCard.tsx` vs `Service/BackupsTab.swift`, `Service/Database/DBPitrCard.swift`)
-
-- Near parity.
-- **Point-in-time restore precision:** at parity on the Mac, which picks down to the second and keeps to the recovery window (`Mac/Compat/MacDateTimeField.swift`).
-  - iPhone: still a compact `DatePicker` with minutes only.
+### 10.8 Backups: at parity, on the iPhone too (`Pages/Service/BackupsPage.swift` and the files beside it)
 
 ### 10.9 Cron runs (`CronRuns.tsx`): at parity on the Mac
 
@@ -407,10 +387,7 @@ Gaps:
 
 ## 13. Volumes, buckets, functions
 
-- **Volume panel** (`features/volume/VolumePanel.tsx`, `VolumeBackups.tsx` vs `ServiceConfig/SvcStorage.swift` `SvcVolumeSheet`):
-  - Metrics, backups and settings are at parity.
-  - **Open the owning service:** at parity on the Mac, where "Volume of <service>" under the title opens it. On the iPhone the subtitle is plain text.
-  - **Keyboard:** Esc closes the panel: at parity on the Mac, missing on the iPhone.
+- **Volume** (`features/volume/VolumePage.tsx` vs `Pages/Service/VolumePage.swift`): at parity, on the iPhone too.
 - **Buckets:** at parity on the Mac (10.10).
 - **Functions:**
   - Creating one (`functions/NewFunctionForm.tsx` vs `ProjFunctionForm`) is at parity.
@@ -424,7 +401,7 @@ The pane list and order match. The iPhone adds two panes of its own: Phone notif
 
 Many iPhone controls are "dashboard-only": they open an alert with Open Dashboard (`Settings/SetKit.swift` `.dashboardOnly`). On the Mac each of these is a gap until it is built.
 
-The server takes a paired app's token for them once it confirms the password (ADR 0079 in the main repository): a request answered `confirm_identity` makes the Mac ask for the password, and the code when two-step sign-in is on, send them to `POST /me/confirm`, and run the request again (`MacIdentityGate`, `Mac/Screens/MacAccountSecurity.swift`). Profile & security is built on it; Backups (destination and recovery kit), Sign-in providers and Upgrade are next.
+The server takes a paired app's token for them once it confirms the password (ADR 0079 in the main repository): a request answered `confirm_identity` makes the Mac ask for the password, and the code when two-step sign-in is on, send them to `POST /me/confirm`, and run the request again (`MacIdentityGate`, `Mac/Screens/MacAccountSecurity.swift`). Profile & security and Backups (`IdentityGate`) are built on it; Sign-in providers and Upgrade are next.
 
 - **Profile & security** (`AccountSection.tsx`, `DevicesCard.tsx` vs `SetAccountPane.swift`):
   - **At parity on the Mac:** the name edited inline; two-step status with "On since …" and the recovery codes left; two-step setup (the QR code drawn on the Mac, the key with copy, the code, Turn On); the recovery codes shown once with Copy, Download and I Saved Them; Turn Off and New Recovery Codes; Change Password; Sessions (the first five, Show more, Sign Out, Sign Out Everywhere Else); Connect an App (the QR code for an iPhone, Copy Link for another Mac, the two-minute countdown, New Code, closing when the app arrives); the "notifications on" tag. On the iPhone all of these still open the dashboard, apart from the tag.
@@ -435,28 +412,9 @@ The server takes a paired app's token for them once it confirms the password (AD
 - **Project access** (in Create Token):
   - **Partial:** the row of removable selected-project chips is missing.
   - The same gap applies to API Tokens.
-- **Git providers** (`GitHubSection.tsx` vs `SetGitPane.swift`):
-  - **Missing: Create GitHub App.** Organization field, "Other accounts can install it", and the manifest form POST to GitHub (`POST /github/manifest`).
-    - *Mac note:* this needs a browser hand-off.
-  - **Missing:** the `?github=installed|error|invalid-state` return toast.
-- **Git servers:** no gaps.
-- **Registries:** no gaps.
-- **Cloudflare:** no gaps.
-- **Notifications:** no gaps. **Nits:** absolute-time tooltips.
-- **Backups** (`backups/BackupsPane.tsx`, `Destination.tsx`, `RecoveryKit.tsx` vs `SetBackupsPane.swift`). Read-only on the iPhone; missing:
-  - **Destination Test**: write, read back, delete, then "Works".
-  - **Remove**, with confirmation.
-  - **Add / Change Destination dialog:**
-    - Provider picker with 7 entries: Hetzner Storage Box, Backblaze B2, Cloudflare R2, Amazon S3, Wasabi, Other SFTP, Other S3-compatible.
-    - SFTP fields: host, port, user, password or private key.
-    - S3 fields: region, account ID, endpoint, bucket, keys.
-    - More options: prefix, path-style addressing, skip host check, plain HTTP.
-    - **SFTP host-key trust step** (`POST /settings/backup-target/host-key`): the fingerprint, then Trust and Save.
-    - **Test and Save.**
-  - **Recovery kit:**
-    - **Download Kit / Download Again** (`GET /settings/recovery-key`, saved as a .txt file).
-    - **I've Saved It** (`POST /settings/recovery-key/saved`).
-    - *Mac note:* this becomes a file save panel.
+- **Domains, Sources, Notifications:** as the dashboard has them (`Servera/Pages/Settings/`).
+  - **Missing: the first GitHub App.** Its manifest is posted from a browser page, so the app opens the dashboard's Sources for it.
+- **Backups:** at parity, on the iPhone too (`Pages/Settings/InstallationBackupsPane.swift`).
 - **Sign-in** (`SignInSection.tsx` vs `SetSignInPane.swift`). Read-only on the iPhone; missing:
   - **Add / Edit Provider dialog:**
     - The provider list: Google, Microsoft Entra ID, Okta, Keycloak, other OIDC, SAML 2.0, GitHub.
@@ -469,9 +427,7 @@ The server takes a paired app's token for them once it confirms the password (AD
   - **The "Only through identity providers" switch** (`PUT /settings/sign-in/policy`).
 - **API tokens:** near parity. Missing the selected-project chips (see above).
 - **Audit log:** no gaps. **Nit:** no absolute-time tooltip.
-- **Updates** (`UpdatesSection.tsx`, `UpgradeFlow.tsx` vs `SetUpdatesPane.swift`):
-  - **Missing: Upgrade / Try Again and Upgrade N Servers.** Both are dashboard-only, because the web asks for the password (and a two-step or recovery code) first.
-  - **Partial: the celebration.** No confetti, and no **What's New** button that scrolls to the notes.
+- **Updates:** as the dashboard has them.
 
 ## 15. Servers / nodes
 
@@ -493,11 +449,11 @@ Web: `features/agents/AgentsPage.tsx`. iPhone: `Agents/AgentsScreen.swift`.
 
 ## 17. Auth, sign-in and welcome
 
-Web: `features/auth/*`, `features/welcome/*`. iPhone: `WelcomeView.swift`, `ConnectSheet.swift`, `Model/PairingLink.swift`, `Home/HomeWelcome.swift`, `Home/HomeNotices.swift`.
+Web: `features/auth/*`, `features/welcome/*`. iPhone: `Pages/Entrance/`, `Model/PairingLink.swift`.
 
 The iPhone never signs in with credentials. It pairs through a `servera://pair` link taken from the dashboard's QR code.
 
-- **Partial: sign-in** (`LoginPage.tsx`, `SignInButtons.tsx`). The Mac signs in with the installation's address, email and password, and the two-step code or a recovery code; the session asks for a pairing code and pairs the Mac, then ends (`Mac/Views/MacWelcomeView.swift`). Still missing:
+- **Partial: sign-in** (`LoginPage.tsx`, `SignInButtons.tsx`). The Mac signs in with the installation's address, email and password, and the two-step code or a recovery code; the session asks for a pairing code and pairs the Mac, then ends (`Mac/Entrance/MacSignIn.swift`). Still missing:
   - "Continue with <provider>" buttons (OIDC, SAML, GitHub), auto-redirect to the last provider used, the `sso_error` message; an account that signs in only through a provider pairs the Mac with a pasted pairing link, which the dashboard's Connect an App dialog gives with Open on This Mac and Copy Link (ADR 0079);
   - providers-only mode;
   - the six-digit field submitting on its own.

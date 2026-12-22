@@ -59,7 +59,7 @@ struct SetRegistries: Decodable, Sendable {
 }
 
 struct SetRegistry: Decodable, Sendable, Identifiable, Equatable {
-    let id: UUID
+    let id: String
     let registry: String
     let username: String
     let usedBy: Int
@@ -97,40 +97,6 @@ struct SetAuditEntry: Decodable, Sendable, Identifiable {
 }
 
 // MARK: - Installation
-
-struct SetBackupOverview: Decodable, Sendable {
-    let configured: Bool
-    let lastOffsite: Date?
-    let waiting: Int
-    let failed: Int
-    let databases: Int
-    let volumes: Int
-    let buckets: Int
-    let kitSavedAt: Date?
-}
-
-struct SetBackupTargetState: Decodable, Sendable {
-    let configured: Bool
-    let target: SetBackupTarget?
-}
-
-struct SetBackupTarget: Decodable, Sendable {
-    struct SFTP: Decodable, Sendable { let host: String; let port: Int?; let user: String }
-    struct S3: Decodable, Sendable { let endpoint: String; let bucket: String }
-    let type: String
-    let prefix: String?
-    let sftp: SFTP?
-    let s3: S3?
-}
-
-struct SetControlPlaneBackup: Decodable, Sendable, Identifiable {
-    let location: String
-    let createdAt: Date
-    let sizeBytes: Int64
-    let offsite: String
-    let error: String?
-    var id: String { location }
-}
 
 struct SetSignInSettings: Decodable, Sendable {
     struct Policy: Decodable, Sendable { let providersOnly: Bool }
@@ -187,7 +153,7 @@ struct SetGitHubStatus: Decodable, Sendable {
 }
 
 struct SetGitConnection: Decodable, Sendable, Identifiable {
-    let id: UUID
+    let id: String
     let kind: String
     let flavor: String?
     let name: String
@@ -215,25 +181,22 @@ struct SetCloudflareDomain: Decodable, Sendable, Identifiable {
     let environmentName: String
     let serviceId: UUID
     let serviceName: String
-    let serviceKind: String
-    let serviceTemplate: String
-    let serviceIcon: String
-    let sourceType: String
-    let repo: String?
     var id: String { "\(hostname)-\(environmentId)" }
     var live: Bool { dnsState == "live" || dnsState == "ready" || dnsState == "proxied" }
 }
 
 struct SetNotifications: Decodable, Sendable {
-    let channels: [SetChannel]
+    var channels: [SetChannel]
     let activeAlerts: [SetAlert]
     let events: [String]
+    /// What fails, and when it works again.
+    let problemEvents: [String]?
     let platformEvents: [String]
     let smtp: SetSMTP
 }
 
 struct SetChannel: Decodable, Sendable, Identifiable, Equatable {
-    let id: UUID
+    let id: String
     let name: String
     let kind: String
     let target: String
@@ -323,6 +286,14 @@ struct SetUpgrade: Decodable, Sendable {
         let detail: String?
         let startedAt: Date?
         let finishedAt: Date?
+        /// Started by itself, in its window (ADR 0104).
+        let auto: Bool?
+    }
+    /// Updating by itself: when, the release it takes next, and one that waits for a person.
+    struct Auto: Decodable, Sendable {
+        let window: AutoHours
+        let next: String?
+        let asks: String?
     }
     struct Node: Decodable, Sendable, Identifiable {
         let name: String
@@ -342,6 +313,7 @@ struct SetUpgrade: Decodable, Sendable {
     let nodesDone: [Outcome]
     let plan: Plan?
     let status: Status?
+    let auto: Auto?
 }
 
 // MARK: - Your account

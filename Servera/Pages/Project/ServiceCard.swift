@@ -1,111 +1,414 @@
 import SwiftUI
 
-/// A service on the map (docs/design.md, "The map"): what it is, one line that matters now, and a
-/// dot. The rest is inside, one press closer. The disk it keeps hangs under its card.
-struct ServiceCard: View {
-    let item: CanvasService
-    let installation: Installation
+/// What a service's card shows, and nothing else: a card whose face stays the same is not drawn again.
+struct CardFace: Equatable {
+    struct Line: Equatable {
+        enum Tone { case work, done, danger, warning, change, quiet }
+        let text: String
+        let tone: Tone
+        /// The time runs beside it, from this moment on.
+        var since: Date?
+
+        var ink: Ink {
+            switch tone {
+            case .work, .warning: .warning
+            case .done: .fg
+            case .danger: .danger
+            case .change: .change
+            case .quiet: .fgMuted
+            }
+        }
+    }
+
+    struct Mark: Equatable { let kind: String; let template, icon, source, repo, image: String? }
+    struct Disk: Equatable { let id: UUID; let name: String; let text: String; let path: String? }
+
+    let id: UUID
+    let name: String
+    let mark: Mark
+    let word: Word
+    let line: Line?
+    /// Nothing runs: it steps back.
+    let off: Bool
+    let disk: Disk?
+    let phase: RingPhase?
     /// The requests it answered in each minute of the last hour.
-    var pulse: [Double]?
+    let pulse: [Double]?
+
+    init(_ item: CanvasService, installation: Installation, phase: RingPhase?, pulse: [Double]?) {
+        let state = item.condition, source = item.config?.source
+        id = item.id
+        name = item.service.name
+        mark = Mark(kind: item.service.kind, template: item.service.template, icon: item.service.icon, source: source?.type, repo: source?.repo, image: source?.image)
+        word = state.word
+        line = phase == .live ? Self.live(item.deployment) : Self.line(of: item, installation: installation)
+        off = !state.word.busy && ["none", "stopped"].contains(state.is)
+        disk = item.volumes?.first.flatMap { v in
+            v.id.map { Disk(id: $0, name: v.name ?? "", text: (v.usedBytes ?? 0) > 0 ? Format.bytes(Double(v.usedBytes ?? 0)) : v.name ?? "Volume", path: v.mountPath) }
+        }
+        self.phase = phase
+        self.pulse = state.serves ? pulse : nil
+    }
+
+    var trouble: Bool { line?.tone == .danger || line?.tone == .warning }
+    var spoken: String { [name, word.label, line.flatMap { $0.text == word.label ? nil : $0.text }].compactMap { $0 }.joined(separator: ", ") }
+
+    // MARK: The one line
+
+    /// What the service is doing, what is wrong with it, what a person should see to, what waits for
+    /// a deploy, how it is reached: the first of these there is. A healthy one without an address
+    /// says nothing.
+    static func line(of item: CanvasService, installation: Installation?) -> Line? {
+        let state = item.condition, word = state.word
+        if word.busy {
+            // A deploy that waits for its turn or for the checks has nothing to time yet.
+            let runs = ["building", "deploying", "moving"].contains(state.doing ?? "")
+            return Line(text: word.label, tone: .work, since: runs ? (item.next ?? item.deployment).map(began) : nil)
+        }
+        if state.is == "down" {
+            let memory = (item.replicas ?? []).contains { $0.oomKilled == true }
+            return Line(text: memory ? "It ran out of memory" : reason(item.deployment) ?? word.label, tone: .danger)
+        }
+        if state.lastFailed == true { return Line(text: reason(item.failed) ?? Words.lastFailed.label, tone: .danger) }
+        if let need = item.attention?.first { return Line(text: need.title, tone: .warning) }
+        if item.pending > 0 { return Line(text: Format.plural(item.pending, "change"), tone: .change) }
+        // One that rests answers, but says why it takes a moment.
+        if !state.serves || state.is == "asleep" || state.is == "idle" { return Line(text: word.label, tone: .quiet) }
+        let domains = item.domains ?? []
+        guard let installation, let domain = domains.primary ?? domains.first else { return nil }
+        return Line(text: domain.address(installation), tone: .quiet)
+    }
+
+    /// "Live · 1 min 12 s": said for a moment after a deploy went well.
+    private static func live(_ deployment: Deployment?) -> Line {
+        let took = deployment.flatMap { d in d.liveAt.map { $0.timeIntervalSince(began(d)) } } ?? 0
+        return Line(text: took > 0 ? "Live · \(Format.duration(took))" : "Live", tone: .done)
+    }
+
+    /// When the work on a deployment began: with its build, or, where nothing is built, when it was
+    /// asked for.
+    private static func began(_ d: Deployment) -> Date { d.buildStartedAt ?? d.createdAt }
+
+    /// What a failed deployment ends with, as the server puts it, in the words of its page.
+    private static let meanings: [(server: String, says: String)] = [
+        ("^.*\\bout of memory$", "It ran out of memory"),
+        ("^railpack could not determine .*", "Servera cannot tell how to build this app"),
+        ("^(build failed|railpack)\\b.*", "The build failed"),
+        ("^pull image: .*", "The image cannot be pulled"),
+        ("^pre-deploy command .*", "The pre-deploy command failed"),
+        ("^resolve variables: .*", "A variable cannot be resolved"),
+        ("^server offline: .*", "No server could take it"),
+        ("^container exited .*", "It stopped while starting"),
+        ("^the container crashed .*", "It keeps stopping while it starts"),
+        ("^(?:not healthy before timeout: )?port (\\d+) .*", "Nothing answers on port $1"),
+        ("^not healthy before timeout: health .*", "It never passed its health check"),
+        ("^(not healthy before timeout|deployment did not become healthy)\\b.*", "It was not ready in time"),
+        ("^exited with code .*", "It stopped by itself"),
+        ("^not responding\\b.*", "It stopped answering its health check"),
+    ]
+
+    /// Why a deployment failed, short enough for a card: the app's own last words, else what happened
+    /// (web/src/features/project/cardLine.ts).
+    static func reason(_ deployment: Deployment?) -> String? {
+        var detail = (deployment?.statusDetail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if detail.hasPrefix("deployment failed: ") { detail.removeFirst("deployment failed: ".count) }
+        if let printed = detail.range(of: "; it last printed: ") {
+            let words = firstSentence(detail[printed.upperBound...])
+            if !words.isEmpty { return words }
+            detail = String(detail[..<printed.lowerBound])
+        }
+        let said = firstSentence(detail)
+        for (server, says) in meanings where said.range(of: server, options: [.regularExpression, .caseInsensitive]) != nil {
+            return said.replacingOccurrences(of: server, with: says, options: [.regularExpression, .caseInsensitive])
+        }
+        return said.isEmpty ? nil : said.prefix(1).uppercased() + said.dropFirst()
+    }
+
+    /// Up to the first full stop, as the server cuts it.
+    private static func firstSentence(_ text: some StringProtocol) -> String {
+        let line = text.trimmingCharacters(in: .whitespacesAndNewlines).prefix { $0 != "\n" }
+        var said = (line.range(of: ". ").map { String(line[..<$0.lowerBound]) } ?? String(line)).trimmingCharacters(in: .whitespaces)
+        if said.hasSuffix(".") { said.removeLast() }
+        return said
+    }
+}
+
+/// The sizes of a card at a scale. Its text never gets smaller than can be read: from afar it grows
+/// on the card instead, and in the end it is all there is.
+struct CardSizes: Equatable {
+    /// How large the card is laid out.
+    let scale: CGFloat
+    private var z: CGFloat { min(1, scale) }
+
+    var distance: MapDistance { MapDistance(scale) }
+    var width: CGFloat { MapLayout.cardWidth * scale }
+    var height: CGFloat { MapLayout.cardHeight * scale }
+    var corner: CGFloat { Corner.card * scale }
+    var name: CGFloat { distance <= .names ? 11 : 16 * scale * max(1, 0.8125 / z) }
+    var line: CGFloat { 13 * scale * max(1, 0.923 / z) }
+    var logo: CGFloat { scale * min(2.1, max(1, 0.6 / z)) }
+    var state: CGFloat { scale * min(2.4, max(1, 0.8 / z)) }
+    /// Rims and rings, which would vanish if they shrank with the rest.
+    var rim: CGFloat { scale * max(1, 0.8 / z) }
+}
+
+/// A service on the map (docs/design.md, "The map"): what it is, the one thing to know about it now,
+/// and a dot. The rest is inside, one press closer. The disk it keeps hangs under its card.
+///
+/// It is only looked at: the map knows where its cards are, and takes every press itself.
+struct ServiceCard: View, Equatable {
+    let face: CardFace
+    let scale: CGFloat
+    var hovered = false
+    var pressed = false
+    var held = false
+    /// The keys are on it.
+    var ringed = false
+    /// Its page lies over it, or is on its way.
+    var away = false
+    var diskAway = false
+    var many = false
+    /// Nothing lies over the map.
+    var watched = true
+    /// What VoiceOver does instead of a press: opens the service, or its disk.
+    var open: (_ disk: Bool) -> Void = { _ in }
+
+    nonisolated static func == (a: ServiceCard, b: ServiceCard) -> Bool {
+        a.face == b.face && a.scale == b.scale && a.hovered == b.hovered && a.pressed == b.pressed && a.held == b.held && a.ringed == b.ringed
+            && a.away == b.away && a.diskAway == b.diskAway && a.many == b.many && a.watched == b.watched
+    }
+
+    var body: some View {
+        let sizes = CardSizes(scale: scale)
+        ZStack(alignment: .top) {
+            if let disk = face.disk { DiskStrip(disk: disk, sizes: sizes, open: { open(true) }).opacity(diskAway ? 0 : 1) }
+            CardWords(face: face, sizes: sizes)
+                .frame(width: sizes.width, height: sizes.height)
+                .background { ground(sizes) }
+                .overlay {
+                    if let phase = face.phase, watched { Ring(phase: phase, scale: scale, many: many) }
+                }
+                .overlay {
+                    if ringed {
+                        RoundedRectangle(cornerRadius: sizes.corner + 4 * sizes.rim, style: .continuous)
+                            .stroke(.fg, lineWidth: 2 * sizes.rim).padding(-4 * sizes.rim)
+                    }
+                }
+                .scaleEffect(pressed && !held ? 0.985 : 1)
+                .animation(.press, value: pressed)
+                .opacity(away ? 0 : 1)
+                .contentShape(.rect(cornerRadius: sizes.corner, style: .continuous))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(face.spoken)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { open(false) }
+                .accessibilityIdentifier("service-\(face.name)")
+        }
+        .frame(width: sizes.width, height: (face.disk == nil ? MapLayout.cardHeight : MapLayout.withVolume) * scale, alignment: .top)
+        .scaleEffect(held ? 1.02 : 1)
+        .animation(.surface, value: held)
+    }
+
+    private func ground(_ sizes: CardSizes) -> some View {
+        let loud = sizes.distance <= .far && face.trouble
+        return MapGround(sizes: sizes, lift: held ? 2 : hovered ? 1 : 0,
+                         rim: loud ? (face.line?.tone == .danger ? .failedLight : .workLight) : held || hovered ? .borderStrong : .border)
+            .animation(.surface, value: hovered)
+    }
+
+    /// The ring asks for motion: without it the words say the same.
+    private struct Ring: View {
+        let phase: RingPhase
+        let scale: CGFloat
+        let many: Bool
+        @Environment(\.accessibilityReduceMotion) private var still
+
+        var body: some View {
+            if !still { DeployRing(phase: phase, scale: scale, many: many).allowsHitTesting(false).accessibilityHidden(true) }
+        }
+    }
+}
+
+/// The ground of a card, its hairline and its shadow, at the scale it is drawn at.
+private struct MapGround: View {
+    let sizes: CardSizes
+    /// How far it is picked up: it lies there, the pointer is on it, or a hand has it.
+    let lift: Int
+    let rim: Ink
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let s = sizes.scale, dark = scheme == .dark
+        let (blur, y, spread): (CGFloat, CGFloat, CGFloat) = lift == 2 ? (48, 24, 16) : lift == 1 ? (36, 16, 14) : (24, 8, 12)
+        ZStack {
+            // What casts the shadow lies under the card, so it never shows.
+            RoundedRectangle(cornerRadius: max(0, sizes.corner - spread * s), style: .continuous)
+                .fill(.black)
+                .padding(spread * s)
+                .shadow(color: .black.opacity(dark ? 0.8 : 0.2), radius: blur / 2 * s, y: y * s)
+            RoundedRectangle(cornerRadius: sizes.corner + sizes.rim, style: .continuous).fill(rim).padding(-sizes.rim)
+                .shadow(color: .black.opacity(0.04), radius: s, y: s)
+            RoundedRectangle(cornerRadius: sizes.corner, style: .continuous).fill(.surface)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// What a card says: on the card, and on the page that grows out of it for its first steps.
+struct CardWords: View {
+    let face: CardFace
+    let sizes: CardSizes
+
+    var body: some View {
+        let s = sizes.scale, distance = sizes.distance
+        HStack(spacing: 14 * s) {
+            if distance != .names {
+                MapMark(mark: face.mark, size: 28 * sizes.logo).frame(width: 32 * sizes.logo, height: 32 * sizes.logo).opacity(face.off ? 0.45 : 1)
+            }
+            if distance != .away {
+                VStack(alignment: distance == .names ? .center : .leading, spacing: 0) {
+                    Text(face.name).font(.system(size: sizes.name, weight: .semibold)).tracking(-0.01 * sizes.name)
+                        .foregroundStyle(face.off ? .fgMuted : .fg)
+                        .lineLimit(distance == .near && !face.trouble ? 2 : 1)
+                    if let line = face.line, distance >= .middle {
+                        words(line)
+                            .font(.system(size: sizes.line)).foregroundStyle(line.ink)
+                            .lineLimit(distance == .near && face.trouble ? 2 : 1)
+                            .padding(.top, 0.25 * sizes.line)
+                            .transition(.opacity)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: distance == .names ? .center : .leading)
+                // Only two lines of words need to keep that far from the dot: a single one has room for an address.
+                .padding(.trailing, distance >= .far && !face.trouble ? -10 * s : 0)
+                .animation(.surface, value: face.line == nil || distance < .middle)
+            }
+            if distance >= .middle || (distance == .far && (face.phase != nil || face.word.tone != .success)) {
+                StateMark(face: face, size: sizes.state)
+            }
+        }
+        .padding(.leading, (distance == .away ? 0 : distance == .names ? 12 : 18) * s)
+        .padding(.trailing, (distance == .away ? 0 : distance == .names ? 12 : 16) * s)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(alignment: .bottom) {
+            if let pulse = face.pulse, distance >= .middle { PulseShape(values: pulse).fill(.fg.opacity(0.07)).frame(height: 16 * s) }
+        }
+        .clipShape(.rect(cornerRadius: sizes.corner, style: .continuous))
+    }
+
+    private func words(_ line: CardFace.Line) -> some View {
+        HStack(spacing: 0) {
+            Text(line.text).id(line.text).transition(.opacity)
+            if let since = line.since { Text(verbatim: " · ").layoutPriority(1); Elapsed(since: since).layoutPriority(1) }
+        }
+        .animation(.surface, value: line.text)
+    }
+}
+
+/// The mark of what a service is.
+private struct MapMark: View {
+    let mark: CardFace.Mark
+    let size: CGFloat
+
+    var body: some View {
+        ServiceIcon(kind: mark.kind, template: mark.template, icon: mark.icon, sourceType: mark.source, repo: mark.repo, image: mark.image, size: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// How it is, as a dot. A deploy that went well leaves a check there for a moment.
+private struct StateMark: View {
+    let face: CardFace
+    let size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        let checks = !still && (face.phase == .live || face.phase == .gone && face.word.tone == .success)
+        ZStack {
+            Circle().fill(face.word.busy ? .workLight : face.phase == .live && !still ? .liveLight : face.word.tone.dot)
+                .frame(width: 8 * size, height: 8 * size)
+                // Only its size takes time: its colour is what is so now.
+                .animation(face.phase == .live ? .easeIn(duration: 0.12).delay(0.56) : .surface) { $0.scaleEffect(face.phase == .live && !still ? 0 : 1) }
+            if checks {
+                MapCheck(size: 16 * size)
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.16), value: checks)
+        .frame(width: 16 * size, height: 16 * size)
+        .help(face.word.label)
+    }
+}
+
+/// The check, drawn as the ring closes.
+private struct MapCheck: View {
+    let size: CGFloat
+    @State private var there = false
+    @State private var drawn = false
+
+    var body: some View {
+        Path { p in
+            let s = size / 16
+            p.move(to: CGPoint(x: 3.5 * s, y: 8.5 * s))
+            p.addLine(to: CGPoint(x: 6.5 * s, y: 11.5 * s))
+            p.addLine(to: CGPoint(x: 12.5 * s, y: 4.5 * s))
+        }
+        .trim(from: 0, to: drawn ? 1 : 0)
+        .stroke(.liveLight, style: StrokeStyle(lineWidth: size / 8, lineCap: .round, lineJoin: .round))
+        .frame(width: size, height: size)
+        .scaleEffect(there ? 1 : 0.6)
+        .opacity(there ? 1 : 0)
+        .onAppear {
+            withAnimation(.settle.delay(0.62)) { there = true }
+            withAnimation(Motion.easeOutSoft.over(0.32).delay(0.64)) { drawn = true }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The disk a service keeps, under its card.
+private struct DiskStrip: View {
+    let disk: CardFace.Disk
+    let sizes: CardSizes
     let open: () -> Void
-    let openVolume: (UUID) -> Void
     @State private var hovered = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            Button(action: open) { card }
-                .buttonStyle(CardPress())
-                .card("service:\(item.id)")
-                .zIndex(1)
-                .accessibilityLabel(spoken)
-                .accessibilityIdentifier("service-\(item.service.name)")
-            if let volume = item.volumes?.first { strip(volume) }
-        }
-        .frame(width: MapLayout.cardWidth)
-        .onHover { hovered = $0 }
-        .animation(.surface, value: hovered)
-    }
-
-    private var card: some View {
-        let word = item.condition.word
-        return HStack(spacing: 14) {
-            ServiceIcon(item, size: 28).frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.service.name).font(.system(size: 16, weight: .semibold)).tracking(-0.16).foregroundStyle(.fg)
-                line
-            }
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if item.pending > 0, !word.busy { Dot(.change) } else { Dot(word.tone, busy: word.busy) }
-        }
-        .padding(.leading, 18)
-        .padding(.trailing, 20)
-        .frame(width: MapLayout.cardWidth, height: MapLayout.cardHeight)
-        .background(alignment: .bottom) {
-            if let pulse, item.condition.serves { PulseShape(values: pulse).fill(.fg.opacity(0.07)).frame(height: 16) }
-        }
-        .background(.surface)
-        .clipShape(.rect(cornerRadius: Corner.card, style: .continuous))
-        .background { RoundedRectangle(cornerRadius: Corner.card, style: .continuous).fill(.surface).depth(hovered ? .cardHover : .card, radius: Corner.card) }
-        .overlay { if word.busy { WorkingLight() } }
-        .contentShape(.rect(cornerRadius: Corner.card, style: .continuous))
-    }
-
-    /// The one line under its name: trouble before work, work before changes, else where it answers.
-    @ViewBuilder
-    private var line: some View {
-        let word = item.condition.word
-        Group {
-            if word.busy {
-                HStack(spacing: 0) {
-                    Text(word.label)
-                    if let since = (item.next ?? item.deployment).map({ $0.buildStartedAt ?? $0.createdAt }) { Text(verbatim: " · "); Elapsed(since: since) }
-                }
-                .foregroundStyle(.warning)
-            } else if let words {
-                Text(words.text).foregroundStyle(words.ink)
-            }
-        }
-        .font(.system(size: 13))
-    }
-
-    private var words: (text: String, ink: Ink)? {
-        let state = item.condition, word = state.word
-        if word.busy { return nil }
-        if word.tone == .danger { return (word.label, .danger) }
-        if let note = state.note { return (note.label, note.tone.ink) }
-        if let need = item.attention?.first { return (need.title, .warning) }
-        if item.pending > 0 { return (Format.plural(item.pending, "change"), .change) }
-        if !state.serves { return (word.label, .fgMuted) }
-        let domains = item.domains ?? []
-        if let domain = domains.primary ?? domains.first { return (domain.address(installation), .fgMuted) }
-        return nil
-    }
-
-    private var spoken: String {
-        let word = item.condition.word.label
-        return [item.service.name, word, words.flatMap { $0.text == word ? nil : $0.text }].compactMap { $0 }.joined(separator: ", ")
-    }
-
-    private func strip(_ volume: VolumeSummary) -> some View {
-        Button { if let id = volume.id { openVolume(id) } } label: {
-            HStack(spacing: 8) {
-                Icon(.hardDrive, size: 14)
-                Text((volume.usedBytes ?? 0) > 0 ? Format.bytes(Double(volume.usedBytes ?? 0)) : volume.name ?? "Volume").font(.system(size: 13)).monospacedDigit()
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(.fgMuted)
-            .padding(.horizontal, 20)
-            .frame(height: MapLayout.withVolume - MapLayout.cardHeight)
-            .padding(.top, 20)
-            .background(.surface2, in: .rect(bottomLeadingRadius: Corner.card, bottomTrailingRadius: Corner.card, style: .continuous))
+        let s = sizes.scale
+        Rectangle().fill(.clear)
+            .overlay { DiskWords(disk: disk, sizes: sizes, lit: hovered).padding(.top, 20 * s) }
+            .frame(width: sizes.width, height: 53 * s)
+            .background(.surface2, in: .rect(bottomLeadingRadius: sizes.corner, bottomTrailingRadius: sizes.corner, style: .continuous))
             .contentShape(.rect)
+            .padding(.top, 60 * s)
+            .onHover { hovered = $0 }
+            .animation(.press, value: hovered)
+            .help(disk.path ?? "")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Volume \(disk.name)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, open)
+    }
+}
+
+struct DiskWords: View {
+    let disk: CardFace.Disk
+    let sizes: CardSizes
+    var lit = false
+
+    var body: some View {
+        HStack(spacing: 8 * sizes.scale) {
+            if sizes.distance >= .middle {
+                DSIconShape(icon: .hardDrive).stroke(style: StrokeStyle(lineWidth: 1.75 * 14 * sizes.scale / 24, lineCap: .round, lineJoin: .round))
+                    .frame(width: 14 * sizes.scale, height: 14 * sizes.scale)
+                Text(disk.text).font(.system(size: sizes.line)).monospacedDigit().lineLimit(1)
+            }
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
-        .card("volume:\(volume.id?.uuidString ?? "")")
-        .padding(.top, -20)
-        .accessibilityLabel("Volume \(volume.name ?? "")")
-        .help(volume.mountPath ?? "")
+        .foregroundStyle(lit ? .fg : .fgMuted)
+        .padding(.horizontal, 20 * sizes.scale)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -114,32 +417,9 @@ struct Elapsed: View {
     let since: Date
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { time in
+        TimelineView(.periodic(from: since, by: 1)) { time in
             let s = max(0, Int(time.date.timeIntervalSince(since)))
-            Text(String(format: "%d:%02d", s / 60, s % 60)).monospacedDigit()
-        }
-    }
-}
-
-/// Work under way: an amber light that runs once round the card, again and again.
-struct WorkingLight: View {
-    var radius: CGFloat = Corner.card
-    @Environment(\.accessibilityReduceMotion) private var still
-
-    var body: some View {
-        if still {
-            RoundedRectangle(cornerRadius: radius + 1, style: .continuous).stroke(.warning, lineWidth: 2).padding(-1)
-        } else {
-            // Drawn anew for each frame: an animated gradient eases between two angles, and jumps back.
-            TimelineView(.animation) { time in
-                let turn = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
-                let light = AngularGradient(stops: [.init(color: .clear, location: 0), .init(color: Ink.warning.color(), location: 70 / 360),
-                                                    .init(color: .clear, location: 150 / 360), .init(color: .clear, location: 1)],
-                                            center: .center, angle: .degrees(turn * 360 - 90))
-                RoundedRectangle(cornerRadius: radius + 1, style: .continuous).stroke(light, lineWidth: 2).padding(-1)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            Text(s < 3600 ? String(format: "%d:%02d", s / 60, s % 60) : String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)).monospacedDigit()
         }
     }
 }
@@ -154,10 +434,11 @@ struct PulseShape: Shape {
         // Three minutes to a point.
         let smooth = values.indices.map { i in (values[max(0, i - 1)] + values[i] + values[min(values.count - 1, i + 1)]) / 3 }
         guard let peak = smooth.max(), peak > 0 else { return Path() }
+        let unit = rect.height / 16
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
         for (i, y) in smooth.enumerated() {
-            path.addLine(to: CGPoint(x: rect.minX + rect.width * CGFloat(i) / CGFloat(smooth.count - 1), y: rect.maxY - 1 - CGFloat(y / peak) * (rect.height - 3)))
+            path.addLine(to: CGPoint(x: rect.minX + rect.width * CGFloat(i) / CGFloat(smooth.count - 1), y: rect.maxY - (1 + CGFloat(y / peak) * 13) * unit))
         }
         path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
         path.closeSubpath()

@@ -1,0 +1,241 @@
+#if os(macOS)
+import SwiftUI
+
+// This Mac as a server of the installation (ADR 0088): Servera Host asks for a join command and runs
+// it in a Linux VM on this Mac.
+
+/// Where this Mac stands, on the page of servers, once it was asked to be one. Until then Add Server
+/// offers it.
+struct ThisMac: View {
+    @Environment(InstallationModel.self) private var model
+    @Environment(Toasts.self) private var toasts
+    @State private var host = HostClient.shared
+    @State private var setting = false
+    @State private var removing = false
+
+    var body: some View {
+        let status = host.status
+        Group {
+            // The installation this Mac runs itself has a page of its own.
+            if model.installation.local == nil {
+                if host.agent == .requiresApproval {
+                    Pane {
+                        Row("This Mac", lead: Dot(.warning), note: "Servera has to be allowed in Login Items.") {
+                            Button("Open Login Items") { host.openLoginItems() }.buttonStyle(.pill(.secondary, .small))
+                        }
+                    }
+                } else if let status, status.mode != .installation, status.phase != .none, status.serves(model.installation) {
+                    Pane { line(status) }
+                }
+            }
+        }
+        .dialog(isPresented: $setting, size: .large) {
+            DialogFrame("Use This Mac") { ThisMacForm(servers: .of(model.installation)) } footer: {}
+        }
+        .confirm("Stop Serving From This Mac?", isPresented: $removing, text: "Its VM and everything in it is deleted, and it leaves this Servera.", action: "Remove") {
+            try await host.leave(ServersModel.of(model.installation))
+        }
+        .task {
+            while !Task.isCancelled {
+                await host.refresh()
+                let moving = [.creating, .starting, .joining, .stopping, .removing].contains(host.status?.phase ?? .none)
+                try? await Task.sleep(for: .seconds(moving ? 1 : 5))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func line(_ status: HostStatus) -> some View {
+        switch status.phase {
+        case .running:
+            Row("This Mac", lead: Dot(.success), value: status.nodeName) { menu(status) }
+        case .stopped:
+            Row("This Mac", lead: Dot(.neutral), note: "Stopped. Its services are down until it starts again.") { start; menu(status) }
+        case .failed where status.joined:
+            Row("This Mac", lead: Dot(.danger), note: "Not running: \(status.detail)", tone: .danger) { start; menu(status) }
+        case .failed:
+            Row("This Mac", lead: Dot(.danger), note: "Setting up stopped: \(status.detail)", tone: .danger) {
+                Button("Try Again") { setting = true }.buttonStyle(.pill(.secondary, .small))
+                menu(status)
+            }
+        default:
+            Row("This Mac", lead: Dot(.warning, busy: true), note: [status.detail, status.log.last ?? ""].first { !$0.isEmpty })
+        }
+    }
+
+    private var start: some View {
+        WorkButton("Start", .secondary, .small) { try await run(true) }
+    }
+
+    private func menu(_ status: HostStatus) -> some View {
+        RowMenu("More for this Mac") {
+            if status.joined {
+                Toggle("Keep Awake", isOn: Binding { status.keepAwake } set: { on in
+                    Task {
+                        if let error = await host.setKeepAwake(on) { toasts.fail(error) }
+                        await host.refresh()
+                    }
+                })
+            }
+            if status.phase == .running { Button("Stop") { Task { do { try await run(false) } catch { toasts.fail(error) } } } }
+            Divider()
+            Button("Remove…", role: .destructive) { removing = true }
+        }
+    }
+
+    private func run(_ on: Bool) async throws {
+        if let error = await host.setRunning(on) { throw APIError(status: 0, message: error) }
+        await host.refresh()
+    }
+}
+
+/// What the VM may take of this Mac, and the one button; or why this Mac cannot be a server here.
+struct ThisMacForm: View {
+    let servers: ServersModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var host = HostClient.shared
+    @State private var name = HostClient.defaultNodeName
+    @State private var cpus = max(2, HostClient.cores / 2)
+    @State private var memory = 0
+    @State private var disk = 100
+    @State private var keepAwake = true
+    @State private var removing = false
+
+    private static let memories = [2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256].filter { $0 <= max(2, HostClient.memoryGB - 4) }
+    private var valid: Bool { !name.isEmpty && name.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") } }
+
+    var body: some View {
+        Group {
+            if let status = host.status, status.mode == .installation, status.phase != .none {
+                taken("This Mac runs a Servera of its own. A Mac is one or the other.") {
+                    // Signed in to it, its own page does this.
+                    if MacHome.shared.paired == nil { MacHomeRemove(home: .shared, bordered: true) }
+                }
+            } else if let status = host.status, status.phase != .none, !status.serves(servers.installation) {
+                taken("This Mac is a server of \(URL(string: status.installationURL ?? "")?.host() ?? "another Servera").") {
+                    Button("Remove…") { removing = true }.dialogButton()
+                }
+            } else if let status = host.status, ![.none, .failed].contains(status.phase) || status.joined {
+                taken("This Mac is a server already.") {}
+            } else {
+                form
+            }
+        }
+        .confirm("Stop Serving From This Mac?", isPresented: $removing, text: "Its VM and everything in it is deleted.", action: "Remove") {
+            try await host.leave(nil)
+        }
+        .task {
+            memory = Self.memories.last { $0 <= max(4, HostClient.memoryGB / 4) && $0 <= 16 } ?? Self.memories[0]
+            await host.refresh()
+        }
+    }
+
+    private func taken(_ why: String, @ViewBuilder action: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Text(why).type(.body).foregroundStyle(.fgMuted)
+            DialogActions {
+                action()
+                Button("Close") { dismiss() }.dialogButton()
+            }
+        }
+    }
+
+    private var form: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            FormField("Name", error: valid || name.isEmpty ? nil : "Lowercase letters, digits and dashes") { Field("Name", text: $name, wrong: !valid && !name.isEmpty) }
+            HStack(alignment: .top, spacing: 12) {
+                FormField("CPU") {
+                    PickerButton("CPU", selection: $cpus, options: (1...max(2, HostClient.cores)).map { ($0, "\($0) vCPU") }, asField: true)
+                }
+                FormField("Memory") {
+                    PickerButton("Memory", selection: $memory, options: Self.memories.map { ($0, "\($0) GB") }, asField: true)
+                }
+                FormField("Disk", hint: "Taken as it fills") {
+                    PickerButton("Disk", selection: $disk, options: [50, 100, 200, 500, 1000].map { ($0, $0 >= 1000 ? "1 TB" : "\($0) GB") }, asField: true)
+                }
+            }
+            HStack {
+                Text("Keep this Mac awake").type(.body, .medium).foregroundStyle(.fg)
+                Spacer()
+                Toggle(isOn: $keepAwake) { EmptyView() }.toggleStyle(.design).accessibilityLabel("Keep this Mac awake")
+            }
+            DialogActions {
+                Button("Cancel") { dismiss() }.dialogButton()
+                WorkButton("Use This Mac", .primary) { try await use() }.disabled(!valid).keyboardShortcut(.defaultAction)
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    private func use() async throws {
+        do {
+            // Else macOS asks for the person's word in Login Items; the page of servers says so.
+            guard try host.register() else { return dismiss() }
+        } catch {
+            throw APIError(status: 0, message: "Servera Host could not be registered: \(error.localizedDescription)")
+        }
+        await host.refresh()
+        // Already on its way, an answer this had not shown yet: nothing to ask again.
+        if let phase = host.status?.phase, ![.none, .failed].contains(phase) { return dismiss() }
+        // Setting up again after a failure keeps the server it made.
+        var node: (id: UUID, name: String, command: String)?
+        if let status = host.status, status.phase == .failed, let id = status.nodeID {
+            do {
+                let join: ServerJoin = try await servers.client.call("POST", "/nodes/\(id.uuidString)/token")
+                node = (id, status.nodeName ?? name, join.joinCommand)
+            } catch let error as APIError where error.status == 404 {
+                // It was removed from the installation meanwhile: a new one.
+            }
+        }
+        if node == nil {
+            let join = try await servers.add(name, behindRouter: true)
+            node = (join.node.id, join.node.name, join.joinCommand)
+        }
+        guard var node else { return }
+        // Installations before v0.1.0-rc.32 named no version, and the installer's default,
+        // `latest`, names only a stable release (ADR 0088).
+        if !node.command.contains(" --version "), let v: HomeVersionInfo = try? await servers.client.get("/system/version"),
+           v.current.wholeMatch(of: /v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?/) != nil {
+            node.command += " --version v" + v.current.trimmingPrefix("v")
+        }
+        let setup = HostSetup(installationURL: servers.installation.server.absoluteString, nodeID: node.id, nodeName: node.name, joinCommand: node.command,
+                              cpus: cpus, memoryGB: memory, diskGB: disk, keepAwake: keepAwake)
+        if let error = await host.setUp(setup) { throw APIError(status: 0, message: error) }
+        await host.refresh()
+        await servers.load()
+        dismiss()
+    }
+}
+
+private extension HostStatus {
+    /// It is a server of this installation, not of another.
+    func serves(_ installation: Installation) -> Bool {
+        guard let installationURL else { return true }
+        return URL(string: installationURL)?.host() == installation.server.host()
+    }
+}
+
+private extension HostClient {
+    /// The server leaves the installation first: one that still runs services or holds volumes cannot,
+    /// and then its VM stays too.
+    func leave(_ servers: ServersModel?) async throws {
+        if let servers, let id = status?.nodeID {
+            do { try await servers.client.delete("/nodes/\(id.uuidString)") } catch let error as APIError where error.status == 404 {}
+        }
+        if let error = await remove() { throw APIError(status: 0, message: error) }
+        // The helper stops and deletes the VM by itself; unregistered before it is done, it would be
+        // stopped with the VM still running.
+        for _ in 0..<300 {
+            await refresh()
+            if status?.phase != .removing { break }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        if status?.phase == HostStatus.Phase.none {
+            await unregister()
+        } else if status?.phase == .failed {
+            throw APIError(status: 0, message: status?.detail)
+        }
+        await servers?.load()
+    }
+}
+#endif

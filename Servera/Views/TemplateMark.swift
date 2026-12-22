@@ -26,7 +26,7 @@ struct TemplateMark: View {
                     .renderingMode(.template)
                     .scaledToFit()
                     .frame(width: size, height: size)
-                    .foregroundStyle(mark.color.flatMap { $0.hasPrefix("#") ? Color(homeHex: $0) : nil } ?? Theme.fg)
+                    .foregroundStyle(mark.color.flatMap(Color.init(hex:)) ?? Theme.fg)
             }
         } else if let icon, let remote, let mark = remote.mark(icon), let image = remote.image(icon) {
             // A template newer than the app: its mark from the installation.
@@ -38,7 +38,7 @@ struct TemplateMark: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: size, height: size)
-                    .foregroundStyle(mark.color.flatMap { $0.hasPrefix("#") ? Color(homeHex: $0) : nil } ?? Theme.fg)
+                    .foregroundStyle(mark.color.flatMap(Color.init(hex:)) ?? Theme.fg)
             }
         } else {
             DSIcon(.layers, size: size * 0.75, stroke: 1.75)
@@ -54,5 +54,13 @@ private struct LogoLift: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View {
         content.brightness(on ? 0.28 : 0).saturation(on ? 1.1 : 1)
+    }
+}
+
+private extension Color {
+    /// A colour from "#rrggbb", as the catalog gives a template's mark.
+    init?(hex text: String) {
+        guard text.hasPrefix("#"), text.count == 7, let value = UInt32(text.dropFirst(), radix: 16) else { return nil }
+        self.init(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
     }
 }

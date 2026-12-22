@@ -170,6 +170,13 @@ final class AppModel {
         save()
     }
 
+    /// An installation answers at another address now: this device goes on there.
+    func follow(_ id: UUID, to server: URL) {
+        guard let i = installations.firstIndex(where: { $0.id == id }), installations[i].server != server else { return }
+        installations[i].server = server
+        save()
+    }
+
     /// Opens the demo (Demo.swift): an installation that answers from the app itself. It is not
     /// kept: the next launch starts where the app was before it.
     func startDemo() {
@@ -207,8 +214,9 @@ final class AppModel {
 
     /// Tells the widgets which installations there are and which one shows, then has them look again.
     private func shareDirectory() {
-        // The Mac has no widgets.
+        // The Mac has no widgets, and a check run with a list of its own leaves the widgets' list alone.
         #if os(iOS)
+        guard Self.storeSuffix.isEmpty else { return }
         // The demo goes too: the widget shows it as it is, all fine.
         Keychain.saveDirectory(.init(installations: installations.map { .init(id: $0.id, server: $0.server) }, current: currentID))
         WidgetCenter.shared.reloadAllTimelines()

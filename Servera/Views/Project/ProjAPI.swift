@@ -116,6 +116,7 @@ struct ProjChangeSets: Decodable, Sendable {
             let id: UUID
             let serviceId: UUID
             let status: String
+            let statusDetail: String?
         }
         struct Service: Decodable, Sendable {
             struct Setting: Decodable, Sendable {
@@ -252,121 +253,6 @@ struct ProjCreateService: Encodable, Sendable {
     var starter: String?
     var canvasX: Double?
     var canvasY: Double?
-}
-
-/// A variable of the environment, shared with every service (GET /projects/{id}/shared-variables).
-struct ProjVariable: Decodable, Sendable, Identifiable, Hashable {
-    let id: UUID
-    let key: String
-    let value: String
-    let sealed: Bool?
-}
-
-/// PATCH /projects/{id}/shared-variables.
-struct ProjVariablesPatch: Encodable, Sendable {
-    var set: [String: String]?
-    var remove: [String]?
-    var seal: [String]?
-}
-
-/// An API token of the signed-in person (GET /tokens).
-struct ProjToken: Decodable, Sendable, Identifiable {
-    let id: UUID
-    let name: String
-    let prefix: String
-    let role: String?
-    let projects: [UUID]?
-    let lastUsedAt: Date?
-    let expiresAt: Date?
-}
-
-/// GET /projects/{id}/webhooks.
-struct ProjWebhooks: Decodable, Sendable {
-    let webhooks: [ProjWebhook]
-    let catalog: [ProjEventInfo]
-}
-
-struct ProjWebhook: Decodable, Sendable, Identifiable, Hashable {
-    let id: UUID
-    let name: String
-    let url: String
-    let headerNames: [String]
-    let environmentIds: [UUID]
-    let events: [String]
-    let enabled: Bool
-    let lastError: String
-    let lastDeliveryAt: Date?
-    let format: String
-}
-
-struct ProjEventInfo: Decodable, Sendable, Hashable {
-    let type: String
-    let group: String
-    let label: String
-    let severity: String
-    let description: String
-}
-
-struct ProjDelivery: Decodable, Sendable, Identifiable {
-    let id: UUID
-    let event: String
-    let statusCode: Int
-    let error: String
-    let durationMs: Int
-    let createdAt: Date
-}
-
-/// GET /projects/{id}/previews (ADR 0041).
-struct ProjPreviews: Decodable, Sendable {
-    struct Settings: Codable, Sendable, Equatable {
-        var enabled: Bool
-        var baseEnvironmentId: UUID?
-        var limit: Int?
-        var sleepMinutes: Int?
-    }
-    struct PullRequest: Decodable, Sendable, Identifiable {
-        let id: UUID
-        let number: Int
-        let title: String
-        let url: String
-        let author: String
-        let headRef: String
-        let headSha: String
-        let baseRef: String
-        let state: String
-        let updatedAt: Date
-        let environmentId: UUID?
-    }
-    struct App: Decodable, Sendable, Identifiable {
-        let id: UUID
-        let name: String
-        let source: String
-    }
-    struct GitHub: Decodable, Sendable {
-        let app: Bool
-        let webhooks: Bool
-        let token: Bool
-    }
-    struct Base: Decodable, Sendable {
-        let id: UUID
-        let name: String
-    }
-    let settings: Settings
-    let previews: [PullRequest]
-    let repos: [String]
-    let apps: [App]
-    let github: GitHub
-    let unread: [String]?
-    let base: Base?
-}
-
-/// GET /github: whether a GitHub App is set up, and where it is installed.
-struct ProjGitHubStatus: Decodable, Sendable {
-    struct Installation: Decodable, Sendable { let account: String }
-    let configured: Bool
-    let staticToken: Bool?
-    let installUrl: String?
-    let installations: [Installation]?
 }
 
 /// GET /projects/{id}/migration: the move from Railway kept with an imported project (ADR 0025).

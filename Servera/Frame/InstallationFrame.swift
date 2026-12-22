@@ -35,6 +35,8 @@ struct InstallationFrame: View {
         shared
         .task { model.signedOut = { app.forget(installation.id) } }
         .task { await session.load() }
+        // Started without a network: the installation answers now, so it can say who this is.
+        .task(id: live.connected) { if live.connected, session.user == nil { await session.load() } }
         #if DEBUG
         .task { await DebugStart.follow(route, model) }
         #endif
@@ -54,6 +56,7 @@ struct InstallationFrame: View {
     private var shared: some View {
         dressed
             .environment(\.isWide, wide)
+            .environment(\.isTight, wide && width > 0 && width < Size.roomy)
             .environment(\.foot, wide ? 0 : 52)
             .environment(route)
             .environment(session)
@@ -75,7 +78,7 @@ struct InstallationFrame: View {
             .background { Rectangle().fill(.bg).ignoresSafeArea() }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .modifier(FrameDialogs(wide: wide))
-            .modifier(ToastLayer())
+            .modifier(ToastLayer(corner: wide))
             #if os(macOS)
             .modifier(MacWindowParts())
             #endif
@@ -117,16 +120,23 @@ private struct FrameDialogs: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var route = route
         content
-            .overlay { if wide, route.searching { SearchLayer { route.searching = false } } }
+            .modifier(SearchHost(wide: wide))
+            .modifier(FrameQuestions())
             .overlay { if wide, route.showingState { StateLayer() } }
-            .animation(.panel, value: route.searching)
-            .animation(.panel, value: route.showingState)
+            .animation(.surface, value: route.showingState)
             .sheet(isPresented: Binding(get: { !wide && route.showingState }, set: { route.showingState = $0 })) { StateSheet() }
-            .sheet(isPresented: Binding(get: { !wide && route.searching }, set: { route.searching = $0 })) { SearchDialog { route.searching = false } }
             .dialog(item: $route.asking, size: .small) { ServiceQuestionDialog(question: $0) }
-            .dialog(item: $route.adding, size: .large) { request in
-                if let project = route.place.project { AddDialog(project: model.open(project), start: request.start) }
+            .overlay {
+                if wide, let request = route.adding, let project = route.place.project {
+                    AddLayer(project: model.open(project), start: request.start) { route.adding = nil }.id(request.id)
+                }
             }
+            .animation(.panel, value: route.adding)
+            #if os(iOS)
+            .sheet(item: Binding(get: { wide ? nil : route.adding }, set: { route.adding = $0 })) { request in
+                if let project = route.place.project { AddSheet(project: model.open(project), start: request.start) }
+            }
+            #endif
     }
 }
 

@@ -48,6 +48,8 @@ hand. It has no ground of its own; what scrolls under it fades out.
   buttons stand in line with it, and full screen works as in any app.
 - **On a phone** the places float at the foot in one pill of glass, where the thumb is. The logo
   stands at the root only; everywhere else an arrow stands in its place.
+- Where a window is narrower than `Size.roomy`, an arrow stands for the names above the open one and the
+  state is a dot with its count.
 - Menus are the system's own, with words and no icons.
 - The list behind the state, and Search, lie over the page on a wide window
   (`FloatLayer`) and are sheets on a phone.
@@ -69,6 +71,8 @@ stand side by side, the whole window for lines and tables. It has no title: the 
 | `.dialog`, `.confirm` | A question or a form over the page: a sheet with the dashboard's inside |
 | `Field`, `SwitchRow`, `Segmented`, `Choice`, `PickerButton` | Controls |
 | `Trend` | One figure and its line |
+| `TimeChart` | One or several figures over time, with a reading under the pointer or a held finger |
+| `LogView` | Lines of a log: it follows the newest, stays where someone reads, and scrolls thousands |
 
 Never a pane in a pane, a border around a pane, an icon on a tinted tile, or a sentence that explains
 what the title says.
@@ -97,16 +101,70 @@ The dashboard's, drawn as shapes: `Icon(.search)`. Using a new name is enough:
 `scripts/sync-icons.py ../servera` finds it in the code and adds the drawing. System symbols are used
 only where the system draws them itself (the share sheet).
 
+## Add
+
+One surface (`Pages/Add/AddSurface.swift`): a field, and under it a list that keeps its size from the
+first question to the last. It stands in four places, on what its host gives it: `NewProjectPage`
+(a pane; on a phone a sheet), `AddLayer` in a project (over the page like Search; on a phone a sheet),
+`FirstApp` and `EmptyProject`.
+
+- **What is typed is understood** as the dashboard understands it: `AddUnderstand`, `AddRun`,
+  `AddFind`, `AddNames` and `AddSchedule` are its `web/src/features/add`, and `tools/add/check.sh ../servera`
+  holds them to its test cases. The first row says what Return will do.
+- **A step** (`AddStep`) is shown by one `AddView` and leads one step closer; Back returns to what was
+  typed. `AddModel` moves, `AddViews` words, `AddCreate` makes and deploys and opens what it made.
+- **By keys** without leaving the field: arrows, ⌘ with an arrow, Page Up and Down, Return, Delete in
+  an empty field and Escape go back.
+- **On a phone** the keyboard comes when the field is touched, or where something has to be written.
+  A link on the pasteboard is offered with the system's paste button; the app reads nothing unasked.
+
+**A folder dropped on the Mac app** becomes the same things ([mac.md](mac.md)). While it is dragged,
+ink in the colour of the main button gathers at the foot of the window and round a project's card; one
+target holds it at a time. Then one dialog: what it becomes, what only a person can decide, Deploy.
+The same rows say how far each is.
+
 ## The map
 
-The project's services as cards on a grid of dots, the same positions as on the dashboard. A trackpad
-or two fingers move and zoom it, a drag moves a card, and a right-click or a long press opens the
-card's menu. The zoom pill appears while the pointer is over the map; fingers need none.
+The project's services as cards on a grid of dots, in the same places as on the dashboard. Pressing a
+card comes closer to it.
+
+| | iPhone and iPad | Mac |
+|---|---|---|
+| Move the map | One finger | Scroll, or drag the ground |
+| Zoom | Pinch; a double tap comes closer | Pinch, ⌘-scroll, a double click, the pill, ⌘+ and ⌘− |
+| Open | Tap | Click, or Return on the card the keys are on |
+| Its menu | Long press | Right-click |
+| Move a card | Hold it, then drag | Drag it |
+| Go from card to card | | Arrows by where they stand, Tab as they are read |
+
+The eye (`MapEye`) and the cards (`MapCards`) are moved frame by frame, so a hand can take over at any
+moment. Cards are laid out at the size they are seen and stretched only while the zoom changes: their
+text is sharp at every zoom. From afar a card says less: first its last line goes, then its state is a
+dot on its icon, and at last only the icon is left.
+
+A deploy is an amber light that travels round its card, drawn by Core Animation (`DeployRing`). When it
+is live the ring closes once in green and a check is drawn; when it fails the card says why, in red.
+Where motion is reduced only the words change. Nothing is drawn while nothing is deployed.
+
+## Coming closer
+
+On a wide window a page grows out of the card that was pressed, and goes back into it (`Approach`). It
+can be turned round at any moment. A page whose card is not in sight fades instead. On a phone it is
+the system's own zoom, which the swipe back from the edge takes back by hand.
+
+What a Compose file becomes is drawn with the same cards, lines and dots before any of it exists
+(`PlanMap`). A wide window shows the file beside its map; a phone shows one of the two and a switch between
+them.
+
+A move from Railway is one glass pill over the top left of the map that says how far it is. It opens to
+its steps in place; on a phone they are a sheet.
 
 ## Changes
 
-What was saved and not deployed is one blue pill at the foot: "2 changes", **Review**, **Deploy**. On a
-phone it stands over the places.
+What was saved and not deployed is one pill at the foot, on the map and in a service: "2 changes",
+**Review**, **Deploy** (⇧↵). On a phone it stands over the places. Review lists every change by
+service: what runs now and what will, who made it, and a way to put it back. A service can be left out
+of the deploy, and the deploy given a note.
 
 ## Actions
 
@@ -123,6 +181,25 @@ the thing, not its project; each line opens the place where it is mended. A depl
 mark: amber while it works, closed and green with a check when it is live, red where it stopped. Where
 the system takes the colours away (the Lock Screen, tinted and clear Home Screens) the same picture
 holds by shape alone: a check, a number, a full dot or an open one.
+
+## Search
+
+⌘K on the Mac, the magnifier in the bar on both. It finds what has a name, every place and every
+setting by the words people use, and does what the open page offers. Its index, words and order are the
+dashboard's (`web/src/features/search`), kept free of views in `Servera/Pages/Search/`. After a change
+there, change them here and run `tools/search/check.sh`: it tries them with the cases of the dashboard's
+tests, without building the app.
+
+## The entrance
+
+The first minute is one picture: a field of dots with a round hollow in it. The hollow holds what is
+asked, fills while a Mac downloads and starts Linux and Servera, casts the mark, and stays open for
+the first folder. `Servera/Pages/Entrance/EntranceField.metal` draws it from one `EntrancePicture` a
+frame; `MacStage` and `PhoneStage` say how the picture moves, and every word over it is SwiftUI.
+
+What moves follows what happened: the hollow fills with the bytes that arrived, and a step is ticked
+when it is done. The canvas stops while it is covered, and draws only on a change when nothing moves.
+With Reduce Motion each state is a still picture and one dissolves into the next.
 
 ## What only one of them has
 
@@ -141,8 +218,13 @@ A development build opens any page without a person:
 | `-demo YES` | Opens the demo ([demo.md](demo.md)) |
 | `-server http://127.0.0.1:8080 -token srv_…` | Opens that installation for this launch, without pairing |
 | `-at "/projects/storefront?service=api&tab=logs"` | Opens a place by the dashboard's address; names work too |
-| `-show search`, `add`, `state` or `shortcuts` | Opens that |
+| `-show search`, `add`, `state`, `shortcuts`, `deleted`, `new-workspace` or `sign-out` | Opens that |
+| `-cookie "needs=many"` | Sent with every request, for a server of made-up data |
 | `-look dark` | iPhone: the dark appearance |
 | `-macAppearance dark`, `-macSize 1440x900` | Mac: the appearance, the window's size |
+| `-show camera`, `camera-off` or `no-link` | iPhone, not paired: the page of the camera, and what its welcome says |
+| `-pairLink "servera://pair?…"` | iPhone: asks whether to connect to that installation; the Mac takes it as `-openLink` |
+| `-macSetup "download,60"` | Mac: holds the first run in a state (`MacFirstRun.swift` lists them); `play` goes through all |
+| `-macSetupDrop static` or `node` | Mac: drops a small folder on the first run's `drop` |
 | `-macQuiet YES` | Mac: no Dock icon, and the window stays behind everything, for pictures |
 | `-macDrive "wait:1;click:350,190;key:esc"` | Mac: presses and types by itself |

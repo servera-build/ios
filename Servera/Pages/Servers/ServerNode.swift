@@ -1,0 +1,458 @@
+import SwiftUI
+
+// The servers as their administrator is told about them (GET /nodes and a node's own calls), and how
+// they are said (web/src/features/nodes/node.ts).
+
+/// A server: what it is made of, how full it is, and how it is reached.
+struct ServerNode: Decodable, Sendable, Identifiable, Equatable {
+    struct Capacity: Decodable, Sendable, Equatable {
+        let os: String?
+        let arch: String?
+        let cpus: Double?
+        let cpuPercent: Double?
+        let memoryBytes: Double?
+        let memoryUsed: Double?
+        let diskBytes: Double?
+        let diskFree: Double?
+        let docker: String?
+        let load1: Double?
+        let storage: ServerStorage?
+    }
+    let id: UUID
+    let name: String
+    let status: String
+    let address: String?
+    let version: String?
+    let capacity: Capacity?
+    let lastSeenAt: Date?
+    let createdAt: Date?
+    let meshIndex: Int?
+    let meshEndpoint: String?
+    /// The servers it has had no word from for minutes (ADR 0085).
+    let meshUnreachable: [String]?
+    var schedulable: Bool
+    var online: Bool
+    let services: Int?
+    let volumes: Int?
+    let controlPlane: Bool?
+    /// False for a server behind a router (ADR 0085).
+    let `public`: Bool?
+    /// The installation is reached through a Cloudflare Tunnel (ADR 0086).
+    let tunnel: Bool?
+
+    var joining: Bool { status == "pending" }
+    /// It runs Servera itself.
+    var leads: Bool { controlPlane == true }
+
+    /// Nothing on the internet reaches it (ADR 0085).
+    var behindRouter: Bool { `public` == false }
+
+    /// Services can be put on it now: what the server asks before it picks one (nodes.go, takesWork).
+    var takesWork: Bool { online && schedulable && !behindRouter }
+
+    /// The address it is reached at from outside: its own, else its private network's outer one.
+    var publicAddress: String? {
+        guard !behindRouter, tunnel != true else { return nil }
+        if let address, !address.isEmpty { return address }
+        return meshEndpoint.map { $0.replacing(/:\d+$/, with: "") }.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    var meshAddress: String? { meshIndex.map { "10.127.0.\($0)" } }
+
+    /// Where a server without a public address is, in words.
+    var whereabouts: String? { tunnel == true ? "Cloudflare Tunnel" : behindRouter ? "Behind a router" : nil }
+
+    var diskUsed: Double? { capacity.flatMap { c in c.diskBytes.flatMap { total in c.diskFree.map { total - $0 } } } }
+
+    /// How full it is, in percent; nil where it has not said.
+    func usage(_ measure: ServerMeasure) -> Double? {
+        func share(_ used: Double?, _ of: Double?) -> Double? {
+            guard let used, let of, of > 0 else { return nil }
+            return used / of * 100
+        }
+        return switch measure {
+        case .cpu: capacity?.cpuPercent
+        case .memory: share(capacity?.memoryUsed, capacity?.memoryBytes)
+        case .disk: share(diskUsed, capacity?.diskBytes)
+        }
+    }
+
+    /// A free name for one more server.
+    static func nextName(_ taken: [String]) -> String {
+        var n = taken.count + 1
+        while taken.contains("server-\(n)") { n += 1 }
+        return "server-\(n)"
+    }
+}
+
+/// What a server is asked about: each a meter, and each its last day.
+enum ServerMeasure: String, CaseIterable, Identifiable, Sendable {
+    case cpu, memory, disk
+    var id: Self { self }
+    var label: String { self == .cpu ? "CPU" : rawValue.capitalized }
+
+    /// From here on a meter and its figure are red.
+    static let high = 90.0
+
+    static func share(_ value: Double?) -> String { value.map(Format.percent) ?? "—" }
+}
+
+/// Its RAID arrays and each disk's own check, as they were last read.
+struct ServerStorage: Decodable, Sendable, Equatable {
+    struct Array: Decodable, Sendable, Equatable {
+        let name: String
+        let level: String
+        let devices: Int
+        let active: Int
+        let sync: String?
+        var degraded: Bool { active < devices }
+    }
+    struct Disk: Decodable, Sendable, Equatable {
+        let device: String
+        let model: String?
+        let passed: Bool
+        let problem: String?
+        let wearPercent: Int?
+        var failing: Bool { !passed || said != nil }
+        var said: String? { problem.flatMap { $0.isEmpty ? nil : $0 } }
+    }
+    struct Fact { let name, says: String; var wrong = false }
+    let arrays: [Array]?
+    let disks: [Disk]?
+    let smartCheckedAt: Date?
+
+    /// The disks in as few lines as they need: what is well together, the rest one by one.
+    func facts(now: Date = .now) -> [Fact] {
+        let arrays = arrays ?? [], disks = disks ?? []
+        func line(_ parts: String?...) -> String { parts.compactMap { $0.flatMap { $0.isEmpty ? nil : $0 } }.joined(separator: " · ") }
+        func level(_ array: Array) -> String { array.level.uppercased().replacing("RAID", with: "RAID ") }
+        func worn(_ percent: Int) -> String { "\(percent)%\u{a0}worn" }
+        let busy = arrays.filter { $0.degraded || $0.sync?.isEmpty == false }
+        var facts = busy.map { array in
+            Fact(name: array.name, says: line(array.degraded ? "\(array.active) of \(array.devices) disks" : "Healthy", level(array), array.sync), wrong: array.degraded)
+        }
+        let whole = arrays.filter { !$0.degraded && $0.sync?.isEmpty != false }.map(level)
+        if !whole.isEmpty { facts.append(Fact(name: Set(whole).sorted().joined(separator: ", "), says: "Healthy")) }
+        for disk in disks where disk.failing {
+            facts.append(Fact(name: disk.device, says: line(disk.said ?? "Failing", disk.wearPercent.map(worn)), wrong: true))
+        }
+        let well = disks.filter { !$0.failing }, wear = well.compactMap(\.wearPercent)
+        if !well.isEmpty {
+            facts.append(Fact(name: well.count < disks.count ? "Other disks" : "Disks",
+                              says: line("\(well.count) healthy", wear.max().map { (wear.contains { [most = $0] in $0 < most } ? "up to " : "") + worn($0) })))
+        }
+        // They are checked every hour (docs/guides/disks.md): said only once that stopped.
+        if !disks.isEmpty, let smartCheckedAt, now.timeIntervalSince(smartCheckedAt) > 86_400 {
+            facts.append(Fact(name: "Disks last checked", says: Format.ago(smartCheckedAt, now: now)))
+        }
+        return facts
+    }
+}
+
+// MARK: - What is wrong
+
+struct ServerTrouble: Identifiable, Equatable {
+    enum Kind { case mesh, disk, diskSoon, memory, failingDisk, raid, version }
+    let kind: Kind
+    let tone: Tone
+    let title: String
+    var detail: String?
+    /// A meter shows it already.
+    var metered = false
+    var id: String { title + (detail ?? "") }
+
+    var ofDisk: Bool { kind == .disk || kind == .diskSoon }
+}
+
+/// What Servera tells about its servers beside their own figures.
+struct ServersTold: Equatable {
+    /// The rows of the one list: only it knows how fast a disk fills up, or that an update left a server behind.
+    var needs: [NeedsList.Need] = []
+    /// The server that is being updated now: it restarts, which is not trouble.
+    var updating: String?
+}
+
+/// How a server is, in one word.
+struct ServerStanding: Equatable {
+    let tone: Tone
+    /// Said beside the name; nothing when it is simply online.
+    var word: String?
+    var busy = false
+    /// It answers, so its figures are of now.
+    var answers = false
+}
+
+extension ServerNode {
+    /// What is wrong with a server that answers, worst first. The limits and the words are those of the
+    /// one list (internal/server/needsources.go), so that the bar, the list and the page agree.
+    func troubles(_ told: ServersTold) -> [ServerTrouble] {
+        let gb = 1_073_741_824.0
+        var found: [ServerTrouble] = []
+        if let away = meshUnreachable, !away.isEmpty {
+            found.append(.init(kind: .mesh, tone: .danger, title: "Cannot reach \(away.joined(separator: ", "))",
+                               detail: "Services here do not reach those there. Check that UDP can leave this server."))
+        }
+        if let free = capacity?.diskFree, let total = capacity?.diskBytes, total > 0, free < total * 0.1 || free < 5 * gb {
+            found.append(.init(kind: .disk, tone: free < gb ? .danger : .warning, title: "The disk is almost full",
+                               detail: "\(Format.bytes(free)) left. Backups, builds and databases fail when it is full.", metered: true))
+        }
+        for disk in capacity?.storage?.disks ?? [] where disk.failing {
+            found.append(.init(kind: .failingDisk, tone: .warning, title: "A disk shows signs of failing",
+                               detail: "\(disk.device): \(disk.said ?? "its own check failed")."))
+        }
+        for array in capacity?.storage?.arrays ?? [] where array.degraded {
+            let rest = array.sync.flatMap { $0.isEmpty ? nil : ", \($0)." } ?? ": the next one that fails takes the data with it."
+            found.append(.init(kind: .raid, tone: .warning, title: "A mirrored disk is missing",
+                               detail: "\(array.name) runs on \(array.active) of \(array.devices) disks\(rest)"))
+        }
+        if let used = capacity?.memoryUsed, let total = capacity?.memoryBytes, total > 0, used > total * 0.95 {
+            found.append(.init(kind: .memory, tone: .warning, title: "Short of memory", detail: "Apps are stopped when it runs out.", metered: true))
+        }
+        func need(_ kind: String) -> NeedsList.Need? { told.needs.first { $0.id.lowercased() == "server-\(kind):\(id.uuidString.lowercased())" } }
+        if let soon = need("disk-soon") {
+            found.append(.init(kind: .diskSoon, tone: .warning, title: soon.title.replacing("The disk of \(name)", with: "The disk"), detail: soon.detail))
+        }
+        if let old = need("version") {
+            found.append(.init(kind: .version, tone: .warning, title: "Runs an older Servera", detail: old.detail?.replacing("-", with: "\u{2011}")))
+        }
+        return found.filter { $0.tone == .danger } + found.filter { $0.tone != .danger }
+    }
+
+    /// No other place works this out for itself.
+    func standing(_ told: ServersTold, now: Date = .now) -> ServerStanding {
+        if joining { return .init(tone: .warning, word: "Waiting to join", busy: true) }
+        if told.updating == name { return .init(tone: .warning, word: "Updating", busy: true, answers: online) }
+        if !online {
+            // One that lost its connection is taken for restarting this long, as the alerts do.
+            if let lastSeenAt, now.timeIntervalSince(lastSeenAt) < 120 { return .init(tone: .warning, word: "Reconnecting", busy: true) }
+            return .init(tone: .danger, word: offlineSince(now))
+        }
+        let wrong = troubles(told)
+        if let worst = wrong.first { return .init(tone: worst.tone, word: wrong.first { !$0.metered }?.title, answers: true) }
+        return .init(tone: .success, word: schedulable ? nil : "Takes no new services", answers: true)
+    }
+
+    /// What becomes of what runs on a server that is away (docs/guides/multi-node.md, "When a server is
+    /// lost"): what keeps no data starts on the others, except off a server behind a router.
+    func meanwhile(_ contents: ServerContents?, canMove: Bool) -> String? {
+        guard let contents, contents.reported else { return nil }
+        guard !contents.services.isEmpty else { return contents.volumes.isEmpty ? "Nothing waits for it." : nil }
+        if behindRouter || !canMove { return "Its services start again when it is back." }
+        let keep = contents.services.count { s in contents.volumes.contains { $0.serviceId == s.serviceId && $0.environmentId == s.environmentId } }
+        if keep == 0 { return "Its services start on your other servers." }
+        if keep == contents.services.count { return "Its services wait for it: their data is there." }
+        return "Its services with a volume wait for it. The others start on your other servers."
+    }
+
+    private func offlineSince(_ now: Date) -> String {
+        guard let lastSeenAt else { return "Offline" }
+        let ago = Format.ago(lastSeenAt, now: now)
+        return ago.hasSuffix(" ago") ? "Offline for \(ago.dropLast(4))" : "Offline since \(ago)"
+    }
+}
+
+extension [ServerNode] {
+    /// Trouble first, then what is on its way, then what is held back, then by name.
+    func inOrder(_ told: ServersTold) -> [ServerNode] {
+        func rank(_ node: ServerNode) -> Int {
+            let now = node.standing(told)
+            let tone = switch now.tone {
+            case .danger: 0
+            case .warning, .change: 1
+            case .neutral: 2
+            case .success: 3
+            }
+            return tone * 2 + (now.busy || now.tone == .success && now.word == nil ? 1 : 0)
+        }
+        let ranks = Dictionary(uniqueKeysWithValues: map { ($0.id, rank($0)) })
+        return sorted { a, b in
+            let one = ranks[a.id] ?? 0, other = ranks[b.id] ?? 0
+            return one == other ? a.name.localizedStandardCompare(b.name) == .orderedAscending : one < other
+        }
+    }
+}
+
+// MARK: - What runs on it
+
+/// GET /nodes/{id}/services: what runs on a server and what it keeps.
+struct ServerContents: Decodable, Sendable, Equatable {
+    struct Service: Decodable, Sendable, Equatable {
+        let serviceId: UUID
+        let serviceName: String
+        let serviceKind: String
+        let serviceTemplate: String?
+        let serviceIcon: String?
+        let sourceType: String?
+        let repo: String?
+        let projectId: UUID
+        let projectName: String
+        let environmentId: UUID
+        let environmentName: String
+        let containers: Int
+        let healthy: Int
+        let state: String
+        let cpuPercent: Double
+        let memoryBytes: Double
+        let restarts: Int
+    }
+    struct Volume: Decodable, Sendable, Equatable {
+        let id: UUID
+        let name: String
+        let mountPath: String
+        let usedBytes: Double
+        let projectId: UUID
+        let projectName: String
+        let serviceId: UUID?
+        let serviceName: String?
+        let environmentId: UUID
+        let environmentName: String
+    }
+    /// Work of Servera itself: builds and jobs.
+    struct Other: Decodable, Sendable, Equatable {
+        let name: String
+        let cpuPercent: Double?
+        let memoryBytes: Double?
+    }
+    let reported: Bool
+    let services: [Service]
+    let volumes: [Volume]
+    let others: [Other]
+}
+
+/// One thing on a server and how much of a measure it takes.
+struct ServerTaker: Identifiable {
+    enum What { case service, volume, work, rest }
+    let id: String
+    let what: What
+    let name: String
+    /// What it belongs to: its project, and its environment where that is not production.
+    var of: String?
+    var service: ServerContents.Service?
+    var amount = 0.0
+    var figure: String?
+    /// Said only when it is not simply online.
+    var trouble: (text: String, tone: Tone)?
+    /// Where it leads.
+    var open: ((inout Place) -> Void)?
+
+    /// What takes a measure, the largest first.
+    static func of(_ node: ServerNode, _ contents: ServerContents, _ measure: ServerMeasure) -> [ServerTaker] {
+        measure == .disk ? volumes(node, contents) : services(node, contents, measure)
+    }
+
+    private static func belongs(_ project: String, _ environment: String) -> String {
+        environment == "production" ? project : "\(project) · \(environment)"
+    }
+
+    private static func wellness(_ s: ServerContents.Service) -> (String, Tone)? {
+        let again = s.restarts > 0 ? ", restarted \(s.restarts == 1 ? "once" : "\(s.restarts) times")" : ""
+        switch s.state {
+        case "failed": return ("Down\(again)", .danger)
+        case "exited": return ("Stopped", .neutral)
+        case "starting": return ("Starting\(again)", .warning)
+        default: return s.healthy < s.containers ? ("\(s.healthy) of \(s.containers) online\(again)", .warning) : nil
+        }
+    }
+
+    private static func services(_ node: ServerNode, _ contents: ServerContents, _ measure: ServerMeasure) -> [ServerTaker] {
+        func amount(_ cpu: Double?, _ memory: Double?) -> Double { measure == .cpu ? (cpu ?? 0) / 100 : memory ?? 0 }
+        func figure(_ value: Double) -> String? { !node.online ? nil : measure == .cpu ? Format.cores(value) : Format.bytes(value) }
+        var list = contents.services.map { s in
+            let value = amount(s.cpuPercent, s.memoryBytes)
+            return ServerTaker(id: "\(s.serviceId)\(s.environmentId)", what: .service, name: s.serviceName, of: belongs(s.projectName, s.environmentName), service: s,
+                               amount: value, figure: s.state == "exited" ? nil : figure(value), trouble: node.online ? wellness(s) : nil) { place in
+                place.enter(project: s.projectId, environment: s.environmentId)
+                place.service = s.serviceId
+            }
+        }
+        if !contents.others.isEmpty, node.online {
+            let all = contents.others.reduce(0) { $0 + amount($1.cpuPercent, $1.memoryBytes) }
+            list.append(ServerTaker(id: "work", what: .work, name: "Builds and jobs", amount: all, figure: figure(all)))
+        }
+        return list.sorted { $0.amount != $1.amount ? $0.amount > $1.amount : $0.name < $1.name }
+    }
+
+    private static func volumes(_ node: ServerNode, _ contents: ServerContents) -> [ServerTaker] {
+        var list = contents.volumes.map { v in
+            let several = v.serviceId != nil && contents.volumes.count(where: { $0.serviceId == v.serviceId && $0.environmentId == v.environmentId }) > 1
+            let name = v.serviceName.flatMap { $0.isEmpty ? nil : $0 } ?? v.name
+            return ServerTaker(id: v.id.uuidString, what: .volume, name: name,
+                               of: belongs(v.projectName, v.environmentName) + (several ? " · \(v.mountPath)" : ""),
+                               service: contents.services.first { $0.serviceId == v.serviceId }, amount: v.usedBytes, figure: Format.bytes(v.usedBytes),
+                               trouble: v.serviceId == nil ? ("No service uses it", .neutral) : nil,
+                               open: v.serviceId == nil ? nil : { place in
+                                   place.enter(project: v.projectId, environment: v.environmentId)
+                                   place.volume = v.id
+                               })
+        }
+        .sorted { $0.amount > $1.amount }
+        if let used = node.diskUsed {
+            let rest = max(0, used - contents.volumes.reduce(0) { $0 + $1.usedBytes })
+            list.append(ServerTaker(id: "rest", what: .rest, name: "Everything else", amount: rest, figure: Format.bytes(rest)))
+        }
+        return list
+    }
+}
+
+extension Place {
+    /// Into a project from somewhere outside it, at its services.
+    mutating func enter(project id: UUID, environment: UUID) {
+        leaveProject()
+        page = nil
+        home = .projects
+        project = id
+        self.environment = environment
+        projectPlace = .services
+        servicePlace = .overview
+    }
+}
+
+// MARK: - Answers
+
+/// GET /nodes/{id}/metrics: CPU, memory and disk over a time.
+struct ServerMetrics: Decodable, Sendable {
+    struct Point: Decodable, Sendable {
+        let ts: Date
+        let cpuPercent: Double
+        let memoryBytes: Double
+        let memoryTotal: Double
+        let diskTotal: Double?
+        let diskFree: Double?
+
+        /// As a share of the most there can be.
+        func share(_ measure: ServerMeasure) -> Double? {
+            let value: Double? = switch measure {
+            case .cpu: cpuPercent / 100
+            case .memory: memoryTotal > 0 ? memoryBytes / memoryTotal : nil
+            case .disk: diskTotal.flatMap { total in total > 0 ? diskFree.map { 1 - $0 / total } : nil }
+            }
+            return value.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil }
+        }
+    }
+    let points: [Point]
+}
+
+/// The command that makes a machine a server, shown once.
+struct ServerJoin: Decodable, Sendable, Identifiable {
+    struct Node: Decodable, Sendable {
+        let id: UUID
+        let name: String
+        let `public`: Bool?
+    }
+    let joinCommand: String
+    let node: Node
+    var id: UUID { node.id }
+}
+
+/// POST /nodes/{id}/drain: what moved, and what stays with its data.
+struct ServerMoved: Decodable, Sendable {
+    let moved: [String]
+    let needsVolumeMove: [String]
+}
+
+/// GET /system/upgrade, as far as servers are asked about.
+struct ServersUpgrade: Decodable, Sendable, Equatable {
+    let available: Bool?
+    let nodesRunning: Bool?
+    let nodesCurrent: String?
+}
