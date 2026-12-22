@@ -25,6 +25,8 @@ struct MacDropReview: View {
     @State private var options = false
     /// What the Compose file brings besides what is built from the folder.
     @State private var images: [AddComposePreview.Plan.Service] = []
+    /// Why the Compose file cannot be read.
+    @State private var unread: String?
     @Environment(Session.self) private var session
 
     init(installation: Installation, item: MacDropReviewItem, working: Binding<Bool>, done: @escaping (DropRun) -> Void) {
@@ -40,7 +42,7 @@ struct MacDropReview: View {
 
     private var fromRepo: Bool { usesRepo && repo != nil }
     private var tooLarge: Bool { !fromRepo && plan.bytes > DropArchive.maxBytes }
-    private var canDeploy: Bool { !plan.services.isEmpty && !tooLarge && looked && (!item.target.isNewProject || !name.trimmed.isEmpty) }
+    private var canDeploy: Bool { (!plan.services.isEmpty || !images.isEmpty) && unread == nil && !tooLarge && looked && (!item.target.isNewProject || !name.trimmed.isEmpty) }
     private var variables: Int { plan.services.reduce(0) { $0 + $1.variables.count } }
 
     var body: some View {
@@ -200,7 +202,7 @@ struct MacDropReview: View {
                 if variables > 0 { SwitchRow("\(variables) \(variables == 1 ? "variable" : "variables") from .env", isOn: $keepsVariables) }
                 if let git = item.git, looked, repo == nil { Row("Repository", value: "\(git.path) is not connected") }
                 if !fromRepo {
-                    Row("Upload", value: DropFormat.bytes(plan.bytes))
+                    if plan.bytes > 0 { Row("Upload", value: Format.bytes(Double(plan.bytes))) }
                     let left = plan.leftOutSecrets + plan.leftOutDirs
                     if !left.isEmpty { Row("Stays on This Mac", value: left.joined(separator: ", ")) }
                 }
@@ -210,8 +212,9 @@ struct MacDropReview: View {
 
     @ViewBuilder
     private var warnings: some View {
+        if let unread { say(unread, .danger) }
         ForEach(plan.warnings, id: \.self) { say($0, .warning) }
-        if tooLarge { say("\(DropFormat.bytes(plan.bytes)) is more than the 1 GB a folder may have. Name what is not needed in a .serveraignore file.", .danger) }
+        if tooLarge { say("\(Format.bytes(Double(plan.bytes))) is more than the 1 GB a folder may have. Name what is not needed in a .serveraignore file.", .danger) }
     }
 
     private func say(_ text: String, _ ink: Ink) -> some View {
@@ -264,7 +267,7 @@ struct MacDropReview: View {
         let started = DropRun(client: installation.client(), tree: item.tree, plan: plan, target: item.target,
                               projectName: DropPlanner.slug(name.trimmed.isEmpty ? plan.name : name), variables: kept, databases: chosen,
                               composeValues: composeValues.filter { !$0.value.isEmpty },
-                              repo: fromRepo ? repo.map { ($0.source, $0.fullName, item.git?.branch ?? $0.defaultBranch) } : nil)
+                              repo: fromRepo ? repo.map { ($0.source, item.git?.branch ?? $0.defaultBranch) } : nil)
         withAnimation(.panel) { run = started; options = false }
         started.start()
     }
@@ -281,8 +284,10 @@ struct MacDropReview: View {
 
     private func readImages() async {
         guard let compose = plan.compose else { return }
-        let read: AddComposePreview? = try? await installation.client().call("POST", "/compose/preview", body: AddComposeFile(content: compose))
-        let own = Set(plan.services.map(\.name))
-        withAnimation(.panel) { images = (read?.plan.services ?? []).filter { !own.contains($0.name) } }
+        do {
+            let read: AddComposePreview = try await installation.client().call("POST", "/compose/preview", body: AddComposeFile(content: compose))
+            let own = Set(plan.services.map(\.name))
+            withAnimation(.panel) { images = read.plan.services.filter { !own.contains($0.name) } }
+        } catch { if !Task.isCancelled { withAnimation(.panel) { unread = error.localizedDescription } } }
     }
 }
