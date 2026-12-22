@@ -329,13 +329,12 @@ struct ImageForm: View {
     }
 
     var body: some View {
-        let check = { (typed: String) in SettingCheck.image(typed.trimmingCharacters(in: .whitespacesAndNewlines)) }
         let image = image.trimmingCharacters(in: .whitespacesAndNewlines)
-        SettingForm(title, text: text, submit: "Use Image", ready: !image.isEmpty, wrong: check(image) != nil) {
-            try await save(image)
+        SettingForm(title, text: text, submit: "Use Image", ready: !image.isEmpty, wrong: SettingCheck.image(image) != nil) {
+            try await save(AddUnderstand.readImage(image) ?? image)
             dismiss()
         } fields: {
-            FormInput(label: "Image", text: $image, prompt: "ghcr.io/owner/app:latest", mono: true, focusesFirst: true, check: check, patient: true)
+            FormInput(label: "Image", text: $image, prompt: "ghcr.io/owner/app:latest", mono: true, focusesFirst: true, check: SettingCheck.image, wants: "Enter an image", patient: true)
         }
     }
 }

@@ -95,6 +95,8 @@ struct ServiceDomain: Decodable, Sendable, Identifiable {
         if let detail = dns?.detail, detail.hasPrefix("The DNS lookup failed") {
             return "\(detail.replacing(/\.$/, with: "").replacing(#/: .*: /#, with: ": ")). Servera asks again by itself."
         }
+        // The row says already that there is none. On a network of its own nobody told Servera the address.
+        if state == "missing", (records ?? []).isEmpty { return "Make an A record for \(hostname) with this server’s address." }
         guard let records, !records.isEmpty, ["missing", "elsewhere", "unchecked"].contains(state) else { return dns?.detail ?? "" }
         let many = records.count > 1, inCloudflare = dns?.dnsHost == "Cloudflare"
         let place = inCloudflare ? "in Cloudflare" : "where \(zone) is managed"
@@ -102,6 +104,9 @@ struct ServiceDomain: Decodable, Sendable, Identifiable {
         // Behind the proxy its certificate cannot be issued.
         return "\(make)\(inCloudflare ? ", set to DNS only (grey cloud) until it is live" : ""). Servera looks for \(many ? "them" : "it") by itself."
     }
+
+    /// What to make is known, and not where it leads: nobody told Servera the server's address.
+    var isAddressUnknown: Bool { records?.contains { $0.value.contains(" ") } == true }
 
     /// What a lookup found, without the dots DNS ends its names with.
     var found: String? {

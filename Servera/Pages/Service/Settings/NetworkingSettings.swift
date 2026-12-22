@@ -9,18 +9,27 @@ struct NetworkingSettings: View {
 
 private struct Networking: View {
     @State var addresses: ServiceAddresses
+    /// The port Servera asks it on, while none is set.
+    @State private var port: Int?
 
     var body: some View {
-        Groups {
+        VStack(alignment: .leading, spacing: 12) {
             Addresses()
             Pane {
                 PrivateAddress()
                 NumberSetting(path: "networking.port", hint: "The port the app listens on. Automatic gives it a PORT variable to use.",
-                              prompt: "Automatic", check: SettingCheck.whole(1...65535))
+                              prompt: port.map { "Automatic, \($0)" } ?? "Automatic", check: SettingCheck.whole(1...65535))
             }
         }
         .environment(addresses)
         .task { await addresses.load() }
+        .task {
+            struct Known: Decodable, Sendable { let port: Int? }
+            let settings = addresses.settings
+            guard settings.canEdit else { return }
+            let known: Known? = try? await settings.client.get("\(settings.path)/variables", query: settings.query)
+            port = known?.port.flatMap { $0 > 0 ? $0 : nil }
+        }
     }
 }
 
@@ -288,15 +297,17 @@ private struct AddDomain: View {
     @State private var added: UUID?
 
     var body: some View {
-        let hostname = SettingCheck.asDomain(text), checkPort = SettingCheck.whole(1...65535)
+        let hostname = SettingCheck.address(text).hostname, checkPort = SettingCheck.whole(1...65535)
         let check = { (text: String) in
-            let name = SettingCheck.asDomain(text)
+            let name = SettingCheck.address(text).hostname
             return SettingCheck.domain(name) ?? (addresses.domains?.contains { $0.hostname == name } == true ? "This service has it already." : nil)
         }
         if let added {
             DomainDetails(id: added)
         } else {
-            SettingForm("Add Custom Domain", submit: "Add", ready: !hostname.isEmpty, wrong: check(hostname) != nil || checkPort(port) != nil) {
+            SettingForm("Add Custom Domain", submit: "Add", ready: !hostname.isEmpty, wrong: check(text) != nil || checkPort(port) != nil) {
+                // One that was typed at its end belongs there too.
+                let typed = SettingCheck.hasScheme(text) ? nil : SettingCheck.address(text).port, port = port.isEmpty ? typed ?? "" : port
                 let body = JSONValue.object(["hostname": .string(hostname), "targetPort": .number(Double(port))]), domain: ServiceDomain
                 do { domain = try await settings.client.call("POST", "\(settings.path)/domains", query: settings.query, body: body) } catch {
                     guard error.localizedDescription.lowercased() == "already exists" else { throw error }
@@ -305,10 +316,17 @@ private struct AddDomain: View {
                 addresses.put(domain)
                 if ["live", "local"].contains(domain.state) { dismiss() } else { withAnimation(.panel) { added = domain.id } }
             } fields: {
-                FormInput(label: "Domain", text: $text, prompt: "app.example.com", focusesFirst: true, check: check, patient: true)
+                FormInput(label: "Domain", text: Binding(get: { text }, set: take), prompt: "app.example.com", focusesFirst: true, check: check, wants: "Enter a domain", patient: true)
                 FormInput(label: "Port", text: $port, prompt: "The one the service listens on", keys: .number, check: checkPort)
             }
         }
+    }
+
+    /// A port at the end of an address that was pasted goes into the field for it.
+    private func take(_ typed: String) {
+        guard typed.count > text.count + 1, !SettingCheck.hasScheme(typed), let end = SettingCheck.address(typed).port else { return text = typed }
+        text = typed.replacing(":\(end)", with: "", maxReplacements: 1)
+        port = end
     }
 }
 
@@ -326,7 +344,7 @@ private struct AddPort: View {
                                                          body: JSONValue.object(["applicationPort": .number(Double(port))])) as ServicePort)
             dismiss()
         } fields: {
-            FormInput(label: "Port of the service", text: $port, prompt: "5432", keys: .number, focusesFirst: true, check: check)
+            FormInput(label: "Port of the service", text: $port, prompt: "5432", keys: .number, focusesFirst: true, check: check, wants: "Enter a port")
         }
     }
 }
@@ -372,7 +390,7 @@ private struct RateLimitDialog: View {
             try await set(Int(requests) ?? 0, per)
         } fields: {
             HStack(alignment: .top, spacing: 12) {
-                FormInput(label: "Requests", text: $requests, keys: .number, focusesFirst: true, check: check)
+                FormInput(label: "Requests", text: $requests, keys: .number, focusesFirst: true, check: check, wants: "Enter a number")
                 FormField("Per") { PickerButton("Per", selection: $per, options: windows, asField: true) }
             }
         }

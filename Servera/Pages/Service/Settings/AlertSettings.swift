@@ -259,7 +259,7 @@ private struct AlertDialog: View {
             }
             HStack(alignment: .top, spacing: 12) {
                 FormField("Is") { PickerButton("Is", selection: $comparison, options: [("above", "Above"), ("below", "Below")], asField: true) }
-                FormInput(label: "Threshold", text: $threshold, unit: known?.unit, hint: now.map { "Now \($0)" }, keys: .number, check: check)
+                FormInput(label: "Threshold", text: $threshold, unit: known?.unit, hint: now.map { "Now \($0)" }, keys: .number, check: check, wants: "Enter a number")
                 FormInput(label: Metric.isWindowed(metric) ? "Within" : "For", text: $minutes, prompt: "5", unit: "min", keys: .number, check: checkMinutes)
             }
         }

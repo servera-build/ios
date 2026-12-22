@@ -48,7 +48,7 @@ private struct AddVolume: View {
             await settings.project.loadServices()
             dismiss()
         } fields: {
-            FormInput(label: "Mount path", text: $path, prompt: "/data", mono: true, focusesFirst: true, check: SettingCheck.mountPath, patient: true)
+            FormInput(label: "Mount path", text: $path, prompt: "/data", mono: true, focusesFirst: true, check: SettingCheck.mountPath, wants: "Enter a folder, like /data", patient: true)
         }
     }
 }

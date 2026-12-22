@@ -119,7 +119,8 @@ private struct ServerSetting: View {
         let item = settings.item, admin = settings.session.isAdmin
         let before = item.next != nil && item.next?.nodeId != item.deployment?.nodeId ? names(item.deployment, servers) : ""
         let note = before.isEmpty ? nil : "It runs on \(before) until the new deployment is live"
-        let others = servers.filter { $0.id != latest?.nodeId && !$0.about(admin: admin).disabled }
+        // With more than one volume it stays where it is.
+        let others = (item.volumes ?? []).count > 1 ? [] : servers.filter { $0.id != latest?.nodeId && !$0.about(admin: admin).disabled }
         if !settings.isAdmin || others.isEmpty {
             SettingRow("Server", problem: problem, note: note, value: now.isEmpty ? "Chosen when it is deployed" : now,
                        action: admin ? latest?.nodeId.map { id in { route.open(server: id) } } : nil)
@@ -156,12 +157,14 @@ private struct ScaleMove: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let volume = settings.item.volumes?.isEmpty == false
+        // One that was never deployed has nothing to copy.
+        let volume = settings.item.volumes?.contains { $0.nodeId != nil } == true
         let what = volume
             ? "It stops while its volume is copied\(settings.isDatabase ? ", after a backup," : "") and checked, then starts on \(server.name). The old copy stays on \(from.isEmpty ? "the server it was on" : from)."
             : deployed ? "It is deployed again there, and runs here until that is live." : "It starts there when it is deployed."
         let router = server.isBehindRouter ? " \(server.name) is behind a router: while it is off, \(settings.name) is down, and it does not move by itself." : ""
-        QuestionFrame("Move \(settings.name) to \(server.name)?", text: what + router, action: "Move", danger: false) {
+        QuestionFrame(deployed ? "Move \(settings.name) to \(server.name)?" : "Run \(settings.name) on \(server.name)?", text: what + router,
+                      action: deployed ? "Move" : "Choose", danger: false) {
             do {
                 let _: JSONValue = try await settings.client.call("POST", "\(settings.path)/move", query: settings.query, body: ["nodeId": server.id])
                 // Nothing is deployed that could show where it went.
