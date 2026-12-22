@@ -73,7 +73,7 @@ private struct NamesStep: View {
     private func problem(_ field: String) -> String? { check?.problems?.first { $0.field == field }?.message.asSentence }
 
     var body: some View {
-        DialogFrame(domains.free ? "Use your own domain" : "Change the addresses", text: "Nothing changes until the new names answer here.") {
+        DialogFrame(domains.free ? "Use Your Own Domain" : "Change Addresses", text: "Nothing changes until the new names answer here.") {
             VStack(alignment: .leading, spacing: 20) {
                 if each {
                     FormField("Dashboard", error: problem("panel")) {
@@ -168,7 +168,7 @@ private struct RecordsStep: View {
     private var one: Bool { names.reduce(0) { $0 + $1.records.count } == 1 }
 
     var body: some View {
-        DialogFrame(domains.tunnel ? "Setting up the new names" : one ? "Make this DNS record" : "Make these DNS records", text: text) {
+        DialogFrame(domains.tunnel ? "Setting Up the New Names" : one ? "Make This DNS Record" : "Make These DNS Records", text: text) {
             if wide { table } else { list }
         } footer: {
             CancelMove(changed: changed)
@@ -283,7 +283,7 @@ private struct CancelMove: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        WorkButton("Cancel the Move", .ghost) {
+        WorkButton("Cancel Move", .ghost) {
             try await session.client.delete("/settings/domains/move")
             dismiss()
             await changed(nil)

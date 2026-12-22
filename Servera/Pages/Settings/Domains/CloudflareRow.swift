@@ -25,7 +25,7 @@ struct CloudflareRow: View {
         return switch found.zones.count {
         case 0: "Connected"
         case 1: found.zones[0]
-        default: Format.plural(found.zones.count, "domain")
+        default: "\(found.zones[0]) and \(found.zones.count - 1) more"
         }
     }
 
@@ -35,7 +35,7 @@ struct CloudflareRow: View {
             failure = nil
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
-        } catch { failure = error.localizedDescription }
+        } catch { failure = Unread.why(error) }
     }
 }
 
@@ -67,13 +67,14 @@ private struct CloudflareDialog: View {
             case .disconnect:
                 QuestionFrame("Disconnect Cloudflare?",
                               text: "Servera forgets the token. The records it set up stay in Cloudflare and keep working; moving a domain back needs the token again.",
-                              action: "Disconnect", danger: false) {
+                              action: "Disconnect") {
                     try await session.client.delete("/settings/cloudflare")
                     changed(SetCloudflare(connected: false, zones: [], domains: nil, error: nil))
                     dismiss()
                 }
             }
         }
+        .takesOnePress(step)
         .transition(.opacity)
         .animation(.surface, value: step)
     }
@@ -84,11 +85,11 @@ private struct CloudflareDialog: View {
     private static let newToken = "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=Servera"
 
     private var form: some View {
-        DialogFrame(found.connected ? "Replace the token" : "Connect Cloudflare",
+        DialogFrame(found.connected ? "Replace Token" : "Connect Cloudflare",
                     text: found.connected ? nil : "Servera then sets up the DNS of your services’ domains there, each after you confirm it.") {
             VStack(alignment: .leading, spacing: 20) {
-                HintField("API Token", hint: "[Create one in Cloudflare](\(Self.newToken)) with Zone Read and DNS Edit, for the domains you use here.", error: failure) {
-                    Field("API Token", text: $token, secure: true, wrong: failure != nil, focusesFirst: true)
+                HintField("API token", hint: "[Create one in Cloudflare](\(Self.newToken)) with Zone Read and DNS Edit, for the domains you use here.", error: failure) {
+                    Field("API token", text: $token, secure: true, wrong: failure != nil, focusesFirst: true)
                 }
             }
         } footer: {
@@ -127,7 +128,7 @@ private struct CloudflareDialog: View {
                                     $0.projectPlace = .services; $0.service = d.serviceId; $0.servicePlace = .settings }
                             }
                         }
-                        if shown.count < domains.count { ActionRow("Show \(domains.count - shown.count) More") { withAnimation(.panel) { all = true } } }
+                        if shown.count < domains.count { ActionRow("Show \(domains.count - shown.count) More", icon: .chevronDown) { withAnimation(.panel) { all = true } } }
                     } }
                     .padding(.horizontal, -20)
                 }
@@ -143,7 +144,7 @@ private struct CloudflareDialog: View {
                 }
             }
         } footer: {
-            Button("Disconnect…") { step = .disconnect }.dialogButton()
+            Button("Disconnect…") { step = .disconnect }.modifier(RemoveAside())
             // A token that Cloudflare does not take is what there is to do here.
             if found.error == nil { Button("Replace Token…") { step = .connect }.dialogButton() } else {
                 Button("Replace Token…") { step = .connect }.modifier(MainDialogButton())

@@ -32,14 +32,14 @@ struct SignInPane: View {
 
     var body: some View {
         if !session.isAdmin, session.user != nil {
-            Pane { EmptyRow("How people sign in is for administrators of this Servera") }
+            EmptyState("Only administrators can open this") {}
         } else {
             Groups {
                 if let found { settings(found) } else if let failure {
                     if (failure as? APIError)?.onlyInDashboard == true {
                         Pane { EmptyRow("How people sign in is set in the dashboard") { DashboardButton(pane: "sign-in") } }
                     } else {
-                        PageError(failure.localizedDescription, retry: load)
+                        PageError(Unread.why(failure), retry: load)
                     }
                 } else {
                     SkeletonRows(2, marks: true)
@@ -47,7 +47,7 @@ struct SignInPane: View {
             }
             .modifier(Asking(proof: $proof, here: asking == nil))
             .task { await load() }
-            .whenBack(load)
+            .readsAgain(load)
             .dialog(isPresented: Binding(get: { asking != nil && isLarge }, set: { if !$0 { asking = nil } }), size: .large, locked: locked) { if let asking { dialog(asking) } }
             .dialog(isPresented: Binding(get: { asking != nil && !isLarge }, set: { if !$0 { asking = nil } }), size: .medium, locked: locked) { if let asking { dialog(asking) } }
         }
@@ -65,11 +65,10 @@ struct SignInPane: View {
         Pane {
             ForEach(s.providers) { row($0, s) }
             // A provider sends people back to a public address, which a private installation has not.
-            if session.installation.local != nil {
+            if session.isPrivate {
                 EmptyRow("People can sign in with other accounts once this installation is published")
-            } else if s.providers.isEmpty {
-                EmptyRow("Everyone signs in with a password") { Button("Add Provider") { asking = .add }.buttonStyle(.pill(.primary, .small)) }
             } else {
+                if s.providers.isEmpty { EmptyRow("Everyone signs in with a password") }
                 ListAction("Add Provider", .plus) { asking = .add }
             }
         }
@@ -90,7 +89,7 @@ struct SignInPane: View {
             FactsMenu("More for \(p.name)", facts: [
                 p.place,
                 p.joinWorkspaceId.map { id in
-                    "New people join \(session.workspaces.first { $0.id == id }?.name ?? "a workspace") as \(PeopleRules.label(p.joinRole).lowercased())"
+                    "New people join \(session.workspaces.first { $0.id == id }?.name ?? "a workspace") as \(PeopleRules.label(p.joinRole).lowercased())s"
                 },
                 p.groupMappings.isEmpty ? nil
                     : "\(Format.plural(p.groupMappings.count, "group gives", "groups give")) workspaces\(p.requireGroup == true ? ", nobody else signs in" : "")",
@@ -126,7 +125,7 @@ struct SignInPane: View {
         case .edit(let p): if let found { ProviderDialog(settings: found, provider: p) { saved($0, new: false) } }
         case .groups(let p): GroupsDialog(provider: p) { Task { await load() } }
         case .scimToken(let p):
-            QuestionFrame("New SCIM Token for \(p.name)?", text: "The one it has stops working.", action: "Make New Token", danger: false) { try await scim(p) }
+            QuestionFrame("New SCIM Token for \(p.name)?", text: "The one it has stops working.", action: "Make", danger: false) { try await scim(p) }
                 .modifier(Asking(proof: $proof))
         case .scimOff(let p):
             QuestionFrame("Turn Off SCIM for \(p.name)?", text: "Its token stops working. Accounts and their workspaces stay as they are.", action: "Turn Off") {

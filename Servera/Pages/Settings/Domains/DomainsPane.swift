@@ -9,8 +9,6 @@ struct DomainsPane: View {
     @State private var found: InstallationDomains?
     @State private var failure: String?
     @State private var asking: Ask?
-    /// It opens on this Mac only: there is no address to change yet.
-    @State private var privately = false
     /// An installation from before addresses could be changed here.
     @State private var fromBefore = false
 
@@ -28,7 +26,7 @@ struct DomainsPane: View {
                 HostRow(title: "New services", address: "*.\(d.base)", note: d.moveNote(base: true), action: opens(d, .base))
                 if let old = d.previous {
                     let left = (d.todo ?? []).count { $0.state == "pending" }
-                    HostRow(title: "Old Addresses", address: old.panel != d.panel ? old.panel : "*.\(old.base)",
+                    HostRow(title: "Old addresses", address: old.panel != d.panel ? old.panel : "*.\(old.base)",
                             note: left == 0 ? nil : ("\(Format.plural(left, "thing still uses", "things still use")) them", .warning)) { asking = .old }
                 }
                 CloudflareRow()
@@ -57,13 +55,13 @@ struct DomainsPane: View {
     private struct Watch: Equatable { let moving, old, looking: Bool }
 
     private func opens(_ d: InstallationDomains, _ ask: Ask) -> (() -> Void)? {
-        privately || d.fixed || fromBefore ? nil : { asking = d.previous == nil ? ask : .again }
+        session.isPrivate || d.fixed || fromBefore ? nil : { asking = d.previous == nil ? ask : .again }
     }
 
     /// What the dashboard's address says besides itself.
     private func panelNote(_ d: InstallationDomains) -> (text: String, tone: Tone)? {
         if let move = d.moveNote(base: false) { return move }
-        if privately { return ("Opens on this Mac only, until it is published", .neutral) }
+        if session.isPrivate { return ("Opens on this computer only, until it is published", .neutral) }
         if d.fixed { return ("Set by SERVERA_PUBLIC_URL on the server", .neutral) }
         if let why = d.freeNameError { return ("This free name could not be renewed: \(why). It stays for 30 days, and Servera tries again by itself.", .danger) }
         return nil
@@ -71,13 +69,7 @@ struct DomainsPane: View {
 
     // MARK: Reading
 
-    private struct Door: Decodable, Sendable { let door: String? }
-
     private func load() async {
-        if session.installation.isPrivate, found == nil {
-            let door: Door? = try? await session.client.get("/me")
-            privately = door?.door ?? "none" == "none"
-        }
         do {
             var d: InstallationDomains = try await session.client.get("/settings/domains")
             if asking == .panel || asking == .base, d.move?.proven == false {
@@ -93,7 +85,7 @@ struct DomainsPane: View {
             found = InstallationDomains(panel: host, base: session.baseDomain ?? host, panelUrl: session.installation.server.absoluteString)
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
-        } catch { if found == nil { failure = error.localizedDescription } }
+        } catch { if found == nil { failure = Unread.why(error) } }
     }
 
     private func changed(_ d: InstallationDomains?) async {

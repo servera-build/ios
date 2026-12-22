@@ -24,6 +24,7 @@ struct ProviderDialog: View {
                 which.dialogStep()
             }
         }
+        .takesOnePress(picked)
         .task {
             let github: GitHub? = try? await session.client.get("/github")
             app = github?.app
@@ -91,7 +92,7 @@ private struct ProviderSheet: View {
     }
 
     var body: some View {
-        DialogFrame(provider?.name ?? "Set Up \(preset.short)") {
+        DialogFrame(provider?.name ?? "Set Up \(preset.label)") {
             #if os(macOS)
             // As tall as what is in it, up to what a small window holds.
             ViewThatFits(in: .vertical) {

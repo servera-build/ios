@@ -114,13 +114,10 @@ enum ProviderPreset: String, CaseIterable, Identifiable {
         case .okta: "Okta"
         case .keycloak: "Keycloak"
         case .github: "GitHub"
-        case .oidc: "Another with OpenID Connect"
-        case .saml: "Another with SAML"
+        case .oidc: "OpenID Connect"
+        case .saml: "SAML"
         }
     }
-
-    /// What it is called once it is picked.
-    var short: String { self == .oidc ? "OpenID Connect" : self == .saml ? "SAML" : label }
 
     fileprivate static let googleIssuer = "https://accounts.google.com"
     fileprivate static let microsoftIssuer = #"^https://login\.microsoftonline\.com/([^/]+)/v2\.0/?$"#

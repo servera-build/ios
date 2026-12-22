@@ -27,17 +27,18 @@ struct OldAddressesDialog: View {
                 switch step {
                 case .list: list(both, two)
                 case .back:
-                    confirmed("Move back to \(one)?",
+                    confirmed("Move Back to \(one)?",
                               "Every name made since the move goes back too. The addresses in use now keep answering until you retire them.",
                               action: "Move Back", path: "move-back", name: old.panel)
                 case .retire:
                     let left = pending
                     let them = two ? "them" : "it"
-                    confirmed("Retire \(two ? "the old addresses" : both)?",
+                    confirmed("Retire \(two ? "the Old Addresses" : both)?",
                               "\(both) \(two ? "stop" : "stops") answering for good\(left == 0 ? "" : ", and \(Format.plural(left, "thing that still uses \(them) breaks", "things that still use \(them) break"))"). This cannot be undone.",
                               action: "Retire", path: "retire", name: old.panel, danger: true)
                 }
             }
+            .takesOnePress(step)
             .transition(.opacity)
             .animation(.surface, value: step)
         }
@@ -51,7 +52,7 @@ struct OldAddressesDialog: View {
     }
 
     private func list(_ both: String, _ two: Bool) -> some View {
-        DialogFrame("Old addresses", text: "\(both) still \(two ? "answer" : "answers"), so nothing that uses \(two ? "them" : "it") breaks.\(again ? " Retire \(two ? "them" : "it") before you change the addresses again." : "")") {
+        DialogFrame("Old Addresses", text: "\(both) still \(two ? "answer" : "answers"), so nothing that uses \(two ? "them" : "it") breaks.\(again ? " Retire \(two ? "them" : "it") before you change the addresses again." : "")") {
             DialogList {
                 VStack(spacing: 0) {
                     ForEach(todo) { t in
