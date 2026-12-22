@@ -26,20 +26,20 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
 
     /// The first one always answers "is it all right?".
     static func of(_ item: CanvasService) -> [ServicePlace] {
-        switch item.service.kind {
-        case "bucket": return [.overview, .files, .settings]
-        // A standby's backups are its database's (ADR 0032).
-        case "database": return [.overview, .data] + (item.service.standbyOf == nil ? [.backups] : []) + [.logs, .settings]
-        default: return [.overview] + (item.config?.source?.type == "code" ? [.code] : []) + [.deployments, .logs, .variables, .settings]
-        }
+        of(kind: item.service.kind, code: item.config?.source?.type == "code", standby: item.service.standbyOf != nil)
     }
 
     /// The same, from the little the list of projects says, while the project itself is on its way.
     static func of(_ preview: ServicePreview) -> [ServicePlace] {
-        switch preview.kind {
+        of(kind: preview.kind, code: preview.sourceType == "code", standby: false)
+    }
+
+    static func of(kind: String, code: Bool, standby: Bool) -> [ServicePlace] {
+        switch kind {
         case "bucket": [.overview, .files, .settings]
-        case "database": [.overview, .data, .backups, .logs, .settings]
-        default: [.overview] + (preview.sourceType == "code" ? [.code] : []) + [.deployments, .logs, .variables, .settings]
+        // A standby's backups are its database's (ADR 0032).
+        case "database": [.overview, .data] + (standby ? [] : [.backups]) + [.logs, .settings]
+        default: [.overview] + (code ? [.code] : []) + [.deployments, .logs, .variables, .settings]
         }
     }
 

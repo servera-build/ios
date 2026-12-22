@@ -35,6 +35,8 @@ struct EnvironmentSummary: Decodable, Sendable, Identifiable, Hashable {
     let running: Int
     let failing: Int
     let deploying: Int
+    /// A pull request's, which comes and goes with it.
+    var preview: Bool?
 }
 
 struct ProjectSummary: Decodable, Sendable, Identifiable, Hashable {
@@ -79,6 +81,14 @@ struct ServicePreview: Decodable, Sendable, Identifiable, Hashable {
     /// It keeps a volume, which hangs under its card.
     let volume: Bool?
     let state: ServiceState?
+    /// Its volumes in every environment.
+    var volumes: [Volume]?
+
+    struct Volume: Decodable, Sendable, Identifiable, Hashable {
+        let id: UUID
+        let name: String
+        let environmentId: UUID?
+    }
 }
 
 /// A service as the server says it is (ADR 0101): no screen works this out for itself.

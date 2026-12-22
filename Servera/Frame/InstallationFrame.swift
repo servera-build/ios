@@ -54,6 +54,7 @@ struct InstallationFrame: View {
     private var shared: some View {
         dressed
             .environment(\.isWide, wide)
+            .environment(\.isTight, wide && width > 0 && width < Size.roomy)
             .environment(\.foot, wide ? 0 : 52)
             .environment(route)
             .environment(session)
@@ -116,12 +117,11 @@ private struct FrameDialogs: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var route = route
         content
-            .overlay { if wide, route.searching { SearchLayer { route.searching = false } } }
+            .modifier(SearchHost(wide: wide))
+            .modifier(FrameQuestions())
             .overlay { if wide, route.showingState { StateLayer() } }
-            .animation(.panel, value: route.searching)
-            .animation(.panel, value: route.showingState)
+            .animation(.surface, value: route.showingState)
             .sheet(isPresented: Binding(get: { !wide && route.showingState }, set: { route.showingState = $0 })) { StateSheet() }
-            .sheet(isPresented: Binding(get: { !wide && route.searching }, set: { route.searching = $0 })) { SearchDialog { route.searching = false } }
             .dialog(item: $route.asking, size: .small) { ServiceQuestionDialog(question: $0) }
             .dialog(item: $route.adding, size: .large) { request in
                 if let project = route.place.project { AddDialog(project: model.open(project), start: request.start) }
