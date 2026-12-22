@@ -23,6 +23,8 @@ struct WelcomeView: View {
     @State private var tall: CGFloat = 0
     @State private var calm: CGFloat = 0
     @State private var measuredPage: MacFirstRun.Page?
+    /// A picture put into a sheet that is not on the screen yet never appears (macOS 27).
+    @State private var up = false
     /// The entrance lies over the window's own page and its toasts.
     @State private var toasts = Toasts()
 
@@ -55,7 +57,7 @@ struct WelcomeView: View {
         let plan = MacStagePlan(size)
         ZStack(alignment: .topLeading) {
             Rectangle().fill(.bg)
-            EntranceCanvas(scene: run.stage).accessibilityHidden(true)
+            if up || onDone == nil { EntranceCanvas(scene: run.stage).accessibilityHidden(true).transition(.opacity) }
             if size.width > 0 {
                 scene(plan)
                 MacRunOver(run: run, plan: plan)
@@ -73,6 +75,10 @@ struct WelcomeView: View {
         .onChange(of: reduced, initial: true) { run.stage.reduced = reduced }
         .onChange(of: page, initial: true) { old, now in turn(from: old, to: now) }
         .onAppear { if given == nil { run.follow(nil) } }
+        .task {
+            try? await Task.sleep(for: .seconds(0.4))
+            withAnimation(.surface) { up = true }
+        }
         .modifier(ToastLayer())
         .environment(toasts)
         .dialog(isPresented: $pasteFailed, size: .small) {
@@ -166,11 +172,13 @@ struct WelcomeView: View {
 
     @ViewBuilder
     private func choose(_ plan: MacStagePlan) -> some View {
-        // The first light comes before the words.
-        let first = run.stage.scene == .welcome && !run.greeted, late = first ? 1.5 : 0.1
+        // The first light comes before the words. In a sheet the person is in already.
+        let first = onDone == nil && run.stage.scene == .welcome && !run.greeted, late = first ? 1.5 : 0.1
         VStack(spacing: 0) {
-            StageTitle("Welcome to Servera", size: plan.words).fixedSize().accessibilityAddTraits(.isHeader).rise(0, after: late)
-            Text("Your apps, on your servers.").type(.title).foregroundStyle(.fgMuted).fixedSize().padding(.top, 8).rise(1, after: late)
+            StageTitle(onDone == nil ? "Welcome to Servera" : "Connect Another", size: plan.words).fixedSize().accessibilityAddTraits(.isHeader).rise(0, after: late)
+            if onDone == nil {
+                Text("Your apps, on your servers.").type(.title).foregroundStyle(.fgMuted).fixedSize().padding(.top, 8).rise(1, after: late)
+            }
             VStack(spacing: 10) {
                 // One Mac holds one Servera: once it is connected, there is nothing to offer.
                 if home.paired == nil {
@@ -187,11 +195,13 @@ struct WelcomeView: View {
                     .rise(3, after: late)
             }
             .padding(.top, 32)
-            Button("Try the Demo", action: onDemo)
-                .buttonStyle(QuietWord())
-                .accessibilityIdentifier("try-demo")
-                .padding(.top, 18)
-                .rise(4, after: late)
+            if !model.installations.contains(where: \.isDemo) {
+                Button("Try the Demo", action: onDemo)
+                    .buttonStyle(QuietWord())
+                    .accessibilityIdentifier("try-demo")
+                    .padding(.top, 18)
+                    .rise(4, after: late)
+            }
         }
         .onAppear { run.greeted = true }
         .onDisappear { run.stage.hover(false) }
@@ -360,7 +370,8 @@ struct MacConnectAnother: View {
             close()
             model.startDemo()
         }, onDone: close)
-        .frame(width: 720, height: 640)
+        // The smallest window holds it.
+        .frame(width: 720, height: 500)
         .overlay(alignment: .topTrailing) {
             IconButton(.x, "Close", size: 20, action: close).keyboardShortcut(.cancelAction).padding(12)
         }

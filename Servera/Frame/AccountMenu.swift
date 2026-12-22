@@ -49,6 +49,9 @@ struct AccountMenu: View {
             await app.unpair(installation)
         }
         .sheet(isPresented: $connecting) { ConnectAnother { connecting = false } }
+        #if DEBUG
+        .task { if UserDefaults.standard.string(forKey: "show") == "connect" { connecting = true } }
+        #endif
     }
 
     private var look: Binding<String> {
