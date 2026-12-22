@@ -55,10 +55,14 @@ private struct VersionRow<End: View>: View {
         let said = note ?? waits ?? (support?.ends == true || !wide ? support?.text : nil)
         let ink = note != nil ? tone : waits != nil ? .change : support?.ends == true ? .warning : nil
         // A phone's row has no room for a name, a version and a button: there the version is the name.
-        Row(wide ? "Version" : busy ?? (name.isEmpty ? "Version" : name), note: said, tone: ink, value: wide && busy == nil ? name : nil, action: action) {
+        let row = Row(wide ? "Version" : busy ?? (name.isEmpty ? "Version" : name), note: said, tone: ink, value: wide && busy == nil ? name : nil) {
             if let busy { if wide { BusyWords(busy) } else { Spinner(size: 16) } }
             if action != nil { Chevron().padding(.leading, 8) }
             end
+        }
+        Group {
+            // The whole row opens, its end too.
+            if let action { Button(action: action) { row.contentShape(.rect) }.buttonStyle(RowPressStyle()) } else { row }
         }
         .help(([quiet].compactMap { $0 } + facts).joined(separator: " · "))
     }
