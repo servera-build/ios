@@ -9,7 +9,7 @@ final class BackupSaver {
     private(set) var backup: String?
     private var share = 0.0
     /// The file, once it is here: what a phone shares.
-    fileprivate(set) var file: URL?
+    private(set) var file: URL?
 
     var busy: Bool { backup != nil }
 
@@ -33,6 +33,7 @@ final class BackupSaver {
             let place = FileManager.default.temporaryDirectory.appending(path: name)
             #endif
             let found = try await client.download("/backups/\(b.id)/download") { [weak self] done in Task { @MainActor in self?.share = done } }
+            defer { try? FileManager.default.removeItem(at: found) }
             if FileManager.default.fileExists(atPath: place.path(percentEncoded: false)) { try FileManager.default.removeItem(at: place) }
             try FileManager.default.moveItem(at: found, to: place)
             #if os(macOS)
@@ -44,6 +45,12 @@ final class BackupSaver {
             toasts.fail("This installation cannot send its backups yet. Update Servera first.")
         } catch is CancellationError {
         } catch { toasts.fail("The backup was not downloaded: \(error.localizedDescription)") }
+    }
+
+    /// A database's whole data: the app keeps no copy of it.
+    fileprivate func shared() {
+        if let file { try? FileManager.default.removeItem(at: file) }
+        file = nil
     }
 }
 
@@ -65,7 +72,12 @@ private extension APIClient {
 
     func download(_ path: String, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         let (url, response) = try await URLSession.shared.download(for: request(path), delegate: Watcher(progress: progress))
-        try Self.check(response, (try? Data(contentsOf: url, options: .mappedIfSafe)).map { $0.prefix(4096) } ?? Data())
+        do {
+            try Self.check(response, (try? Data(contentsOf: url, options: .mappedIfSafe)).map { $0.prefix(4096) } ?? Data())
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
         return url
     }
 
@@ -95,7 +107,7 @@ struct SharesBackup: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        content.sheet(isPresented: Binding(get: { saver.file != nil }, set: { if !$0 { saver.file = nil } })) {
+        content.sheet(isPresented: Binding(get: { saver.file != nil }, set: { if !$0 { saver.shared() } })) {
             if let file = saver.file { ShareFile(file: file).presentationDetents([.medium, .large]) }
         }
         #else

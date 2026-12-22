@@ -327,12 +327,12 @@ final class Toasts {
         if shows { pills.insert(id) } else if pills.contains(id) { pills.remove(id) }
     }
 
-    func show(_ text: String, tone: Tone = .success, action: String? = nil, perform: (() -> Void)? = nil) {
+    func show(_ text: String, tone: Tone = .success, stays: Bool = false, action: String? = nil, perform: (() -> Void)? = nil) {
         let note = Note(text: text, tone: tone, actionTitle: action, action: perform)
         // In an update of its own: with one that closes a dialog and turns the page, it would never appear.
         Task { withAnimation(.panel) { notes = Array((notes + [note]).suffix(3)) } }
-        // An error stays until it is read.
-        guard tone != .danger else { return }
+        // An error stays until it is read, and so does what `stays`.
+        guard tone != .danger, !stays else { return }
         Task {
             try? await Task.sleep(for: .seconds(action == nil && tone != .danger ? 3.5 : 10))
             remove(note.id)

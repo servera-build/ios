@@ -19,8 +19,12 @@ struct BackupSubject {
     var rules: ServiceConfig.Backup { item.config?.backup ?? .init() }
     /// Backups are only made of what runs.
     var running: Bool { item.deployment?.status == .active }
+    /// Said where that keeps something from being done.
+    var stopped: String? { running ? nil : "\(name) does not run" }
     /// It can go back to any second, into a new database.
     var goesToMoments: Bool { !isVolume && service.database?.pointInTimeRecovery == true }
+    /// A PostgreSQL restored to a moment replays its log as it starts, after the server has answered.
+    var startsLast: Bool { service.database?.engine == "postgres" }
     /// A backup can be put back over what is there.
     var restoresInPlace: Bool { isVolume || (service.database.map { $0.restore ?? ($0.engine != "redis") } ?? true) }
 }
@@ -183,7 +187,7 @@ final class BackupKeeper {
             await project.loadServices()
             return { [weak self] in
                 if self?.here == true { route.open(service: made.id) } else {
-                    toasts.show("\(made.name) is ready", action: "Open") { route.open(service: made.id) }
+                    toasts.show("\(made.name) is \(subject.startsLast ? "starting" : "ready")", action: "Open") { route.open(service: made.id) }
                 }
             }
         }
@@ -194,7 +198,7 @@ final class BackupKeeper {
             let result: ImportResult = try await project.client.call("POST", "\(path)/import-data", query: project.query, body: Source(sourceUrl: address))
             let (held, doubt) = result.words(engine: subject.service.database?.engine)
             return {
-                if let doubt { toasts.show("The data is in \(subject.name), but not all as it was. \(doubt)", tone: .warning, action: "Close") {} } else {
+                if let doubt { toasts.show("The data is in \(subject.name), but not all as it was. \(doubt)", tone: .warning, stays: true, action: "Close") {} } else {
                     toasts.show("The data is in \(subject.name)" + (held.map { ": \($0)" } ?? ""))
                 }
             }
@@ -213,10 +217,10 @@ final class BackupKeeper {
                 await failed(error, before: before, subject, toasts)
             }
             await load()
-        }
-    }
+        }    }
 
     private func failed(_ error: Error, before: Date?, _ subject: BackupSubject, _ toasts: Toasts) async {
+        let what = bringing?.state.kind == "import" ? "The import into \(subject.name)" : "The restore of \(subject.name)"
         let theirs: RecoveryState? = try? await project.client.get("\(path)/recovery", query: project.query)
         let state = theirs?.restore.flatMap { $0.startedAt == before ? nil : $0 }
         if let theirs { recovery = theirs }
@@ -225,12 +229,12 @@ final class BackupKeeper {
         if let state, state.finishedAt == nil, cut {
             // The answer did not come through; what was asked for goes on all the same.
             followed = state.startedAt
-            if here { await follow(subject, toasts) } else { toasts.show("\(subject.name) is still being restored. Its Backups say how it goes.", tone: .warning) }
+            if here { await follow(subject, toasts) } else { toasts.show("\(what) is still running. Its Backups say how it goes.", tone: .warning) }
         } else if state == nil, cut {
-            toasts.show("The server has not answered yet: \(subject.name) may still be on its way back.", tone: .warning, action: "Close") {}
+            toasts.show("The server did not answer. \(what) may still be running.", tone: .warning, action: "Close") {}
         } else if !here || state?.error == nil {
             // On its page, the top says that it failed and why.
-            toasts.fail("\(subject.name) was not restored: \(error.localizedDescription)")
+            toasts.fail("\(what) failed: \(StorageProblem.withoutFiles(error.localizedDescription))")
         }
     }
 
@@ -241,7 +245,7 @@ final class BackupKeeper {
             followed = nil
             guard (end.error ?? "").isEmpty else { return }
             toasts.show(end.kind == "import" ? "The data is in \(subject.name)" : end.kind == "backup" && end.to != nil ? "\(subject.name) is back to \(BackupTime.inSentence(end.to!))"
-                                                                                                                       : "The new database is ready")
+                                                                                                                       : "The new database is \(subject.startsLast ? "starting" : "ready")")
             await project.loadServices()
         }
         followed = nil
