@@ -97,7 +97,7 @@ private struct ServersShape: View {
                     SkeletonRows(5, marks: true)
                 }
             } else {
-                SkeletonRows(min(count, 12)).padding(.top, 42)
+                SkeletonRows(min(count, 12))
             }
         }
     }
@@ -124,8 +124,7 @@ private struct Fleet: View {
                         FleetRow(node: node, now: node.standing(told))
                             .fresh(fresh.id == node.id)
                     }
-                } action: {
-                    Button("Add Server", action: add).buttonStyle(.pill(.secondary, .small))
+                    ActionRow("Add Server", icon: .plus, action: add)
                 }
                 #if os(macOS)
                 ThisMac()

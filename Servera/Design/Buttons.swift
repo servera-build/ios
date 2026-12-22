@@ -121,8 +121,6 @@ struct WorkButton: View {
     var scale: PillStyle.Scale = .regular
     var fill = false
     var done: String?
-    /// Counts up when Return in a field of its form should press it.
-    var presses = 0
     let action: () async throws -> Void
     @State private var working = false
     @State private var finished = false
@@ -132,14 +130,13 @@ struct WorkButton: View {
     @Environment(\.isEnabled) private var enabled
 
     init(_ title: String, icon: Icons? = nil, _ kind: PillStyle.Kind = .secondary, _ scale: PillStyle.Scale = .regular, fill: Bool = false,
-         done: String? = nil, presses: Int = 0, action: @escaping () async throws -> Void) {
+         done: String? = nil, action: @escaping () async throws -> Void) {
         self.title = title
         self.icon = icon
         self.kind = kind
         self.scale = scale
         self.fill = fill
         self.done = done
-        self.presses = presses
         self.action = action
     }
 
@@ -153,7 +150,6 @@ struct WorkButton: View {
         .buttonStyle(.pill(kind, fills ? .tall : scale, fill: fill || fills))
         .environment(\.isWorking, working)
         .disabled(working)
-        .onChange(of: presses) { if enabled { press() } }
         .sensoryFeedback(.success, trigger: finished) { _, now in now }
         .onChange(of: returns) { if enabled, kind == .primary || kind == .danger { press() } }
     }
@@ -192,13 +188,9 @@ extension EnvironmentValues {
     @Entry var returns = 0
 }
 
-extension View {
-    /// Return in any of a dialog's fields presses its main button. A field keeps the key to itself, so
-    /// the button's own shortcut does not hear it.
-    func returnPresses() -> some View { modifier(ReturnPresses()) }
-}
-
-private struct ReturnPresses: ViewModifier {
+/// Return in any of a dialog's fields presses its main button. A field keeps the key to itself, so the
+/// button's own shortcut does not hear it.
+struct ReturnPresses: ViewModifier {
     @State private var returns = 0
     func body(content: Content) -> some View { content.onSubmit { returns += 1 }.environment(\.returns, returns) }
 }

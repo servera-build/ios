@@ -26,7 +26,6 @@ struct UpgradeQuestion: View {
             .keyboardShortcut(.defaultAction)
         }
         .onChange(of: proof) { failure = nil }
-        .returnPresses()
     }
 }
 
@@ -101,7 +100,6 @@ struct AutoUpdateDialog: View {
                 .keyboardShortcut(.defaultAction)
         }
         .onChange(of: proof) { failure = nil }
-        .returnPresses()
     }
 
     private struct Request: Encodable, Sendable { let window: AutoHours?; let password: String?; let code: String? }

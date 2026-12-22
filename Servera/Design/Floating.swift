@@ -122,6 +122,7 @@ private struct DialogSurface: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         content
+            .modifier(ReturnPresses())
             .frame(width: size.rawValue)
             .frame(maxHeight: 760)
             .fixedSize(horizontal: false, vertical: true)
@@ -131,6 +132,7 @@ private struct DialogSurface: ViewModifier {
         #else
         ScrollView {
             content
+                .modifier(ReturnPresses())
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -203,8 +205,6 @@ struct QuestionFrame: View {
     var typing: String?
     let perform: () async throws -> Void
     @State private var typed = ""
-    /// Return in the field.
-    @State private var presses = 0
     /// Why it could not be done, said where it was asked.
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
@@ -225,7 +225,7 @@ struct QuestionFrame: View {
         DialogFrame(title, text: text, warning: warning) {
             if let details { CodeBlock(details, copies: details) }
             if let typing {
-                FormField("Type \(typing) to confirm") { Field("Name", text: $typed, mono: true, focusesFirst: true) { presses += 1 } }.padding(.top, details == nil ? 0 : 16)
+                FormField("Type \(typing) to confirm") { Field("Name", text: $typed, mono: true, focusesFirst: true) }.padding(.top, details == nil ? 0 : 16)
             }
             if let failure {
                 Text(failure).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -233,7 +233,7 @@ struct QuestionFrame: View {
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton(action, danger ? .danger : .primary, presses: presses, action: work)
+            WorkButton(action, danger ? .danger : .primary, action: work)
                 .dialogButton()
                 .disabled(typing != nil && typed != typing)
                 // Return answers, except where something would be gone.

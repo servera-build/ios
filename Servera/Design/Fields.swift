@@ -69,11 +69,11 @@ struct Field: View {
     }
 }
 
-/// Return in a field. One that does nothing with it leaves it alone: it is then the dialog's main button's.
+/// Return in a field: its own to use, or else the dialog's main button's.
 private struct Submits: ViewModifier {
     let submit: (() -> Void)?
     func body(content: Content) -> some View {
-        if let submit { content.onSubmit(submit) } else { content }
+        if let submit { content.onSubmit(submit).submitScope() } else { content }
     }
 }
 

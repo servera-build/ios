@@ -148,7 +148,7 @@ struct OverLine<Controls: View>: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            IconButton(.arrowLeft, "Back", action: back).keyboardShortcut(.cancelAction).padding(.leading, -8)
+            IconButton(.chevronLeft, "Back", action: back).keyboardShortcut(.cancelAction).padding(.leading, -8)
             HStack(spacing: 6) {
                 if let context { Text(context).foregroundStyle(.fgMuted) }
                 Text(title).fontWeight(.semibold).foregroundStyle(.fg)

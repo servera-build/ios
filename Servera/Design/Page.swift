@@ -45,7 +45,7 @@ struct Closer<Content: View>: View {
             // On a phone the bar has the name and the way back.
             if wide {
                 HStack(spacing: 6) {
-                    IconButton(.arrowLeft, "Back", action: back)
+                    IconButton(.chevronLeft, "Back", action: back)
                     Text(title).type(.subtitle, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                 }
                 .padding(.leading, -8)

@@ -57,7 +57,7 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
 /// The panes of Settings. Agents and Tokens belong to You, Sign-In and the Activity Log to People:
 /// they open from there, one step further in.
 enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
-    case you, notifications, backups, domains, sources, people, updates, tokens, agents
+    case you, notifications, backups, domains, sources, people, updates, agents
     case signIn = "sign-in"
     case activity
     /// The server this Mac is (ADR 0099).
@@ -68,7 +68,7 @@ enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
         switch self {
         case .signIn: "Sign-In"
         case .activity: "Activity Log"
-        case .agents, .tokens: "Agents and Tokens"
+        case .agents: "Agents and Tokens"
         case .thisMac: "This Mac"
         default: rawValue.capitalized
         }
@@ -77,7 +77,7 @@ enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
     /// The pane it opens from, when it has no word of its own in the list.
     var parent: SettingsPane? {
         switch self {
-        case .tokens, .agents: .you
+        case .agents: .you
         case .signIn, .activity: .people
         default: nil
         }
@@ -85,7 +85,7 @@ enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
 
     init?(address name: String) {
         let old: [String: SettingsPane] = ["account": .you, "audit": .activity, "cloudflare": .domains, "github": .sources, "members": .people,
-                                           "registries": .sources, "signin": .signIn, "workspace": .people, "phone": .notifications, "cli": .tokens]
+                                           "registries": .sources, "signin": .signIn, "workspace": .people, "phone": .notifications, "cli": .agents, "tokens": .agents]
         guard let pane = SettingsPane(rawValue: name) ?? old[name] else { return nil }
         self = pane
     }

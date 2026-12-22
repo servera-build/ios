@@ -27,7 +27,7 @@ struct DeploymentPage: View {
                 page(d)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    if wide { IconButton(.arrowLeft, "Back") { route.farther() }.padding(.leading, 14).padding(.top, 16) }
+                    if wide { IconButton(.chevronLeft, "Back") { route.farther() }.padding(.leading, 14).padding(.top, 16) }
                     if let failure = stream.failure {
                         PageError(failure, title: "This deployment could not be read") { await stream.open(deployment, on: project.client) }.frame(maxHeight: .infinity)
                     }
@@ -80,7 +80,7 @@ struct DeploymentPage: View {
 
     private func bar(_ d: Deployment) -> some View {
         HStack(alignment: wide ? .center : .top, spacing: 6) {
-            if wide { IconButton(.arrowLeft, "Back") { route.farther() } }
+            if wide { IconButton(.chevronLeft, "Back") { route.farther() } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.name).type(.subtitle, .semibold).foregroundStyle(.fg).lineLimit(wide ? 1 : 2).accessibilityAddTraits(.isHeader)
                     .help(d.pulled ?? d.name)

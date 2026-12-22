@@ -34,7 +34,6 @@ struct AddressDialog: View {
         .transition(.opacity)
         .animation(.surface, value: seen)
         .animation(.surface, value: domains.move == nil)
-        .returnPresses()
         .task(id: Self.ready(domains)) {
             guard Self.ready(domains), !seen else { return }
             try? await Task.sleep(for: .seconds(1.4))

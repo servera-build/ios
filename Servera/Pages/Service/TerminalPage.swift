@@ -27,7 +27,7 @@ struct TerminalPage: View {
         VStack(spacing: 0) {
             if wide {
                 HStack(spacing: 6) {
-                    IconButton(.arrowLeft, "Back") { route.farther() }
+                    IconButton(.chevronLeft, "Back") { route.farther() }
                     Text("Terminal").type(.subtitle, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 12)
                     if account.canDeploy { choices }

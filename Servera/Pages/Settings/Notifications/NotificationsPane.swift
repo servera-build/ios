@@ -34,10 +34,10 @@ struct NotificationsPane: View {
             }
         }
         .dialog(isPresented: $adding) { if let found { AddChannelDialog(settings: found, reload: load, saved: saved) } }
-        .dialog(item: $editing) { channel in if let found { EditChannelDialog(channel: channel, settings: found, saved: saved).returnPresses() } }
+        .dialog(item: $editing) { channel in if let found { EditChannelDialog(channel: channel, settings: found, saved: saved) } }
         .dialog(isPresented: $settingUpEmail) {
             if let smtp = found?.smtp {
-                EmailServerForm(smtp: smtp, title: "Email server", back: nil, saved: load).returnPresses()
+                EmailServerForm(smtp: smtp, title: "Email server", back: nil, saved: load)
             }
         }
         .dialog(item: $deleting, size: .small) { channel in

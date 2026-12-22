@@ -27,7 +27,7 @@ struct VariablesEditor: View {
             } else if store.list == nil, let failure = store.failure {
                 PageError(failure) { await store.load() }
             } else {
-                head
+                if store.rows.count > Self.many || !store.find.isEmpty { FindVariable(text: $store.find, focused: $finding) }
                 if let list = store.list { pane(list) } else { SkeletonRows(store.lastCount) }
             }
         }
@@ -50,27 +50,14 @@ struct VariablesEditor: View {
         .task { await store.run(live) }
     }
 
-    // MARK: Over the list
-
-    private var head: some View {
-        HStack(spacing: 8) {
-            if store.rows.count > Self.many || !store.find.isEmpty { FindVariable(text: $store.find, focused: $finding) } else { Spacer(minLength: 0) }
-            Menu {
-                Button("Edit as Text") { store.editAsText() }
-                Button("Copy All") { store.copyAll() }.disabled(store.list?.variables.isEmpty != false)
-                Button(store.shown ? "Hide Values" : "Show Values") { withAnimation(.surface) { store.shown.toggle() } }
-                    .disabled(store.list?.variables.isEmpty != false && store.list?.provided.isEmpty != false)
-            } label: {
-                Icon(.ellipsis).foregroundStyle(.fg).frame(width: Size.button, height: Size.button)
-            }
-            .menuIndicator(.hidden)
-            .menuStyle(.button)
-            .buttonStyle(QuietRound(filled: true))
-            .fixedSize()
-            .disabled(store.list == nil)
-            .accessibilityLabel("More")
+    /// What can be done with all of them at once.
+    private var listMenu: some View {
+        RowMenu("More for All Variables") {
+            Button("Edit as Text") { store.editAsText() }
+            Button("Copy All") { store.copyAll() }.disabled(store.list?.variables.isEmpty != false)
+            Button(store.shown ? "Hide Values" : "Show Values") { withAnimation(.surface) { store.shown.toggle() } }
+                .disabled(store.list?.variables.isEmpty != false && store.list?.provided.isEmpty != false)
         }
-        .frame(height: Size.button)
     }
 
     // MARK: The list
@@ -97,9 +84,10 @@ struct VariablesEditor: View {
                 // A phone has no .env file to copy from.
                 EmptyRow(wide ? "No variables yet. A .env file can be pasted here." : "No variables yet") {
                     Button("Add Variable") { add(nothing) }.buttonStyle(.pill(.primary, .small)).accessibilityIdentifier("variable-new")
+                    listMenu
                 }
             } else {
-                ActionRow("Add Variable", icon: .plus) { add(nothing) }.accessibilityIdentifier("variable-new")
+                ActionRow("Add Variable", icon: .plus) { add(nothing) } end: { listMenu }.accessibilityIdentifier("variable-new")
             }
             if !provided.isEmpty { ProvidedVariables(names: provided, values: list.resolved, open: !looked.isEmpty, shown: store.shown) }
         }

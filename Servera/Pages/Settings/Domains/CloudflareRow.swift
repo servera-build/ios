@@ -77,7 +77,6 @@ private struct CloudflareDialog: View {
         }
         .transition(.opacity)
         .animation(.surface, value: step)
-        .returnPresses()
     }
 
     // MARK: The token

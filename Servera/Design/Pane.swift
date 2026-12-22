@@ -254,34 +254,46 @@ struct RowMenu<Content: View>: View {
     }
 }
 
-/// A row that does something to the list it ends: "Add Variable", "Show 9 More".
-struct ActionRow: View {
+/// A row that does something to the list it ends: "Add Variable", "Show 9 More". At its `end` is what
+/// can be done with the whole list.
+struct ActionRow<End: View>: View {
     let title: String
     var icon: Icons?
     var danger = false
     let action: () -> Void
+    @ViewBuilder var end: End
 
-    init(_ title: String, icon: Icons? = nil, danger: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, icon: Icons? = nil, danger: Bool = false, action: @escaping () -> Void, @ViewBuilder end: () -> End) {
         self.title = title
         self.icon = icon
         self.danger = danger
         self.action = action
+        self.end = end()
     }
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 16) {
-                // As wide as the marks of the rows over it, so that its words stand under their names.
-                if let icon { Icon(icon).frame(width: 20) }
-                Text(title).type(.body, .medium)
-                Spacer(minLength: 0)
+        HStack(spacing: 0) {
+            Button(action: action) {
+                HStack(spacing: 16) {
+                    // As wide as the marks of the rows over it, so that its words stand under their names.
+                    if let icon { Icon(icon).frame(width: 20) }
+                    Text(title).type(.body, .medium)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(danger ? .danger : .fgMuted)
+                .padding(.horizontal, 20)
+                .frame(minHeight: Size.row)
+                .contentShape(.rect)
             }
-            .foregroundStyle(danger ? .danger : .fgMuted)
-            .padding(.horizontal, 20)
-            .frame(minHeight: Size.row)
-            .contentShape(.rect)
+            .buttonStyle(RowPressStyle())
+            if End.self != EmptyView.self { end.padding(.trailing, 20) }
         }
-        .buttonStyle(RowPressStyle())
+    }
+}
+
+extension ActionRow where End == EmptyView {
+    init(_ title: String, icon: Icons? = nil, danger: Bool = false, action: @escaping () -> Void) {
+        self.init(title, icon: icon, danger: danger, action: action) { EmptyView() }
     }
 }
 

@@ -127,7 +127,7 @@ private struct AddQuestions: View {
                 if add.isFirst {
                     Icon(.plus, size: 20).foregroundStyle(.fgSubtle).accessibilityHidden(true)
                 } else {
-                    IconButton(.arrowLeft, "Back", size: 20) { add.back() }
+                    IconButton(.chevronLeft, "Back", size: 20) { add.back() }
                 }
             }
             .frame(width: 20, height: 20)

@@ -40,7 +40,6 @@ struct AddSourceDialog: View {
         }
         .transition(.opacity)
         .animation(.surface, value: step)
-        .returnPresses()
     }
 
     private func back() { step = .pick }

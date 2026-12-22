@@ -133,7 +133,6 @@ private struct TokenDialog: View {
     let made: (UUID) async -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var presses = 0
     @State private var access = TokenAccess.member
     @State private var days = 90
     @State private var token: Created?
@@ -164,7 +163,7 @@ private struct TokenDialog: View {
             DialogFrame("Create Token") {
                 VStack(alignment: .leading, spacing: 20) {
                     FormField("Name", error: problem) {
-                        Field("Name", text: $name, prompt: "GitHub Actions", wrong: problem != nil, focusesFirst: true) { presses += 1 }
+                        Field("Name", text: $name, prompt: "GitHub Actions", wrong: problem != nil, focusesFirst: true)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .top, spacing: 12) {
@@ -179,7 +178,7 @@ private struct TokenDialog: View {
                 .onChange(of: name) { problem = nil }
             } footer: {
                 Button("Cancel") { dismiss() }.dialogButton()
-                WorkButton("Create", .primary, presses: presses) { await create() }.disabled(trimmed.isEmpty)
+                WorkButton("Create", .primary) { await create() }.disabled(trimmed.isEmpty)
             }
         }
     }

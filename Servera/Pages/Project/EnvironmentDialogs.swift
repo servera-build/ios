@@ -8,7 +8,6 @@ struct NewEnvironmentDialog: View {
     @Environment(Route.self) private var route
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var presses = 0
     @State private var from: UUID?
     @State private var problem: String?
 
@@ -23,7 +22,7 @@ struct NewEnvironmentDialog: View {
         DialogFrame("New Environment") {
             VStack(alignment: .leading, spacing: 20) {
                 FormField("Name", error: problem) {
-                    Field("Name", text: $name, prompt: "staging", wrong: problem != nil, focusesFirst: true) { presses += 1 }.asIdentifier()
+                    Field("Name", text: $name, prompt: "staging", wrong: problem != nil, focusesFirst: true).asIdentifier()
                 }
                 FormField("Copy from", hint: from == nil ? "The same services, each still to be set up" : "Its services and variables, without data, domains and sealed values") {
                     PickerButton("Copy from", selection: $from,
@@ -33,7 +32,7 @@ struct NewEnvironmentDialog: View {
             .onChange(of: name) { problem = nil }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Create", .primary, presses: presses) { await create() }.disabled(trimmed.isEmpty)
+            WorkButton("Create", .primary) { await create() }.disabled(trimmed.isEmpty)
         }
     }
 
@@ -56,19 +55,18 @@ struct RenameEnvironmentDialog: View {
     let renamed: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var presses = 0
     @State private var problem: String?
 
     var body: some View {
         DialogFrame("Rename \(environment.name)") {
             FormField("Name", error: problem) {
-                Field("Name", text: $name, wrong: problem != nil, focusesFirst: true) { presses += 1 }.asIdentifier()
+                Field("Name", text: $name, wrong: problem != nil, focusesFirst: true).asIdentifier()
             }
             .onChange(of: name) { problem = nil }
             .onAppear { name = environment.name }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Rename", .primary, presses: presses) { await rename() }.disabled(trimmed.isEmpty)
+            WorkButton("Rename", .primary) { await rename() }.disabled(trimmed.isEmpty)
         }
     }
 

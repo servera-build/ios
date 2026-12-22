@@ -84,7 +84,6 @@ struct SourcesPane: View {
                 await load()
                 lightUp("registry-\(id)")
             }
-            .returnPresses()
         }
         .dialog(item: $sharing) { source in
             WorkspacesDialog(source: source, workspaces: github?.workspaces ?? [], every: sources.compactMap(\.account), saved: load)

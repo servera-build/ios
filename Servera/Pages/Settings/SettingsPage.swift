@@ -40,7 +40,6 @@ struct PaneContent: View {
         case .sources: SourcesPane()
         case .people: PeoplePane()
         case .updates: UpdatesPane()
-        case .tokens: TokensPane()
         case .agents: AgentsPane()
         case .signIn: SignInPane()
         case .activity: ActivityPane()

@@ -40,7 +40,6 @@ struct OldAddressesDialog: View {
             }
             .transition(.opacity)
             .animation(.surface, value: step)
-            .returnPresses()
         }
     }
 
