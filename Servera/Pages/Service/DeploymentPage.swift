@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// One deployment, a step closer: how it is, how it got there, and its log.
 struct DeploymentPage: View {
@@ -194,15 +195,14 @@ struct DeploymentPage: View {
         Divider()
         Button("Search Log") { searching = true }.disabled(stream.lines.isEmpty)
         #if os(macOS)
-        Button("Download Log") { MacSave.text(whole, name: file(d)) }.disabled(stream.lines.isEmpty)
+        Button("Download Log") { MacSave.text(LogFile.text(stream.lines), name: file(d)) }.disabled(stream.lines.isEmpty)
         #else
-        ShareLink("Share Log", item: whole, preview: SharePreview(file(d))).disabled(stream.lines.isEmpty)
+        ShareLink("Share Log", item: LogFile(name: file(d), lines: stream.lines), preview: SharePreview(file(d))).disabled(stream.lines.isEmpty)
         #endif
         Button("Settings Used…") { showsSettings = true }
     }
 
     private func file(_ d: Deployment) -> String { "\(item.service.slug ?? item.service.name)-\(d.shortSHA ?? String(d.id.uuidString.prefix(8)).lowercased()).txt" }
-    private var whole: String { stream.lines.map { "\($0.ts.formatted(.iso8601)) \($0.line)" }.joined(separator: "\n") }
 
     // MARK: How it is
 
@@ -267,12 +267,12 @@ struct DeploymentPage: View {
     @ViewBuilder
     private func log(_ d: Deployment) -> some View {
         let needle = query.trimmingCharacters(in: .whitespaces)
-        let lines = needle.isEmpty ? stream.lines : stream.lines.filter { $0.line.localizedCaseInsensitiveContains(needle) }
+        let lines = needle.isEmpty ? stream.shown : stream.shown.filter { $0.text.localizedCaseInsensitiveContains(needle) }
         if !stream.lines.isEmpty {
             if lines.isEmpty {
                 Text("No lines match “\(needle)”.").type(.body).foregroundStyle(.fgMuted).padding(.leading, wide ? 60 : 20).padding(.top, 12)
             } else {
-                LogView(lines: lines.map(\.shown), grows: true, words: needle.isEmpty ? [] : [needle], inset: wide ? 60 : 20, dated: false, jump: jump)
+                LogView(lines: lines, grows: true, words: needle.isEmpty ? [] : [needle], inset: wide ? 60 : 20, dated: false, jump: jump)
             }
         } else if let failure = stream.failure {
             HStack(spacing: 12) {
@@ -299,12 +299,26 @@ private extension DeploymentLogLine {
     }
 }
 
+/// Its log as a file, written out only when it is asked for.
+private struct LogFile: Transferable {
+    let name: String
+    let lines: [DeploymentLogLine]
+
+    static func text(_ lines: [DeploymentLogLine]) -> String { lines.map { "\($0.ts.formatted(.iso8601)) \($0.line)" }.joined(separator: "\n") }
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .plainText) { Data(text($0.lines).utf8) }.suggestedFileName { $0.name }
+    }
+}
+
 /// A deployment as it goes: what it is, and its lines as they are written.
 @MainActor
 @Observable
 final class DeploymentStream {
     private(set) var deployment: Deployment?
     private(set) var lines: [DeploymentLogLine] = []
+    /// The same lines as the log shows them.
+    private(set) var shown: [LogView.Line] = []
     private(set) var ended = false
     private(set) var failure: String?
     /// It is not there, or not any more.
@@ -312,7 +326,7 @@ final class DeploymentStream {
     @ObservationIgnored private var id: UUID?
 
     func open(_ id: UUID, on client: APIClient) async {
-        if self.id != id { deployment = nil; lines = [] }
+        if self.id != id { deployment = nil; lines = []; shown = [] }
         self.id = id
         ended = false
         failure = nil
@@ -327,7 +341,7 @@ final class DeploymentStream {
                     switch event.name {
                     case "logs":
                         let new = ((try? APIClient.decode([DeploymentLogLine].self, from: event.data)) ?? []).filter { $0.seq > last }
-                        if let seq = new.last?.seq { last = seq; lines += new }
+                        if let seq = new.last?.seq { last = seq; lines += new; shown += new.map(\.shown) }
                     case "deployment": if let d = try? APIClient.decode(Deployment.self, from: event.data) { take(d) }
                     case "end": ended = true
                     default: break
@@ -352,9 +366,9 @@ final class DeploymentStream {
     /// The answer has its containers beside it.
     private struct Told: Decodable { let deployment: Deployment }
 
-    /// The newest word on it counts, whichever way it came.
+    /// The newest word on it counts, whichever way it came, and that it is over counts always.
     private func take(_ d: Deployment) {
-        if let mine = deployment, mine.id == d.id, let old = mine.updatedAt, let new = d.updatedAt, new < old { return }
+        if let mine = deployment, mine.id == d.id, d.inProgress || !mine.inProgress, let old = mine.updatedAt, let new = d.updatedAt, new < old { return }
         failure = nil
         // What it changed is not told along with its log.
         var d = d
