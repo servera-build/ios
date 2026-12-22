@@ -62,8 +62,7 @@ struct LogDownloadDialog: View {
     let total: Int?
     @State private var format = LogFormat.text
     @State private var read: Int?
-    @State private var task: Task<Void, Never>?
-    @State private var copying = false
+    @State private var work: Task<[LogRecord], any Error>?
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(Toasts.self) private var toasts: Toasts?
@@ -87,17 +86,16 @@ struct LogDownloadDialog: View {
             button("Copy", copies: true)
             button(Size.target > 40 ? "Share…" : "Download", copies: false)
         }
-        .onDisappear { task?.cancel() }
+        .onDisappear { work?.cancel() }
     }
 
     private func button(_ title: String, copies: Bool) -> some View {
         WorkButton(title, copies ? .secondary : .primary) {
-            copying = copies
             failure = nil
             read = 0
             defer { read = nil }
             let work = Task { try await lines() }
-            task = Task { await withTaskCancellationHandler { _ = await work.result } onCancel: { work.cancel() } }
+            self.work = work
             do {
                 let lines = try await work.value
                 let format = format

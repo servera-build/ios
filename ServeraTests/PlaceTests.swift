@@ -70,6 +70,8 @@ struct PlaceTests {
         #expect(section.section == "networking" && section.servicePlace == .settings)
         for shell in ["&tab=terminal", "&terminal=true"] { #expect(try place(service + shell).terminal, "\(shell)") }
         #expect(try place("\(Self.at)?volume=\(Self.other)&tab=backups") == Place(project: Self.project, volume: Self.other, servicePlace: .backups))
+        let request = try place("\(service)&tab=logs&target=5xx&request=1k2j")
+        #expect(request.servicePlace == .logs && request.asked.requests == "5xx" && request.asked.request == "1k2j")
         #expect(try !place("\(Self.at)?terminal=true").terminal, "a shell without a service")
     }
 
