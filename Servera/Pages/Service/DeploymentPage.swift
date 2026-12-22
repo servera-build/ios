@@ -82,13 +82,13 @@ struct DeploymentPage: View {
         let steps = d.steps(stream.lines), problem = d.problem
         return VStack(alignment: .leading, spacing: 0) {
             bar(d)
-            // The words of a failure can be many; the log keeps at least half of the page.
+            // The words of a failure can be many; the log keeps its half of the page.
             ScrollView {
                 head(d, steps: steps, problem: problem)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(headHeight, max(120, height * 0.5)))
+            .frame(height: min(headHeight, max(120, height * headShare(d))))
             HStack(alignment: .top, spacing: 16) {
                 if !searching || wide { DeploymentSteps(steps: steps) { query = ""; jump = LogView.Jump(line: $0) }.frame(maxWidth: .infinity, alignment: .leading) }
                 if searching { search }
@@ -104,6 +104,9 @@ struct DeploymentPage: View {
         .animation(.surface, value: d.status)
         .background(.bg)
     }
+
+    /// The log keeps half of the page. Where there is none, what mends a failure is in sight also in large words.
+    private func headShare(_ d: Deployment) -> CGFloat { !d.inProgress && stream.lines.isEmpty ? 0.8 : 0.5 }
 
     // MARK: What was deployed
 
