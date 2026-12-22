@@ -58,6 +58,8 @@ extension Ink {
     static let dangerStrong = Ink(Pair(Shade(0xFF3B30), Shade(0xFF453A)))
     /// --danger-soft
     static let dangerSoft = Ink(Pair(Shade(0xFF3B30, 0.1), Shade(0xFF453A, 0.14)))
+    /// --danger-fill
+    static let dangerFill = Ink(Pair(Shade(0xD92B20), Shade(0xD92B20)))
     /// --info
     static let info = Ink(Pair(Shade(0x6E6E73), Shade(0xA1A1A6)))
     /// --info-soft
@@ -135,6 +137,7 @@ extension ShapeStyle where Self == Ink {
     static var danger: Ink { Ink.danger }
     static var dangerStrong: Ink { Ink.dangerStrong }
     static var dangerSoft: Ink { Ink.dangerSoft }
+    static var dangerFill: Ink { Ink.dangerFill }
     static var info: Ink { Ink.info }
     static var infoSoft: Ink { Ink.infoSoft }
     static var canvasDot: Ink { Ink.canvasDot }
