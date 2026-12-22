@@ -74,7 +74,7 @@ struct NamedRow<Lead: View, Trail: View>: View {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
                     (Text(wide ? name : Self.breaking(name)).font(.step(.body, .medium)).foregroundStyle(.fg)
                         + Text(aside.map { "  \($0)" } ?? "").font(.step(.body)).foregroundStyle(.fgMuted))
-                        .lineLimit(wide ? 1 : 3)
+                        .lineLimit(type.isAccessibilitySize ? 5 : wide ? 1 : 3)
                         .help(name)
                     if noteUnderBoth {
                         Spacer(minLength: 0)
@@ -82,7 +82,7 @@ struct NamedRow<Lead: View, Trail: View>: View {
                     }
                 }
                 if let note {
-                    Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted).lineLimit(wide ? 1 : 3)
+                    Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted).lineLimit(type.isAccessibilitySize ? 6 : wide ? 1 : 3)
                 }
                 if let value, type.isAccessibilitySize {
                     Text(value).type(.caption).foregroundStyle(valueTone?.ink ?? .fgMuted)
@@ -328,7 +328,7 @@ struct Problem: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(error.localizedDescription).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+            Text(error.said).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
             if (error as? APIError)?.onlyInDashboard == true { DashboardButton(pane: pane) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
