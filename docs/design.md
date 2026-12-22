@@ -104,8 +104,8 @@ first question to the last. It stands in four places, on what its host gives it:
 (a pane; on a phone a sheet), `AddLayer` in a project (over the page like Search; on a phone a sheet),
 `FirstApp` and `EmptyProject`.
 
-- **What is typed is understood** as the dashboard understands it: `AddUnderstand`, `AddFind`,
-  `AddNames` and `AddSchedule` are its `web/src/features/add`, and `tools/add/check.sh ../servera`
+- **What is typed is understood** as the dashboard understands it: `AddUnderstand`, `AddRun`,
+  `AddFind`, `AddNames` and `AddSchedule` are its `web/src/features/add`, and `tools/add/check.sh ../servera`
   holds them to its test cases. The first row says what Return will do.
 - **A step** (`AddStep`) is shown by one `AddView` and leads one step closer; Back returns to what was
   typed. `AddModel` moves, `AddViews` words, `AddCreate` makes and deploys and opens what it made.

@@ -74,12 +74,20 @@ struct AddTree: Decodable, Sendable {
 /// A Compose file as the server reads it (POST /compose/preview).
 struct AddComposePreview: Decodable, Sendable {
     struct Plan: Decodable, Sendable {
-        struct Service: Decodable, Sendable { let name: String; var managed: Bool?; var database: String? }
+        struct Service: Decodable, Sendable { let name: String; var managed: Bool?; var database: String?; var notCarried: [Note]? }
+        struct Note: Decodable, Sendable { let what: String; let why: String }
         struct Variable: Decodable, Sendable { let name: String; var required: Bool? }
         var services: [Service]
         var variables: [Variable]?
-        /// How many values the file leaves for a person to fill in.
-        var toFill: Int { (variables ?? []).filter { $0.required == true }.count }
+
+        /// What a file may ask for and Servera answers in its own way; a host's folder becomes a volume,
+        /// unless it brings settings.
+        private static let answered = AddPattern(#"^(?:container_name|healthcheck|routing labels|extra_hosts and dns|platform|sysctls and ulimits|network_mode: (?!host)|host directory (?!.* /(?:etc|usr|docker-entrypoint)))"#)
+
+        /// Whether a person should see the plan first: a value is missing, or something would not come along.
+        var needsALook: Bool {
+            (variables ?? []).contains { $0.required == true } || services.contains { ($0.notCarried ?? []).contains { !Self.answered.fits("\($0.what) \($0.why)") } }
+        }
     }
     let content: String
     let plan: Plan

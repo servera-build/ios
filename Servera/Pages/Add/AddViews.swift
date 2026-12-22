@@ -66,7 +66,7 @@ extension AddModel {
             return [AddItem(id: "repo:\(ref.repo)", mark: .provider(known?.host ?? AddGit.provider(ref.repo)), verb: "Deploy", name: AddGit.label(ref.repo), hint: Self.within(ref),
                             end: known?.pushedAt.map { .text(Format.ago($0)) }, act: .work { try await self.pick(ref, known: known, .app) }, ahead: { self.peek(ref, known: known) })]
         case .image(let image): return [AddItem(id: "image:\(image)", mark: .image(image), verb: "Run", name: image, act: .work { try await self.makeImage(image) })]
-        case .compose(let content, let url): return items(AddComposeFile(content: content, url: url, projectId: project?.id))
+        case .compose(let content, let url, let image): return items(AddComposeFile(content: content, url: url, projectId: project?.id), runs: image)
         case .database(let database, let version):
             return [AddItem(id: "database:\(database.key):\(version ?? "")", mark: .database(database), verb: "Create", name: [database.name, version].compactMap { $0 }.joined(separator: " "),
                             act: .work { try await self.makeDatabase(database, version) })]
@@ -270,6 +270,7 @@ extension AddModel {
         }
         // Images that run without a setting: for a first try, and to show what is asked for.
         if typed.isEmpty { return AddView(ask: ask, items: [run("nginx", "Web server"), run("rabbitmq", "Message queue"), run("memcached", "Cache"), run("adminer", "Database browser")]) }
+        if case .compose(let content, let url, let image?) = AddUnderstand.read(said).first { return AddView(ask: ask, items: items(AddComposeFile(content: content, url: url, projectId: project?.id), runs: image)) }
         guard let image = AddUnderstand.readImage(said) else { return AddView(ask: ask, note: .init(text: "This is no name of an image")) }
         return AddView(ask: ask, items: [run(image, verb: "Run")])
     }
@@ -327,23 +328,24 @@ extension AddModel {
                 AddItem(id: "write", mark: .icon(.filePen), name: "Write One…", act: .now { self.openCompose() }),
             ])
         }
-        for case .compose(let content, let url) in AddUnderstand.read(said) { return AddView(ask: ask, items: items(AddComposeFile(content: content, url: url, projectId: project?.id))) }
+        for case .compose(let content, let url, let image) in AddUnderstand.read(said) { return AddView(ask: ask, items: items(AddComposeFile(content: content, url: url, projectId: project?.id), runs: image)) }
         return AddView(ask: ask, note: .init(text: "This is no Compose file, and no link to one"))
     }
 
-    /// What a file makes, and the way to look it over first.
-    private func items(_ file: AddComposeFile) -> [AddItem] {
+    /// What a file makes, or the command that `runs` an image, and the way to look it over first.
+    private func items(_ file: AddComposeFile, runs image: String?) -> [AddItem] {
+        let mark = image.map(AddItem.Mark.image) ?? .choice(.compose)
         let read = compose?.file == file ? compose?.reading : nil
         if let error = read?.error {
             let correct = file.content.map { content in AddItem.Act.now { self.openCompose(content) } }
-            return [AddItem(id: "compose", mark: .choice(.compose), name: correct == nil ? "Read the File Again" : "Correct the Compose File…", problem: error, act: correct ?? .now { self.readCompose(again: true) })]
+            return [AddItem(id: "compose", mark: mark, name: correct == nil ? "Read the File Again" : "Correct the Compose File…", problem: error, act: correct ?? .now { self.readCompose(again: true) })]
         }
         let plan = read?.data?.plan
-        let missing = (plan?.toFill ?? 0) > 0
-        let what = plan.map { "\($0.services.count) \($0.services.count == 1 ? "Service" : "Services")" } ?? "a Compose File"
-        let whole = AddItem(id: "compose", mark: .choice(.compose), verb: "Import", name: what + (missing ? "…" : ""), hint: plan?.services.map(\.name).joined(separator: ", "),
+        let looks = plan?.needsALook == true
+        let what = image ?? plan.map { "\($0.services.count) \($0.services.count == 1 ? "Service" : "Services")" } ?? "a Compose File"
+        let whole = AddItem(id: "compose", mark: mark, verb: image == nil ? "Import" : "Run", name: what + (looks ? "…" : ""), hint: image == nil ? plan?.services.map(\.name).joined(separator: ", ") : nil,
                             act: .work { try await self.importCompose(file) })
-        guard let content = read?.data?.content ?? file.content, !missing else { return [whole] }
+        guard let content = read?.data?.content ?? file.content, !looks else { return [whole] }
         return [whole, AddItem(id: "look", mark: .icon(.file), name: "Look It Over First…", act: .now { self.openCompose(content) })]
     }
 

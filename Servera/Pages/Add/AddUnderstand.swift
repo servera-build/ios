@@ -1,12 +1,12 @@
 import Foundation
 
-/// What a text can only be, by its shape: a repository's address, an image's name, a Compose file.
-/// What it may mean ("wordpress", "postgres 16") is found among what there is to add (AddFind.swift).
+/// What a text can only be, by its shape: a repository's address, an image's name, a Compose file or the
+/// command that runs an `image`. What it may mean ("wordpress", "postgres 16") is found among what there is to add (AddFind.swift).
 /// The dashboard reads the same way (web/src/features/add/understand.ts).
 enum AddMeaning: Hashable, Sendable {
     case repo(AddRepoRef)
     case image(String)
-    case compose(content: String?, url: String?)
+    case compose(content: String?, url: String?, image: String? = nil)
 }
 
 /// A repository as an address or owner/name says it, with the branch and folder its page is open on.
@@ -46,6 +46,7 @@ enum AddUnderstand {
         let whole = text.trimmed
         if whole.isEmpty { return [] }
         if services.fits(whole) { return [.compose(content: text, url: nil)] }
+        if let run = AddRun.read(whole) { return image.fits(run.image) ? [.compose(content: run.content, url: nil, image: run.image)] : [] }
         if whole.contains(where: \.isNewline) { return [] }
 
         // A command copied from a README says the same as what it is given.

@@ -187,10 +187,10 @@ final class AddModel {
         readCompose()
     }
 
-    /// Several lines: a Compose file is kept as it is, anything else becomes one line.
+    /// Several lines: a Compose file is kept as it is, of anything else a command or all of it becomes one line.
     func paste(_ text: String, into before: String, _ after: String) {
-        if case .compose = AddUnderstand.read(text).first { return write("", file: text) }
-        write(before + text.split(whereSeparator: \.isNewline).map(\.trimmed).filter { !$0.isEmpty }.joined(separator: " ") + after)
+        if case .compose(_, _, nil) = AddUnderstand.read(text).first { return write("", file: text) }
+        write(before + (AddRun.line(in: text) ?? text.split(whereSeparator: \.isNewline).map(\.trimmed).filter { !$0.isEmpty }.joined(separator: " ")) + after)
     }
 
     // MARK: The row in view
@@ -356,14 +356,14 @@ final class AddModel {
 
     /// The Compose file that was typed, pasted or chosen, as the server reads it.
     func readCompose(again: Bool = false) {
-        guard frame.step == .start || frame.step == .compose, case .compose(let content, let url) = AddUnderstand.read(said).first(where: { if case .compose = $0 { true } else { false } }) else { return }
+        guard [.start, .image, .compose].contains(frame.step), case .compose(let content, let url, let image) = AddUnderstand.read(said).first else { return }
         let file = AddComposeFile(content: content, url: url, projectId: project?.id)
         if !again, compose?.file == file { return }
         composing?.cancel()
         compose = (file, AddReading())
         composing = Task {
-            // An address is typed letter by letter.
-            if url != nil { try? await Task.sleep(for: .milliseconds(200)) }
+            // An address and a command are typed letter by letter.
+            if url != nil || image != nil { try? await Task.sleep(for: .milliseconds(250)) }
             if Task.isCancelled { return }
             let reading: AddReading<AddComposePreview>
             do { reading = AddReading(data: try await client.call("POST", "/compose/preview", body: file)) } catch { reading = AddReading(error: error.localizedDescription) }
@@ -375,7 +375,7 @@ final class AddModel {
         if compose?.file != file || compose?.reading.data == nil { readCompose(again: compose?.reading.error != nil) }
         await composing?.value
         guard let read = compose?.reading, let preview = read.data else { throw APIError(status: 0, message: compose?.reading.error) }
-        if preview.plan.toFill > 0 { return openCompose(preview.content) }
+        if preview.plan.needsALook { return openCompose(preview.content) }
         let app = preview.plan.services.first { $0.managed != true && $0.database == nil } ?? preview.plan.services.first
         try await makeCompose(app?.name ?? "compose", preview.content)
     }
