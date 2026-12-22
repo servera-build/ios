@@ -146,7 +146,7 @@ private struct NewWorkspaceDialog: View {
     var body: some View {
         DialogFrame("New Workspace") {
             VStack(alignment: .leading, spacing: 24) {
-                FormField("Name") { Field("Name", text: $name, focusesFirst: true) { if !named.isEmpty { Task { await submit() } } } }
+                FormField("Name") { Field("Name", text: $name, focusesFirst: true) }
                 if !accounts.isEmpty {
                     FormField("Can deploy from") {
                         Pane {
@@ -169,8 +169,6 @@ private struct NewWorkspaceDialog: View {
             withAnimation(.panel) { accounts = found }
         }
     }
-
-    private func submit() async { do { try await create() } catch { toasts.fail(error) } }
 
     private func create() async throws {
         struct Body: Encodable, Sendable { let name: String; let github: [String] }

@@ -8,6 +8,8 @@ struct StateControl: View {
     @Environment(\.isTight) private var tight
     @Environment(Route.self) private var route
 
+    private static let height = max(36, Size.target)
+
     private var known: Bool { model.needs != nil || model.needsUnanswered }
 
     var body: some View {
@@ -27,10 +29,10 @@ struct StateControl: View {
             .monospacedDigit()
             .foregroundStyle(trouble || route.showingState ? .fg : .fgMuted)
             .padding(.horizontal, wide && !tight ? 12 : 10)
-            .frame(minWidth: 36)
-            .frame(height: 36)
+            .frame(minWidth: Self.height)
+            .frame(height: Self.height)
             .background { if route.showingState, wide { Capsule().fill(.surface2) } }
-            .padding(.vertical, (Size.target - 36) / 2)
+            .padding(.vertical, (Size.target - Self.height) / 2)
             .fixedSize()
         }
         .buttonStyle(QuietRound())
