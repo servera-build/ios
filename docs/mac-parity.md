@@ -303,12 +303,10 @@ The tab set and order are identical:
 - On the Mac the tab is the dashboard's viewer: the filter (with `/`), Output | HTTP, pause, Open in
   Logs and Download on one line, the log in its box with Time and Message, Live under it.
 
-### 10.5 Variables (`VariablesTab.tsx`, `variables/VariablesEditor.tsx`, `ReferenceInput.tsx` vs `VariablesTab.swift`, `ServiceConfig/SvcVariable*.swift`, `SvcReferenceField.swift`)
+### 10.5 Variables (`web/src/features/variables` vs `Pages/Service/Variables`)
 
-- Near parity.
-- **Reference chip tooltip:** at parity on the Mac (the masked resolved value as a tooltip). The iPhone shows it under the chip, cut in the middle when long.
-- **Keyboard, reference field:** ↑/↓ move through the `$` completions, Enter or Tab inserts, Esc closes: at parity on the Mac, in the add row and the variable sheet, with the `{}` button in the field. Missing on the iPhone (touch-only).
-- **Paste of a multi-line `.env`:** at parity on the Mac, where pasting into the add row's value adds the variables at once (`onPasteEnv`). The iPhone has a separate `.env` paste flow.
+- At parity on the Mac and the iPad: one list for a service and for what a project shares, edited in the rows; `$` lists what a value can lead to, by keys; a `.env` file pasted on the page adds what it holds.
+- On the iPhone a press opens one sheet for a variable. A new one takes a whole `.env` file as well.
 
 ### 10.6 Terminal (`TerminalTab.tsx`, `TerminalView.tsx` vs `TerminalTab.swift`, `Service/Code/Term*.swift`)
 

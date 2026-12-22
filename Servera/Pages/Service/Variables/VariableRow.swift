@@ -16,14 +16,15 @@ private struct VariableColumns: Layout {
             return ([CGRect(x: 0, y: 0, width: first, height: name.height), CGRect(x: first + gap, y: 0, width: rest, height: value.height),
                      CGRect(x: width - end.width, y: (36 - end.height) / 2, width: end.width, height: end.height)], max(36, name.height, value.height))
         }
-        let name = parts[0].sizeThatFits(.init(width: max(0, width - ends), height: nil)), value = parts[1].sizeThatFits(.init(width: max(0, width - (value2(parts) ? 0 : ends)), height: nil))
+        let short = max(0, width - ends), long = full(parts) ? width : short
+        let name = parts[0].sizeThatFits(.init(width: short, height: nil)), value = parts[1].sizeThatFits(.init(width: long, height: nil))
         let height = name.height + value.height
-        return ([CGRect(x: 0, y: 0, width: max(0, width - ends), height: name.height), CGRect(x: 0, y: name.height, width: max(0, width - (value2(parts) ? 0 : ends)), height: value.height),
-                 CGRect(x: width - end.width, y: value2(parts) ? 0 : (height - end.height) / 2, width: end.width, height: end.height)], max(height, 36))
+        return ([CGRect(x: 0, y: 0, width: short, height: name.height), CGRect(x: 0, y: name.height, width: long, height: value.height),
+                 CGRect(x: width - end.width, y: full(parts) ? 0 : (height - end.height) / 2, width: end.width, height: end.height)], max(height, 36))
     }
 
     /// A field takes the whole width under the name.
-    private func value2(_ parts: Subviews) -> Bool { parts[1][FillsWidth.self] }
+    private func full(_ parts: Subviews) -> Bool { parts[1][FillsWidth.self] }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 480, height: 0)).width
