@@ -46,12 +46,31 @@ struct ApprovalTests {
         #expect(says() == "\(said) It was not done in time.")
         #expect(says { $0.forMinutes = 60 } == "\(said) The hour is over.")
         #expect(says { $0.decidedBy = nil; $0.decidedOn = ""; $0.state = .refused } == "Claude Code wanted to delete postgres in shop / production. Someone answered, 1 min ago.")
+        #expect(says { $0.decidedAt = nil; $0.decidedOn = nil; $0.state = .refused } == "Claude Code wanted to delete postgres in shop / production. Ada answered.")
     }
 
     @Test func nobodyAnswered() {
         let a = Self.asked { $0.state = .expired; $0.canAnswer = false }
         #expect(a.title == "Nobody Answered")
         #expect(a.outcome(here: false, Self.now) == "Claude Code wanted to delete postgres in shop / production. It was refused, and nothing was changed.")
+    }
+
+    /// What an installation leaves out takes a line or a button away, not the question.
+    @Test func fieldsMissing() throws {
+        let id = UUID()
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let a = try decoder.decode(Approval.self, from: Data(#"{"id":"\#(id)","state":"waiting","asker":"Claude Code","what":"delete postgres","createdAt":"2026-12-22T08:58:00Z","expiresAt":"2026-12-22T09:08:00Z"}"#.utf8))
+        #expect(a.id == id)
+        #expect(!a.canAnswer && !a.canTakeBack && !a.used && a.facts.isEmpty)
+        #expect(a.askedLines(Self.now) == ["Your role here cannot answer this", "2 min ago", "Without an answer it is refused at \(Self.clock(8))"])
+    }
+
+    @Test func trouble() {
+        #expect(Approval.trouble(URLError(.cannotConnectToHost)) == "Cannot reach Servera. Try again in a moment.")
+        #expect(Approval.trouble(APIError(status: 503, message: "the database does not answer")) == "Cannot reach Servera. Try again in a moment.")
+        #expect(Approval.trouble(URLError(.notConnectedToInternet)) == "This device is offline.")
+        #expect(Approval.trouble(APIError(status: 409, message: "this was answered already")) == "This was answered already.")
     }
 
     @Test func place() throws {
@@ -71,6 +90,16 @@ struct ApprovalTests {
         #expect(route.place == Place(project: project))
         route.follow(Place(home: .servers))
         #expect(route.place == Place(home: .servers))
+    }
+
+    /// A Mac's window that was opened for a question closes on the way back from it, and not on any other.
+    @MainActor @Test func windowOfItsOwn() {
+        let route = Route(Place(page: .question(UUID())))
+        route.farther()
+        #expect(route.place == Place())
+        route.show(.question(UUID()))
+        route.open(settings: .agents)
+        #expect(route.place.question == nil && route.place != Place())
     }
 
     /// The notification that asks: its words as they came, and a tap that opens the question.

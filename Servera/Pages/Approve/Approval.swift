@@ -26,6 +26,22 @@ struct Approval: Decodable, Sendable, Identifiable, Equatable {
     var decidedOn: String?
 }
 
+extension Approval {
+    private enum Keys: String, CodingKey { case id, state, asker, token, what, facts, forMinutes, canAnswer, canTakeBack, used, createdAt, expiresAt, decidedAt, decidedBy, decidedOn }
+
+    /// What an installation does not say only leaves a line or a button away.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        self.init(id: try c.decode(UUID.self, forKey: .id), state: try c.decode(State.self, forKey: .state), asker: try c.decode(String.self, forKey: .asker),
+                  token: try c.decodeIfPresent(String.self, forKey: .token) ?? "", what: try c.decode(String.self, forKey: .what),
+                  facts: try c.decodeIfPresent([String].self, forKey: .facts) ?? [], forMinutes: try c.decodeIfPresent(Int.self, forKey: .forMinutes),
+                  canAnswer: try c.decodeIfPresent(Bool.self, forKey: .canAnswer) ?? false, canTakeBack: try c.decodeIfPresent(Bool.self, forKey: .canTakeBack) ?? false,
+                  used: try c.decodeIfPresent(Bool.self, forKey: .used) ?? false, createdAt: try c.decode(Date.self, forKey: .createdAt),
+                  expiresAt: try c.decode(Date.self, forKey: .expiresAt), decidedAt: try c.decodeIfPresent(Date.self, forKey: .decidedAt),
+                  decidedBy: try c.decodeIfPresent(String.self, forKey: .decidedBy), decidedOn: try c.decodeIfPresent(String.self, forKey: .decidedOn))
+    }
+}
+
 extension APIClient {
     func approval(_ id: UUID) async throws -> Approval { try await get("/approvals/\(id.uuidString.lowercased())") }
 
@@ -59,7 +75,7 @@ extension Approval {
     /// Under the buttons, a line each: who may not answer, which token asks, and until when.
     func askedLines(_ now: Date = .now) -> [String] {
         (canAnswer ? [] : ["Your role here cannot answer this"])
-            + ["Token “\(token)” · \(Format.ago(createdAt, now: now))", "Without an answer it is refused at \(Self.clock(expiresAt))"]
+            + ["\(token.isEmpty ? "" : "Token “\(token)” · ")\(Format.ago(createdAt, now: now))", "Without an answer it is refused at \(Self.clock(expiresAt))"]
     }
 
     /// What an answer means; `here` when it was given on this page a moment ago.
@@ -67,7 +83,7 @@ extension Approval {
         let wanted = "\(asker) wanted to \(what)."
         if state == .expired { return "\(wanted) It was refused, and nothing was changed." }
         let on = decidedOn.flatMap { $0.isEmpty ? nil : " on \($0)" } ?? ""
-        let who = here ? nil : "\(wanted) \(decidedBy.flatMap { $0.isEmpty ? nil : $0 } ?? "Someone") answered\(on), \(Format.ago(decidedAt, now: now))."
+        let who = here ? nil : "\(wanted) \(decidedBy.flatMap { $0.isEmpty ? nil : $0 } ?? "Someone") answered\(on)\(decidedAt.map { ", \(Format.ago($0, now: now))" } ?? "")."
         return [who, follows(now)].compactMap(\.self).joined(separator: " ")
     }
 
@@ -78,6 +94,13 @@ extension Approval {
         if used { return "It went ahead." }
         guard let until else { return forHours ? "The hour is over." : "It was not done in time." }
         return forHours ? "\(asker) can work in this database until \(until)." : "\(asker) can do this once, until \(until)."
+    }
+
+    /// Why it could not be read or answered (troubleOf in web/src/features/auth/words.ts).
+    static func trouble(_ error: Error) -> String {
+        if Unread.isAway(error) { return (error as? URLError)?.code == .notConnectedToInternet ? "This device is offline." : "Cannot reach Servera. Try again in a moment." }
+        let says = error.localizedDescription
+        return says.last.map { ".!?…".contains($0) } == true ? says : "\(says)."
     }
 
     private static func clock(_ date: Date) -> String { Format.time(date, seconds: false) }

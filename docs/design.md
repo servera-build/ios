@@ -219,7 +219,8 @@ does. The row in the list behind the state, a notification and a link all lead t
 
 It is asked over the place someone is at, and its last button leads back there (`Route.follow`). With
 something in hand it opens over that and leaves it as it was: a sheet on an iPhone and iPad
-(`ApproveSheet`), a window of its own on a Mac.
+(`ApproveSheet`), a window of its own on a Mac. The way back from the question closes that window; Settings
+or a link opened in it stays in it.
 
 ## While the app is closed
 
@@ -231,7 +232,8 @@ the system takes the colours away (the Lock Screen, tinted and clear Home Screen
 holds by shape alone: a check, a number, a full dot or an open one.
 
 A question's notification says who asks and for what, as the server wrote it, and leads to its page. It
-goes away once the question no longer waits, wherever it was answered.
+goes away once the question no longer waits, wherever it was answered. The list of what needs someone is a
+moment behind, so the question itself is asked for before its notification is taken away.
 
 ## Search
 

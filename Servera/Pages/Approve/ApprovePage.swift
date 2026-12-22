@@ -20,7 +20,8 @@ private struct ApproveQuestion: View {
     @State private var answering: Bool?
     /// It was given on this page.
     @State private var here = false
-    @State private var failure: String?
+    /// Why the last answer did not count. `away`: Servera was not reached, which the next look at the question ends.
+    @State private var failure: (why: String, away: Bool)?
     /// The next question they can answer, once it is known whether there is one.
     @State private var next: UUID??
     @Environment(Session.self) private var session
@@ -28,6 +29,13 @@ private struct ApproveQuestion: View {
     @Environment(\.isWide) private var wide
     @Environment(\.scenePhase) private var phase
     @AccessibilityFocusState private var atTitle: Bool
+    // One fact is told from the next, also where it takes more than one line.
+    #if os(macOS)
+    private let lineGap: CGFloat = 4, factGap: CGFloat = 9
+    #else
+    @ScaledMetric(relativeTo: .body) private var lineGap: CGFloat = 2
+    @ScaledMetric(relativeTo: .body) private var factGap: CGFloat = 8
+    #endif
 
     var body: some View {
         GeometryReader { geo in
@@ -102,8 +110,8 @@ private struct ApproveQuestion: View {
     @ViewBuilder
     private func asked(_ question: Approval) -> some View {
         head(question.title)
-        VStack(spacing: Self.factGap) {
-            ForEach(question.facts, id: \.self) { fact in Balanced { Text(fact).type(.body).foregroundStyle(.fgMuted) } }
+        VStack(spacing: factGap) {
+            ForEach(question.facts, id: \.self) { fact in Balanced { Text(fact).type(.body).lineSpacing(lineGap).foregroundStyle(.fgMuted) } }
         }
         .padding(.top, 32)
         Group {
@@ -116,7 +124,7 @@ private struct ApproveQuestion: View {
         }
         .padding(.top, question.facts.isEmpty ? 0 : 32)
         Group {
-            if let failure { trouble(failure) } else {
+            if let failure { trouble(failure.why) } else {
                 TimelineView(.periodic(from: question.createdAt, by: 60)) { time in
                     VStack(spacing: 2) {
                         ForEach(question.askedLines(max(time.date, question.createdAt)), id: \.self) { line in
@@ -142,7 +150,7 @@ private struct ApproveQuestion: View {
             }
             .padding(.top, 32)
         }
-        if question.canTakeBack, let failure { trouble(failure).padding(.top, 16) }
+        if question.canTakeBack, let failure { trouble(failure.why).padding(.top, 16) }
     }
 
     @ViewBuilder
@@ -153,7 +161,7 @@ private struct ApproveQuestion: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityFocused($atTitle)
             .onAppear { atTitle = true }
-        if let line { Balanced { Text(line).type(.lead).lineSpacing(4).foregroundStyle(.fgMuted) }.padding(.top, 12) }
+        if let line { Balanced { Text(line).type(.lead).lineSpacing(5).foregroundStyle(.fgMuted) }.padding(.top, 12) }
     }
 
     private func trouble(_ why: String) -> some View { Balanced { Text(why).type(.caption).foregroundStyle(.danger) } }
@@ -177,12 +185,6 @@ private struct ApproveQuestion: View {
         .disabled(answering != nil)
     }
 
-    #if os(macOS)
-    private static let factGap: CGFloat = 9
-    #else
-    private static let factGap: CGFloat = 6
-    #endif
-
     // MARK: Calls
 
     private func leave() { go(nil) }
@@ -192,11 +194,12 @@ private struct ApproveQuestion: View {
             let fresh = try await session.client.approval(id)
             // An answer given meanwhile knows more.
             guard answering == nil else { return }
+            if failure?.away == true { withAnimation(.surface) { failure = nil } }
             show(fresh)
         } catch {
-            // What was read stands; the bar says that nobody answers.
+            // What was read stands; an answer that does not arrive says so itself.
             guard question == nil, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
-            unread = (Unread.why(error), (error as? APIError)?.status == 404)
+            unread = (Approval.trouble(error), (error as? APIError)?.status == 404)
         }
     }
 
@@ -209,7 +212,7 @@ private struct ApproveQuestion: View {
     /// One press is one answer.
     private func say(_ allow: Bool, _ asked: Approval) async {
         guard answering == nil else { return }
-        answering = allow
+        (answering, failure) = (allow, nil)
         defer { answering = nil }
         if allow { guard await OwnerCheck.confirm(asked.reason, asked: true) else { return } }
         do {
@@ -218,7 +221,7 @@ private struct ApproveQuestion: View {
         } catch {
             // Someone else answered first, its time was over, or it was used: show that.
             if let now = try? await session.client.approval(id) { withAnimation(.surface) { question = now } }
-            withAnimation(.surface) { failure = Unread.why(error) }
+            withAnimation(.surface) { failure = (Approval.trouble(error), Unread.isAway(error)) }
         }
         await model.loadNeeds()
     }
