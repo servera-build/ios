@@ -23,7 +23,7 @@ struct MoreRow: View {
     }
 
     var body: some View {
-        if hidden > 0 { ActionRow("Show \(Format.count(hidden)) \(what)", icon: .chevronDown) { withAnimation(.panel) { all = true } } }
+        if hidden > 0 { ActionRow("Show \(Format.count(hidden)) \(what)") { withAnimation(.panel) { all = true } } }
     }
 }
 

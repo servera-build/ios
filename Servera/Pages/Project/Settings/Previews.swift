@@ -41,6 +41,9 @@ struct Previews: Decodable, Sendable {
         let url: String
         let author: String
         let headSha: String
+        let headRef: String?
+        let baseRef: String?
+        let updatedAt: Date?
         /// fork, approval, active, waiting or dismissed.
         let state: String
         let environmentId: UUID?
@@ -179,9 +182,12 @@ extension Previews.Request {
         return "\([String].listed(failed.map(\.serviceName))) started without \(failed.count > 1 ? "their backups" : "its backup").\(why.map { " \(setPlainError($0))" } ?? "")"
     }
 
-    /// The data it started with, a line for each database.
+    /// What one looks up about it: its branches, whose it is and when it last changed, and the data it
+    /// started with.
     var facts: [String] {
-        (seeds ?? []).compactMap { s in s.state == "done" ? s.backupCreatedAt.map { "Data in \(s.serviceName): \(Format.dayTime($0))" } : nil }
+        let branches = headRef.flatMap { head in baseRef.map { "\(head) → \($0)" } }
+        let last = [author.isEmpty ? nil : author, updatedAt.map { Format.ago($0) }].compactMap(\.self).joined(separator: " · ")
+        return [branches, last.isEmpty ? nil : last].compactMap(\.self) + (seeds ?? []).compactMap { s in s.state == "done" ? s.backupCreatedAt.map { "Data in \(s.serviceName): \(Format.dayTime($0))" } : nil }
     }
 }
 

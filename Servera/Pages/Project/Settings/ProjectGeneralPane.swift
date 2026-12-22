@@ -253,6 +253,18 @@ private struct MoveProjectDialog: View {
 
 // MARK: - Its end
 
+extension InstallationModel {
+    /// What deleting a project, or one of its environments, does to what runs in it: as little as is
+    /// true of it.
+    func whatStops(in id: UUID, environment: UUID? = nil) -> String {
+        let project = projects?.first { $0.id == id }
+        let services = environment.map { e in project?.environments?.first { $0.id == e }?.services } ?? project?.services
+        if services == 0 { return "" }
+        if let shown = project?.preview, !shown.contains(where: { $0.kind == "database" }) { return "Everything in it stops. " }
+        return "Running databases are backed up once more, then everything in it stops. "
+    }
+}
+
 /// Deletes a project, which can be put back for a while (ADR 0100). When a database cannot be backed
 /// up first, nothing is deleted, and the dialog says why and offers to go on without that backup.
 private struct DeleteProjectDialog: View {
@@ -270,11 +282,11 @@ private struct DeleteProjectDialog: View {
         Group {
             if let failure {
                 QuestionFrame("Delete \(name) Without a Backup?", warning: true,
-                              text: "Backing up one of its databases failed, so nothing was deleted. "
+                              text: "Backing up one of its databases failed, so nothing was deleted yet. "
                                   + (back == .none ? "Deleted now, every change since its last backup is lost." : back.words),
-                              details: failure, action: "Delete Without Backup", typing: back == .none ? name : nil) { try await delete(skipping: true) }
+                              details: failure, action: "Delete Without Backup") { try await delete(skipping: true) }
             } else {
-                QuestionFrame("Delete \(name)?", text: "Running databases are backed up once more, then everything in it stops. \(back.words)",
+                QuestionFrame("Delete \(name)?", text: model.whatStops(in: project.id) + back.words,
                               action: "Delete", typing: back == .none ? name : nil) { try await delete(skipping: false) }
             }
         }

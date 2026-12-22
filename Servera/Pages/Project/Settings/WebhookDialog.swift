@@ -64,6 +64,10 @@ struct WebhookDialog: View {
                 }
                 .scrollsInDialog()
             } footer: {
+                if wide, takesHeaders {
+                    Button("Add Header", action: addHeader).buttonStyle(.pill(.ghost)).padding(.leading, -18)
+                    Spacer(minLength: 0)
+                }
                 Button("Cancel") { dismiss() }.dialogButton()
                 WorkButton(webhook == nil ? "Add" : "Save", .primary, presses: presses) { await save() }.disabled(webhook == nil && trimmed.isEmpty)
             }
@@ -150,8 +154,8 @@ struct WebhookDialog: View {
                 VStack(spacing: 8) {
                     ForEach($headers) { $header in
                         HStack(spacing: 8) {
-                            Field("Header name", text: $header.name, prompt: "Name", mono: true, focusesFirst: !header.stored).disabled(header.stored).frame(maxWidth: 200)
-                            Field("Value of \(header.name.isEmpty ? "the header" : header.name)", text: $header.value, prompt: header.stored ? "Unchanged" : "Value", mono: true, secure: true) { presses += 1 }
+                            Field("Header name", text: $header.name, prompt: "Name", mono: true, focusesFirst: !header.stored).asIdentifier().disabled(header.stored).frame(maxWidth: 200)
+                            Field("Value of \(header.name.isEmpty ? "the header" : header.name)", text: $header.value, prompt: header.stored ? "Leave empty to keep it" : "Value", mono: true, secure: true) { presses += 1 }
                             IconButton(.x, "Remove \(header.name.isEmpty ? "header" : header.name)") { withAnimation(.surface) { headers.removeAll { $0.id == header.id } } }
                                 .padding(.trailing, -8)
                         }
@@ -159,11 +163,14 @@ struct WebhookDialog: View {
                 }
             }
         }
-        // Slack and Discord read none.
-        if receiver == "servera" {
-            Button { withAnimation(.surface) { headers.append(Header()) } } label: { Label("Add Header", .plus) }.buttonStyle(.pill(.secondary, .small))
-        }
+        // On a phone the foot is for the two buttons under the thumb.
+        if !wide, takesHeaders { Button("Add Header", action: addHeader).buttonStyle(.pill(.secondary, .small)) }
     }
+
+    /// Slack and Discord read none.
+    private var takesHeaders: Bool { receiver == "servera" }
+
+    private func addHeader() { withAnimation(.surface) { headers.append(Header()) } }
 
     // MARK: Saving
 

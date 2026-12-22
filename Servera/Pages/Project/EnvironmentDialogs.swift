@@ -23,9 +23,9 @@ struct NewEnvironmentDialog: View {
         DialogFrame("New Environment") {
             VStack(alignment: .leading, spacing: 20) {
                 FormField("Name", error: problem) {
-                    Field("Name", text: $name, prompt: "staging", wrong: problem != nil, focusesFirst: true) { presses += 1 }
+                    Field("Name", text: $name, prompt: "staging", wrong: problem != nil, focusesFirst: true) { presses += 1 }.asIdentifier()
                 }
-                FormField("Copy from") {
+                FormField("Copy from", hint: from == nil ? "The same services, each still to be set up" : "Its services and variables, without data, domains and sealed values") {
                     PickerButton("Copy from", selection: $from,
                                  options: project.environments.filter { $0.preview == nil }.map { (Optional($0.id), $0.name) } + [(nil, "Empty environment")], asField: true)
                 }
@@ -62,7 +62,7 @@ struct RenameEnvironmentDialog: View {
     var body: some View {
         DialogFrame("Rename \(environment.name)") {
             FormField("Name", error: problem) {
-                Field("Name", text: $name, wrong: problem != nil, focusesFirst: true) { presses += 1 }
+                Field("Name", text: $name, wrong: problem != nil, focusesFirst: true) { presses += 1 }.asIdentifier()
             }
             .onChange(of: name) { problem = nil }
             .onAppear { name = environment.name }
@@ -103,7 +103,7 @@ struct DeleteEnvironmentDialog: View {
                 QuestionFrame("Delete the Preview of #\(preview.number)?",
                               text: "It stops and its data goes, without a backup. The pull request gets a new one when it is reopened.", action: "Delete") { try await delete() }
             } else {
-                QuestionFrame("Delete \(environment.name)?", text: "Running databases are backed up once more, then everything in it stops. \(back.words)",
+                QuestionFrame("Delete \(environment.name)?", text: model.whatStops(in: project.id, environment: environment.id) + back.words,
                               action: "Delete", typing: back == .none ? environment.name : nil) { try await delete() }
             }
         }
