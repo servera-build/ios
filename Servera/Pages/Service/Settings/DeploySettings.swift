@@ -129,8 +129,7 @@ private struct HealthCheckDialog: View {
     var body: some View {
         let path = path.trimmingCharacters(in: .whitespaces), command = command.trimmingCharacters(in: .whitespacesAndNewlines).replacing(/\s*\n\s*/, with: " ")
         let checkTimeout = SettingCheck.whole(1...3600)
-        SettingForm("Health Check", text: "A new deployment gets the traffic once it passes.", ready: kind == .automatic || !(kind == .path ? path : command).isEmpty,
-                    wrong: checkTimeout(timeout) != nil || kind == .path && SettingCheck.httpPath(path) != nil) {
+        SettingForm("Health Check", text: "A new deployment gets the traffic once it passes.") {
             let kind = kind, timeout = Double(timeout), liveness = kind != .automatic && liveness
             try await settings.save {
                 $0["deploy.healthcheckPath"] = kind == .path ? .string(path) : .null
@@ -197,7 +196,7 @@ private struct CronDialog: View {
     var body: some View {
         let text = schedule.trimmingCharacters(in: .whitespaces), next = Schedule.nextRuns(text, now: opened)
         let form = "Use five fields for minute, hour, day, month and weekday, like 30 6 * * 1-5."
-        SettingForm("Cron Schedule", text: "It starts at these times and exits when its work is done, instead of staying up.", wrong: !Schedule.isValid(text),
+        SettingForm("Cron Schedule", text: "It starts at these times and exits when its work is done, instead of staying up.",
                     removal: stored.isEmpty ? nil : ("Remove Schedule", { try await save("") })) {
             try await save(text)
         } fields: {

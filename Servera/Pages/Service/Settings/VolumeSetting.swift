@@ -42,7 +42,7 @@ private struct AddVolume: View {
     var body: some View {
         let path = path.trimmingCharacters(in: .whitespaces), replicas = settings["deploy.replicas"].int ?? 1
         SettingForm("Add Volume", text: "A folder that outlives deployments.\(replicas > 1 ? " The service then runs as 1 replica, not \(replicas)." : "")",
-                    submit: "Add", ready: !path.isEmpty, wrong: SettingCheck.mountPath(path) != nil) {
+                    submit: "Add") {
             let _: JSONValue = try await settings.client.call("POST", "\(settings.path)/volumes", query: settings.query, body: ["mountPath": path])
             // It is there with the next deployment.
             await settings.project.loadServices()

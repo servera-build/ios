@@ -237,8 +237,7 @@ private struct AlertDialog: View {
 
     var body: some View {
         let known = Metric.of(metric), check = SettingCheck.amount(upTo: known?.most), checkMinutes = SettingCheck.whole(1...1440)
-        SettingForm(alert == nil ? "Add Alert" : "Edit Alert", submit: alert == nil ? "Add" : "Save",
-                    ready: !threshold.isEmpty, wrong: check(threshold) != nil || checkMinutes(minutes) != nil) {
+        SettingForm(alert == nil ? "Add Alert" : "Edit Alert", submit: alert == nil ? "Add" : "Save") {
             let body = JSONValue.object(["metric": .string(metric), "comparison": .string(comparison), "threshold": .number(Double(threshold)),
                                          "durationMinutes": .number(Double(minutes) ?? 5)])
             let answer: Alert = if let alert {

@@ -88,7 +88,7 @@ private struct CloudflareDialog: View {
         DialogFrame(found.connected ? "Replace Token" : "Connect Cloudflare",
                     text: found.connected ? nil : "Servera then sets up the DNS of your services’ domains there, each after you confirm it.") {
             VStack(alignment: .leading, spacing: 20) {
-                HintField("API token", hint: "[Create one in Cloudflare](\(Self.newToken)) with Zone Read and DNS Edit, for the domains you use here.", error: failure,
+                FormField("API token", hint: "[Create one in Cloudflare](\(Self.newToken)) with Zone Read and DNS Edit, for the domains you use here.", error: failure,
                           wants: token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Paste the token" : nil) {
                     Field("API token", text: $token, secure: true, wrong: failure != nil, focusesFirst: true)
                 }

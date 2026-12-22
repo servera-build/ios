@@ -137,7 +137,7 @@ private struct ReturnBeginsLine: ViewModifier {
 }
 #endif
 
-/// A field with its name over it, and under it what is wrong or, rarely, a word of help.
+/// A field with its name over it, and under it what is wrong or, rarely, a word of help, which may hold a link.
 struct FormField<Content: View>: View {
     let label: String
     var hint: String?
@@ -156,12 +156,15 @@ struct FormField<Content: View>: View {
 
     var body: some View {
         Wanting(field: label, words: wants) { said in
-            let error = error ?? said
             VStack(alignment: .leading, spacing: 8) {
-                Text(label).type(.body, .medium).foregroundStyle(.fg)
+                Text(label).type(.body, .medium).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
                 content
-                if let line = error ?? hint {
-                    Text(line).type(.caption).foregroundStyle(error == nil ? .fgSubtle : .danger).fixedSize(horizontal: false, vertical: true)
+                if let error = error ?? said {
+                    Text(error).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                } else if let hint {
+                    if hint.contains("](") { LinkedText(hint).type(.caption).foregroundStyle(.fgSubtle) } else {
+                        Text(hint).type(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

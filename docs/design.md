@@ -91,6 +91,7 @@ stand side by side (the dashboard's 720 and 1,120 less their margins), the whole
 | `StateHead` | How something is, large, what else there is to know, and what to do. In one line where it fits, under each other where not |
 | `EmptyState`, `PageError`, `SkeletonRows`, `Loaded` | Nothing yet, could not be read, on its way. `PageError` says what the server gave as the reason, and "Servera did not answer" only when nobody did (`Unread`) |
 | `.dialog`, `.confirm` | A question or a form over the page: a sheet with the dashboard's inside, as high as what it says |
+| `FormField` | A field with its name. `wants`: what it says when the button is pressed and it is still missing; only the first one speaks (`Wants`) |
 | `Field`, `SwitchRow`, `Segmented`, `Choice`, `PickerButton` | Controls |
 | `Trend` | One figure and its line |
 | `TimeChart` | One or several figures over time, with a reading under the pointer or a held finger. `bare`: one line from edge to edge of its pane, with only its height and its ends named, as a volume has it |

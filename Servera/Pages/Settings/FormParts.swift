@@ -18,39 +18,6 @@ struct LinkedText: View {
     }
 }
 
-/// A form's field with a hint that may hold a link.
-struct HintField<Content: View>: View {
-    let label: String
-    var hint: String?
-    var error: String?
-    /// As a `FormField`'s.
-    var wants: String?
-    @ViewBuilder var content: Content
-
-    init(_ label: String, hint: String? = nil, error: String? = nil, wants: String? = nil, @ViewBuilder content: () -> Content) {
-        self.label = label
-        self.hint = hint
-        self.error = error
-        self.wants = wants
-        self.content = content()
-    }
-
-    var body: some View {
-        Wanting(field: label, words: wants) { said in
-            VStack(alignment: .leading, spacing: 8) {
-                Text(label).type(.body, .medium).foregroundStyle(.fg).fixedSize(horizontal: false, vertical: true)
-                content
-                if let error = error ?? said {
-                    Text(error).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
-                } else if let hint {
-                    LinkedText(hint).type(.caption).foregroundStyle(.fgSubtle)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
 /// A row's name in full, and at its end what goes with it; that goes under the name when both do not fit.
 struct NameLine<Value: View>: View {
     let name: String
