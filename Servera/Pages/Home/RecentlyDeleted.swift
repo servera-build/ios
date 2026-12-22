@@ -83,7 +83,7 @@ private struct DeletedRow: View {
 
     private var days: Int { item.daysLeft() }
     private var left: Text {
-        Text(days < 1 ? "Last day" : "\(Format.plural(days, "day")) left").foregroundStyle(days < 3 ? .warning : .fgSubtle)
+        Text(days <= 1 ? "Last day" : "\(Format.plural(days, "day")) left").foregroundStyle(days <= 3 ? .warning : .fgSubtle)
     }
 
     /// What is cut is at the end, so what tells it apart goes first.

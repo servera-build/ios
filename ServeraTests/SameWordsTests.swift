@@ -37,13 +37,23 @@ struct SameWordsTests {
                                                   "deletedAt": now.addingTimeInterval((days - 7) * 86400).formatted(.iso8601), "keptUntil": now.addingTimeInterval(days * 86400).formatted(.iso8601)])
         }
         let a = try item("worker", 6.5, in: project), b = try item("worker", 6.4, in: project), later = try item("worker", 5.9, in: project), away = try item("worker", 6.5, in: other)
-        #expect(a.daysLeft(now: now) == 6 && later.daysLeft(now: now) == 5)
-        #expect(try item("worker", 0.6, in: project).daysLeft(now: now) == 0)
+        #expect(a.daysLeft(now: now) == 7 && later.daysLeft(now: now) == 6)
         #expect(a.hasTwin(in: [a, b], now: now) && b.hasTwin(in: [a, b, later], now: now))
         // The days to go tell these apart, and so does the project.
         #expect(!a.hasTwin(in: [a, later, away], now: now))
         let one = try item("Old shop", 3.2, kind: "project", in: project), two = try item("Old shop", 3.1, kind: "project", in: other)
         #expect(one.hasTwin(in: [one, two], now: now))
+    }
+
+    @Test func countsTheDayThatHasBegun() throws {
+        let deleted = Date(timeIntervalSince1970: 1_790_000_000), id = UUID().uuidString
+        let item = try Self.json(DeletedList.Item.self, ["id": id, "kind": "service", "name": "worker", "project": "Shop", "projectId": id,
+                                                         "deletedAt": deleted.formatted(.iso8601), "keptUntil": deleted.addingTimeInterval(7 * 86400).formatted(.iso8601)])
+        func after(_ hours: Double) -> Int { item.daysLeft(now: deleted.addingTimeInterval(hours * 3600)) }
+        #expect([0, 0.01, 23, 25].map(after) == [7, 7, 7, 6])
+        #expect([143, 145, 167].map(after) == [2, 1, 1])
+        // The clock of this device is behind the server's.
+        #expect(after(-0.1) == 7)
     }
 
     @Test func namesWhatAServiceReceives() {

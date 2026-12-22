@@ -40,8 +40,9 @@ struct DeletedList: Decodable, Sendable, Equatable {
         /// " by Ada", or " with Ada's token" when a script or an agent did it in that person's name.
         var by: String { deletedBy.map { byToken == true ? " with \($0)'s token" : " by \($0)" } ?? "" }
 
-        /// Whole days until it is gone for good.
-        func daysLeft(now: Date = .now) -> Int { Int((keptUntil.timeIntervalSince(now) / 86400).rounded(.down)) }
+        /// Days until it is gone for good, the one that has begun among them: 7 right after a week began,
+        /// whatever this clock says, and 1 on the last.
+        func daysLeft(now: Date = .now) -> Int { Int((keptUntil.timeIntervalSince(max(now, deletedAt)) / 86400).rounded(.up)) }
 
         /// Another one of its kind and name in the same project, with as many days to go.
         func hasTwin(in items: [Item], now: Date = .now) -> Bool {
