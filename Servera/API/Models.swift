@@ -202,8 +202,19 @@ struct Service: Decodable, Sendable, Hashable {
     let icon: String?
     /// The database this one follows as a standby, when it is one.
     let standbyOf: UUID?
+    /// What it can do as a database; only databases have it.
+    let database: DatabaseAbilities?
     let canvasX: Double?
     let canvasY: Double?
+}
+
+struct DatabaseAbilities: Decodable, Sendable, Hashable {
+    /// What it speaks: postgres, mysql (MariaDB too), redis (Valkey too) or mongo.
+    let engine: String
+    let importFromUrl: Bool?
+    let pointInTimeRecovery: Bool?
+    /// Whether a backup can be put back in place. An installation from before it said so can, but for Redis.
+    let restore: Bool?
 }
 
 struct ServiceConfig: Decodable, Sendable {
@@ -221,6 +232,7 @@ struct ServiceConfig: Decodable, Sendable {
         }
         let cronSchedule: String?
         let resources: Resources?
+        let startCommand: String?
         /// Set when a function scales with its requests (serverless): its instances come and go.
         let scale: JSONValue?
     }
@@ -228,9 +240,23 @@ struct ServiceConfig: Decodable, Sendable {
         let port: Int?
         let aliases: [String]?
     }
+    /// How it is backed up: everything left out is as Servera does it by itself.
+    struct Backup: Decodable, Sendable, Equatable {
+        /// Cron, in UTC; without one it is not backed up by itself.
+        var schedule: String?
+        var retentionDays: Int?
+        /// A volume: its service pauses while it is copied.
+        var pause: Bool?
+        /// Postgres: false turns point-in-time recovery off.
+        var pitr: Bool?
+        var pitrDays: Int?
+        /// How often a restore is tested; below zero, never.
+        var drillIntervalDays: Int?
+    }
     let source: Source?
     let deploy: Deploy?
     let networking: Networking?
+    let backup: Backup?
 }
 
 struct DomainSummary: Decodable, Sendable, Identifiable {
