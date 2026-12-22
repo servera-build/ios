@@ -39,6 +39,7 @@ struct DeploymentLogLine: Decodable, Sendable {
     let seq: Int
     let ts: Date
     let stream: String
+    var level: String?
     let line: String
 }
 
