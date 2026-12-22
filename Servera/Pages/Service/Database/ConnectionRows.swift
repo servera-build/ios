@@ -251,9 +251,9 @@ struct PasswordRow: View {
                         .help(settings.running ? "" : "The database has to be running")
                 }
             }
-            .confirm("Reset the password of \(settings.service.name)?", isPresented: $asking,
+            .confirm("Reset the Password of \(settings.service.name)?", isPresented: $asking,
                      text: "The services that use it are deployed again with the new one. Open connections stay; new ones fail until then, usually for less than a minute.",
-                     action: "Reset Password", danger: false) {
+                     action: "Reset", danger: false) {
                 try await owner("Reset the password of \(settings.service.name)")
                 try await settings.resetPassword()
             }

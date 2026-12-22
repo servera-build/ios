@@ -121,14 +121,16 @@ enum SearchSettings {
     }
 
     struct ServiceEntry: Sendable {
-        /// The part of its settings it is in.
+        /// The part of its settings it is in, and its own row there.
         let section: String
         let entry: Entry
+        let row: String?
         let fits: @Sendable (Kind) -> Bool
 
-        init(_ section: String, _ name: String, _ words: String, _ fits: @escaping @Sendable (Kind) -> Bool) {
+        init(_ section: String, _ name: String, _ words: String, row: String? = nil, _ fits: @escaping @Sendable (Kind) -> Bool) {
             self.section = section
             entry = Entry(name, words)
+            self.row = row
             self.fits = fits
         }
     }
@@ -144,54 +146,54 @@ enum SearchSettings {
     private static func engine(_ of: String...) -> @Sendable (Kind) -> Bool { { database($0) && of.contains($0.template) } }
 
     static let service: [ServiceEntry] = [
-        .init("general", "Name", "rename service", { _ in true }),
-        .init("general", "Icon", "logo picture image", app),
+        .init("general", "Name", "rename service", row: "name", { _ in true }),
+        .init("general", "Icon", "logo picture image", row: "icon", app),
         .init("general", "Browser access (CORS)", "cross origin upload signed links", bucket),
         .init("general", "Keys", "access key secret credentials reset rotate s3", bucket),
-        .init("source", "Repository", "source git github gitlab repo code connect disconnect", from("repo")),
-        .init("source", "Image", "source docker container tag digest registry private", from("image")),
-        .init("database", "Image", "docker container tag digest", database),
-        .init("source", "Source", "repository image connect", from("")),
-        .init("source", "Branch", "git", from("repo")),
-        .init("source", "Deploy on push", "auto deploy automatic deploys git", from("repo")),
-        .init("source", "Wait for checks", "wait for ci checks github actions tests", from("repo")),
-        .init("source", "Root directory", "monorepo folder path subdirectory", from("repo")),
-        .init("source", "Watch paths", "monorepo ignore glob patterns trigger", from("repo")),
-        .init("source", "Builder", "dockerfile railpack nixpacks buildpack static site", from("repo")),
-        .init("source", "Dockerfile path", "docker build file", from("repo")),
-        .init("source", "Build command", "npm run build compile", from("repo")),
-        .init("source", "Directory to serve", "static site public dist spa single page app index static directory", from("repo")),
-        .init("source", "Runtime", "bun node python deno go php version", from("code")),
-        .init("source", "Runs", "on request schedule worker mode", from("code")),
-        .init("source", "Update automatically", "auto update newest image maintenance window patch", from("image")),
-        .init("database", "Update automatically", "auto update newest image maintenance window patch", database),
+        .init("source", "Repository", "source git github gitlab repo code connect disconnect", row: "source.repo", from("repo")),
+        .init("source", "Image", "source docker container tag digest registry private", row: "source.image", from("image")),
+        .init("database", "Image", "docker container tag digest", row: "source.image", database),
+        .init("source", "Source", "repository image connect", row: "source", from("")),
+        .init("source", "Branch", "git", row: "source.branch", from("repo")),
+        .init("source", "Deploy on push", "auto deploy automatic deploys git", row: "source.autoDeploy", from("repo")),
+        .init("source", "Wait for checks", "wait for ci checks github actions tests", row: "source.waitForCI", from("repo")),
+        .init("source", "Root directory", "monorepo folder path subdirectory", row: "source.rootDir", from("repo")),
+        .init("source", "Watch paths", "monorepo ignore glob patterns trigger", row: "source.watchPaths", from("repo")),
+        .init("source", "Builder", "dockerfile railpack nixpacks buildpack static site", row: "build.builder", from("repo")),
+        .init("source", "Dockerfile path", "docker build file", row: "build.builder", from("repo")),
+        .init("source", "Build command", "npm run build compile", row: "build.builder", from("repo")),
+        .init("source", "Directory to serve", "static site public dist spa single page app index static directory", row: "build.builder", from("repo")),
+        .init("source", "Runtime", "bun node python deno go php version", row: "source.runtimeVersion", from("code")),
+        .init("source", "Runs", "on request schedule worker mode", row: "source.mode", from("code")),
+        .init("source", "Update automatically", "auto update newest image maintenance window patch", row: "source.autoUpdate", from("image")),
+        .init("database", "Update automatically", "auto update newest image maintenance window patch", row: "source.autoUpdate", database),
         .init("networking", "Domains", "public network custom domain address url hostname https tls ssl certificate dns protect team only rate limit cloudflare proxy expose publish", app),
-        .init("networking", "Port", "listen http target port expose", app),
+        .init("networking", "Port", "listen http target port expose", row: "networking.port", app),
         .init("networking", "TCP proxy", "public port external connect from outside expose", app),
-        .init("networking", "Public access", "tcp proxy public port external connect from outside internet tls expose publish", database),
-        .init("networking", "Private address", "private network internal hostname private dns", running),
-        .init("deploy", "Start command", "run cmd entrypoint", { started($0) || database($0) }),
-        .init("deploy", "Pre-deploy command", "migrate migrations release before deploy", started),
-        .init("deploy", "Health check", "healthcheck ready liveness probe zero downtime timeout path", { app($0) && !$0.cron }),
-        .init("deploy", "Cron schedule", "cron job periodic timer every hour", app),
-        .init("deploy", "Restart policy", "crash always on failure retries", { (app($0) || database($0)) && lasting($0) }),
-        .init("deploy", "Working directory", "workdir cwd", started),
-        .init("deploy", "User", "uid gid run as group", started),
-        .init("deploy", "Shared memory", "shm chrome chromium playwright puppeteer", app),
-        .init("deploy", "Overlap", "zero downtime teardown", { app($0) && !$0.cron }),
-        .init("deploy", "Draining", "graceful shutdown sigterm teardown", { app($0) && !$0.cron }),
-        .init("scale", "Server", "move to another server node host machine", running),
-        .init("scale", "Scale to zero", "serverless sleep idle cold start concurrency instances", { $0.source == "code" && !$0.cron && !$0.worker }),
-        .init("scale", "Replicas", "scale instances horizontal scaling", { app($0) && lasting($0) }),
-        .init("scale", "Memory limit", "ram resource limits scale oom gb mb", running),
-        .init("scale", "CPU limit", "vcpu cores processor resource limits scale", running),
-        .init("storage", "Volume", "disk persistent storage data mount attach", running),
-        .init("database", "Connection", "credentials connection string url username user login host", { $0.kind == "database" }),
-        .init("database", "Password", "reset password rotate credentials", database),
-        .init("database", "Version", "upgrade major version", engine("postgres", "redis", "valkey", "mysql", "mariadb")),
-        .init("database", "Standby", "high availability ha replica failover takeover", { $0.kind == "database" && $0.template == "postgres" }),
-        .init("database", "Connection pooling", "pgbouncer pooler pool max connections", engine("postgres")),
-        .init("database", "Extensions", "pgvector vector postgis timescaledb pg_cron", engine("postgres")),
+        .init("networking", "Public access", "tcp proxy public port external connect from outside internet tls expose publish", row: "public", database),
+        .init("networking", "Private address", "private network internal hostname private dns", row: "private", running),
+        .init("deploy", "Start command", "run cmd entrypoint", row: "deploy.startCommand", { started($0) || database($0) }),
+        .init("deploy", "Pre-deploy command", "migrate migrations release before deploy", row: "deploy.preDeployCommand", started),
+        .init("deploy", "Health check", "healthcheck ready liveness probe zero downtime timeout path", row: "deploy.healthcheckPath", { app($0) && !$0.cron }),
+        .init("deploy", "Cron schedule", "cron job periodic timer every hour", row: "deploy.cronSchedule", app),
+        .init("deploy", "Restart policy", "crash always on failure retries", row: "deploy.restartPolicy", { (app($0) || database($0)) && lasting($0) }),
+        .init("deploy", "Working directory", "workdir cwd", row: "deploy.workingDir", started),
+        .init("deploy", "User", "uid gid run as group", row: "deploy.user", started),
+        .init("deploy", "Shared memory", "shm chrome chromium playwright puppeteer", row: "deploy.shmSizeMB", app),
+        .init("deploy", "Overlap", "zero downtime teardown", row: "deploy.overlapSeconds", { app($0) && !$0.cron }),
+        .init("deploy", "Draining", "graceful shutdown sigterm teardown", row: "deploy.drainSeconds", { app($0) && !$0.cron }),
+        .init("scale", "Server", "move to another server node host machine", row: "server", running),
+        .init("scale", "Scale to zero", "serverless sleep idle cold start concurrency instances", row: "deploy.scale", { $0.source == "code" && !$0.cron && !$0.worker }),
+        .init("scale", "Replicas", "scale instances horizontal scaling", row: "deploy.replicas", { app($0) && lasting($0) }),
+        .init("scale", "Memory limit", "ram resource limits scale oom gb mb", row: "deploy.resources.memoryMB", running),
+        .init("scale", "CPU limit", "vcpu cores processor resource limits scale", row: "deploy.resources.cpus", running),
+        .init("scale", "Volume", "disk persistent storage data mount attach", row: "volume", running),
+        .init("database", "Connection", "credentials connection string url username user login host", row: "connection", { $0.kind == "database" }),
+        .init("database", "Password", "reset password rotate credentials", row: "password", database),
+        .init("database", "Version", "upgrade major version", row: "version", engine("postgres", "redis", "valkey", "mysql", "mariadb")),
+        .init("database", "Standby", "high availability ha replica failover takeover", row: "standby", { $0.kind == "database" && $0.template == "postgres" }),
+        .init("database", "Connection pooling", "pgbouncer pooler pool max connections", row: "pooling", engine("postgres")),
+        .init("database", "Extensions", "pgvector vector postgis timescaledb pg_cron", row: "extensions", engine("postgres")),
         // The section has a place of its own, Backups.
         .init("backups", "Backup schedule", "automatic backups daily hourly", database),
         .init("backups", "Keep backups for", "retention days", database),

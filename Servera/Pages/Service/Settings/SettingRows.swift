@@ -8,6 +8,34 @@ extension EnvironmentValues {
     @Entry var settingColumn: CGFloat = 320
 }
 
+/// The row an address or Search leads to: it comes into view and is lit for a moment.
+private struct RowAnchor: ViewModifier {
+    let row: String
+    @Environment(ServiceSettings.self) private var settings
+    @State private var lit = false
+
+    func body(content: Content) -> some View {
+        let asked = settings.target == row
+        content
+            .background { Rectangle().fill(.surface2).opacity(lit ? 1 : 0) }
+            .id(row)
+            .task(id: asked) {
+                guard asked else { return }
+                // What unfolds with it, or comes from the server beside it, takes its place first.
+                try? await Task.sleep(for: .milliseconds(250))
+                withAnimation(.panel) { settings.scroll(row); lit = true }
+                try? await Task.sleep(for: .seconds(1.4))
+                withAnimation(.panel) { lit = false }
+                settings.shown()
+            }
+    }
+}
+
+extension View {
+    /// The name an address has for this row (?target=).
+    func anchored(_ row: String) -> some View { modifier(RowAnchor(row: row)) }
+}
+
 /// One setting: its name, and at its end its control, its value or its way on. With `stacks` the
 /// control is a field: in a column of its own, on a phone under the name.
 struct SettingRow<Lead: View, Control: View>: View {
@@ -453,6 +481,7 @@ struct TextSetting: View {
                      prompt: prompt, check: check, mono: mono, long: long, offers: offers, offersNote: offersNote, locked: locked, mark: mark, menu: menu) {
             try await settings.save(path, .text($0))
         }
+        .anchored(path)
     }
 }
 
@@ -476,6 +505,7 @@ struct NumberSetting: View {
                      steps: steps, offers: offers, offersNote: offersNote, keys: .number) { text in
             try await settings.save(path, .number(text.isEmpty ? nil : read(text)))
         }
+        .anchored(path)
     }
 }
 
@@ -527,6 +557,7 @@ struct SwitchSetting: View {
         SwitchControlRow(title: SettingRules.labels[path] ?? path, hint: hint, waiting: settings.waiting(path), isOn: settings[path].bool == true) {
             try await settings.save(path, .bool($0))
         }
+        .anchored(path)
     }
 }
 
@@ -597,6 +628,7 @@ struct SavedChoiceRow: View {
                 do { try await settings.save(path, .text(next)); problem = nil } catch { problem = error.localizedDescription }
             }
         }
+        .anchored(path)
     }
 }
 
@@ -643,14 +675,10 @@ struct Advanced<Content: View>: View {
 
     var body: some View {
         let above = rows.filter { shown.contains($0.id) }.map(\.id), folded = rows.filter { !shown.contains($0.id) }.map(\.id)
-        let open = open || settings.unfolds.map(folded.contains) == true
         ForEach(above, id: \.self) { content($0) }
         if !folded.isEmpty {
             Button {
-                withAnimation(.panel) {
-                    self.open = !open
-                    settings.unfolds = nil
-                }
+                withAnimation(.panel) { open.toggle() }
             } label: {
                 HStack(spacing: 16) {
                     Text("Advanced").type(.body, .medium).foregroundStyle(.fgMuted)
@@ -663,6 +691,7 @@ struct Advanced<Content: View>: View {
             }
             .buttonStyle(RowPressStyle())
             .accessibilityValue(open ? "Open" : "Closed")
+            .onChange(of: settings.target, initial: true) { _, target in if target.map(folded.contains) == true { open = true } }
         }
         if open { ForEach(folded, id: \.self) { content($0) } }
     }
@@ -769,8 +798,8 @@ struct FormInput: View {
     }
 
     private var read: some View {
-        let set = !text.isEmpty
-        return Text(set ? unit.map { "\(text) \($0)" } ?? text : prompt)
+        let set = !text.isEmpty, shown = set ? text : prompt
+        return Text(unit.flatMap { Double(shown) == nil ? nil : "\(shown) \($0)" } ?? shown)
             .type(mono && set ? .caption : .body, mono: mono && set).foregroundStyle(set ? .fg : .fgMuted).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)

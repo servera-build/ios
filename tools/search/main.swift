@@ -215,7 +215,11 @@ expect(at("audit"), "Activity Log · Settings > activity")
 expect(at("settings"), "Settings > settings")
 expect(at("servers"), "Servers > servers")
 expect(top("memory", inApi), ["Memory limit · api"])
-expect(first("memory", inApi).target, Place(project: store, service: api, servicePlace: .settings, section: "scale"))
+do {
+    var place = Place(project: store, service: api, servicePlace: .settings, section: "scale")
+    place.asked.requests = "deploy.resources.memoryMB"
+    expect(first("memory", inApi).target, place)
+}
 expect(top("dockerfile", inApi), ["Dockerfile path · api"])
 expect(top("domain", inApi, 2), ["Domains · api", "Domains · Settings"])
 expect(top("settings", inApi, 2), ["Settings · api", "Settings · storefront"])

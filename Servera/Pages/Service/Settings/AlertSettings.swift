@@ -113,20 +113,15 @@ struct AlertSettings: View {
                 Pane {
                     if !list.monitors.isEmpty, list.heard == false { nobodyHears }
                     ForEach(list.monitors) { row($0) }
-                    if list.monitors.isEmpty {
-                        EmptyRow("No alerts yet") {
-                            if settings.canEdit { Button("Add Alert") { edited = Edited(alert: nil) }.buttonStyle(.pill(.primary, .small)) }
-                        }
-                    } else if settings.canEdit {
-                        ActionRow("Add Alert", icon: .plus) { edited = Edited(alert: nil) }
-                    }
+                    if settings.canEdit { ActionRow("Add Alert", icon: .plus) { edited = Edited(alert: nil) } } else if list.monitors.isEmpty { EmptyRow("No alerts") }
                 }
             } else if let failure {
-                PageError(failure) { await load() }
+                Pane { SettingRow("Alerts", note: failure, tone: .danger) { WorkButton("Try Again", .secondary, .small) { await load() } } }
             } else {
                 SkeletonRows(1)
             }
         }
+        .anchored("alerts")
         .dialog(item: $edited) { edited in
             if let list {
                 AlertDialog(alert: edited.alert, list: list) { saved in
@@ -155,7 +150,7 @@ struct AlertSettings: View {
     /// An alert that reaches no one looks like one that has nothing to say. Who can change that does it from here.
     private var nobodyHears: some View {
         let admin = settings.session.isAdmin
-        return SettingRow("No one is told about these yet", value: admin ? "Add Channel" : settings.isAdmin ? "Add Webhook" : nil, action: admin ? { route.open(settings: .notifications) }
+        return SettingRow("These reach no one yet", value: admin ? "Add Channel" : settings.isAdmin ? "Add Webhook" : nil, action: admin ? { route.open(settings: .notifications) }
             : settings.isAdmin ? { route.go { $0.leaveService(); $0.projectPlace = .settings; $0.projectPane = .webhooks } } : nil)
     }
 
