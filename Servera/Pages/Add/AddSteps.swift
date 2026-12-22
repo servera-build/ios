@@ -4,7 +4,7 @@ import Foundation
 enum AddUse: Hashable, Sendable { case app, cron, function(AddRuntime) }
 
 /// What a schedule is asked for.
-enum AddJob: Hashable, Sendable { case repo(AddRepoRef), image(String), function(AddRuntime) }
+enum AddJob: Hashable, Sendable { case repo(AddRepoRef), image(String, command: String?), function(AddRuntime) }
 
 enum AddGitServer: Hashable, Sendable { case gitlab, gitea }
 
@@ -22,13 +22,14 @@ enum AddStep: Hashable, Sendable {
     case language(schedule: Bool)
     case starter(AddRuntime)
     case cron
+    case command(String)
     case when(AddJob)
     case compose, prompt
 
     /// It begins with writing: on a phone the keyboard comes with it.
     var isWritten: Bool {
         switch self {
-        case .token, .prompt: true
+        case .token, .command, .prompt: true
         default: false
         }
     }

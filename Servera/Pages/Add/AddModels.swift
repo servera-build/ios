@@ -115,6 +115,9 @@ struct AddNewService: Encodable, Sendable {
     var template: String?
     var version: String?
     var starter: String?
+    /// What it runs and when come with it: one that exists without its schedule would run all the time.
+    var startCommand: String?
+    var cronSchedule: String?
     var canvasX: Double?
     var canvasY: Double?
 }
