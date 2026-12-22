@@ -210,9 +210,15 @@ struct NeedsList: Decodable, Sendable, Equatable {
         let detail: String?
         let `where`: String?
         let since: Date?
+        /// What happened at one moment, when; `atAbout`: not known to the second.
+        var at: Date?
+        var atAbout: Bool?
         let projectId: UUID?
         let action: Action
         let snoozable: Bool
+
+        /// The sentence, and for one event its time: "14 tables disappeared from postgres at 14:02".
+        var says: String { at.map { "\(title) \(Format.at($0, about: atAbout == true))" } ?? title }
     }
     struct Fact: Decodable, Sendable, Identifiable, Equatable {
         let id: String
@@ -229,10 +235,15 @@ struct NeedsList: Decodable, Sendable, Equatable {
 
     /// What the bar says of it.
     var word: Word { Words.needs(state, count: count, broken: rows.contains { $0.rank == "broken" }) }
+
+    /// Tables that disappeared since the list before.
+    func lost(since before: NeedsList) -> [Need] {
+        rows.filter { need in need.id.hasPrefix("tables:") && !before.rows.contains { $0.id == need.id } }
+    }
 }
 
 extension NeedsList.Need {
-    private enum Keys: String, CodingKey { case id, rank, title, detail, `where`, since, projectId, action, snoozable }
+    private enum Keys: String, CodingKey { case id, rank, title, detail, `where`, since, at, atAbout, projectId, action, snoozable }
 
     /// A project it cannot read only leaves the row without one: a list of trouble is never lost for it.
     init(from decoder: Decoder) throws {
@@ -240,6 +251,7 @@ extension NeedsList.Need {
         self.init(id: try c.decode(String.self, forKey: .id), rank: try c.decode(String.self, forKey: .rank),
                   title: try c.decode(String.self, forKey: .title), detail: try c.decodeIfPresent(String.self, forKey: .detail),
                   where: try c.decodeIfPresent(String.self, forKey: .where), since: try c.decodeIfPresent(Date.self, forKey: .since),
+                  at: try? c.decodeIfPresent(Date.self, forKey: .at), atAbout: try? c.decodeIfPresent(Bool.self, forKey: .atAbout),
                   projectId: try? c.decodeIfPresent(UUID.self, forKey: .projectId), action: try c.decode(Action.self, forKey: .action),
                   snoozable: try c.decode(Bool.self, forKey: .snoozable))
     }
