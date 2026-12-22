@@ -345,7 +345,9 @@ private struct MacDropLayer: View {
                             Text(why).type(.subtitle).foregroundStyle(.danger).lineLimit(2).textSelection(.enabled)
                         }
                         Spacer(minLength: 16)
-                        if drop.made != nil { Button("See Why", action: show).buttonStyle(.pill(.primary, .tall)).keyboardShortcut(.defaultAction) }
+                        // Nothing was made, so there is nothing to look at.
+                        Button(drop.made == nil ? "Try Again" : "See Why") { if drop.made == nil { drop.again(on: run.stage) } else { show() } }
+                            .buttonStyle(.pill(.primary, .tall)).keyboardShortcut(.defaultAction)
                     }
                     .rise(0, after: 0.2)
                 case .waiting, .reading: EmptyView()
