@@ -29,7 +29,7 @@ struct DomainsPane: View {
                 if let old = d.previous {
                     let left = (d.todo ?? []).count { $0.state == "pending" }
                     HostRow(title: "Old Addresses", address: old.panel != d.panel ? old.panel : "*.\(old.base)",
-                               note: left == 0 ? nil : ("\(Format.plural(left, "thing still uses", "things still use")) them", .warning)) { asking = .old }
+                            note: left == 0 ? nil : ("\(Format.plural(left, "thing still uses", "things still use")) them", .warning)) { asking = .old }
                 }
                 CloudflareRow()
             }

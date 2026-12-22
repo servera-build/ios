@@ -58,6 +58,8 @@ struct SourcesPane: View {
                         ActionRow(session.isAdmin ? "Add Source" : "Add Registry", icon: .plus) { adding = true }
                     }
                 }
+            } else if session.user == nil {
+                UnknownPerson()
             } else {
                 SkeletonRows(3, marks: true)
             }
