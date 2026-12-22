@@ -112,14 +112,13 @@ struct ProjectSettingsScreen: View {
 
 /// The sections of the project's settings, in the dashboard's order.
 enum ProjSettingsSection: String, CaseIterable, Identifiable {
-    case general, variables, environments, previews, tokens, webhooks, danger
+    case general, environments, previews, tokens, webhooks, danger
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: "General"
-        case .variables: "Shared Variables"
         case .environments: "Environments"
         case .previews: "Previews"
         case .tokens: "Tokens"
@@ -131,7 +130,6 @@ enum ProjSettingsSection: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .general: "gearshape"
-        case .variables: "slider.horizontal.3"
         case .environments: "square.3.layers.3d"
         case .previews: "arrow.triangle.pull"
         case .tokens: "key"
@@ -177,7 +175,6 @@ struct ProjSettingsSectionView: View {
             LoadableView(state: model.detail, retry: { await model.load(context) }) { detail in
                 switch section {
                 case .general: ProjGeneralSection(context: context, detail: detail, reload: reload)
-                case .variables: ProjSharedVariablesSection(context: context, environments: detail.environments)
                 case .environments: ProjEnvironmentsSection(context: context, environments: detail.environments, reload: reload)
                 case .previews: ProjPreviewsSection(context: context, environments: detail.environments, reload: reload)
                 case .tokens: ProjTokensSection(context: context)
@@ -272,7 +269,6 @@ extension ProjSettingsSection {
     var dsIcon: DSIcons {
         switch self {
         case .general: .settings2
-        case .variables: .slidersHorizontal
         case .environments: .layers
         case .previews: .gitPullRequest
         case .tokens: .keyRound
@@ -313,7 +309,6 @@ extension ProjSettingsSectionView {
             LoadableView(state: model.detail, retry: { await model.load(context) }) { detail in
                 switch section {
                 case .general: ProjGeneralSection(context: context, detail: detail, reload: reload)
-                case .variables: ProjSharedVariablesSection(context: context, environments: detail.environments)
                 case .environments: ProjEnvironmentsSection(context: context, environments: detail.environments, reload: reload)
                 case .previews: ProjPreviewsSection(context: context, environments: detail.environments, reload: reload)
                 case .tokens: ProjTokensSection(context: context)

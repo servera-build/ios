@@ -286,7 +286,7 @@ final class ProjectUITests: XCTestCase {
 
         pill(app, "variables")
         sleep(2)
-        app.buttons["proj-variable-new"].tap()
+        app.buttons["variable-new"].tap()
         let key = app.descendants(matching: .any)["variable-key"].firstMatch
         XCTAssertTrue(key.waitForExistence(timeout: 5), "the new shared variable's sheet did not open")
         key.typeText("IOS_TEST")
@@ -296,6 +296,7 @@ final class ProjectUITests: XCTestCase {
         app.buttons["variable-add"].tap()
         sleep(2)
         shot(app, prefix + "71-variables")
+        app.buttons["More"].firstMatch.tap()
         app.buttons["Edit as Text"].tap()
         sleep(1)
         shot(app, prefix + "72-variables-text")

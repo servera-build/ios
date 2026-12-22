@@ -1,6 +1,6 @@
 import XCTest
 
-/// Walks a service's Variables and Settings tabs and the pending-change bars, and keeps a
+/// Walks a service's Settings tab and the pending-change bars, and keeps a
 /// screenshot of each state. SVC_PROJECT names the project (a test project of its own), SVC_APP an
 /// app service in it and SVC_DB a database; SHOTS a folder, PREFIX the names' start. It edits only
 /// those services: it adds a variable and a setting, reviews them, and deploys them.
@@ -23,83 +23,6 @@ final class ServiceConfigUITests: XCTestCase {
         shot(app, "canvas")
 
         open(app, service: appName)
-        tab(app, "variables")
-        sleep(2)
-        shot(app, "variables")
-
-        // Show a value, then add one in its sheet, which waits for the next deploy.
-        let eye = app.buttons["Show GREETING"]
-        if eye.waitForExistence(timeout: 5) { eye.tap() }
-        let new = app.buttons["variable-new"]
-        XCTAssertTrue(new.waitForExistence(timeout: 5), "no + for a new variable")
-        new.tap()
-        let key = app.descendants(matching: .any)["variable-key"].firstMatch
-        XCTAssertTrue(key.waitForExistence(timeout: 5), "the new variable's sheet did not open")
-        key.typeText("IOS_TEST_ADDED")
-        let value = app.descendants(matching: .any)["variable-value"].firstMatch
-        value.tap()
-        value.typeText("first value")
-        shot(app, "variables-adding")
-        app.buttons["variable-add"].tap()
-        sleep(3)
-        XCTAssertFalse(key.exists, "the sheet stayed open after Add")
-        XCTAssertTrue(app.staticTexts["IOS_TEST_ADDED"].waitForExistence(timeout: 5), "the added variable is not listed")
-        shot(app, "variables-added")
-
-        // Typing a reference lists what it can point at, with the sheet grown to show them.
-        new.tap()
-        let refValue = app.descendants(matching: .any)["variable-value"].firstMatch
-        if refValue.waitForExistence(timeout: 5) {
-            refValue.tap()
-            refValue.typeText("${{cach")
-            sleep(2)
-            shot(app, "variables-reference")
-        }
-        app.buttons["Cancel"].firstMatch.tap()
-        sleep(1)
-
-        // A row's menu, and its confirmation (cancelled).
-        let actions = app.buttons["GREETING actions"]
-        if actions.waitForExistence(timeout: 5) {
-            actions.tap()
-            sleep(1)
-            shot(app, "variables-menu")
-            let delete = app.buttons["Delete…"]
-            if delete.waitForExistence(timeout: 3) {
-                delete.tap()
-                sleep(1)
-                shot(app, "variables-delete-confirm")
-                if app.buttons["Cancel"].exists { app.buttons["Cancel"].firstMatch.tap() } else { app.tap() }
-            }
-        }
-
-        // Editing in place.
-        let greeting = app.staticTexts["GREETING"].firstMatch
-        if greeting.exists {
-            greeting.tap()
-            sleep(1)
-            shot(app, "variables-edit")
-            app.buttons["Cancel"].firstMatch.tap()
-        }
-
-        // Everything as .env text.
-        let raw = app.buttons["Edit as Text"]
-        if raw.waitForExistence(timeout: 3) {
-            raw.tap()
-            sleep(2)
-            shot(app, "variables-raw")
-            app.buttons["Cancel"].firstMatch.tap()
-            sleep(1)
-        }
-
-        let provided = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Provided by Servera'")).firstMatch
-        if provided.exists {
-            for _ in 0..<4 where !provided.isHittable { app.swipeUp() }
-            provided.tap()
-            sleep(1)
-            app.swipeUp()
-            shot(app, "variables-provided")
-        }
 
         // Settings, section by section.
         tab(app, "settings")

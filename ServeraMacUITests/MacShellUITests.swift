@@ -155,13 +155,13 @@ final class MacShellUITests: XCTestCase {
         XCTAssertTrue(deployments.waitForExistence(timeout: 10), "the palette did not open the service")
         // The palette fades out over the window first; clicks land once it is gone.
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "the palette stayed open")
-        for (tab, shows) in [("logs", "Message"), ("variables", "Edit as Text"), ("deployments", "View Logs")] {
+        for (tab, shows) in [("logs", "Message"), ("variables", "Add Variable"), ("deployments", "View Logs")] {
             app.buttons["tab-\(tab)"].click()
             XCTAssertTrue(text(shows).waitForExistence(timeout: 10), "\(tab) did not show its page")
         }
     }
 
-    /// In a service: {} starts a reference in the add row's value and lists what it can use; Esc
+    /// In a service: $ in a new variable's value lists what it can lead to; Esc
     /// closes the list. In Settings, / focuses the filter.
     @MainActor
     func testReferenceButtonAndSettingsFilter() throws {
@@ -176,14 +176,15 @@ final class MacShellUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tab-variables"].waitForExistence(timeout: 10), "the palette did not open the service")
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "the palette stayed open")
         app.buttons["tab-variables"].click()
-        let braces = app.buttons["reference-variable"]
-        XCTAssertTrue(braces.waitForExistence(timeout: 10), "the add row has no {} button")
-        braces.click()
-        let value = app.textFields["variable-value"].firstMatch
+        let add = app.buttons["variable-new"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "a new variable cannot be added")
+        add.click()
+        let value = element("variable-value")
         XCTAssertTrue(value.waitForExistence(timeout: 5), "no value field")
-        XCTAssertEqual(value.value as? String, "${{", "{} did not start a reference")
+        value.click()
+        value.typeText("$")
         let list = element("Variables to reference")
-        XCTAssertTrue(list.waitForExistence(timeout: 5), "{} did not list the variables to reference")
+        XCTAssertTrue(list.waitForExistence(timeout: 5), "$ did not list the variables to reference")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(list.waitForNonExistence(timeout: 5), "Esc did not close the list")
 

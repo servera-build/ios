@@ -254,21 +254,6 @@ struct ProjCreateService: Encodable, Sendable {
     var canvasY: Double?
 }
 
-/// A variable of the environment, shared with every service (GET /projects/{id}/shared-variables).
-struct ProjVariable: Decodable, Sendable, Identifiable, Hashable {
-    let id: UUID
-    let key: String
-    let value: String
-    let sealed: Bool?
-}
-
-/// PATCH /projects/{id}/shared-variables.
-struct ProjVariablesPatch: Encodable, Sendable {
-    var set: [String: String]?
-    var remove: [String]?
-    var seal: [String]?
-}
-
 /// An API token of the signed-in person (GET /tokens).
 struct ProjToken: Decodable, Sendable, Identifiable {
     let id: UUID
