@@ -36,12 +36,29 @@ struct BarTests {
         }
     }
 
-    @Test func onlyLongNamesGiveWay() {
-        #expect(PathRow.share(400, among: [36, 90, 95, 135]) == [36, 90, 95, 135])
-        #expect(PathRow.share(300, among: [36, 90, 200, 220]) == [36, 88, 88, 88])
-        #expect(PathRow.share(300, among: [36, 60, 200, 220]) == [36, 60, 102, 102])
-        #expect(PathRow.share(0, among: [36, 60]) == [0, 0])
-        #expect(PathRow.share(.infinity, among: [36, 60]) == [36, 60])
+    /// The project's name gives way first and keeps enough to be known by, then the environment's, and what is open last.
+    @Test func oneNameAfterTheOtherGivesWay() {
+        let mark = PathRow.Part(wants: 36), project = PathRow.Part(wants: 200, turn: .first, keeps: 80)
+        let staging = PathRow.Part(wants: 120, turn: .next, keeps: 80), service = PathRow.Part(wants: 220, turn: .last)
+        let share = { PathRow.share($0, among: [mark, project, staging, service]) }
+        #expect(share(576) == [36, 200, 120, 220] && share(.infinity) == share(576))
+        #expect(share(500) == [36, 124, 120, 220])
+        #expect(share(440) == [36, 80, 104, 220])
+        #expect(share(300) == [36, 80, 80, 104])
+        #expect(share(0) == [36, 80, 80, 0])
+    }
+
+    /// Of a pull request only the title gives way, before the names around it.
+    @Test func aPullRequestKeepsItsNumber() {
+        let parts = [PathRow.Part(wants: 200, turn: .next, keeps: 80), .init(wants: 260, turn: .first, keeps: PathRow.number), .init(wants: 90, turn: .last)]
+        #expect(PathRow.share(500, among: parts) == [200, 210, 90])
+        #expect(PathRow.share(400, among: parts) == [174, 136, 90])
+        let number = [PathRow.Part(wants: 200, turn: .next, keeps: 80), .init(wants: 70, turn: .first, keeps: .infinity)]
+        #expect(PathRow.share(180, among: number) == [110, 70])
+    }
+
+    @Test func aShortNameLeavesNoGap() {
+        #expect(PathRow.known("api", most: 112) < 24 && PathRow.known("commerce-platform-europe", most: 112) == 112)
     }
 
     @Test func aDatabaseVolumeHasOnePlace() {

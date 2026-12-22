@@ -69,6 +69,8 @@ struct InstallationFrame: View {
             .environment(\.isTight, wide && width > 0 && width < Size.roomy)
             #if os(macOS)
             .environment(\.barWidth, BarRoom.step(width))
+            #else
+            .environment(\.isBrief, width > 0 && width < 1280)
             #endif
             .environment(\.foot, wide ? 0 : 52)
             .environment(\.isAway, model.away)

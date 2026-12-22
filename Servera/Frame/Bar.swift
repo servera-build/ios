@@ -20,9 +20,11 @@ struct BarPath: View {
     var body: some View {
         #if os(macOS)
         let room = BarRoom.path(in: barWidth, words: Places(place, route: route, session: session, model: model)?.words.map(\.label) ?? [], saysMore: model.needsUnanswered)
-        // Three names in less than this would each be a letter or two.
-        let short = tight || room < 340 && place.distance == 2 && place.project.map { model.open($0).environments.count > 1 } == true
-        AtMost(width: room) { names(short: short) }.environment(\.isTight, short)
+        // Three names in less than this would each be a few letters; then the environment stands under the last one, and
+        // in still less an arrow stands for the project.
+        let several = place.project.map { model.open($0).environments.count > 1 } == true
+        let short = tight || room < 330 && place.distance == 2 && several
+        AtMost(width: room) { names(short: short) }.environment(\.isTight, short).environment(\.isBrief, short || room < 480)
         #else
         names(short: tight)
         #endif
@@ -33,24 +35,13 @@ struct BarPath: View {
             // In a small window the arrow stands for the names that have no room, as on a phone.
             if place.question != nil || tight && place.page == nil && place.distance == 2 { backButton } else if wide { markButton } else if place.fartherOnPhone != nil { backButton } else { mark }
             if place.page != nil {
-                if place.page == .newProject { WorkspaceMenu() }
+                if place.page == .newProject { WorkspaceMenu().givesWay(.last) }
             } else if !wide, let title {
-                PathLabel(title)
+                PathLabel(title).givesWay(.last)
             } else if let id = place.project {
-                let project = model.open(id)
-                if place.distance == 2 {
-                    if wide, !tight {
-                        Button { route.farther() } label: { PathLabel(name(of: project), leads: true) }.buttonStyle(QuietRound())
-                        if project.environments.count > 1 { PathStep(); EnvironmentMenu(project: project) }
-                        PathStep()
-                    }
-                    ServiceMenu(project: project, place: place)
-                } else {
-                    ProjectMenu(project: project, name: name(of: project))
-                    if project.environments.count > 1 { PathStep(); EnvironmentMenu(project: project) }
-                }
+                PathNames(project: model.open(id), name: name(of: model.open(id)), place: place)
             } else {
-                WorkspaceMenu()
+                WorkspaceMenu().givesWay(.last)
             }
         }
         .lineLimit(1)
@@ -93,6 +84,43 @@ struct BarPath: View {
     }
 }
 
+/// The names inside a project, as the room there is lets them stand. Where they have too little, the title of a pull
+/// request gives way first, then the project, then the environment, and what is open last.
+private struct PathNames: View {
+    let project: ProjectModel
+    let name: String
+    let place: Place
+    @Environment(Route.self) private var route
+    @Environment(\.isWide) private var wide
+    @Environment(\.isTight) private var tight
+    @Environment(\.isBrief) private var brief
+
+    var body: some View {
+        let several = project.environments.count > 1, preview = project.environment?.preview != nil
+        if place.distance == 2 {
+            if wide, !tight {
+                Button { route.farther() } label: { PathLabel(name, leads: true) }.buttonStyle(QuietRound())
+                    .givesWay(preview ? .next : .first, keeps: PathRow.known(name, most: 80))
+                if several, !brief {
+                    PathStep()
+                    EnvironmentMenu(project: project, leads: true).givesWay(preview ? .first : .next, keeps: preview ? PathRow.number : 80)
+                }
+                PathStep()
+            }
+            ServiceMenu(project: project, place: place).givesWay(.last)
+        } else {
+            ProjectMenu(project: project, name: name)
+                .givesWay(!wide || !several ? .last : preview ? .next : .first, keeps: wide && several ? PathRow.known(name, most: 112) : 0)
+            // On a phone it stands under the project's name, and in its menu.
+            if several, wide {
+                PathStep()
+                // Only its number: that is whole.
+                EnvironmentMenu(project: project).givesWay(preview ? .first : .last, keeps: !preview ? 0 : brief ? .infinity : PathRow.number)
+            }
+        }
+    }
+}
+
 /// A name in the path. One that `leads` back is quiet; one with a menu says so.
 struct PathLabel: View {
     let text: String
@@ -103,11 +131,14 @@ struct PathLabel: View {
     var image: AnyView?
     /// In small words under the name: the environment, where the path has no room for it.
     var under: String?
+    /// The widest its words are, however much room there is.
+    var most = CGFloat.infinity
     @Environment(\.isTight) private var tight
     @Environment(\.isWide) private var wide
 
-    init(_ text: String, leads: Bool = false, menu: Bool = false, news: Bool = false, image: AnyView? = nil, under: String? = nil) {
+    init(_ text: String, leads: Bool = false, menu: Bool = false, news: Bool = false, image: AnyView? = nil, under: String? = nil, most: CGFloat = .infinity) {
         self.under = under
+        self.most = most
         self.text = text
         self.leads = leads
         self.menu = menu
@@ -116,7 +147,7 @@ struct PathLabel: View {
     }
 
     var body: some View {
-        AtMost(width: 220) {
+        Group {
             // With little room the arrow goes before the name does, and on a phone the picture after it.
             if menu, tight || !wide {
                 ViewThatFits(in: .horizontal) {
@@ -133,7 +164,7 @@ struct PathLabel: View {
         HStack(spacing: 6) {
             if pictured { image }
             VStack(alignment: .leading, spacing: 0) {
-                Text(text).type(.lead, leads ? .regular : .semibold).truncationMode(.middle)
+                AtMost(width: most) { Text(text).type(.lead, leads ? .regular : .semibold).truncationMode(.tail) }
                 if let under { Text(under).type(.micro).foregroundStyle(.fgMuted) }
             }
             .lineLimit(1)
@@ -164,24 +195,44 @@ private struct AtMost: Layout {
     }
 }
 
-/// The names of the path beside each other. Where they have less room than they want, the long ones give
-/// way and the short ones stay whole.
+/// The names of the path beside each other. Where they have less room than they want, one after the other gives way,
+/// each as far as it may; what is no name keeps its width.
 struct PathRow: Layout {
-    private static let gap: CGFloat = 2
+    enum Turn: Int, Comparable {
+        case first, next, last, never
+        static func < (a: Turn, b: Turn) -> Bool { a.rawValue < b.rawValue }
+    }
 
-    static func share(_ room: CGFloat, among wanted: [CGFloat]) -> [CGFloat] {
-        var left = room, open = wanted.count, most = CGFloat.infinity
-        for width in wanted.sorted() {
-            if width * CGFloat(open) > left { most = max(0, left / CGFloat(open)); break }
-            left -= width
-            open -= 1
+    struct Part: Equatable {
+        var wants: CGFloat
+        var turn = Turn.never
+        var keeps: CGFloat = 0
+    }
+
+    struct Way: LayoutValueKey { static let defaultValue = (turn: Turn.never, keeps: CGFloat.zero) }
+
+    private static let gap: CGFloat = 2
+    /// The number of a pull request with its mark and its arrow, and the first of its title.
+    static let number: CGFloat = 136
+
+    /// What a name keeps to be known by: never more than it fills, which would leave a gap after a short one.
+    static func known(_ name: String, most: CGFloat) -> CGFloat { min(most, CGFloat(name.count) * 0.4 * TypeStep.lead.points) }
+
+    static func share(_ room: CGFloat, among parts: [Part]) -> [CGFloat] {
+        var widths = parts.map(\.wants), over = widths.reduce(0, +) - room
+        for turn in [Turn.first, .next, .last] {
+            for i in parts.indices where parts[i].turn == turn && over > 0 {
+                let given = min(over, max(0, widths[i] - parts[i].keeps))
+                widths[i] -= given
+                over -= given
+            }
         }
-        return wanted.map { min($0, most) }
+        return widths
     }
 
     private func widths(_ proposal: ProposedViewSize, _ subviews: Subviews) -> [CGFloat] {
         let room = (proposal.width ?? .infinity) - Self.gap * CGFloat(max(0, subviews.count - 1))
-        return Self.share(room, among: subviews.map { $0.sizeThatFits(.unspecified).width })
+        return Self.share(room, among: subviews.map { Part(wants: $0.sizeThatFits(.unspecified).width, turn: $0[Way.self].turn, keeps: $0[Way.self].keeps) })
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -197,6 +248,10 @@ struct PathRow: Layout {
             x += width + Self.gap
         }
     }
+}
+
+private extension View {
+    func givesWay(_ turn: PathRow.Turn, keeps: CGFloat = 0) -> some View { layoutValue(key: PathRow.Way.self, value: (turn, keeps)) }
 }
 
 /// The path, the places and the actions on one line that is never wider than its room: the places stand
@@ -239,12 +294,12 @@ struct BarLayout: Layout {
 /// the path takes only what the others leave, worked out before anything is laid out.
 enum BarRoom {
     /// The widths at which the bar is made anew. Between them it keeps what fits the narrower one.
-    static let steps: [CGFloat] = [800, 950, Size.roomy, 1300, 1500]
+    static let steps: [CGFloat] = [800, 870, 950, 1024, Size.roomy, 1190, 1280, 1360, 1440, 1600]
 
     static func step(_ width: CGFloat) -> CGFloat { steps.last { $0 <= width } ?? steps[0] }
 
     static func path(in width: CGFloat, words: [String], saysMore: Bool = false) -> CGFloat {
-        let tight = width < Size.roomy, air = PlaceWords.air(words.count, tight: tight)
+        let tight = width < Size.roomy, air = PlaceWords.air(words.count, in: width)
         let font = NSFont.systemFont(ofSize: TypeStep.body.points, weight: .medium)
         let places = words.reduce(0) { $0 + ceil(($1 as NSString).size(withAttributes: [.font: font]).width) + 2 * air }
         // The window's own buttons, the actions with the longest the state may say, and what the toolbar keeps between them.
@@ -256,6 +311,8 @@ enum BarRoom {
 extension EnvironmentValues {
     /// A laptop's page in a small window: the bar says less, so that all of it stays there.
     @Entry var isTight = false
+    /// The path has no room for the environment beside the names of a project and a service, nor for a pull request's title.
+    @Entry var isBrief = false
     #if os(macOS)
     /// The least the window's bar is wide until it is measured again.
     @Entry var barWidth = BarRoom.steps[0]
@@ -284,7 +341,11 @@ struct PlaceWords: View {
     var floats = false
     let choose: (String) -> Void
     @Namespace private var space
+    #if os(macOS)
+    @Environment(\.barWidth) private var barWidth
+    #else
     @Environment(\.isTight) private var tight
+    #endif
     /// There are more words past an end of the row.
     @State private var more = (before: false, after: false)
 
@@ -302,7 +363,7 @@ struct PlaceWords: View {
     @ViewBuilder
     private var rows: some View {
         #if os(macOS)
-        row(air: Self.air(words.count, tight: tight))
+        row(air: Self.air(words.count, in: barWidth))
         #else
         ViewThatFits(in: .horizontal) {
             row(air: floats ? 10 : tight ? 8 : 12)
@@ -313,7 +374,9 @@ struct PlaceWords: View {
         #endif
     }
 
-    static func air(_ words: Int, tight: Bool) -> CGFloat { !tight ? 12 : words > 5 ? 5 : 8 }
+    #if os(macOS)
+    static func air(_ words: Int, in width: CGFloat) -> CGFloat { width >= 1280 ? 12 : words > 5 && width < Size.roomy || width < 950 ? 5 : 8 }
+    #endif
 
     private var scrolling: some View {
         ScrollViewReader { reader in

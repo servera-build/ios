@@ -52,9 +52,14 @@ hand. It has no ground of its own; what scrolls under it fades out.
   they scroll and fade at the edge, and the place in view is always there.
 - Where a window is narrower than `Size.roomy`, an arrow stands for the names above the open one and the
   state is a dot with its count. An environment that is not the usual one then stands under the
-  service's name.
+  service's name, as it does wherever the path has no room for it (`isBrief`); a pull request is then its
+  number. On a phone a project's name has it under it too, and its menu holds the environments.
+- **The names win over the places.** These stand in the middle as long as the names before them are whole, and
+  move aside where they are not. Where there is still too little, one name after the other gives way, at its
+  end (`PathRow`): the title of a pull request, never its number, then the project's name, which keeps enough to
+  be known by, then the environment's, and what is open last.
 - What is short of room gives it up in this order: a menu's arrow, on a phone the picture before a
-  name, a name's middle, the places. Search, **+**, the state and the person always stay. A viewer has no **+**.
+  name, the names, the places. Search, **+**, the state and the person always stay. A viewer has no **+**.
 - Where Servera itself does not answer, the state says so in words at every width, "Cannot check"; where it
   is tight Search and **+** make room for them and for the name of what is open. What is on the page stops claiming anything (`isAway`): dots are grey
   and still, clocks stand (`Ticking`), a card has no coloured edge, and a service says when Servera last

@@ -89,23 +89,25 @@ func chosen(_ on: Bool, _ choose: @escaping () -> Void) -> Binding<Bool> {
     Binding(get: { on }, set: { _ in if !on { choose() } })
 }
 
-/// The project in view, with the others of its workspace in the order they stand on Projects.
+/// The project in view, with the others of its workspace in the order they stand on Projects. On a phone there is room for
+/// one name: its menu holds the environments too.
 struct ProjectMenu: View {
     let project: ProjectModel
     let name: String
     @Environment(InstallationModel.self) private var model
     @Environment(Session.self) private var session
     @Environment(Route.self) private var route
+    @State private var asked: EnvironmentAsked?
     @Environment(\.isWide) private var wide
     @Environment(\.isTight) private var tight
-    private var roomy: Bool { wide && !tight }
 
     var body: some View {
-        let this = model.project(project.id)
+        let this = model.project(project.id), several = project.environments.count > 1, both = several && !wide
         // Beside an environment, both names give up their arrow where there is little room.
-        PathMenu(label: PathLabel(name, menu: roomy || project.environments.count < 2, image: (this?.logo).flatMap { $0.isEmpty ? nil : $0 }.map {
+        PathMenu(label: PathLabel(name, menu: !several || !tight, image: (this?.logo).flatMap { $0.isEmpty ? nil : $0 }.map {
             AnyView(ProjectLogo(address: $0, installation: model.installation, size: 20))
-        }), hint: "Project") {
+        }, under: both && project.environment?.id != project.opening?.id ? project.environment?.short : nil), hint: "Project") {
+            if both { EnvironmentChoice(project: project) }
             Section {
                 ForEach((model.projects(in: this?.workspaceId) ?? []).byUse) { other in
                     Toggle(isOn: chosen(other.id == project.id) { route.open(project: other.id, at: route.place.projectPlace) }) {
@@ -116,42 +118,76 @@ struct ProjectMenu: View {
                     }
                 }
             }
+            if both { Section { EnvironmentActions(project: project, asked: $asked) } }
             if session.workspaces.first(where: { $0.id == this?.workspaceId })?.role != "viewer" {
                 Section { Button("New Project") { route.show(.newProject) } }
             }
         }
+        .modifier(EnvironmentDialogs(project: project, asked: $asked))
     }
 }
 
 /// The environment in view: only where there is more than one is there anything to say.
 struct EnvironmentMenu: View {
     let project: ProjectModel
-    @Environment(Route.self) private var route
-    @Environment(Session.self) private var session
-    @State private var adding = false
-    @State private var syncing = false
-    @Environment(\.isWide) private var wide
+    /// Something in it is open, whose name comes after it.
+    var leads = false
+    @State private var asked: EnvironmentAsked?
     @Environment(\.isTight) private var tight
+    @Environment(\.isBrief) private var brief
 
     var body: some View {
-        let roomy = wide && !tight
-        let own = project.environments.filter { $0.preview == nil }, previews = project.environments.filter { $0.preview != nil }
-        PathMenu(label: PathLabel((roomy ? project.environment?.label : project.environment?.short) ?? "", menu: roomy), hint: "Environment") {
-            Section { ForEach(own) { row($0) } }
-            if !previews.isEmpty { Section("Pull Requests") { ForEach(previews) { row($0) } } }
-            Section {
-                if let url = (project.environment?.preview?.url).flatMap(URL.init(string:)) { Link("Open Pull Request", destination: url) }
-                if session.deploys(in: project) { Button("Sync \(project.environment.map { $0.preview == nil ? $0.name : "This Environment" } ?? "") From…") { syncing = true } }
-                if session.administers(project) { Button("New Environment…") { adding = true } }
-            }
+        let here = project.environment
+        PathMenu(label: PathLabel((brief ? here?.short : here?.label) ?? "", leads: leads, menu: !tight,
+                                  image: here?.preview == nil ? nil : AnyView(Icon(.gitPullRequest, size: 16).foregroundStyle(.fgMuted)), most: 224), hint: "Environment") {
+            EnvironmentChoice(project: project)
+            Section { EnvironmentActions(project: project, asked: $asked) }
         }
-        .dialog(isPresented: $adding) { NewEnvironmentDialog(project: project) }
-        .dialog(isPresented: $syncing, size: .large) { SyncDialog(project: project) }
+        .modifier(EnvironmentDialogs(project: project, asked: $asked))
+    }
+}
+
+/// The environments of a project, and its pull requests.
+private struct EnvironmentChoice: View {
+    let project: ProjectModel
+    @Environment(Route.self) private var route
+
+    var body: some View {
+        let own = project.environments.filter { $0.preview == nil }, previews = project.environments.filter { $0.preview != nil }
+        Section { ForEach(own) { row($0) } }
+        if !previews.isEmpty { Section("Pull Requests") { ForEach(previews) { row($0) } } }
     }
 
     private func row(_ environment: ProjEnvironment) -> some View {
         Toggle(environment.label, isOn: chosen(environment.id == project.environmentID) { route.go { $0.environment = environment.id } })
     }
+}
+
+private enum EnvironmentAsked { case new, sync }
+
+private struct EnvironmentActions: View {
+    let project: ProjectModel
+    @Binding var asked: EnvironmentAsked?
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        if let url = (project.environment?.preview?.url).flatMap(URL.init(string:)) { Link("Open Pull Request", destination: url) }
+        if session.deploys(in: project) { Button("Sync \(project.environment.map { $0.preview == nil ? $0.name : "This Environment" } ?? "") From…") { asked = .sync } }
+        if session.administers(project) { Button("New Environment…") { asked = .new } }
+    }
+}
+
+private struct EnvironmentDialogs: ViewModifier {
+    let project: ProjectModel
+    @Binding var asked: EnvironmentAsked?
+
+    func body(content: Content) -> some View {
+        content
+            .dialog(isPresented: when(.new)) { NewEnvironmentDialog(project: project) }
+            .dialog(isPresented: when(.sync), size: .large) { SyncDialog(project: project) }
+    }
+
+    private func when(_ what: EnvironmentAsked) -> Binding<Bool> { Binding(get: { asked == what }, set: { asked = $0 ? what : nil }) }
 }
 
 /// The service or volume in view, with the project's other services.
@@ -162,10 +198,11 @@ struct ServiceMenu: View {
     @Environment(InstallationModel.self) private var model
     @Environment(\.isWide) private var wide
     @Environment(\.isTight) private var tight
+    @Environment(\.isBrief) private var brief
 
     /// Where the path has no room for the environment, one that is not the usual one stands under the name.
     private var under: String? {
-        guard !wide || tight, let here = project.environment, here.id != project.opening?.id else { return nil }
+        guard !wide || tight || brief, let here = project.environment, here.id != project.opening?.id else { return nil }
         return here.short
     }
 
