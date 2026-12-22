@@ -66,8 +66,7 @@ private struct MacStatusSection: View {
         // This Mac's own server answers only while it runs.
         let off = installation.local != nil && !home.running
         let word = off ? Word(home.stateLine, .neutral) : notifier.word(installation.id)
-        let silence = off ? nil : notifier.silent[installation.id]
-        let known = !off && silence == nil
+        let known = !off && notifier.silent[installation.id] == nil
         let rows = known ? troubles : [], moving = known ? deploying : []
         VStack(alignment: .leading, spacing: 0) {
             MacMenuButton(id: "\(installation.id)") { open(Place(), !rows.isEmpty) } label: {
@@ -78,8 +77,8 @@ private struct MacStatusSection: View {
                         Spacer(minLength: 8)
                         if named { Text(installation.title).type(.caption).foregroundStyle(.fgSubtle).lineLimit(1).truncationMode(.middle) }
                     }
-                    if let silence {
-                        Text(silence == .signedOut ? "Open Servera to sign in again" : "Servera does not answer").type(.caption).foregroundStyle(.fgMuted)
+                    if let why = off ? nil : why {
+                        Text(why).type(.caption).foregroundStyle(.fgMuted)
                             .padding(.leading, 18)
                     }
                 }
@@ -101,6 +100,15 @@ private struct MacStatusSection: View {
             }
         }
         .padding(6)
+    }
+
+    /// Why it cannot be told, in the words of the widget.
+    private var why: String? {
+        switch notifier.silent[installation.id] {
+        case .noAnswer: "Servera does not answer"
+        case .signedOut: "Open Servera to sign in again"
+        case nil: notifier.needs[installation.id]?.state == "unknown" ? "The last check is too old" : nil
+        }
     }
 
     private var troubles: [NeedsList.Need] {
