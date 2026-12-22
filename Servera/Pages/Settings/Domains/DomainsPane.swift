@@ -113,7 +113,7 @@ struct DomainsPane: View {
 }
 
 /// One address: at the end of its row, or under its name where there is no room for both.
-private struct AddressRow: View {
+struct AddressRow: View {
     let title: String
     let address: String
     var note: (text: String, tone: Tone)?

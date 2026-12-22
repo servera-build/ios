@@ -123,17 +123,13 @@ private struct CloudflareDialog: View {
                 if !domains.isEmpty {
                     DialogList { VStack(spacing: 0) {
                         ForEach(shown) { d in
-                            if d.id != shown.first?.id { Hairline() }
                             Row(d.hostname, note: note(d), tone: d.live ? nil : .warning, value: wide ? place(d) : nil) {
                                 dismiss()
                                 route.go { $0.leaveProject(); $0.home = .projects; $0.project = d.projectId; $0.environment = d.environmentId
                                     $0.projectPlace = .services; $0.service = d.serviceId; $0.servicePlace = .settings }
                             }
                         }
-                        if shown.count < domains.count {
-                            Hairline()
-                            ActionRow("Show \(domains.count - shown.count) More") { withAnimation(.panel) { all = true } }
-                        }
+                        if shown.count < domains.count { ActionRow("Show \(domains.count - shown.count) More") { withAnimation(.panel) { all = true } } }
                     } }
                     .padding(.horizontal, -20)
                 }
@@ -150,7 +146,10 @@ private struct CloudflareDialog: View {
             }
         } footer: {
             Button("Disconnect…") { step = .disconnect }.dialogButton()
-            Button("Replace Token…") { step = .connect }.dialogButton()
+            // A token that Cloudflare does not take is what there is to do here.
+            if found.error == nil { Button("Replace Token…") { step = .connect }.dialogButton() } else {
+                Button("Replace Token…") { step = .connect }.modifier(MainDialogButton())
+            }
         }
     }
 

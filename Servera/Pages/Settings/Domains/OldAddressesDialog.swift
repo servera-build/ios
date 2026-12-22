@@ -56,7 +56,7 @@ struct OldAddressesDialog: View {
             DialogList {
                 VStack(spacing: 0) {
                     ForEach(todo) { t in
-                        if t.id != todo.first?.id { Hairline() }
+                        if t.id != todo.first?.id { Hairline().padding(.horizontal, 20) }
                         TodoLine(todo: t)
                     }
                 }
@@ -78,7 +78,7 @@ struct OldAddressesDialog: View {
                 RedLine(failure)
             }
         } footer: {
-            Button("Cancel") { (step, proof, typed, failure) = (.list, OwnerProof(), "", nil) }.dialogButton()
+            Button("Back") { (step, proof, typed, failure) = (.list, OwnerProof(), "", nil) }.dialogButton()
             WorkButton(action, danger ? .danger : .primary) { await run(path, name) }
                 .disabled(proof.password.isEmpty || (danger && typed.trimmingCharacters(in: .whitespaces) != name))
         }

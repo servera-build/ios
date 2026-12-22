@@ -163,11 +163,12 @@ private struct RecordsStep: View {
     @Environment(\.dismiss) private var dismiss
 
     private var names: [InstallationDomains.NewName] { domains.newNames }
+    private var recorded: Bool { names.contains { !$0.records.isEmpty } }
     private var one: Bool { names.reduce(0) { $0 + $1.records.count } == 1 }
 
     var body: some View {
         DialogFrame(domains.tunnel ? "Setting up the new names" : one ? "Make this DNS record" : "Make these DNS records", text: text) {
-            if wide, names.contains(where: { !$0.records.isEmpty }) { table } else { list }
+            if wide { table } else { list }
         } footer: {
             CancelMove(changed: changed)
             Button("Close") { dismiss() }.dialogButton()
@@ -184,9 +185,9 @@ private struct RecordsStep: View {
     /// The words of the form they go into, over their columns.
     private var table: some View {
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 0) {
-            GridRow { Text("Type"); Text("Name"); Text("Value"); Text("") }.type(.caption).foregroundStyle(.fgSubtle).padding(.bottom, 4)
+            if recorded { GridRow { Text("Type"); Text("Name"); Text("Value"); Text("") }.type(.caption).foregroundStyle(.fgSubtle).padding(.bottom, 8) }
             ForEach(names) { name in
-                Hairline().gridCellUnsizedAxes(.horizontal)
+                if recorded || name.id != names.first?.id { Hairline().gridCellUnsizedAxes(.horizontal).padding(.bottom, 6) }
                 ForEach(Array(name.records.enumerated()), id: \.offset) { i, record in
                     GridRow {
                         Text(record.type).type(.body).foregroundStyle(.fgMuted)
@@ -194,15 +195,25 @@ private struct RecordsStep: View {
                         CopiedValue(record.value)
                         if i == 0 { StandingWord(standing: name.standing).fixedSize() } else { Text("") }
                     }
-                    .padding(.vertical, 6)
                 }
                 if name.records.isEmpty {
-                    HStack { Text(name.name).type(.body, .medium); Spacer(); StandingWord(standing: name.standing) }.padding(.vertical, 14)
+                    HStack(spacing: 16) {
+                        Text(name.name).type(.body, .medium).foregroundStyle(.fg).frame(maxWidth: .infinity, alignment: .leading)
+                        StandingWord(standing: name.standing).fixedSize()
+                    }
+                    .frame(minHeight: 32)
                 }
                 if let fix = name.standing.fix {
-                    Text(fix).type(.caption).foregroundStyle(.warning).fixedSize(horizontal: false, vertical: true)
-                        .gridCellUnsizedAxes(.horizontal).padding(.bottom, 12)
+                    let line = Text(fix).type(.caption).foregroundStyle(.warning).fixedSize(horizontal: false, vertical: true)
+                    if name.records.isEmpty { line } else {
+                        // Under the name it is about.
+                        GridRow {
+                            Text("")
+                            line.gridCellColumns(3).gridCellUnsizedAxes(.horizontal)
+                        }
+                    }
                 }
+                Color.clear.frame(height: 6).gridCellUnsizedAxes(.horizontal)
             }
         }
     }
@@ -326,7 +337,7 @@ private struct MoveStep: View {
                 ? "\(Format.plural(m.renames, "service address changes", "service addresses change")) to \(m.renames == 1 ? "a name" : "names") under \\*.\(m.base)."
                 : "New services get their addresses under \\*.\(m.base).")
         }
-        out.append("The old addresses keep answering until you retire them. Until then you can move back.")
+        out.append("The old addresses keep answering until you retire them, and you can move back.")
         return out
     }
 
