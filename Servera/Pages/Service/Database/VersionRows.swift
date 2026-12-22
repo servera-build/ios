@@ -294,6 +294,8 @@ private struct RebuildAsk: View {
     @State private var own = false
     @State private var image = ""
     @State private var keep = false
+    /// Its button was pressed without the image it needs.
+    @State private var missing = false
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isWide) private var wide
@@ -317,8 +319,9 @@ private struct RebuildAsk: View {
                             }
                         }
                         if custom {
-                            FormField("Image", hint: "Built on the official PostgreSQL image, with every extension this database uses.") {
-                                Field("Image", text: $image, prompt: "ghcr.io/acme/postgres:18", mono: true, focusesFirst: true)
+                            FormField("Image", hint: "Built on the official PostgreSQL image, with every extension this database uses.", error: missing ? "Enter an image" : nil) {
+                                Field("Image", text: $image, prompt: "ghcr.io/acme/postgres:18", mono: true, wrong: missing, focusesFirst: true)
+                                    .onChange(of: image) { missing = false }
                             }
                         }
                     }
@@ -339,12 +342,13 @@ private struct RebuildAsk: View {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton(upgrade ? "Upgrade" : "Rebuild", .primary) {
                 failure = nil
+                missing = custom && image.trimmingCharacters(in: .whitespaces).isEmpty
+                guard !missing else { return }
                 try await owner("\(upgrade ? "Upgrade" : "Rebuild") \(name)")
                 do { onStarted(try await settings.rebuild(version: custom ? nil : picked, image: custom ? image.trimmingCharacters(in: .whitespaces) : nil, keep: keep).id) }
                 catch { failure = error.localizedDescription }
             }
             .dialogButton()
-            .disabled(custom && image.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }
 

@@ -84,7 +84,6 @@ struct BackupSetting<Value: Hashable>: View {
     /// Not theirs to change: what it is set to is said all the same.
     let locked: Bool
     let change: (Value) -> Void
-    @Environment(\.isWide) private var wide
     @Environment(\.dynamicTypeSize) private var size
 
     init(_ title: String, value: Value, options: [(value: Value, label: String)], note: String? = nil, tone: Tone? = nil, saved: Bool, locked: Bool, change: @escaping (Value) -> Void) {
@@ -105,11 +104,8 @@ struct BackupSetting<Value: Hashable>: View {
             if !locked {
                 HStack(spacing: 12) {
                     if saved {
-                        HStack(spacing: 6) {
-                            DrawnCheck(size: 14)
-                            if wide { Text("Saved").type(.body) }
-                        }
-                        .foregroundStyle(.fgMuted)
+                        DrawnCheck(size: 14)
+                        .foregroundStyle(.success)
                         .transition(.opacity)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Saved")
@@ -195,7 +191,7 @@ private struct CopiesElsewhere: View {
                     do { found = try await session.client.get("/settings/backup-target") } catch { failed = found == nil && !(error is CancellationError) }
                 }
         } else {
-            Row("Copies elsewhere", value: recovery.map { $0.offsite ? wide ? "Every backup, encrypted" : "Encrypted" : "None" } ?? "")
+            Row("Copies elsewhere", value: recovery.map { $0.offsite ? "Every backup, encrypted" : "None" } ?? "")
         }
     }
 }

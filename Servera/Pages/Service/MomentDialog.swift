@@ -17,6 +17,8 @@ struct MomentDialog: View {
     @State private var chosen: Date?
     /// What stands in the field while it is written, and is not a moment's own time yet.
     @State private var typed: String?
+    /// Restore was pressed with a time that is none: its field gets the keyboard.
+    @State private var asked = 0
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isWide) private var wide
     @ScaledMetric(relativeTo: .body) private var field: CGFloat = 128
@@ -47,7 +49,7 @@ struct MomentDialog: View {
                 let layout = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                 layout {
                     HStack(spacing: 8) {
-                        MomentField(text: typed ?? Format.time(moment), wrong: wrong != nil) { text in
+                        MomentField(text: typed ?? Format.time(moment), wrong: wrong != nil, asked: asked) { text in
                             guard text != Format.time(moment) else { return }
                             typed = text
                             if let t = Clocks.moment(on: moment, text) { chosen = t }
@@ -83,11 +85,11 @@ struct MomentDialog: View {
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton("Restore", replaces ? .danger : .primary) {
-                guard wrong == nil, await confirmsRestore(name) else { return }
+                guard wrong == nil else { return asked += 1 }
+                guard await confirmsRestore(name) else { return }
                 dismiss()
                 if replaces, let backup { over(backup) } else { beside(moment) }
             }
-            .disabled(wrong != nil)
             .keyboardShortcut(.defaultAction)
             .accessibilityIdentifier("restore-moment")
         }
@@ -117,6 +119,7 @@ struct MomentDialog: View {
 private struct MomentField: View {
     let text: String
     let wrong: Bool
+    let asked: Int
     let write: (String) -> Void
     let step: (Calendar.Component, Int) -> Void
     let left: () -> Void
@@ -146,6 +149,7 @@ private struct MomentField: View {
                 return .handled
             }
             .onChange(of: focused) { if !focused { left() } }
+            .onChange(of: asked) { focused = true }
             .accessibilityIdentifier("moment-time")
     }
 

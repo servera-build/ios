@@ -52,6 +52,8 @@ struct RestoreFromList: View {
     let list: [KeptBackup]
     let restore: (KeptBackup) -> Void
     @State private var chosen: String
+    /// Restore was pressed while nothing can be put back.
+    @State private var refused = false
     @Environment(\.dismiss) private var dismiss
 
     init(subject: BackupSubject, list: [KeptBackup], first: KeptBackup, restore: @escaping (KeptBackup) -> Void) {
@@ -68,17 +70,20 @@ struct RestoreFromList: View {
                 FormField("To the backup from") {
                     PickerButton("To the backup from", selection: $chosen, options: list.map { ($0.id, "\(BackupTime.moment($0.createdAt)) · \(Format.bytes($0.sizeBytes))") }, asField: true)
                 }
-                Text(can ? subject.consequence : "Start \(subject.name) first: a backup is put back into a database that runs.")
-                    .type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+                if can {
+                    Text(subject.consequence).type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+                } else if refused {
+                    Text("Start \(subject.name) first: a backup is put back into a database that runs.").type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                }
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton("Restore", .danger) {
+                guard can else { return withAnimation(.surface) { refused = true } }
                 guard let backup = list.first(where: { $0.id == chosen }), await confirmsRestore(subject.name) else { return }
                 dismiss()
                 restore(backup)
             }
-            .disabled(!can)
         }
     }
 }
@@ -105,7 +110,7 @@ struct RestoreTestsDialog: View {
                             BackupLine(at: t.startedAt, now: keeper.now, note: t.failed ? BackupReason.of(t.detail) : nil, noteTone: .danger,
                                        value: t.running ? "Testing…" : t.failed ? "Failed" : found(t), tone: t.running ? .warning : t.failed ? .danger : nil) { EmptyView() }
                         }
-                        if list.count > shown { ActionRow("Show \(min(list.count - shown, 20)) More") { withAnimation(.surface) { shown += 20 } } }
+                        if list.count > shown { ActionRow("Show \(min(list.count - shown, 20)) More", icon: .chevronDown) { withAnimation(.surface) { shown += 20 } } }
                     }
                 }
             }
@@ -150,13 +155,13 @@ struct ImportDataDialog: View {
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton("Import", .danger) {
-                wrong = BackupReason.address(written, engine: subject.service.database?.engine ?? "postgres", railway: subject.service.template == "mariadb" ? nil : source.railway)
+                wrong = written.isEmpty ? "Paste the address" : BackupReason.address(written, engine: subject.service.database?.engine ?? "postgres", railway: subject.service.template == "mariadb" ? nil : source.railway)
                 guard wrong == nil else { return }
                 guard await confirmsRestore(subject.name) else { return }
                 dismiss()
                 load(written)
             }
-            .disabled(written.isEmpty)
+            .keyboardShortcut(.defaultAction)
         }
     }
 }
@@ -165,6 +170,8 @@ struct ImportDataDialog: View {
 struct ScheduleDialog: View {
     let save: (String) -> Void
     @State private var cron: String
+    /// It was left, or saved, as it cannot be read.
+    @State private var wrong = false
     @Environment(\.dismiss) private var dismiss
 
     init(current: String, save: @escaping (String) -> Void) {
@@ -174,23 +181,26 @@ struct ScheduleDialog: View {
 
     var body: some View {
         let first = BackupSchedule.next(cron, after: .now), second = first.flatMap { BackupSchedule.next(cron, after: $0) }
-        let hint = first.map { "Next \(BackupTime.ahead($0))\(second.map { ", then \(BackupTime.ahead($0))" } ?? ""), in your time" }
-            ?? "Minute, hour, day, month, weekday: 30 2 * * 1 is Mondays at 02:30"
+        let hint = first.map { "In UTC. Next \(BackupTime.ahead($0))\(second.map { ", then \(BackupTime.ahead($0))" } ?? ""), in your time." }
+            ?? "Minute, hour, day, month and weekday, in UTC."
         DialogFrame("Custom Schedule") {
-            FormField("Cron expression, in UTC", hint: hint) {
-                Field("Cron expression", text: $cron, prompt: "30 2 * * *", mono: true, focusesFirst: true) { if first != nil { finish() } }
+            FormField("Cron expression", hint: hint, error: wrong ? "Use five fields for minute, hour, day, month and weekday, like 30 6 * * 1-5." : nil) {
+                Field("Cron expression", text: $cron, prompt: "30 6 * * 1-5", mono: true, wrong: wrong, focusesFirst: true, submit: finish)
+                    .onChange(of: cron) { wrong = false }
                     #if os(iOS)
                     .keyboardType(.numbersAndPunctuation)
                     #endif
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Save", .primary) { finish() }.disabled(first == nil).keyboardShortcut(.defaultAction)
+            WorkButton("Save", .primary) { finish() }.keyboardShortcut(.defaultAction)
         }
     }
 
     private func finish() {
+        let written = cron.trimmingCharacters(in: .whitespaces)
+        guard Schedule.isValid(written) else { return withAnimation(.surface) { wrong = true } }
         dismiss()
-        save(cron.trimmingCharacters(in: .whitespaces))
+        save(written)
     }
 }
