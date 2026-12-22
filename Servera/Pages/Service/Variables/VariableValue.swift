@@ -67,7 +67,7 @@ struct VariableValue: View {
 }
 
 struct MaskedValue: View {
-    var body: some View { Text("••••••••").type(.caption, mono: true).tracking(1.5).foregroundStyle(.fgSubtle).accessibilityHidden(true) }
+    var body: some View { Text("••••••••").type(.caption, mono: true).tracking(1.5).lineLimit(1).foregroundStyle(.fgSubtle).accessibilityHidden(true) }
 }
 
 extension View {

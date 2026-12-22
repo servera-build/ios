@@ -59,6 +59,7 @@ struct OfferList: View {
     let typed: TypedText
     /// In a sheet it stands on the page itself, and the finger chooses.
     var plain = false
+    @Environment(\.dynamicTypeSize) private var size
 
     #if os(macOS)
     private static let row: CGFloat = 36
@@ -76,17 +77,18 @@ struct OfferList: View {
                         Button { typed.take(match.candidate) } label: {
                             HStack(spacing: 10) {
                                 ReferenceMark(service: service(match.candidate), size: 16)
-                                (Text(match.candidate.scope).foregroundStyle(.fgMuted) + Text(match.candidate.key).foregroundStyle(.fg))
-                                    .type(.caption, mono: true).lineLimit(1).truncationMode(.middle)
+                                (Text(match.candidate.scope + "\u{200B}").foregroundStyle(.fgMuted) + Text(match.candidate.key.replacingOccurrences(of: "_", with: "_\u{200B}")).foregroundStyle(.fg))
+                                    .type(.caption, mono: true).lineLimit(size.isAccessibilitySize ? 3 : 1).truncationMode(.middle)
                                 Spacer(minLength: 0)
                             }
                             .padding(.horizontal, 10)
-                            .frame(height: Self.row)
+                            .frame(minHeight: Self.row)
                             .background { if i == typed.active, !plain { RoundedRectangle(cornerRadius: Corner.control - 2, style: .continuous).fill(.surface3) } }
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .onHover { if $0 { typed.active = i } }
+                        .accessibilityLabel(match.candidate.scope + match.candidate.key)
                         .accessibilityAddTraits(i == typed.active ? .isSelected : [])
                     }
                 }
