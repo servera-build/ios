@@ -361,7 +361,7 @@ private struct RemoveAddress: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        QuestionFrame("Remove \(name)?", text: text, action: "Remove") {
+        QuestionFrame("Remove \(name.breaking)?", text: text, action: "Remove") {
             try await settings.client.delete("\(path)/\(id.uuidString)")
             addresses.remove(id)
             dismiss()
@@ -387,7 +387,7 @@ private struct RateLimitDialog: View {
 
     var body: some View {
         let check = SettingCheck.whole(1...1_000_000)
-        SettingForm("Rate Limit", text: "What one visitor may ask of \(domain.shown). More is answered with 429.",
+        SettingForm("Rate Limit", text: "What one visitor may ask of \(domain.shown.breaking). More is answered with 429.",
                     removal: domain.rateLimit == nil ? nil : ("Remove Limit", { try await set(0, 0) })) {
             try await set(Int(requests) ?? 0, per)
         } fields: {
@@ -417,7 +417,7 @@ private struct ProxyQuestion: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        QuestionFrame("Turn On Cloudflare’s Proxy for \(domain.hostname)?", text: "In Cloudflare, the zone’s SSL/TLS mode has to be Full (strict), or visitors get an error.",
+        QuestionFrame("Turn On Cloudflare’s Proxy for \(domain.hostname.breaking)?", text: "In Cloudflare, the zone’s SSL/TLS mode has to be Full (strict), or visitors get an error.",
                       action: "Turn On", danger: false) {
             try await addresses.change(domain.id, "POST", "/cloudflare/proxy", .object(["proxied": .bool(true)]))
             dismiss()
@@ -431,7 +431,7 @@ private struct MoveBack: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        SettingForm("Move \(domain.hostname) Back?",
+        SettingForm("Move \(domain.hostname.breaking) Back?",
                     text: "Servera puts these records back in Cloudflare and takes its own away. Visitors go to where the domain was before.", submit: "Move Back") {
             try await addresses.change(domain.id, "POST", "/cloudflare/revert")
             dismiss()
