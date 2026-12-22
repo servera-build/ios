@@ -185,7 +185,7 @@ private struct Addresses: View {
             let until = domain.dns?.certExpiresAt.map { ", certificate until \(Format.date($0))" } ?? ""
             // A local one works, as its name says: grey would mean that nobody can tell.
             AddressLine(name: domain.shown, dot: domain.state == "local" ? nil : Dot(state.tone, busy: state.busy, label: state.label + until),
-                        state: domain.isOff || domain.state == "unchecked" ? state : nil, facts: domain.facts, open: url.map { url in { openURL(url) } }) {
+                        state: domain.isOff || ["unchecked", "local"].contains(domain.state) ? state : nil, facts: domain.facts, open: url.map { url in { openURL(url) } }) {
                 if domain.isOff {
                     Button(domain.toMake && domain.records?.isEmpty == false ? "Set Up" : "Details") { ask(.details(domain.id)) }.buttonStyle(.pill(.secondary, .small))
                 }

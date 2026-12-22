@@ -38,6 +38,8 @@ final class MacFirstRun {
     enum Page: Equatable { case choose, signIn, code, recovery, lockedOut, account, accountOnThisMac, waiting, taken, approve, settingUp, stopped, removing }
 
     let stage = MacStage()
+    /// Setting up is in view, until the person is let in (`watch`).
+    var watching: Bool { following != nil }
     /// The entrance is over the window, and the window's own page is under it.
     private(set) var shows = false
     private(set) var through = false
@@ -68,7 +70,7 @@ final class MacFirstRun {
     private var workspace: UUID?
 
     @ObservationIgnored private var shownAt = 0.0
-    @ObservationIgnored private var following: Task<Void, Never>?
+    private var following: Task<Void, Never>?
     @ObservationIgnored private var landing: Task<Void, Never>?
 
     /// The installation in view changed: in, or back out.
@@ -202,6 +204,43 @@ final class MacFirstRun {
         withAnimation(.panel) { shows = false }
         drop?.cancel()
         mark = nil
+    }
+}
+
+/// What decides the page: where this Mac stands (MacHome).
+@MainActor
+protocol MacStanding {
+    var isRemoving: Bool { get }
+    var needsApproval: Bool { get }
+    var elsewhere: String? { get }
+    var settingUp: Bool { get }
+    var stopped: Bool { get }
+    var dismissed: Bool { get }
+    /// It is whole on this Mac.
+    var made: Bool { get }
+    var running: Bool { get }
+    var needsOwner: Bool? { get }
+    /// This app is signed in to it.
+    var connected: Bool { get }
+}
+
+extension MacFirstRun.Page {
+    /// The page over this Mac's own state. `asked`: the person chose Use This Mac.
+    @MainActor static func of(_ home: some MacStanding, asked: Bool, watched: Bool) -> Self {
+        if home.isRemoving { return .removing }
+        if home.needsApproval { return .approve }
+        if asked, home.elsewhere != nil { return .taken }
+        if home.settingUp, !home.dismissed { return .settingUp }
+        // Done, a moment before the mark is whole: the picture ends first, and lets the person in.
+        if home.connected, watched { return .settingUp }
+        if home.stopped, !home.dismissed { return .stopped }
+        // Made but not connected: the app was closed before the account, or signed out.
+        if home.made, !home.connected {
+            guard asked || (home.needsOwner == true && !home.dismissed) else { return .choose }
+            guard home.running, let needsOwner = home.needsOwner else { return .waiting }
+            return needsOwner ? .account : .accountOnThisMac
+        }
+        return asked && !home.connected ? .account : .choose
     }
 }
 

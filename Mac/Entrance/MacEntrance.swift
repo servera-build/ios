@@ -39,20 +39,8 @@ struct WelcomeView: View {
         if let staged = run.staged { return staged.page }
         #endif
         if stage == .signIn { return form.page(.signIn) }
-        if home.isRemoving { return .removing }
-        if home.needsApproval { return .approve }
-        if stage == .thisMac, home.elsewhere != nil { return .taken }
-        if home.settingUp, !home.dismissed { return .settingUp }
-        if home.stopped, !home.dismissed { return .stopped }
-        // Made but not connected: the app was closed before the account, or signed out.
-        if home.exists, home.status?.installed == true, home.paired == nil {
-            if stage == .thisMac || (home.needsOwner == true && !home.dismissed) {
-                guard home.running, let needsOwner = home.needsOwner else { return .waiting }
-                return needsOwner ? .account : form.page(.accountOnThisMac)
-            }
-            return .choose
-        }
-        return stage == .thisMac ? .account : .choose
+        let page = MacFirstRun.Page.of(home, asked: stage == .thisMac, watched: run.watching)
+        return page == .accountOnThisMac ? form.page(page) : page
     }
 
     var body: some View {
@@ -106,8 +94,6 @@ struct WelcomeView: View {
         case .settingUp: run.watch(home, done: landed)
         case .stopped: run.stopped(home)
         case .choose:
-            // Set up while it was watched: `watch` takes it from here.
-            if old == .settingUp, home.paired != nil { return }
             run.unwatch()
             run.stage.enter(.welcome)
         default:

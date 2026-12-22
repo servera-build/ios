@@ -6,7 +6,7 @@ import ServiceManagement
 /// account and this app's pairing with it, and keeps the pairing at the ports it is at. The helper
 /// does the long part and outlives the app; this picks up wherever that stands.
 @MainActor @Observable
-final class MacHome {
+final class MacHome: MacStanding {
     static let shared = MacHome()
 
     /// Use This Mac was asked for, and the helper has not begun yet.
@@ -38,7 +38,9 @@ final class MacHome {
     /// The helper holds, or is making, a whole installation.
     var exists: Bool { status?.mode == .installation && status?.phase != HostStatus.Phase.none }
     var running: Bool { exists && status?.installed == true && status?.phase == .running }
+    var made: Bool { exists && status?.installed == true }
     var paired: Installation? { model?.installations.first { $0.local != nil } }
+    var connected: Bool { paired != nil }
     /// The installation elsewhere this Mac is a server of, by its address. The helper keeps that until
     /// it is removed here: a dashboard takes the server off its list and cannot reach this Mac.
     var elsewhere: String? { status?.elsewhere }
