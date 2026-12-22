@@ -12,7 +12,7 @@ struct MapPage: View {
 
     /// How far from the foot the changes pill floats.
     private var foot: CGFloat { wide ? 24 : 12 }
-    private var mayChange: Bool { session.workspace?.role != "viewer" }
+    private var mayChange: Bool { session.reads(project) }
 
     var body: some View {
         GeometryReader { geo in

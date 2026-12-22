@@ -26,7 +26,7 @@ struct SyncDialog: View {
     }
 
     private var source: ProjEnvironment? { sources.first { $0.id == picked } ?? sources.first }
-    private var may: Bool { session.role != "viewer" }
+    private var may: Bool { session.reads(project) }
 
     var body: some View {
         let all = parts ?? [], chosen = source.flatMap { chosenBy[$0.id] } ?? SyncPart.suggested(all)

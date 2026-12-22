@@ -31,6 +31,9 @@ struct ChangesPill: View {
     /// Changed, and never deployed: nothing says how much is different.
     private var idle: [CanvasService] { waiting.isEmpty ? project.undeployed.filter { only == nil || $0.id == only } : [] }
 
+    /// What just failed as it is would fail again: the next edit brings Deploy back, and Review has it still.
+    private var mayDeploy: Bool { session.reads(project) && (waiting.isEmpty || waiting.contains { $0.justFailed != true }) }
+
     /// Nil while nothing waits, or how much is not known yet.
     private var says: String? {
         if hidden { return nil }
@@ -80,7 +83,7 @@ struct ChangesPill: View {
                 .contentTransition(.numericText())
                 .animation(.surface, value: says)
             if idle.isEmpty { Button("Review") { reviewing = true }.buttonStyle(.pill(.ghost, .small)).accessibilityIdentifier("pending-review") }
-            if session.workspace?.role != "viewer" { deployButton(waiting) }
+            if mayDeploy { deployButton(waiting) }
         }
         .padding(.leading, 20)
         .padding([.trailing, .vertical], 6)

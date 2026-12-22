@@ -144,7 +144,7 @@ struct ReviewChanges: View {
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
 
-    private var mayDeploy: Bool { session.workspace?.role != "viewer" }
+    private var mayDeploy: Bool { session.reads(project) }
     private var title: String { only.flatMap { id in project.item(id)?.service.name }.map { "Changes to \($0)" } ?? "Review Changes" }
 
     var body: some View {
