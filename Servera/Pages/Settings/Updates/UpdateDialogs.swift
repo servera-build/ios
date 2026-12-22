@@ -20,7 +20,7 @@ struct UpgradeQuestion: View {
             Button("Cancel") { dismiss() }.dialogButton()
             WorkButton("Update", .primary) {
                 failure = nil
-                do { try await run(proof) } catch { withAnimation(.surface) { failure = error.localizedDescription.asSentence } }
+                do { try await run(proof) } catch { withAnimation(.surface) { failure = error.said.asSentence } }
             }
             .keyboardShortcut(.defaultAction)
         }
@@ -108,7 +108,7 @@ struct AutoUpdateDialog: View {
             try await session.client.send("PUT", "/system/upgrade/auto", body: Request(window: hours, password: proof.password, code: proof.code))
             await changed()
             dismiss()
-        } catch { withAnimation(.surface) { failure = error.localizedDescription.asSentence } }
+        } catch { withAnimation(.surface) { failure = error.said.asSentence } }
     }
 }
 

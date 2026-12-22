@@ -89,7 +89,7 @@ final class Upgrades {
             // Whether Servera can go to a release is asked again once the release is known.
             if other { await read(session) }
         } catch {
-            withAnimation(.surface) { unanswered = error.localizedDescription }
+            withAnimation(.surface) { unanswered = error.said }
             if byHand { throw error }
         }
     }

@@ -101,7 +101,7 @@ struct OldAddressesDialog: View {
                                                                        body: Request(password: proof.password, code: proof.code, to: retire ? nil : name, name: retire ? name : nil))
             dismiss()
             await changed(d)
-        } catch { failure = error.localizedDescription }
+        } catch { failure = error.said }
     }
 }
 

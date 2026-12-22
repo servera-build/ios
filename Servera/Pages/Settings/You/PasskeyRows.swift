@@ -95,7 +95,7 @@ private struct RenamePasskey: View {
             try await session.client.patch("/account/passkeys/\(key.id.uuidString)", body: ["name": typed])
             dismiss()
             await changed()
-        } catch { withAnimation(.surface) { failure = error.localizedDescription } }
+        } catch { withAnimation(.surface) { failure = error.said } }
     }
 }
 

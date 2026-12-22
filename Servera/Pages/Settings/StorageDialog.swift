@@ -184,7 +184,7 @@ struct StorageDialog: View {
     }
 
     private func fail(_ stage: Stage, _ error: Error) {
-        if !(error is CancellationError) { withAnimation(.surface) { failure = (stage, error.localizedDescription) } }
+        if !(error is CancellationError) { withAnimation(.surface) { failure = (stage, error.said) } }
     }
 }
 

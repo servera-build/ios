@@ -45,7 +45,7 @@ struct InviteDialog: View {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top, spacing: 12) {
-                        FormField("Email", error: aboutAddress ? failure?.localizedDescription : nil, wants: typed.isEmpty ? "Enter an address" : nil) {
+                        FormField("Email", error: aboutAddress ? failure?.said : nil, wants: typed.isEmpty ? "Enter an address" : nil) {
                             Field("Email", text: $email, prompt: "name@example.com", wrong: aboutAddress, focusesFirst: true)
                                 .autocorrectionDisabled()
                                 #if os(iOS)

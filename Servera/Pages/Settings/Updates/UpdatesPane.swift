@@ -98,7 +98,7 @@ struct UpdatesPane: View {
     private func checkNow(_ v: SetVersion, _ u: SetUpgrade) async {
         do { try await upgrades.check(session) } catch {
             // Something more important stands in the head, so a failure is said beside it.
-            if !UpgradeStanding(v, u).isQuiet { toasts.show("Could not check for updates: \(error.localizedDescription)", tone: .danger) }
+            if !UpgradeStanding(v, u).isQuiet { toasts.show("Could not check for updates: \(error.said)", tone: .danger) }
         }
     }
 
@@ -108,7 +108,7 @@ struct UpdatesPane: View {
         do {
             try await session.client.send("PUT", "/system/upgrade/auto", body: AutoUpdateDialog.Request())
             await upgrades.read(session)
-        } catch { withAnimation(.surface) { refused = error.localizedDescription } }
+        } catch { withAnimation(.surface) { refused = error.said } }
     }
 
     // MARK: The head

@@ -340,7 +340,7 @@ private struct WorkspacesDialog: View {
                                               body: ["accounts": CodeSource.accounts(w.accounts, of: every, account, on: on.contains(w.id))])
             }
             dismiss()
-        } catch { failure = error.localizedDescription }
+        } catch { failure = error.said }
         await saved()
     }
 }

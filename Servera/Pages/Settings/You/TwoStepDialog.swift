@@ -72,7 +72,7 @@ private struct SetUpTwoStep: View {
                     WantsLine("Code", setup == nil || code.count == 6 ? nil : "Enter the 6 digits of the app", alignment: .center) {
                         DigitsField(code: $code, wrong: refused != nil, focuses: setup != nil && !showsKey) { Task { try? await enable() } }
                             .disabled(setup == nil)
-                        if let refused { Text(refused.localizedDescription).type(.caption).foregroundStyle(.danger).multilineTextAlignment(.center) }
+                        if let refused { Text(refused.said).type(.caption).foregroundStyle(.danger).multilineTextAlignment(.center) }
                     }
                 }
                 .frame(maxWidth: .infinity)

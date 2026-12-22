@@ -19,7 +19,7 @@ struct PasswordDialog: View {
     private struct Change: Encodable, Sendable { let current: String; let new: String }
     private enum Part { case current, next, all }
 
-    private var words: String { failure?.localizedDescription ?? "" }
+    private var words: String { failure?.said ?? "" }
     /// Which field the installation's words are about.
     private var about: Part? {
         guard failure != nil else { return nil }

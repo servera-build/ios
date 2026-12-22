@@ -75,7 +75,7 @@ final class TelegramBot {
             if now.bot != nil, before == nil { before = Set(now.chats.map(\.id)) }
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
-        } catch where asked == token { if found == nil { failure = error.localizedDescription } }
+        } catch where asked == token { if found == nil { failure = error.said } }
         catch {}
     }
 

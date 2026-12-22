@@ -169,7 +169,7 @@ private struct GitServerForm: View {
                 workspaces: session.workspaces.map(\.id).filter { !off.contains($0) }))
             dismiss()
             await added(c.id)
-        } catch { failure = error.localizedDescription }
+        } catch { failure = error.said }
     }
 }
 
@@ -208,7 +208,7 @@ struct ReplaceToken: View {
         } catch let error as APIError where [404, 405].contains(error.status) {
             // An installation from before this could be done.
             failure = "This Servera cannot replace a token yet. Update it, or remove the server and add it again."
-        } catch { failure = error.localizedDescription }
+        } catch { failure = error.said }
     }
 }
 
@@ -314,6 +314,6 @@ struct RegistryForm: View {
             guard let new = answer.registry else { return withAnimation(.surface) { problem = answer } }
             dismiss()
             await saved(new.id)
-        } catch { withAnimation(.surface) { problem = SetSavedRegistry(registry: nil, error: error.localizedDescription, problem: nil) } }
+        } catch { withAnimation(.surface) { problem = SetSavedRegistry(registry: nil, error: error.said, problem: nil) } }
     }
 }

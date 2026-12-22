@@ -194,7 +194,7 @@ extension ProjectModel {
             Task { await loadServices() }
             return (!(answer.deployments ?? []).isEmpty, (answer.failed ?? []).map { "\($0.name): \($0.error)" })
         } catch {
-            return (false, [error.localizedDescription])
+            return (false, [error.said])
         }
     }
 }

@@ -111,7 +111,7 @@ private struct NamesStep: View {
             do {
                 let answer: DomainNamesCheck = try await session.client.post("/settings/domains/check", body: target)
                 if !Task.isCancelled { withAnimation(.surface) { check = answer } }
-            } catch { if !Task.isCancelled { failure = error.localizedDescription } }
+            } catch { if !Task.isCancelled { failure = error.said } }
         }
     }
 
@@ -151,7 +151,7 @@ private struct NamesStep: View {
     private func stage() async {
         guard changes else { return dismiss() }
         failure = nil
-        do { await changed(try await session.client.post("/settings/domains/move", body: target)) } catch { failure = error.localizedDescription }
+        do { await changed(try await session.client.post("/settings/domains/move", body: target)) } catch { failure = error.said }
     }
 }
 
@@ -358,6 +358,6 @@ private struct MoveStep: View {
                                                                        body: Commit(password: proof.password, code: proof.code, signInReady: told))
             dismiss()
             await changed(d)
-        } catch { failure = error.localizedDescription }
+        } catch { failure = error.said }
     }
 }

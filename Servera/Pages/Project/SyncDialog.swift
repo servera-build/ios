@@ -148,7 +148,7 @@ struct SyncDialog: View {
             failure = nil
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
-        } catch { failure = error.localizedDescription }
+        } catch { failure = error.said }
     }
 
     private func copy(_ all: [SyncPart], _ chosen: Set<String>) async {
@@ -172,7 +172,7 @@ struct SyncDialog: View {
             }
         } catch {
             let changed = (error as? APIError)?.status == 409
-            withAnimation(.surface) { refused = changed ? "Something changed meanwhile. Look at the list again." : error.localizedDescription }
+            withAnimation(.surface) { refused = changed ? "Something changed meanwhile. Look at the list again." : error.said }
             // Something no longer differs: the list is read again.
             await compare()
         }
