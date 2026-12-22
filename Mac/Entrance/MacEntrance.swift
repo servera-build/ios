@@ -227,7 +227,13 @@ struct WelcomeView: View {
             stage = .thisMac
             home.setUp(email: email, password: password)
         } foot: {
-            BackWord { leave() }
+            VStack(spacing: 14) {
+                if !home.running {
+                    let share = HostClient.share
+                    Text("It may use \(share.cpus) cores and \(share.memoryGB) GB of memory. Settings changes that.").type(.body).foregroundStyle(.fgMuted)
+                }
+                BackWord { leave() }
+            }
         }
         .onAppear { if form.email.isEmpty { form.email = home.email } }
     }

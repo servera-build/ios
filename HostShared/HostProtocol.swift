@@ -41,10 +41,27 @@ enum HostLink {
     func removeInstallation(reply: @escaping (String?) -> Void)
     /// Starts or stops the VM of a Mac that is set up.
     func setRunning(_ running: Bool, reply: @escaping (String?) -> Void)
+    /// Changes what the VM may use of the Mac (a `HostSize`, JSON). One that runs starts again for it.
+    func resize(_ size: Data, reply: @escaping (String?) -> Void)
     /// Whether the Mac is kept from sleeping while it serves.
     func setKeepAwake(_ on: Bool, reply: @escaping (String?) -> Void)
     /// Stops and deletes the VM and forgets the setup. The app removes the server from the installation.
     func remove(reply: @escaping (String?) -> Void)
+}
+
+/// What the VM may use of the Mac. The disk is taken as it fills, and only grows.
+struct HostSize: Codable, Sendable, Equatable {
+    var cpus: Int
+    var memoryGB: Int
+    var diskGB: Int
+
+    /// Why a VM of the size `now` cannot get this one, on a Mac of `cores` and `memory`.
+    func refusal(from now: HostSize, cores: Int, memory: Int) -> String? {
+        if cpus < 1 || cpus > max(2, cores) { return "This Mac has \(cores) cores" }
+        if memoryGB < 2 || (memoryGB >= memory && memoryGB > now.memoryGB) { return "This Mac has \(memory) GB of memory" }
+        if diskGB < now.diskGB { return "The disk cannot be made smaller" }
+        return nil
+    }
 }
 
 /// What the app asks for when the person clicks Use This Mac as a Server.
@@ -124,6 +141,8 @@ struct HostStatus: Codable, Sendable, Equatable {
     var keepAwake: Bool = true
     /// Whether it has joined the installation: a failure after that is starting, not setting up.
     var joined: Bool = false
+    /// Why the last change of its size was not made; it runs as before.
+    var sizeProblem: String?
     var mode: Mode = .node
     /// A whole installation: the step under way or failed, when it began, and how much of Linux is
     /// downloaded (0…1, when known).
@@ -140,6 +159,12 @@ struct HostStatus: Codable, Sendable, Equatable {
     var version: String = ""
 
     init() {}
+
+    /// What the VM may use, once it is made.
+    var size: HostSize? {
+        guard let cpus, let memoryGB, let diskGB else { return nil }
+        return HostSize(cpus: cpus, memoryGB: memoryGB, diskGB: diskGB)
+    }
 
     /// The installation elsewhere this Mac is a server of, as people name it: also one that has taken
     /// this Mac off its list meanwhile, which the helper is not told.
@@ -165,6 +190,7 @@ struct HostStatus: Codable, Sendable, Equatable {
         diskGB = try c.decodeIfPresent(Int.self, forKey: .diskGB)
         keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? true
         joined = try c.decodeIfPresent(Bool.self, forKey: .joined) ?? false
+        sizeProblem = try c.decodeIfPresent(String.self, forKey: .sizeProblem)
         mode = (try? c.decodeIfPresent(Mode.self, forKey: .mode)) ?? .node
         step = try? c.decodeIfPresent(Step.self, forKey: .step)
         stepBegan = try c.decodeIfPresent(Date.self, forKey: .stepBegan)

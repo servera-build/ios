@@ -122,8 +122,12 @@ the main repository). A Mac is either this or a server of another installation, 
   the setup token, pairs the Mac and keeps the recovery keys in the Keychain.
   `Mac/Entrance/` holds the screens until then ([design.md](design.md#the-entrance));
   `Mac/Screens/MacHomeGate.swift` stands in the window's place while the installation is stopped, and
-  Settings → This Mac (`Servera/Pages/Settings/ThisMacPane.swift`) shows what the VM may use, keeps
-  the Mac awake, stops the installation and removes it.
+  Settings → This Mac (`Servera/Pages/Settings/ThisMacPane.swift`) shows and changes what the VM may
+  use, keeps the Mac awake, stops the installation and removes it.
+- Setting up asks nothing about size: the VM gets half the cores, a quarter of the memory (4 to 16 GB)
+  and a disk of 100 GB that is taken as it fills (`HostClient.share`). A change stops the VM, writes
+  the new size with `limactl edit` and starts it again; the disk only grows. A change Lima refuses is
+  said on the page (`HostStatus.sizeProblem`), and the VM runs on as before.
 - `Installation.local` marks this installation in the app: its addresses open under `.localhost`.
 
 ### Trying it without touching the real helper

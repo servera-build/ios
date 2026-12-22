@@ -70,6 +70,10 @@ final class HostClient {
     }
 
     func setRunning(_ on: Bool) async -> String? { await reply { proxy, done in proxy.setRunning(on) { done($0) } } }
+    func resize(_ size: HostSize) async -> String? {
+        guard let data = try? JSONEncoder().encode(size) else { return "The size could not be written" }
+        return await reply { proxy, done in proxy.resize(data) { done($0) } }
+    }
     func setKeepAwake(_ on: Bool) async -> String? { await reply { proxy, done in proxy.setKeepAwake(on) { done($0) } } }
     func remove() async -> String? { await reply { proxy, done in proxy.remove { done($0) } } }
 
@@ -145,6 +149,9 @@ extension HostClient {
         return String((trimmed.isEmpty ? "mac" : trimmed).prefix(63))
     }
 
+    /// What a server on this Mac may use unless it is said otherwise: half its cores and a quarter of
+    /// its memory, so the Mac stays pleasant to work on.
+    static var share: HostSize { HostSize(cpus: max(2, cores / 2), memoryGB: min(16, max(4, memoryGB / 4)), diskGB: 100) }
     static var cores: Int { ProcessInfo.processInfo.activeProcessorCount }
     static var memoryGB: Int { Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824) }
 }

@@ -265,8 +265,8 @@ final class MacHome: MacStanding {
             asked = false
             return
         }
-        var setup = HostInstall(nodeName: HostClient.defaultNodeName, cpus: max(2, HostClient.cores / 2),
-                                memoryGB: min(16, max(4, HostClient.memoryGB / 4)), diskGB: 100, keepAwake: true)
+        let share = HostClient.share
+        var setup = HostInstall(nodeName: HostClient.defaultNodeName, cpus: share.cpus, memoryGB: share.memoryGB, diskGB: share.diskGB, keepAwake: true)
         #if DEBUG
         setup.dev = MacDebug.install
         #endif

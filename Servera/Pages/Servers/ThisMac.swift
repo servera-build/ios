@@ -12,6 +12,7 @@ struct ThisMac: View {
     @State private var host = HostClient.shared
     @State private var setting = false
     @State private var removing = false
+    @State private var sizing = false
 
     var body: some View {
         let status = host.status
@@ -32,6 +33,10 @@ struct ThisMac: View {
         .dialog(isPresented: $setting, size: .large) {
             DialogFrame("Use This Mac") { ThisMacForm(servers: .of(model.installation)) } footer: {}
         }
+        .dialog(isPresented: $sizing, size: .large) {
+            if let now = status?.size { MacShareForm(now: now, runs: status?.phase == .running) }
+        }
+        .onChange(of: status?.sizeProblem) { _, why in if let why { toasts.fail(HostError(message: why)) } }
         .confirm("Stop Serving From This Mac?", isPresented: $removing, text: "Its VM and everything in it is deleted, and it leaves this Servera.", action: "Remove") {
             try await host.leave(ServersModel.of(model.installation))
         }
@@ -86,6 +91,7 @@ struct ThisMac: View {
                     }
                 })
             }
+            if status.joined, status.size != nil { Button("What It May Use…") { sizing = true } }
             if status.phase == .running { Button("Stop") { Task { do { try await run(false) } catch { toasts.fail(error) } } } }
             Divider()
             Button("Remove…", role: .destructive) { removing = true }
@@ -111,13 +117,10 @@ struct ThisMacForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var host = HostClient.shared
     @State private var name = HostClient.defaultNodeName
-    @State private var cpus = max(2, HostClient.cores / 2)
-    @State private var memory = 0
-    @State private var disk = 100
+    @State private var size = HostClient.share
     @State private var keepAwake = true
     @State private var removing = false
 
-    private static let memories = [2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256].filter { $0 <= max(2, HostClient.memoryGB - 4) }
     private var valid: Bool { !name.isEmpty && name.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") } }
 
     var body: some View {
@@ -145,7 +148,6 @@ struct ThisMacForm: View {
             try await host.leave(nil)
         }
         .task {
-            memory = Self.memories.last { $0 <= max(4, HostClient.memoryGB / 4) && $0 <= 16 } ?? Self.memories[0]
             await host.refresh()
         }
     }
@@ -165,17 +167,7 @@ struct ThisMacForm: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 20) {
             FormField("Name", error: valid || name.isEmpty ? nil : Self.form, wants: valid ? nil : name.isEmpty ? "Enter a name" : Self.form) { Field("Name", text: $name, wrong: !valid && !name.isEmpty) }
-            FieldRow {
-                FormField("CPU") {
-                    PickerButton("CPU", selection: $cpus, options: (1...max(2, HostClient.cores)).map { ($0, "\($0) vCPU") }, asField: true)
-                }
-                FormField("Memory") {
-                    PickerButton("Memory", selection: $memory, options: Self.memories.map { ($0, "\($0) GB") }, asField: true)
-                }
-                FormField("Disk", hint: "Taken as it fills") {
-                    PickerButton("Disk", selection: $disk, options: [50, 100, 200, 500, 1000].map { ($0, $0 >= 1000 ? "1 TB" : "\($0) GB") }, asField: true)
-                }
-            }
+            MacShare(size: $size)
             HStack {
                 Text("Keep this Mac awake").type(.body, .medium).foregroundStyle(.fg)
                 Spacer()
@@ -221,11 +213,66 @@ struct ThisMacForm: View {
             node.command += " --version v" + v.current.trimmingPrefix("v")
         }
         let setup = HostSetup(installationURL: servers.installation.server.absoluteString, nodeID: node.id, nodeName: node.name, joinCommand: node.command,
-                              cpus: cpus, memoryGB: memory, diskGB: disk, keepAwake: keepAwake)
+                              cpus: size.cpus, memoryGB: size.memoryGB, diskGB: size.diskGB, keepAwake: keepAwake)
         if let error = await host.setUp(setup) { throw APIError(status: 0, message: error) }
         await host.refresh()
         await servers.load()
         dismiss()
+    }
+}
+
+/// How much of this Mac its server may use. `now` is what one that is made has: its disk only grows.
+struct MacShare: View {
+    @Binding var size: HostSize
+    var now: HostSize?
+
+    var body: some View {
+        FieldRow {
+            FormField("CPU") {
+                PickerButton("CPU", selection: $size.cpus, options: Self.steps(Array(1...max(2, HostClient.cores)), size.cpus).map { ($0, "\($0) vCPU") }, asField: true)
+            }
+            FormField("Memory") {
+                PickerButton("Memory", selection: $size.memoryGB, options: Self.memories(size.memoryGB, of: HostClient.memoryGB).map { ($0, "\($0) GB") }, asField: true)
+            }
+            FormField("Disk", hint: now == nil ? "Taken as it fills" : "It can only grow") {
+                PickerButton("Disk", selection: $size.diskGB, options: Self.disks(size.diskGB, from: now?.diskGB).map { ($0, $0 >= 1000 ? "\($0 / 1000) TB" : "\($0) GB") }, asField: true)
+            }
+        }
+    }
+
+    /// The usual steps, and what is chosen whether it is one or not.
+    static func steps(_ usual: [Int], _ chosen: Int) -> [Int] { Set(usual + [chosen]).sorted() }
+    static func memories(_ chosen: Int, of mac: Int) -> [Int] {
+        steps([2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256].filter { $0 <= max(2, mac - 4) }, chosen)
+    }
+    static func disks(_ chosen: Int, from now: Int?) -> [Int] { steps([50, 100, 200, 500, 1000, 2000].filter { $0 >= now ?? 0 }, chosen) }
+}
+
+/// Changes what the server on this Mac may use.
+struct MacShareForm: View {
+    let now: HostSize
+    let runs: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var size: HostSize
+
+    init(now: HostSize, runs: Bool) {
+        (self.now, self.runs) = (now, runs)
+        _size = State(initialValue: now)
+    }
+
+    var body: some View {
+        DialogFrame("What It May Use", text: runs ? "It restarts, and its services are down for a minute." : nil) {
+            MacShare(size: $size, now: now)
+        } footer: {
+            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
+            WorkButton(runs ? "Change and Restart" : "Change", .primary) {
+                if let error = await HostClient.shared.resize(size) { throw HostError(message: error) }
+                await HostClient.shared.refresh()
+                dismiss()
+            }
+            .disabled(size == now)
+            .keyboardShortcut(.defaultAction)
+        }
     }
 }
 

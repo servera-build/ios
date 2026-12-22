@@ -184,6 +184,25 @@ final class HostService: @unchecked Sendable {
         }
     }
 
+    func resize(_ size: HostSize) -> String? {
+        locked {
+            if busy { return "Servera Host is busy with another step" }
+            guard madeLocked, status.phase != .none, let now = status.size else { return "This Mac is not a server" }
+            let mac = ProcessInfo.processInfo
+            if let why = size.refusal(from: now, cores: mac.activeProcessorCount, memory: Int(mac.physicalMemory / 1_073_741_824)) { return why }
+            status.sizeProblem = nil
+            guard size != now else { return nil }
+            busy = true
+            startTries = 0
+            beginLocked(.stopping, "Stopping the VM")
+            queue.async {
+                defer { self.locked { self.busy = false } }
+                self.runResize(size)
+            }
+            return nil
+        }
+    }
+
     func setKeepAwake(_ on: Bool) -> String? {
         locked {
             status.keepAwake = on
@@ -343,6 +362,22 @@ final class HostService: @unchecked Sendable {
         guard powerOff() else { return fail("The VM did not stop") }
         set(.stopped, "Stopped: its services are down until it starts again")
         applyAssertion()
+    }
+
+    /// Lima keeps the size beside the VM's disk; the disk grows at its next start, and its file system
+    /// with it. Whatever happens, one that should run is started again.
+    private func runResize(_ size: HostSize) {
+        guard powerOff() else { return fail("The VM did not stop") }
+        if lima(["edit", vm, "--tty=false", "--cpus", "\(size.cpus)", "--memory", "\(size.memoryGB)", "--disk", "\(size.diskGB)"]) == 0 {
+            locked {
+                (status.cpus, status.memoryGB, status.diskGB) = (size.cpus, size.memoryGB, size.diskGB)
+                saveLocked()
+            }
+            if currentStatus().mode == .installation { _ = writeMark() }
+        } else {
+            locked { status.sizeProblem = "Not changed: \(status.log.last(where: { !$0.isEmpty }) ?? "the VM kept its size")" }
+        }
+        if locked({ wanted }) { start() } else { stop() }
     }
 
     /// Shuts the VM down from inside. A sandboxed helper may not signal what an earlier run of

@@ -24,6 +24,7 @@ private struct ThisMacRows: View {
     @State private var home = MacHome.shared
     @State private var stopping = false
     @State private var removing = false
+    @State private var sizing = false
     /// As it was just set, until the helper says so itself.
     @State private var awake: Bool?
 
@@ -45,17 +46,24 @@ private struct ThisMacRows: View {
                 SwitchRow("Keep awake", note: Self.hasLid ? "It still sleeps with the lid closed" : nil,
                           isOn: Binding(get: { awake ?? status?.keepAwake ?? true }, set: { keepAwake($0) }))
             }
-            if let cpus = status?.cpus, let memory = status?.memoryGB, let disk = status?.diskGB {
+            if let size = status?.size {
                 Pane("What it may use") {
-                    Row("Processor", value: Format.plural(cpus, "core"))
-                    Row("Memory", value: "\(memory) GB")
-                    Row("Disk", value: "\(disk) GB")
+                    Row("Processor", value: Format.plural(size.cpus, "core"))
+                    Row("Memory", value: "\(size.memoryGB) GB")
+                    Row("Disk", note: status?.sizeProblem, tone: .danger, value: "\(size.diskGB) GB")
+                } action: {
+                    if runs || status?.phase == .stopped || status?.phase == .failed {
+                        Button("Change…") { sizing = true }.buttonStyle(.pill(.secondary, .small))
+                    }
                 }
             }
             Pane { ActionRow("Remove Servera from This Mac…", danger: true) { removing = true } }
         }
         .confirm("Stop Servera on this Mac?", isPresented: $stopping, text: "Your projects are off until it starts again.", action: "Stop", danger: false) {
             try check(await home.setRunning(false))
+        }
+        .dialog(isPresented: $sizing, size: .large) {
+            if let now = status?.size { MacShareForm(now: now, runs: runs) }
         }
         .confirm("Remove Servera from this Mac?", isPresented: $removing, text: lost, action: "Remove", typing: "This Mac") {
             try check(await home.remove())

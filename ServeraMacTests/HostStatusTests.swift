@@ -21,3 +21,33 @@ struct HostStatusTests {
         #expect(status(.running, .installation, url: nil).elsewhere == nil)
     }
 }
+
+/// What a server on this Mac may use of it, and may be given later.
+struct HostSizeTests {
+    private let now = HostSize(cpus: 4, memoryGB: 8, diskGB: 100)
+    private func refusal(_ cpus: Int, _ memory: Int, _ disk: Int) -> String? {
+        HostSize(cpus: cpus, memoryGB: memory, diskGB: disk).refusal(from: now, cores: 10, memory: 32)
+    }
+
+    @Test func whatTheMacHasMayBeGiven() {
+        #expect(refusal(10, 28, 500) == nil)
+        #expect(refusal(1, 2, 100) == nil)
+        #expect(refusal(11, 8, 100) == "This Mac has 10 cores")
+        #expect(refusal(4, 32, 100) == "This Mac has 32 GB of memory")
+        #expect(refusal(4, 1, 100) != nil)
+        #expect(refusal(4, 8, 50) == "The disk cannot be made smaller")
+    }
+
+    @Test func theChoicesHoldWhatItHas() {
+        #expect(MacShare.memories(10, of: 32) == [2, 4, 6, 8, 10, 12, 16, 24])
+        #expect(MacShare.disks(100, from: 100) == [100, 200, 500, 1000, 2000])
+        #expect(MacShare.disks(100, from: nil) == [50, 100, 200, 500, 1000, 2000])
+    }
+
+    @Test func anOlderHelpersStateIsRead() throws {
+        let old = Data(#"{"phase":"running","cpus":4,"memoryGB":8,"diskGB":100,"mode":"installation","installed":true}"#.utf8)
+        let status = try JSONDecoder().decode(HostStatus.self, from: old)
+        #expect(status.size == now)
+        #expect(status.sizeProblem == nil)
+    }
+}
