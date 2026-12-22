@@ -169,8 +169,8 @@ struct ServiceQuestionDialog: View {
     }
 
     private func deleteAnyway(_ item: CanvasService, _ reason: String) -> some View {
-        QuestionFrame("\(item.service.name) couldn't be backed up", warning: true,
-                      text: "Nothing was deleted, and earlier backups are kept. \(way == .none ? "Deleting it now loses every change since its last backup." : way.words)",
+        QuestionFrame("Delete \(item.service.name) without a backup?", warning: true,
+                      text: "Backing it up failed, so nothing was deleted. \(way == .none ? "Deleted now, every change since its last backup is lost." : way.words)",
                       details: reason, action: "Delete Without Backup") { try await remove(item, unsaved: true) }
     }
 
