@@ -243,6 +243,8 @@ struct SettingField: View {
                 .foregroundStyle(.fg)
                 .focused($focused)
                 .onSubmit { focused = false; commit() }
+                // Tab in a pane's only field comes back to it: it was never left.
+                .onKeyPress(.tab) { commit(); return .ignored }
                 .modifier(Typing(keys: keys))
                 .padding(.vertical, long ? 9 : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -575,7 +577,12 @@ struct FieldFace<Content: View>: View {
             if arrow { Icon(.chevronDown, size: 16).foregroundStyle(.fgMuted) }
         }
         .padding(.leading, 14)
+        // The arrow stands where a field's own mark does (FieldEnd).
+        #if os(macOS)
         .padding(.trailing, 12)
+        #else
+        .padding(.trailing, 17)
+        #endif
         .frame(maxWidth: .infinity, minHeight: Size.field)
         .background(.field, in: .rect(cornerRadius: Corner.control, style: .continuous))
         .contentShape(.rect)
@@ -693,7 +700,6 @@ struct FormInput: View {
     var check: SettingCheck.Check?
     /// What is wrong is said once it was left, not while it is typed.
     var patient = false
-    var submit: (() -> Void)?
     @State private var left = false
     @FocusState private var focused: Bool
 
@@ -708,7 +714,6 @@ struct FormInput: View {
                     .type(mono ? .caption : .body, mono: mono)
                     .foregroundStyle(.fg)
                     .focused($focused)
-                    .onSubmit { submit?() }
                     .modifier(Typing(keys: keys))
                     .padding(.vertical, long ? 9 : 0)
                 if let unit { Text(unit).type(.body).foregroundStyle(.fgSubtle) }
