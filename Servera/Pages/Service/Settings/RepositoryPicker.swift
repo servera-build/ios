@@ -214,7 +214,7 @@ struct BranchField: View {
                             .foregroundStyle(value.isEmpty ? .fgSubtle : .fg).lineLimit(1).truncationMode(.middle)
                     }
                 }
-                .opacity(failure == nil ? 1 : 0.6)
+                .opacity(failure == nil || !value.isEmpty ? 1 : 0.6)
                 if let failure {
                     Text("Its branches could not be read: \(failure)").type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
