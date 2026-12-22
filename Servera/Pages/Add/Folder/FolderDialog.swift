@@ -183,6 +183,8 @@ private struct FolderReview: View {
     private func paste(_ text: String, into name: String) {
         guard let given = FolderQuestions.pasted(text, into: name, known: (asks.needed + asks.own + asks.optional).map(\.name)) else { return }
         withAnimation(.panel) { values.merge(given) { $1 } }
+        // The line that was pasted into may be gone, and what came is whole.
+        if let next = fields.first(where: \.empty) { focus(next.id) }
     }
 
     // MARK: Keys
