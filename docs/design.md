@@ -205,6 +205,13 @@ There is one pill at a time. A page with changes of its own at the foot (rows of
 `OwnFoot`, and the deploy waits until they are saved. Services that Sync copied and that never ran are a
 pill too, "Not deployed yet": the server has no change to count for them.
 
+## Bringing data back
+
+A restore, a new database as it was at a moment and an import are asked for once, are answered at once, and
+are then followed by the server's word (`Restoring`), as the dashboard does it: a connection that breaks, or a
+phone that sleeps, changes nothing about them. A request whose answer was lost is never sent again, since that
+would put the data back a second time over what was written meanwhile: the server is asked whether it began.
+
 ## Actions
 
 What can be done to a service is written once (`ServiceAction`) and shown wherever the service is: its
