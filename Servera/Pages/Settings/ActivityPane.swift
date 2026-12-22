@@ -1,6 +1,228 @@
 import SwiftUI
 
-/// What was done here, by whom.
+/// Who did what, and when, for the workspace's owners and admins. The installation's administrator
+/// reads its own entries (sign-ins, servers, updates) with them.
 struct ActivityPane: View {
-    var body: some View { OldPane(pane: .audit) }
+    @Environment(Session.self) private var session
+    @Environment(Toasts.self) private var toasts
+    @State private var narrowed = Narrowed()
+    @State private var entries: [LogEntry]?
+    @State private var people: [LogActor] = []
+    @State private var next: String?
+    @State private var failure: String?
+    @State private var narrowing = false
+    @State private var older = false
+    @State private var open: LogEntry?
+
+    fileprivate struct Narrowed: Hashable { var who: UUID?; var kind: String? }
+    private struct Day { let label: String; var entries: [LogEntry] }
+
+    private var kinds: [LogKind] { LogKind.all.filter { session.isAdmin || !$0.installation } }
+
+    private var days: [Day] {
+        (entries ?? []).reduce(into: []) { days, entry in
+            let label = Format.dayLabel(entry.at)
+            if days.last?.label != label { days.append(Day(label: label, entries: [])) }
+            days[days.count - 1].entries.append(entry)
+        }
+    }
+
+    var body: some View {
+        Group {
+            if !session.isWorkspaceAdmin, !session.isAdmin {
+                Pane { EmptyRow("The Activity Log is for this workspace’s owners and admins") }
+            } else if entries != nil {
+                log
+            } else if let failure {
+                PageError(failure, retry: load)
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    Skeleton(width: 56, height: 12).frame(height: Size.smallButton).padding(.horizontal, 4)
+                    SkeletonRows(8, marks: true)
+                }
+            }
+        }
+        .task(id: narrowed) { await load() }
+        .whenBack(load)
+        .dialog(item: $open) { EntryDialog(entry: $0) }
+    }
+
+    @ViewBuilder
+    private var log: some View {
+        let days = days
+        if days.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                if narrowed != Narrowed() { head("") }
+                Pane {
+                    if narrowed == Narrowed() { EmptyRow("Nothing has been changed yet") } else {
+                        EmptyRow("Nothing like that has happened") { Button("Show Everything") { narrowed = Narrowed() }.buttonStyle(.pill(.secondary, .small)) }
+                    }
+                }
+            }
+        } else {
+            Groups {
+                ForEach(days, id: \.label) { day in
+                    VStack(alignment: .leading, spacing: 10) {
+                        head(day.label, filter: day.label == days.first?.label)
+                        Pane {
+                            ForEach(day.entries) { entry in LogRow(entry: entry) { open = entry } }
+                            if next != nil, day.label == days.last?.label {
+                                ListAction("Show Older", .chevronDown, width: 32) { Task { await more() } }.disabled(older)
+                            }
+                        }
+                    }
+                }
+            }
+            .opacity(narrowing ? 0.6 : 1)
+            .animation(.surface, value: narrowing)
+        }
+    }
+
+    /// A day, quieter than a heading: the log has one after the other. The first has the filter.
+    private func head(_ day: String, filter: Bool = true) -> some View {
+        HStack(spacing: 12) {
+            Text(day).type(.body, .medium).foregroundStyle(.fgMuted).accessibilityAddTraits(.isHeader).fixedSize()
+            Spacer(minLength: 0)
+            if filter { LogFilter(narrowed: $narrowed, people: people, kinds: kinds) }
+        }
+        .frame(minHeight: Size.smallButton)
+        .padding(.horizontal, 4)
+    }
+
+    private func page(_ before: String?) async throws -> LogPage {
+        guard let workspace = session.workspace else { throw CancellationError() }
+        var query = ["category": kinds.first { $0.id == narrowed.kind }?.actions ?? "", "actor": narrowed.who?.uuidString.lowercased() ?? "", "before": before ?? ""]
+        if session.isAdmin { query["installation"] = "true" }
+        return try await session.client.get("/workspaces/\(workspace.id.uuidString)/audit-log", query: query.filter { !$0.value.isEmpty })
+    }
+
+    private func load() async {
+        guard session.isWorkspaceAdmin || session.isAdmin else { return }
+        narrowing = entries != nil
+        defer { narrowing = false }
+        do {
+            let first = try await page(nil)
+            // Older ones that were asked for stay when there is only something newer.
+            if let shown = entries, let last = first.entries.last, let from = shown.firstIndex(where: { $0.id == last.id }), shown.count > from + 1 {
+                entries = first.entries + shown[(from + 1)...]
+            } else {
+                entries = first.entries
+                next = first.next.flatMap { $0.isEmpty ? nil : $0 }
+            }
+            people = first.actors ?? []
+            failure = nil
+        } catch { if entries == nil, !Task.isCancelled { failure = error.localizedDescription } }
+    }
+
+    private func more() async {
+        guard !older, let before = next else { return }
+        older = true
+        defer { older = false }
+        do {
+            let page = try await page(before)
+            entries = (entries ?? []) + page.entries
+            next = page.next.flatMap { $0.isEmpty ? nil : $0 }
+        } catch { if !Task.isCancelled { toasts.fail(error) } }
+    }
+}
+
+/// The log by person and by kind. While it is narrowed, the button says to what.
+private struct LogFilter: View {
+    @Binding var narrowed: ActivityPane.Narrowed
+    let people: [LogActor]
+    let kinds: [LogKind]
+
+    var body: some View {
+        let says = [people.first { $0.id == narrowed.who && narrowed.who != nil }?.person, kinds.first { $0.id == narrowed.kind }?.label].compactMap { $0 }.joined(separator: " · ")
+        Menu {
+            Picker("Who", selection: $narrowed.who) {
+                Text("Everyone").tag(UUID?.none)
+                ForEach(people.filter { $0.id != nil }, id: \.id) { Text($0.person).tag($0.id) }
+            }
+            .pickerStyle(.menu)
+            Picker("What", selection: $narrowed.kind) {
+                Text("Everything").tag(String?.none)
+                ForEach(kinds) { Text($0.label).tag(String?.some($0.id)) }
+            }
+            .pickerStyle(.menu)
+            if !says.isEmpty {
+                Divider()
+                Button("Show Everything") { narrowed = .init() }
+            }
+        } label: {
+            Text(says.isEmpty ? "Filter" : says).lineLimit(1)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.pill(says.isEmpty ? .ghost : .secondary, .small))
+        .padding(.trailing, says.isEmpty ? -8 : 0)
+        .accessibilityLabel(says.isEmpty ? "Filter" : "Filter, \(says)")
+    }
+}
+
+/// Who, what, when. A long one wraps: what happened is never cut.
+private struct LogRow: View {
+    let entry: LogEntry
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 16) {
+                ActorMark(actor: entry.actor)
+                (Text(entry.who).font(.step(.body, .medium))
+                    + Text(" \(LogWords.sentence(entry))")
+                    + Text(inProject).foregroundStyle(.fgMuted))
+                    .font(.step(.body)).foregroundStyle(.fg).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(Format.time(entry.at, seconds: false)).type(.body).monospacedDigit().foregroundStyle(.fgMuted).fixedSize()
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .frame(minHeight: Size.row)
+            .contentShape(.rect)
+        }
+        .buttonStyle(RowPressStyle())
+    }
+
+    private var inProject: String {
+        guard let project = entry.project, !project.isEmpty, entry.targetKind != "project" else { return "" }
+        return " in \(project)"
+    }
+}
+
+/// Who did it at a glance: a person's picture, an agent's own mark, a key, or Servera's.
+private struct ActorMark: View {
+    let actor: LogActor
+
+    var body: some View {
+        Group {
+            if actor.kind == "system" {
+                Mark().frame(width: 22, height: 22).foregroundStyle(.fg)
+            } else if actor.kind == "token" {
+                if let agent = Agent.named(actor.token ?? "") { AgentMark(id: agent.id, size: 24) } else { Icon(.keyRound, size: 20).foregroundStyle(.fgMuted) }
+            } else {
+                PersonPicture(name: actor.person, address: actor.avatar)
+            }
+        }
+        .frame(width: 32)
+        .accessibilityHidden(true)
+    }
+}
+
+/// One entry in full: what its line has no room for.
+private struct EntryDialog: View {
+    let entry: LogEntry
+
+    var body: some View {
+        let (facts, more) = LogWords.details(entry)
+        let by = [entry.actor.name, entry.actor.email].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        DialogFrame("\(entry.who) \(LogWords.sentence(entry))") {
+            VStack(alignment: .leading, spacing: 20) {
+                FactList([("When", Format.dateTime(entry.at)), ("Who", by), (entry.actor.kind == "device" ? "In the app on" : "With", entry.actor.token ?? ""),
+                          ("Project", entry.project ?? "")] + facts)
+                if let more { CodeBlock(more, title: "As stored") }
+            }
+        }
+    }
 }
