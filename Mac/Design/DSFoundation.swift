@@ -142,52 +142,9 @@ extension View {
     func dsShadow(_ shadow: DynamicShadow, radius: CGFloat) -> some View {
         modifier(DSShadowModifier(shadow: shadow, radius: radius))
     }
-
-    /// Anything that floats over the page (dialogs, menus, popovers, the palette): its surface, a
-    /// hairline of --border-strong and the deep --shadow-lg (--shadow-float).
-    func dsFloating(radius: CGFloat, fill: Color = DS.surface) -> some View {
-        self
-            .background(fill, in: .rect(cornerRadius: radius, style: .continuous))
-            .clipShape(.rect(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 1))
-            .dsShadow(DS.shadowLg, radius: radius)
-    }
-
-    /// The menus' and popovers' material: translucent and blurred, as bg-material with
-    /// backdrop-blur-xl.
-    func dsMaterial(radius: CGFloat, ring: Bool = true) -> some View {
-        self
-            // The material over the page's own colour: what the dashboard's translucent menus show
-            // over its pages, without the Mac's greyer system blur.
-            .background {
-                ZStack {
-                    DS.bg
-                    DS.material
-                }
-                .clipShape(.rect(cornerRadius: radius, style: .continuous))
-            }
-            .overlay {
-                if ring { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(DS.borderStrong, lineWidth: 1) }
-            }
-            .dsShadow(DS.shadowLg, radius: radius)
-    }
-
-    /// The page's own line box (body's line-height, 1.45 of the size) for every text below that
-    /// does not set its own: the shared views' system-sized text then sits in the dashboard's lines.
-    func dsPageLeading() -> some View {
-        lineHeight(.multiple(factor: DS.Text.lineHeight))
-    }
-
-    /// A hairline (--border) along one edge, as border-b / border-t draw it.
-    func dsHairline(_ edge: Edge, color: Color = DS.border) -> some View {
-        overlay(alignment: edge.alignment) {
-            color.frame(width: edge.isHorizontal ? nil : 1, height: edge.isHorizontal ? 1 : nil)
-        }
-    }
 }
 
 private extension Edge {
-    var isHorizontal: Bool { self == .top || self == .bottom }
     var alignment: Alignment {
         switch self {
         case .top: .top

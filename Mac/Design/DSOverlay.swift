@@ -71,35 +71,9 @@ extension View {
                 .interactiveDismissDisabled(!dismissable)
         }
     }
-
-    /// A small chooser or piece of information in a native popover, on the dashboard's surface.
-    func dsPopover<Content: View>(isPresented: Binding<Bool>, side: DSSide = .bottom, align: DSAlign = .start,
-                                  width: CGFloat? = 288, @ViewBuilder content: () -> Content) -> some View {
-        let body = content()
-        let edge: Edge = switch side {
-        case .top: .top
-        case .bottom: .bottom
-        case .leading: .leading
-        case .trailing: .trailing
-        }
-        return popover(isPresented: isPresented, arrowEdge: edge) {
-            VStack(alignment: .leading, spacing: 0) { body }
-                .frame(width: width)
-                .dsPopoverBackground()
-        }
-    }
 }
 
 extension View {
-    /// A popover's ground: the dashboard's material over the page colour (bg-material on a page).
-    func dsPopoverBackground() -> some View {
-        presentationBackground {
-            ZStack {
-                DS.bg
-                DS.material
-            }
-        }
-    }
 }
 
 /// Draws the floating things its content asks for, above it.

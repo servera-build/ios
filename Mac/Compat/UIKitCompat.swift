@@ -34,7 +34,6 @@ extension NSColor {
 
     static var label: NSColor { .labelColor }
     static var secondaryLabel: NSColor { .secondaryLabelColor }
-    static var systemBackground: NSColor { .windowBackgroundColor }
 }
 
 extension NSImage {
@@ -103,14 +102,9 @@ struct TextInputAutocapitalization: Sendable {
     static let characters = TextInputAutocapitalization()
 }
 
-/// A navigation bar's title mode: the Mac's window has a toolbar, not a navigation bar.
-enum MacTitleDisplayMode { case automatic, inline, large }
-
 extension View {
     func keyboardType(_ type: UIKeyboardType) -> some View { self }
     func textInputAutocapitalization(_ autocapitalization: TextInputAutocapitalization?) -> some View { self }
-    func navigationBarTitleDisplayMode(_ mode: MacTitleDisplayMode) -> some View { self }
-    func navigationBarBackButtonHidden(_ hidden: Bool = true) -> some View { self }
 
     /// A cover over the whole window is a sheet on the Mac.
     func fullScreenCover<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
@@ -127,7 +121,6 @@ extension View {
 
 extension ToolbarPlacement {
     static var navigationBar: ToolbarPlacement { .windowToolbar }
-    static var tabBar: ToolbarPlacement { .windowToolbar }
 }
 
 /// The few calls the shared code makes on the application object.
@@ -189,30 +182,6 @@ enum MacImage {
         image.draw(in: NSRect(x: (out - drawn.width) / 2, y: (out - drawn.height) / 2, width: drawn.width, height: drawn.height))
         NSGraphicsContext.restoreGraphicsState()
         return rep.representation(using: .png, properties: [:])
-    }
-
-    /// The image's centre square at `side` pixels as JPEG, on white where it was transparent: a
-    /// person's picture (ADR 0084). Drawn on a bitmap with alpha, the only kind a graphics context
-    /// opens on, and written without it.
-    static func squareJPEG(_ image: NSImage, side: Int) -> Data? {
-        let size = image.size
-        let shortest = min(size.width, size.height)
-        guard shortest > 0,
-              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8,
-                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                         bytesPerRow: 0, bitsPerPixel: 0)
-        else { return nil }
-        rep.size = NSSize(width: side, height: side)
-        let out = CGFloat(side)
-        let scale = out / shortest
-        let drawn = NSSize(width: size.width * scale, height: size.height * scale)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        NSColor.white.setFill()
-        NSRect(x: 0, y: 0, width: out, height: out).fill()
-        image.draw(in: NSRect(x: (out - drawn.width) / 2, y: (out - drawn.height) / 2, width: drawn.width, height: drawn.height))
-        NSGraphicsContext.restoreGraphicsState()
-        return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9])
     }
 }
 #endif

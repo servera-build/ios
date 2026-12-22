@@ -7,19 +7,6 @@ import SwiftUI
 
 /// A card's ground: one grouped surface with a hairline, as CardList draws it, for a single block.
 extension View {
-    @ViewBuilder
-    func svcCard(padding: CGFloat = 16) -> some View {
-        #if os(macOS)
-        self.padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DS.surface2.opacity(0.6), in: .rect(cornerRadius: DS.Radius.card, style: .continuous))
-        #else
-        self.padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface2.opacity(0.5), in: .rect(cornerRadius: Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Theme.border, lineWidth: 1))
-        #endif
-    }
 }
 
 extension Binding where Value == JSONValue {

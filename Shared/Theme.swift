@@ -24,12 +24,7 @@ enum Theme {
     /// The dots of a canvas: the text colour at 22%.
     static let canvasDot = Ink(Pair(Shade(0x1D1D1F, 0.22), Shade(0xF5F5F7, 0.22))).color()
 
-    /// The project canvas's dots (--canvas-dot) and lines (--edge).
-    static let canvasDotPlain = Ink.canvasDot.color()
     static let edge = Ink.edge.color()
-
-    /// The floating panel's tint: a step up from the canvas, as the dashboard's panel is surface on bg.
-    static let panelTint = Ink(Pair(Shade(0xFFFFFF, 0.9), Shade(0x1C1C1E, 0.88))).color()
 
     // Chart series (--series-1, -2, -3, -7).
     static let series1 = Ink.series1.color()

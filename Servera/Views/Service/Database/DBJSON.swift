@@ -328,11 +328,4 @@ extension DBJSON {
             return text()
         }
     }
-
-    /// An _id as one pastes it: an ObjectId's hex, a string as it is, anything else as Extended JSON.
-    var idText: String {
-        if let s = string { return s }
-        if let oid = self["$oid"]?.string { return oid }
-        return text()
-    }
 }
