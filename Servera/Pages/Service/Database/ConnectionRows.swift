@@ -1,37 +1,5 @@
 import SwiftUI
 
-/// Where the database is reached; behind it everything a client asks for, ready to copy.
-struct ConnectionRow: View {
-    let settings: DatabaseSettings
-    @State private var open = false
-    @Environment(Session.self) private var session
-    @Environment(\.isWide) private var wide
-
-    var body: some View {
-        if DatabaseKind.of(settings.service) != nil {
-            let host = DatabaseKind.host(settings.service)
-            if session.role == "viewer" { line(host, opens: false) } else {
-                Button { open = true } label: { line(host, opens: true).contentShape(.rect) }
-                    .buttonStyle(RowPressStyle())
-                    .accessibilityIdentifier("connection")
-                    .dialog(isPresented: $open, size: .large) { ConnectionDialog(settings: settings) }
-            }
-        }
-    }
-
-    private func line(_ host: String, opens: Bool) -> some View {
-        HStack(spacing: 16) {
-            Text("Connection").type(.body, .medium).foregroundStyle(.fg)
-            Spacer(minLength: 0)
-            if wide || !opens { Text(host).type(.caption, mono: true).foregroundStyle(.fgMuted).lineLimit(1).truncationMode(.middle) }
-            if opens { Chevron() }
-        }
-        .padding(.horizontal, 20)
-        .frame(minHeight: Size.row)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// Everything a client asks for, a press away beside the database's state. For those who may read its variables.
 struct ConnectButton: View {
     let project: ProjectModel
@@ -58,6 +26,7 @@ struct ConnectionString<Otherwise: View>: View {
     @State private var way: DatabaseWay?
     @State private var failed = false
     @Environment(Session.self) private var session
+    @Environment(\.isWide) private var wide
 
     var body: some View {
         if !session.canDeploy || DatabaseKind.of(item.service) == nil || item.condition.is == "none" || (failed && way == nil) { otherwise } else {
@@ -65,9 +34,15 @@ struct ConnectionString<Otherwise: View>: View {
                 HStack(spacing: 16) {
                     if let way {
                         let text = way.url ?? "\(way.host):\(way.port)"
-                        Text(verbatim: DatabaseWay.masked(text, "•••")).type(.body, .medium).foregroundStyle(.fg).lineLimit(1).truncationMode(.middle)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if way.id == .inside { Text("Private").type(.body).foregroundStyle(.fgMuted).fixedSize() }
+                        // A phone has no room beside it: the whole string is shown, and what it is comes below.
+                        (wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))) {
+                            let masked = DatabaseWay.masked(text)
+                            Text(verbatim: wide ? masked : masked.replacing("@", with: "@\u{200B}")).accessibilityLabel(masked).type(.body, .medium).foregroundStyle(.fg)
+                                .lineLimit(wide ? 1 : nil).truncationMode(.middle)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if way.id == .inside { Text("Private").type(.body).foregroundStyle(.fgMuted).fixedSize() }
+                        }
+                        .padding(.vertical, wide ? 0 : 12)
                         CopyButton(text, label: "Copy Connection String").padding(.trailing, -10)
                     } else {
                         Skeleton(width: 288)
@@ -290,9 +265,9 @@ struct DatabaseWay: Identifiable {
     }
 
     /// The password may hold an @ of its own; the last one ends it.
-    static func masked(_ url: String, _ dots: String = dots) -> String {
+    static func masked(_ url: String) -> String {
         guard let part = url.groups(#"^(\w+://[^:@/]*:)(.+)(@[^@]*)$"#), let before = part[1], let after = part[3] else { return url }
-        return before + dots + after
+        return before + "•••" + after
     }
 }
 

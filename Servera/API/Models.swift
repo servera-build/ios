@@ -117,6 +117,8 @@ struct Canvas: Decodable, Sendable {
 struct Connection: Decodable, Sendable, Hashable {
     let from: UUID
     let to: UUID
+    /// The variables that lead there. An older installation does not name them.
+    var keys: [String]?
 }
 
 /// The first account of an app made from a template, while its variables still hold it.
@@ -236,6 +238,8 @@ struct Service: Decodable, Sendable, Hashable {
     let standbyOf: UUID?
     /// The database a backup of which this one was made from, beside it.
     var restoredFrom: UUID?
+    /// The moment its data is still being brought back to: until that is over it holds nothing yet.
+    var restoringTo: Date?
     /// What it can do as a database; only databases have it.
     let database: DatabaseAbilities?
     let canvasX: Double?

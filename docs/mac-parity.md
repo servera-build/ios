@@ -339,7 +339,6 @@ Both apps have the dashboard's panes and rows, in its words and order: General, 
 
 - **Addresses:** `?section=` and `?target=` open the pane and show the row, under the sections' earlier names too.
 - **Search** finds a setting by its name or by what else it is called, and leads to its row.
-- **Connection of a database** is a row here; the dashboard has it behind Connect on the Overview.
 - **On an iPhone** a version's row shows the version as its name, with its support under it: there is no room for both beside the button, and nothing to point with.
 
 ## 12. Data and a database's settings

@@ -21,7 +21,6 @@ struct DatabaseSettingsPage: View {
             if own, database.standby?.primaryLost == true { PrimaryLost(settings: database) }
             Pane {
                 NameSetting()
-                ConnectionRow(settings: database).anchored("connection")
                 PublicAccess()
                 if own { PasswordRow(settings: database).anchored("password") }
                 if own, postgres { PoolingRows(settings: database).anchored("pooling") }
