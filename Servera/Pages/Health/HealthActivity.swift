@@ -361,7 +361,6 @@ private struct HappeningRow: View {
     private func go(_ deployment: UUID, _ service: UUID) {
         route.go { p in
             p.leaveService()
-            p.projectPlace = .services
             p.service = service
             p.servicePlace = .deployments
             p.deployment = deployment
