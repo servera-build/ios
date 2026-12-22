@@ -123,5 +123,7 @@ struct AddNewService: Encodable, Sendable {
 struct AddReading<T: Sendable>: Sendable {
     var data: T?
     var error: String?
+    /// The server did not get to answer, so the question itself may be fine.
+    var unanswered = false
     var pending: Bool { data == nil && error == nil }
 }

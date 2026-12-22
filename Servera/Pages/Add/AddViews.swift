@@ -39,7 +39,11 @@ extension AddModel {
         if typed.isEmpty { return AddView(ask: ask, items: AddChoice.allCases.map { choice($0, logos: true) }) }
         let found = shelf.ready ? find(said) : []
         if !shelf.ready || (repos.pending && patient && !AddFind.isCertain(said, found.first)) { return AddView(ask: ask, waiting: true) }
-        return AddView(ask: ask, items: found.prefix(30).flatMap(items))
+        let items = found.prefix(30).flatMap(items)
+        if let problem = shelf.problem, !AddFind.isCertain(said, found.first) {
+            return AddView(ask: ask, items: [again { await self.shelf.readAll() }] + items, note: .init(text: problem, bad: true))
+        }
+        return AddView(ask: ask, items: items)
     }
 
     private func choice(_ choice: AddChoice, logos: Bool = false) -> AddItem {
@@ -337,8 +341,10 @@ extension AddModel {
         let mark = image.map(AddItem.Mark.image) ?? .choice(.compose)
         let read = compose?.file == file ? compose?.reading : nil
         if let error = read?.error {
-            let correct = file.content.map { content in AddItem.Act.now { self.openCompose(content) } }
-            return [AddItem(id: "compose", mark: mark, name: correct == nil ? "Read the File Again" : "Correct the Compose File…", problem: error, act: correct ?? .now { self.readCompose(again: true) })]
+            if read?.unanswered != true, let content = file.content {
+                return [AddItem(id: "compose", mark: mark, name: "Correct the Compose File…", problem: error, act: .now { self.openCompose(content) })]
+            }
+            return [AddItem(id: "compose", mark: mark, name: "Try Again", problem: error, act: .now { self.readCompose(again: true) })]
         }
         let plan = read?.data?.plan
         let looks = plan?.needsALook == true

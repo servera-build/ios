@@ -146,7 +146,7 @@ private struct MacFolderDrop: ViewModifier {
                 if landed, let url = try? MacDropFixtures.write(UserDefaults.standard.string(forKey: "macDropWhat") ?? "my-site") { dropped(url, cardID: card) }
             }
             .task {
-                // -macDropFixture static|node|mono|compose|prisma|php|git|photos: a folder written in the app's
+                // -macDropFixture static|node|mono|compose|images|prisma|php|git|photos: a folder written in the app's
                 // own container and dropped as if from Finder, for checks without a pointer.
                 guard case .projects = place, let name = UserDefaults.standard.string(forKey: "macDropFixture"),
                       let url = try? MacDropFixtures.write(name) else { return }
@@ -612,6 +612,8 @@ enum MacDropFixtures {
             files = ["docker-compose.yml": "services:\n  web:\n    build:\n      context: ./web\n      dockerfile: Dockerfile\n  cache:\n    image: redis:7\n",
                      "web/Dockerfile": "FROM python:3.12-slim\nWORKDIR /app\nCOPY . .\nCMD [\"python\",\"-m\",\"http.server\",\"8000\"]\n",
                      "web/index.html": "<h1>compose web</h1>"]
+        case "images":
+            files = ["compose.yaml": "services:\n  web:\n    image: traefik/whoami:v1.10\n  cache:\n    image: redis:7\n"]
         case "prisma":
             files = ["package.json": #"{"name":"prisma-app","scripts":{"start":"node index.js"}}"#,
                      "prisma/schema.prisma": "datasource db {\n  provider = \"postgresql\"\n  url = env(\"DATABASE_URL\")\n}\n",

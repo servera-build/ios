@@ -366,7 +366,9 @@ final class AddModel {
             if url != nil || image != nil { try? await Task.sleep(for: .milliseconds(250)) }
             if Task.isCancelled { return }
             let reading: AddReading<AddComposePreview>
-            do { reading = AddReading(data: try await client.call("POST", "/compose/preview", body: file)) } catch { reading = AddReading(error: error.localizedDescription) }
+            do { reading = AddReading(data: try await client.call("POST", "/compose/preview", body: file)) } catch {
+                reading = AddReading(error: error.localizedDescription, unanswered: (error as? APIError).map { $0.status == 0 || $0.status >= 500 } ?? true)
+            }
             if compose?.file == file { compose = (file, reading) }
         }
     }

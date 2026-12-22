@@ -15,7 +15,7 @@ import UserNotifications
 /// - `-macSize 900x600` sets the main window's size.
 /// - `-macStore <name>` keeps a list of installations of its own; `-macIgnoreMouse YES` lets the
 ///   real pointer pass, so captures show no hover.
-/// - `-macDropFixture static|node|mono|compose|prisma|php|git|photos` drops a folder written in the app's container
+/// - `-macDropFixture static|node|mono|compose|images|prisma|php|git|photos` drops a folder written in the app's container
 ///   on the projects page, as if from Finder (MacFolderDrop); `-macDropSimulate YES` makes the
 ///   pointer drag a folder while it is over the page, to look at the liquid without Finder, and
 ///   `-macDropPath "1000,300;720,830"` drags one along points and lets go, with nobody's pointer
