@@ -134,7 +134,9 @@ struct DocumentAnswer: View {
     var body: some View {
         let query = scene.desk.query
         let menu: (Int, [MenuEntry]) -> [MenuEntry] = { [.item("Open Document") { [at = $0] in query.reading = at }] + $1 + DocumentWork.copies(docs[$0], toasts) }
-        Group {
+        // Never empty: the columns are made by a task of what stands here.
+        ZStack {
+            Color.clear
             if DocumentShape.shared.isTable(scene.desk) {
                 if !made.0.isEmpty { DocumentGrid(docs: docs, look: made.0, rows: made.1, handle: handle, open: { query.reading = $0 }) { menu($0, []) } }
             } else { DocumentTree(docs: docs, open: { query.reading = $0 }, menu: menu) }
