@@ -34,13 +34,13 @@ struct LogPlaceKept: ViewModifier {
 extension LogPlace {
     init(_ place: Place) {
         let asked = place.asked
-        self.init(q: asked.q, span: asked.from.map { LogSpan(from: $0, until: asked.until) }, line: asked.line)
+        self.init(q: asked.q, span: asked.from.map { LogSpan(from: $0, until: asked.until) }, line: asked.line, requests: asked.requests, request: asked.request)
     }
 }
 
 extension Place {
     mutating func ask(_ next: LogPlace) {
-        asked = Look(q: next.q, from: next.span?.from, until: next.span?.until, line: next.line, requests: asked.requests)
+        asked = Look(q: next.q, from: next.span?.from, until: next.span?.until, line: next.line, requests: next.requests, request: next.request)
     }
 }
 

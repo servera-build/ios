@@ -67,9 +67,10 @@ private struct CustomSpan: ViewModifier {
 }
 
 /// Two times, each a day and a clock. The first day pressed is taken whole; a later one ends the span.
+/// One that ends now goes on with the time.
 struct LogSpanForm: View {
     let done: (LogSpan) -> Void
-    private let now = Date.now
+    @State private var now: Date
     @State private var from: Date
     @State private var until: Date
     @State private var month: Date
@@ -84,8 +85,9 @@ struct LogSpanForm: View {
 
     init(span: LogSpan, done: @escaping (LogSpan) -> Void) {
         self.done = done
-        let until = span.end ?? .now
-        _from = State(initialValue: span.start())
+        let now = Date.now, until = span.end ?? now
+        _now = State(initialValue: now)
+        _from = State(initialValue: span.back.map { Date(timeIntervalSince1970: ((now.timeIntervalSince1970 - $0) / 60).rounded(.down) * 60) } ?? span.start())
         _until = State(initialValue: until)
         _month = State(initialValue: Self.calendar.dateInterval(of: .month, for: until)?.start ?? until)
     }
@@ -121,7 +123,7 @@ struct LogSpanForm: View {
                 Moment(label: "Until", day: last, at: until) { until = LogSpan.at($0, of: last) }
             }
             .padding(.top, 12)
-            Button("Show") { done(LogSpan(from, until)) }
+            Button("Show") { done(LogSpan(from: LogSpan.text(from), until: until == now ? nil : LogSpan.text(until))) }
                 .buttonStyle(.pill(.primary, Size.target > 40 ? .tall : .regular, fill: true))
                 .keyboardShortcut(.defaultAction)
                 .disabled(from >= until)

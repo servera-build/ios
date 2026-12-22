@@ -149,6 +149,8 @@ struct Place: Hashable, Codable, Sendable {
         var line: Int?
         /// A service's requests instead of its output: all of them ("http") or some ("5xx").
         var requests: String?
+        /// The request that is open, by its key.
+        var request: String?
     }
 
     /// How close it is: 0 everything, 1 a project, 2 one of its services or volumes.
@@ -253,7 +255,7 @@ extension Place {
                 let asked = value("tab").flatMap(ServicePlace.init(address:))
                 servicePlace = asked ?? (deployment != nil ? .deployments : section != nil ? .settings : .overview)
             }
-            self.asked = Look(q: value("q") ?? "", from: value("from"), until: value("until"), line: value("log").flatMap(Int.init), requests: value("target"))
+            self.asked = Look(q: value("q") ?? "", from: value("from"), until: value("until"), line: value("log").flatMap(Int.init), requests: value("target"), request: value("request"))
         case "servers", "nodes":
             home = .servers
             server = parts.count > 1 ? UUID(uuidString: parts[1]) : nil
