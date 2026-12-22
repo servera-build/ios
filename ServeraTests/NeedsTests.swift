@@ -36,6 +36,6 @@ struct NeedsTests {
         }
         let now = try list(row("tables:1", ",\"at\":\"\(at.formatted(.iso8601))\""), row("tables:2", ",\"at\":\"\(at.formatted(.iso8601))\",\"atAbout\":true"), row("tables-unseen:db"))
         #expect(now.rows.map(\.says) == ["4 tables disappeared from postgres at\u{a0}00:02", "4 tables disappeared from postgres around\u{a0}00:02", "4 tables disappeared from postgres"])
-        #expect(now.lost(since: try list(row("tables:1"))).map(\.id) == ["tables:2"])
+        #expect(now.lost.map(\.id) == ["tables:1", "tables:2"])
     }
 }

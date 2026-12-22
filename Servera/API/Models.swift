@@ -236,10 +236,8 @@ struct NeedsList: Decodable, Sendable, Equatable {
     /// What the bar says of it.
     var word: Word { Words.needs(state, count: count, broken: rows.contains { $0.rank == "broken" }) }
 
-    /// Tables that disappeared since the list before.
-    func lost(since before: NeedsList) -> [Need] {
-        rows.filter { need in need.id.hasPrefix("tables:") && !before.rows.contains { $0.id == need.id } }
-    }
+    /// Tables that disappeared.
+    var lost: [Need] { rows.filter { $0.id.hasPrefix("tables:") } }
 }
 
 extension NeedsList.Need {

@@ -29,6 +29,8 @@ final class LiveNotifier {
 
     /// How each service was at the last look.
     @ObservationIgnored private var seen: [UUID: ServicePreview] = [:]
+    /// Lost tables that are known already, by the id of their row.
+    @ObservationIgnored private var losses: Set<String> = []
     /// Services with a deploy that was started here.
     @ObservationIgnored private var followed: Set<UUID> = []
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -115,7 +117,9 @@ final class LiveNotifier {
             }
             do {
                 let list: NeedsList = try await client.get("/needs")
-                if let before = needs[installation.id], !installation.isDemo { lost(list.lost(since: before), installation: installation) }
+                // One that was called no loss and is opened again stands there a second time.
+                let news = list.lost.filter { losses.insert($0.id).inserted }
+                if needs[installation.id] != nil, !installation.isDemo { lost(news, installation: installation) }
                 needs[installation.id] = list
                 silent[installation.id] = nil
             } catch let error as APIError where error.status == 404 {
