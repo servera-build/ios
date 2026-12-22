@@ -129,7 +129,7 @@ struct CodeField: View {
     var heights: ClosedRange<CGFloat> = 20...400
     /// It takes all the room it is given, and scrolls in it.
     var fills = false
-    /// It takes the keyboard when it appears, the caret at its end or, in braces that hold nothing, between them.
+    /// It takes the keyboard when it appears, the caret at its end; in a text to read first, at the start of that.
     var focusesFirst = false
     var completions: ((String, String) -> [String])?
     var onSelect: (Bool) -> Void = { _ in }
@@ -138,7 +138,7 @@ struct CodeField: View {
     var onKey: (Key) -> Bool = { _ in false }
 
     fileprivate var font: CodeFont { CodeInk.font(small) }
-    fileprivate var start: Int { (text as NSString).length - (text == "{\n  \n}" ? 2 : 0) }
+    fileprivate var start: Int { !fills || !text.contains("\n") ? (text as NSString).length : text.hasPrefix("{\n  ") ? 4 : 0 }
 
     var body: some View {
         CodeHost(field: self)

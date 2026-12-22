@@ -120,6 +120,20 @@ enum RebuildState {
     var isRunning: Bool { if case .running = self { true } else { false } }
 }
 
+extension DBPGVersion {
+    /// There is a newer version to go to; else only the image or the sorting can change.
+    var goesUp: Bool { targets.contains { $0 != major } }
+
+    /// Why a rebuild cannot begin yet, and the row of the settings where that is seen to.
+    @MainActor
+    func heldBack(_ settings: DatabaseSettings) -> (why: String, show: String)? {
+        // Its copy would go on following the old data.
+        if settings.project.services?.contains(where: { $0.service.standbyOf == settings.service.id }) == true { return ("Remove its standby first, and add it again after.", "Standby") }
+        if freeBytes > 0, freeBytes < needBytes { return ("The volume has \(Format.bytes(Double(freeBytes))) free, and the copy needs \(Format.bytes(Double(needBytes))).", "Volume") }
+        return nil
+    }
+}
+
 extension DBRebuild {
     var upgrades: Bool { doc.fromMajor != doc.toMajor }
     /// It copies, counts, switches or goes back.
@@ -159,17 +173,16 @@ private struct PostgresVersion: View {
     var body: some View {
         let state = version.rebuild?.state
         let facts = ["Sorted \(version.codePoint ? "by code point" : "as \(version.collation)")"]
-        let newer = version.targets.contains { $0 != version.major }
         Group {
             switch state {
             case .running(let title, let step, _):
                 // Going back is one step; there is nothing more to see of it.
                 VersionRow(settings: settings, facts: facts, busy: title, note: step, action: version.rebuild?.step == "rolling-back" ? nil : { open = true }) { EmptyView() }
-            case .failed(let text, _, _): VersionRow(settings: settings, facts: facts, note: text, tone: .danger) { if free(state) { move(newer) } }
-            default: VersionRow(settings: settings, facts: facts) { if free(state) { move(newer) } }
+            case .failed(let text, _, _): VersionRow(settings: settings, facts: facts, note: text, tone: .danger) { if free(state) { move } }
+            default: VersionRow(settings: settings, facts: facts) { if free(state) { move } }
             }
         }
-        .dialog(isPresented: $open, size: .large) { RebuildDialog(settings: settings, version: version) }
+        .dialog(isPresented: $open, size: state == nil && version.heldBack(settings) != nil ? .medium : .large) { RebuildDialog(settings: settings, version: version) }
         if case .switched(let title, let text, let problem) = state, let rebuild = version.rebuild {
             OldData(settings: settings, rebuild: rebuild, title: title, note: problem ?? text, failed: problem != nil)
         }
@@ -180,8 +193,8 @@ private struct PostgresVersion: View {
         }
     }
 
-    private func move(_ newer: Bool) -> some View {
-        Button(newer ? "Upgrade…" : "Rebuild…") { open = true }.buttonStyle(.pill(.secondary, .small)).accessibilityIdentifier("rebuild")
+    private var move: some View {
+        Button(version.goesUp ? "Upgrade…" : "Rebuild…") { open = true }.buttonStyle(.pill(.secondary, .small)).accessibilityIdentifier("rebuild")
     }
 
     private func free(_ state: RebuildState?) -> Bool {
@@ -231,6 +244,7 @@ private struct RebuildDialog: View {
     /// One that was started here is told to its end; an older one is the row's to tell.
     @State private var started: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(Route.self) private var route
 
     /// What a rebuild does, in order. While it does, the same lines tick one after another.
     static func steps(_ size: Int64, counted: String = "Every table is counted on both sides. If one differs, nothing changes.") -> [String] {
@@ -257,6 +271,15 @@ private struct RebuildDialog: View {
                     Button("Try Again") { started = nil }.buttonStyle(.pill(.primary)).dialogButton()
                 }
             }
+        } else if let held = version.heldBack(settings) {
+            DialogFrame("\(version.goesUp ? "Upgrade" : "Rebuild") \(name)", text: held.why) { EmptyView() } footer: {
+                Button("Cancel") { dismiss() }.dialogButton()
+                Button("Show \(held.show)") {
+                    dismiss()
+                    route.settle { $0.servicePlace = .settings; $0.section = nil; $0.asked.requests = held.show.lowercased() }
+                }
+                .buttonStyle(.pill(.primary)).dialogButton()
+            }
         } else {
             RebuildAsk(settings: settings, version: version) { started = $0 }
         }
@@ -274,15 +297,11 @@ private struct RebuildAsk: View {
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isWide) private var wide
-    @Environment(Route.self) private var route
 
     var body: some View {
         let name = settings.service.name, picked = target ?? version.targets.first, custom = own || picked == nil
-        let short = version.freeBytes > 0 && version.freeBytes < version.needBytes
-        // Its copy would go on following the old data.
-        let followed = settings.project.services?.contains { $0.service.standbyOf == settings.service.id } == true
         let upgrade = !custom && picked != version.major
-        DialogFrame("\(version.targets.contains { $0 != version.major } ? "Upgrade" : "Rebuild") \(name)",
+        DialogFrame("\(version.goesUp ? "Upgrade" : "Rebuild") \(name)",
                     // Where there is a choice, it says so itself.
                     text: version.codePoint || !version.keepLocale.isEmpty ? nil : "It sorts text as \(version.collation) now, and by code point after.") {
             VStack(alignment: .leading, spacing: 24) {
@@ -314,13 +333,7 @@ private struct RebuildAsk: View {
                     }
                 }
                 titled("What happens") { NumberedSteps(steps: RebuildDialog.steps(version.sizeBytes)) }
-                if followed { Trouble("Remove its standby first, and add it again after.") }
-                else if short {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Trouble("The volume has \(Format.bytes(Double(version.freeBytes))) free, and the copy needs \(Format.bytes(Double(version.needBytes))).")
-                        Button("Open Volume") { dismiss(); route.settle { $0.servicePlace = .settings; $0.section = "storage" } }.buttonStyle(.pill(.secondary, .small))
-                    }
-                } else if let failure { Trouble(failure) }
+                if let failure { Trouble(failure) }
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
@@ -331,7 +344,7 @@ private struct RebuildAsk: View {
                 catch { failure = error.localizedDescription }
             }
             .dialogButton()
-            .disabled(short || followed || (custom && image.trimmingCharacters(in: .whitespaces).isEmpty))
+            .disabled(custom && image.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }
 
