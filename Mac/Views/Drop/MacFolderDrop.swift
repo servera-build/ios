@@ -24,15 +24,15 @@ extension View {
 
     /// Lets a folder or an archive be dragged onto the page: the liquid shows where it can go. `projects`
     /// names the cards' projects (the projects page); `otherFile` takes a single file that is neither (a
-    /// Compose file). `any` takes everything the server's plan takes: several things, a page, a .tar.gz.
-    func macFolderDrop(place: MacDropPlace, projects: [ProjectSummary] = [], any: Bool, otherFile: ((URL) -> Bool)? = nil,
+    /// Compose file). Without a place nothing is taken. `any` takes everything the server's plan takes: several things, a page, a .tar.gz.
+    func macFolderDrop(place: MacDropPlace?, projects: [ProjectSummary] = [], any: Bool, otherFile: ((URL) -> Bool)? = nil,
                        dropped: @escaping ([URL], FolderPlace) -> Void) -> some View {
         modifier(MacFolderDrop(place: place, projects: projects, any: any, otherFile: otherFile, opened: dropped))
     }
 }
 
 private struct MacFolderDrop: ViewModifier {
-    let place: MacDropPlace
+    let place: MacDropPlace?
     let projects: [ProjectSummary]
     let any: Bool
     let otherFile: ((URL) -> Bool)?
@@ -48,7 +48,7 @@ private struct MacFolderDrop: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: entrance?.handed, initial: true) { old, url in
-                if case .projects = place, let url, old != url { dropped([url], cardID: nil) }
+                if case .projects? = place, let url, old != url { dropped([url], cardID: nil) }
             }
             .overlayPreferenceValue(MacDropCardKey.self) { anchors in
                 GeometryReader { proxy in
@@ -68,7 +68,7 @@ private struct MacFolderDrop: ViewModifier {
                 }
                 .allowsHitTesting(false)
             }
-            .onDrop(of: [.fileURL], delegate: MacDropCatcher(sim: sim, any: any, wake: { active = true }, drop: dropped))
+            .onDrop(of: [.fileURL], delegate: MacDropCatcher(sim: sim, takes: place != nil, any: any, wake: { active = true }, drop: dropped))
             #if DEBUG
             // A click while simulating drops the fixture "my-site" where the pointer is, as a release
             // from Finder would: for recordings, which cannot drag between apps. Inside the
@@ -94,16 +94,16 @@ private struct MacFolderDrop: ViewModifier {
                     sim.end()
                 }
             }
-            .task {
+            .task(id: place) {
                 // -macDropPath "1000,300;900,500;720,830": a folder dragged along these points of the page
                 // and let go at the last, without the person's own pointer.
                 // On the map with `-at "/projects/…"`, else on the projects.
-                let onMap = if case .project = place { true } else { false }
+                let onMap = if case .project? = place { true } else { false }
                 guard onMap == (UserDefaults.standard.string(forKey: "at") ?? "").hasPrefix("/projects/"),
                       let path = UserDefaults.standard.string(forKey: "macDropPath") else { return }
                 let points = path.split(separator: ";").map { $0.split(separator: ",").compactMap { Double($0) } }.filter { $0.count == 2 }.map { CGPoint(x: $0[0], y: $0[1]) }
                 guard var at = points.first else { return }
-                try? await Task.sleep(for: .seconds(3))
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
                 active = true
                 sim.begin(at: at)
                 sim.itemName = "my-site"
@@ -120,12 +120,12 @@ private struct MacFolderDrop: ViewModifier {
                 sim.end(landed: landed)
                 if landed, let url = try? MacDropFixtures.write(UserDefaults.standard.string(forKey: "macDropWhat") ?? "my-site") { dropped([url], cardID: card) }
             }
-            .task {
+            .task(id: place) {
                 // -macDropFixture static|node|mono|compose|images|prisma|php|git|photos: a folder written in the app's
                 // own container and dropped as if from Finder, for checks without a pointer.
-                guard case .projects = place, let name = UserDefaults.standard.string(forKey: "macDropFixture"),
+                guard case .projects? = place, let name = UserDefaults.standard.string(forKey: "macDropFixture"),
                       let url = try? MacDropFixtures.write(name) else { return }
-                try? await Task.sleep(for: .seconds(1.5))
+                do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
                 dropped([url], cardID: nil)
             }
             #endif
@@ -154,6 +154,7 @@ private struct MacFolderDrop: ViewModifier {
             switch place {
             case .projects: "New Project"
             case .project(_, let name, _): "Add to \(name)"
+            case nil: ""
             }
         }
         return Text(text).type(.lead, .semibold).lineLimit(1).truncationMode(.middle)
@@ -213,6 +214,7 @@ private struct MacFolderDrop: ViewModifier {
             }
             opened(urls, FolderPlace(project: project.id, environment: env.id))
         case .project(let id, _, let env): opened(urls, FolderPlace(project: id, environment: env))
+        case nil: break
         }
     }
 }
@@ -222,18 +224,19 @@ private struct MacFolderDrop: ViewModifier {
 /// The system's drag: where it is, and whether what it carries can be deployed.
 private struct MacDropCatcher: DropDelegate {
     let sim: DropSim
-    let any: Bool
+    let takes, any: Bool
     let wake: () -> Void
     let drop: ([URL], UUID?) -> Void
 
-    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL]) }
+    func validateDrop(info: DropInfo) -> Bool { takes && info.hasItemsConforming(to: [.fileURL]) }
 
     func dropEntered(info: DropInfo) {
         wake()
         sim.begin(at: info.location)
         let providers = info.itemProviders(for: [.fileURL])
         if providers.count > 1 {
-            if any { sim.itemName = "\(providers.count) items" } else { sim.rejection = "One folder at a time" }
+            sim.otherFile = false
+            if any { (sim.itemName, sim.rejection) = ("\(providers.count) items", nil) } else { sim.rejection = "One folder at a time" }
             return
         }
         providers.first?.loadURL { url in

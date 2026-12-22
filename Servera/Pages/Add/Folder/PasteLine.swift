@@ -61,7 +61,11 @@ extension PasteLine: NSViewRepresentable {
         init(_ of: PasteLine) { self.of = of }
 
         func controlTextDidChange(_ note: Notification) {
-            if let field = note.object as? NSTextField { of.text = field.stringValue }
+            guard let field = note.object as? NSTextField else { return }
+            // The editor of a secret does not ask first: what came in is what differs.
+            let start = field.stringValue.commonPrefix(with: of.text), rest = field.stringValue.dropFirst(start.count)
+            let end = String(rest.reversed()).commonPrefix(with: String(of.text.dropFirst(start.count).reversed()))
+            if takes(String(rest.dropLast(end.count))) { of.text = field.stringValue }
         }
 
         func controlTextDidEndEditing(_ note: Notification) { of.focus(false) }

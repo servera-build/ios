@@ -46,19 +46,16 @@ private struct TakesFolders: ViewModifier {
     @Environment(Route.self) private var route
     @Environment(Toasts.self) private var toasts
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if AddSurface.mayAdd(project, session, model) { taking(content) } else { content }
-    }
-
-    private func taking(_ content: Content) -> some View {
         content.macFolderDrop(place: place, projects: project == nil && route.place.home == .projects ? model.projects(in: session.workspace?.id) ?? [] : [], any: model.plansFolders == true,
                               otherFile: compose) { route.folder = FolderAsk(urls: $0, place: $1) }
     }
 
-    private var place: MacDropPlace {
-        guard let project, let environment = project.environmentID else { return .projects(workspaceID: session.workspace?.id) }
-        return .project(id: project.id, name: model.project(project.id)?.name ?? "", environmentID: environment)
+    /// None for who may not add, and until it is known where a folder would go.
+    private var place: MacDropPlace? {
+        guard AddSurface.mayAdd(project, session, model) else { return nil }
+        guard let project else { return .projects(workspaceID: session.workspace?.id) }
+        return project.environmentID.map { .project(id: project.id, name: model.project(project.id)?.name ?? "", environmentID: $0) }
     }
 
     /// A Compose file: the page that shows what it becomes.

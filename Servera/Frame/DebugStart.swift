@@ -36,6 +36,8 @@ enum DebugStart {
         if let index = given.firstIndex(of: "-folder"), index + 1 < given.count, let things = try? JSONSerialization.jsonObject(with: Data(given[index + 1].utf8)) as? [String: Any] {
             let root = FileManager.default.temporaryDirectory.appending(path: "given-\(UUID().uuidString)")
             do { try write(things, to: root) } catch { return NSLog("folder: \(error)") }
+            // Not before the page is drawn and the window has its size.
+            try? await Task.sleep(for: .seconds(1.5))
             route.folder = FolderAsk(urls: things.keys.sorted().map { root.appending(path: $0) })
         }
     }
