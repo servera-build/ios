@@ -178,7 +178,7 @@ struct SwitchRow: View {
 
     var body: some View {
         Row(title, note: note) {
-            Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.design)
+            Toggle(isOn: $isOn) { EmptyView() }.toggleStyle(.design).accessibilityLabel(title)
         }
     }
 }
