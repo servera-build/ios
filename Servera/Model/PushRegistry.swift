@@ -141,6 +141,9 @@ final class PushRegistry {
         let center = UNUserNotificationCenter.current()
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         guard granted else { throw Failure.denied }
+        #if os(macOS)
+        LiveNotifier.setQuiet(false, for: installation.id)
+        #endif
         let apple = try await appleToken()
 
         var grant = PushBox.grant(for: installation.id)
@@ -172,6 +175,9 @@ final class PushRegistry {
     /// Turns notifications off for the installation: it forgets the phone, the relay the grant, and
     /// the phone the key.
     func turnOff(_ installation: Installation) async {
+        #if os(macOS)
+        LiveNotifier.setQuiet(true, for: installation.id)
+        #endif
         try? await installation.client().send("DELETE", "/devices/current/notifications")
         await dropGrant(installation.id)
     }
