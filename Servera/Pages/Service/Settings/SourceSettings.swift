@@ -92,7 +92,7 @@ private struct RepositorySetting: View {
                             Divider()
                             Button("Disconnect…", role: .destructive) { asking = .disconnect }
                         } label: { FieldEnd(icon: .ellipsis) }
-                            .menuIndicator(.hidden).menuStyle(.button).buttonStyle(QuietRound()).fixedSize()
+                            .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(QuietRound()).fixedSize()
                             .padding(.trailing, 4)
                             .accessibilityLabel("More about the repository")
                     }

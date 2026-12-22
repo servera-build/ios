@@ -278,7 +278,7 @@ struct SettingField: View {
         if !offers.isEmpty { choices }
         if let menu {
             Menu { menu } label: { FieldEnd(icon: .ellipsis) }
-                .menuIndicator(.hidden).menuStyle(.button).buttonStyle(QuietRound()).fixedSize()
+                .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(QuietRound()).fixedSize()
                 .accessibilityLabel("More about the \(title.lowercased())")
         }
     }
@@ -297,7 +297,7 @@ struct SettingField: View {
                 }
             }
         } label: { FieldEnd(icon: .chevronDown) }
-            .menuIndicator(.hidden).menuStyle(.button).buttonStyle(QuietRound()).fixedSize()
+            .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(QuietRound()).fixedSize()
             .accessibilityLabel("\(title): choices")
     }
 
@@ -540,7 +540,7 @@ struct ChoiceRow: View {
                 } label: {
                     FieldFace { Text(says ?? prompt).type(.body).foregroundStyle(says == nil ? .fgSubtle : .fg).lineLimit(1) }
                 }
-                .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.plain)
+                .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(.plain)
                 .accessibilityLabel(title).accessibilityValue(says ?? prompt)
             }
         }
