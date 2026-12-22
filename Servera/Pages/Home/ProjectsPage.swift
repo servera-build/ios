@@ -44,6 +44,7 @@ struct ProjectsPage: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         }
         .refreshable { await model.load(); await model.loadNeeds() }
+        .takesFolders()
     }
 
     /// One or two stand in the middle; many stand closer, so that they are still seen at once.
@@ -53,26 +54,6 @@ struct ProjectsPage: View {
         if count == 1 { return [GridItem(.flexible(maximum: 360))] }
         if !wide { return Array(repeating: GridItem(.flexible(), spacing: gap), count: 2) }
         return [GridItem(.adaptive(minimum: count > 12 ? 200 : 300), spacing: gap)]
-    }
-}
-
-/// An empty installation, or an empty workspace: one way in.
-struct FirstApp: View {
-    var workspace: String?
-    @Environment(Route.self) private var route
-    @Environment(\.isWide) private var wide
-
-    var body: some View {
-        VStack(spacing: 32) {
-            Text(workspace.map { "Nothing in \($0) yet" } ?? "Put your first app online")
-                .type(wide ? .display : .heading, .semibold)
-                .foregroundStyle(.fg)
-                .multilineTextAlignment(.center)
-            Button { route.show(.newProject) } label: { Label("New Project", .plus) }
-                .buttonStyle(.pill(.primary, .tall))
-        }
-        .frame(maxWidth: .infinity)
-        .containerRelativeFrame(.vertical) { height, _ in height * 0.7 }
     }
 }
 
@@ -100,6 +81,7 @@ private struct ProjectTile: View {
             .buttonStyle(CardPress())
             .card("project:\(project.id)")
             .modifier(ZoomCard(id: "project:\(project.id)", space: cards))
+            .takesFolder(into: project.id)
             .accessibilityLabel([project.name, note.text ?? note.label].joined(separator: ", "))
             .accessibilityIdentifier("project-\(project.name)")
             HStack(spacing: 8) {

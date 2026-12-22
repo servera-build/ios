@@ -60,6 +60,8 @@ final class Route {
 
     /// What the things in view are called, for the bar: a page that reads one says its name here.
     var names: [UUID: String] = [:]
+    /// A Compose file that was dropped, for the import page to start with.
+    var compose: String?
 
     // MARK: Asked for
 

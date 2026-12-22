@@ -123,6 +123,8 @@ struct ProjectMenu: View {
 struct EnvironmentMenu: View {
     let project: ProjectModel
     @Environment(Route.self) private var route
+    @State private var adding = false
+    @State private var syncing = false
 
     var body: some View {
         let own = project.environments.filter { $0.preview == nil }, previews = project.environments.filter { $0.preview != nil }
@@ -130,9 +132,12 @@ struct EnvironmentMenu: View {
             Section { ForEach(own) { row($0) } }
             if !previews.isEmpty { Section("Pull Requests") { ForEach(previews) { row($0) } } }
             Section {
-                Button("Environments…") { route.go { $0.leaveService(); $0.projectPlace = .settings; $0.projectPane = .environments } }
+                Button("Sync From…") { syncing = true }
+                Button("New Environment…") { adding = true }
             }
         }
+        .dialog(isPresented: $adding) { NewEnvironmentDialog(project: project) }
+        .dialog(isPresented: $syncing, size: .large) { SyncDialog(project: project) }
     }
 
     private func row(_ environment: ProjEnvironment) -> some View {

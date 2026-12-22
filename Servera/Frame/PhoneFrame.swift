@@ -130,7 +130,7 @@ private struct StepPage: View {
                     .navigationTransition(.zoom(sourceID: "project:\(id)", in: cards))
             }
         case .projectPane:
-            if let id = place.project { ProjectSettingsPage(project: model.open(id), pane: place.projectPane) }
+            if let id = place.project, let pane = place.projectPane { ProjectPanePage(project: model.open(id), pane: pane) }
         case .near:
             if let id = place.project, let near = place.near {
                 NearStage(project: model.open(id), near: near)
