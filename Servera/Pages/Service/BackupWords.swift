@@ -495,8 +495,8 @@ struct Protection: Equatable {
     }
 
     private func whereFact(_ all: [BackupTrouble]) -> BackupFact? {
-        guard let recovery, all.isEmpty, list.contains(where: \.good) else { return nil }
-        if !recovery.offsite { return BackupFact(id: .where, text: "On this server only") }
+        // That nothing is copied elsewhere at all is said by the row that leads to where it is set up.
+        guard recovery?.offsite == true, all.isEmpty, list.contains(where: \.good) else { return nil }
         return list.contains { $0.offsiteStatus == "uploaded" } ? nil : BackupFact(id: .where, text: "Not copied elsewhere yet")
     }
 

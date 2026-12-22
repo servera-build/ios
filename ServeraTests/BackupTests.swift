@@ -69,7 +69,9 @@ struct BackupTests {
         #expect(plain(until.title) == "Can go back to any second from 12 December, 14:03 to \(day(3))")
 
         #expect(page([backup(5)]).title == "Backed up 5 hr ago")
-        #expect(facts(page([backup(5)], RecoveryState(offsite: false))) == ["No test restore yet", "On this server only"])
+        #expect(facts(page([backup(5)], RecoveryState(offsite: false))) == ["No test restore yet"])
+        // The row under it says that nothing is copied elsewhere; that a copy is still missing no row says.
+        #expect(!facts(page([backup(5, offsite: "none")], RecoveryState(offsite: false))).joined().contains(/elsewhere|only/))
         #expect(facts(page([backup(5, offsite: "none")])).contains("Not copied elsewhere yet"))
         #expect(facts(page([backup(5)], RecoveryState(pitr: true, archiving: true))).contains("Point-in-time recovery is starting"))
     }
