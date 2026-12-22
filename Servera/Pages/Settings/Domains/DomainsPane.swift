@@ -90,7 +90,8 @@ struct DomainsPane: View {
     private var isOpening: Bool { publishing.map { $0.canStop && !$0.open } == true && asking?.id != "publish" }
 
     private func opens(_ d: InstallationDomains, _ ask: Ask) -> (() -> Void)? {
-        d.fixed || fromBefore ? nil : { asking = d.previous == nil ? ask : .again }
+        // Published at its free name, the names are what they are: a domain of one's own is published instead.
+        d.fixed || fromBefore || d.free && d.tunnel ? nil : { asking = d.previous == nil ? ask : .again }
     }
 
     /// What the dashboard's address says besides itself.

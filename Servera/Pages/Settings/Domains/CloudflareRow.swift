@@ -54,6 +54,8 @@ private struct CloudflareDialog: View {
 
     private enum Step { case connect, zones, disconnect }
     private static let first = 6
+    /// Visitors come, or will come, through the account at Cloudflare: the token has to carry that too.
+    private var publishes: Bool { session.isPrivate || session.door == "cloudflare" }
 
     init(found: SetCloudflare, changed: @escaping (SetCloudflare) -> Void) {
         self.found = found
@@ -90,7 +92,9 @@ private struct CloudflareDialog: View {
         DialogFrame(found.connected ? "Replace Token" : "Connect Cloudflare",
                     text: found.connected ? nil : "Servera then sets up the DNS of your services’ domains there, each after you confirm it.") {
             VStack(alignment: .leading, spacing: 20) {
-                FormField("API token", hint: "[Create one in Cloudflare](\(Self.newToken)) with Zone Read and DNS Edit, for the domains you use here.", error: failure,
+                FormField("API token", hint: publishes
+                    ? "[Create one in Cloudflare](\(Publishing.newToken)): what it needs is chosen there."
+                    : "[Create one in Cloudflare](\(Self.newToken)) with Zone Read and DNS Edit, for the domains you use here.", error: failure,
                           wants: token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Paste the token" : nil) {
                     Field("API token", text: $token, secure: true, wrong: failure != nil, focusesFirst: true)
                 }
@@ -141,7 +145,7 @@ private struct CloudflareDialog: View {
                         .type(.body).fixedSize(horizontal: false, vertical: true)
                 }
                 if found.zones.isEmpty, found.error == nil {
-                    Text("The token reaches no domains. Add them to it in Cloudflare, or replace it.").type(.body).foregroundStyle(.fgMuted)
+                    Text(publishes ? "It reaches no domains, and the free name needs none." : "The token reaches no domains. Add them to it in Cloudflare, or replace it.").type(.body).foregroundStyle(.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
