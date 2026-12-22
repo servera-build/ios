@@ -185,7 +185,7 @@ extension PushBox {
     /// notification that arrives.
     static func reveal(into content: UNMutableNotificationContent, from userInfo: [AnyHashable: Any]) -> Bool {
         guard let payload = open(userInfo) else { return false }
-        let words = PushWords(type: payload.type, title: payload.title, body: payload.body)
+        let words = PushWords(type: payload.type, title: payload.title, body: payload.body, sent: payload.time)
         content.title = words.title
         content.body = words.body
         content.threadIdentifier = payload.project?.uuidString ?? "platform"

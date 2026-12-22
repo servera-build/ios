@@ -24,8 +24,9 @@ as a Developer ID–signed, notarized disk image.
   shared code uses, in AppKit's words.
 - **`Mac/Model/LiveNotifier.swift`** asks each paired installation every 20 seconds what needs someone
   and how its projects are. It feeds the menu bar, and for an installation whose notifications are not
-  on (below) it posts a local notification when a deploy goes live, fails or is held back, or a service is
-  down. Once they are turned off in Settings it says only how a deploy started on this Mac ended.
+  on (below) it posts a local notification when a deploy goes live, fails or is held back, a service is
+  down, or tables disappeared from a database. Once they are turned off in Settings it says only how a
+  deploy started on this Mac ended.
   It tells of an agent's question the same way, for the tokens of the person who is signed in.
 - **The menu bar's menu** is a window (`MenuBarExtra`), so it goes through its rows by keys itself:
   arrows, Return, Escape. One row is lit, by the keys or by the pointer.

@@ -5,7 +5,8 @@ import UserNotifications
 /// What the Mac knows of each installation between screens, asked every 20 seconds: what needs
 /// someone (GET /needs) and the projects, for the menu bar and for notifications. Where the
 /// installation does not send its notifications here (ADR 0082), the Mac watches for itself and says
-/// it: a deploy that went live, failed or was held back, a service that is down, an agent that waits for a yes.
+/// it: a deploy that went live, failed or was held back, a service that is down, tables that disappeared,
+/// an agent that waits for a yes.
 @MainActor
 @Observable
 final class LiveNotifier {
@@ -29,6 +30,8 @@ final class LiveNotifier {
 
     /// How each service was at the last look.
     @ObservationIgnored private var seen: [UUID: ServicePreview] = [:]
+    /// Lost tables that are known already, by the id of their row.
+    @ObservationIgnored private var losses: Set<String> = []
     /// Services with a deploy that was started here.
     @ObservationIgnored private var followed: Set<UUID> = []
     /// Of each installation, the questions of agents that were told of and wait still.
@@ -116,7 +119,11 @@ final class LiveNotifier {
                 continue
             }
             do {
-                needs[installation.id] = try await client.get("/needs") as NeedsList
+                let list: NeedsList = try await client.get("/needs")
+                // One that was called no loss and is opened again stands there a second time.
+                let news = list.lost.filter { losses.insert($0.id).inserted }
+                if needs[installation.id] != nil, !installation.isDemo { lost(news, installation: installation) }
+                needs[installation.id] = list
                 silent[installation.id] = nil
             } catch let error as APIError where error.status == 404 {
                 // An installation from before it kept the list: what its projects say of themselves.
@@ -174,6 +181,16 @@ final class LiveNotifier {
             ($0.rank == "broken" || $0.id.hasPrefix("deploy-failed:")) && $0.action.url.localizedCaseInsensitiveContains(service.id.uuidString)
         }?.detail
         post(title: "\(service.name) \(news.rawValue)", body: [why.map(Words.brief), project.name].compactMap { $0 }.joined(separator: " · "), destination: destination)
+    }
+
+    /// Tables disappeared: said by the list of what needs someone alone, no service changed with it.
+    private func lost(_ rows: [NeedsList.Need], installation: Installation) {
+        guard PushBox.grant(for: installation.id) == nil, !Self.isQuiet(installation.id) else { return }
+        for need in rows {
+            var destination = Destination(installationID: installation.id, projectID: need.projectId)
+            destination.address = need.action.url
+            post(title: need.says, body: [need.detail.map(Words.brief), need.where].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), destination: destination)
+        }
     }
 
     private func post(title: String, body: String, destination: Destination) {

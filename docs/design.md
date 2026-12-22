@@ -212,6 +212,17 @@ page, its card's menu, the Mac's menu bar, Search. Only what the person may do i
 answers where it was pressed; what cannot be taken back asks first and says what is lost and what stays.
 On a phone an action that changes what is online asks for Face ID, if the person wants it to.
 
+## Lost tables
+
+A Postgres database whose tables disappeared (ADR 0107) says so in one line under its state: what went and
+when, what else ran then, and the one thing to do next. `LossWords` has every state of it, as the
+dashboard's `losses.ts` does. **Open Them Again** makes a copy beside the database; **Bring Them Back…**
+says what would happen first, read from both databases, and on a phone asks for Face ID. The copy's page
+has the same way back, over who uses which of the two. The server does the work: the line is as far as it is
+when the app is opened again, and says once how it ended while it is watched. What it says of who may do
+what, and why something cannot be done, is the server's answer. An installation from before it looked
+shows none of it.
+
 ## A question of an agent
 
 An agent that asks first (ADR 0108 in the main repository) waits on `/approve/<id>`, one page with the

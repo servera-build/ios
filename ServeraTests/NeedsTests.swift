@@ -24,4 +24,18 @@ struct NeedsTests {
         #expect(list.rows.first?.projectId == nil)
         #expect(list.word.label == "1 needs you")
     }
+
+    /// Tables that disappeared (ADR 0107) are one event, and its sentence says when.
+    @Test func lostTables() throws {
+        let at = Calendar.current.date(bySettingHour: 0, minute: 2, second: 0, of: .now)!
+        func list(_ rows: String...) throws -> NeedsList {
+            try APIClient.decode(NeedsList.self, from: "{\"state\":\"needs\",\"count\":1,\"facts\":[],\"rows\":[\(rows.joined(separator: ","))]}")
+        }
+        func row(_ id: String, _ more: String = "") -> String {
+            "{\"id\":\"\(id)\",\"rank\":\"broken\",\"title\":\"4 tables disappeared from postgres\",\"snoozable\":false,\"action\":{\"label\":\"See Why\",\"url\":\"/projects/shop\"}\(more)}"
+        }
+        let now = try list(row("tables:1", ",\"at\":\"\(at.formatted(.iso8601))\""), row("tables:2", ",\"at\":\"\(at.formatted(.iso8601))\",\"atAbout\":true"), row("tables-unseen:db"))
+        #expect(now.rows.map(\.says) == ["4 tables disappeared from postgres at\u{a0}00:02", "4 tables disappeared from postgres around\u{a0}00:02", "4 tables disappeared from postgres"])
+        #expect(now.lost.map(\.id) == ["tables:1", "tables:2"])
+    }
 }

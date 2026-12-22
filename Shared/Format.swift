@@ -128,6 +128,19 @@ enum Format {
         "\(shortDate(date)), \(time(date, seconds: false))"
     }
 
+    /// When something happened, after what happened: "at 14:02", "yesterday around 14:02", "on 12 December
+    /// at 14:02". A line never breaks before the time.
+    static func at(_ date: Date, now: Date = .now, about: Bool = false) -> String {
+        let clock = "\(about ? "around" : "at")\u{a0}\(time(date, seconds: false))"
+        switch dayLabel(date, now: now) {
+        case "Today": return clock
+        case "Yesterday": return "yesterday \(clock)"
+        default:
+            let day = Date.FormatStyle(locale: locale).day().month(.wide), calendar = Calendar.current
+            return "on \(date.formatted(calendar.component(.year, from: date) == calendar.component(.year, from: now) ? day : day.year())) \(clock)"
+        }
+    }
+
     /// "Today", "Yesterday", or the date: the heading of a day in a list of events.
     static func dayLabel(_ date: Date, now: Date = .now) -> String {
         let calendar = Calendar.current

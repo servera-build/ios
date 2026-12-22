@@ -100,8 +100,18 @@ enum GlanceLoader {
             let title: String
             let detail: String?
             let `where`: String?
+            /// What happened at one moment, when.
+            let at: String?
+            let atAbout: Bool?
             let action: Action
+
+            /// "14 tables disappeared from postgres at 14:02"
+            var says: String {
+                guard let at, let date = try? Date(at, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: at.contains("."))) else { return title }
+                return "\(title) \(Format.at(date, about: atAbout == true))"
+            }
         }
+
         struct Fact: Decodable { let id: String; let text: String; let fresh: Bool }
         let state: String
         let count: Int
@@ -157,7 +167,7 @@ enum GlanceLoader {
 extension Glance {
     init(_ list: GlanceLoader.List, installation: UUID?, name: String?) {
         let rows = ["broken", "waiting"].flatMap { rank in list.rows.filter { $0.rank == rank } }.map { row in
-            Need(id: row.id, title: row.title, reason: row.detail, place: row.where,
+            Need(id: row.id, title: row.says, reason: row.detail, place: row.where,
                  broken: row.rank == "broken", address: row.action.url)
         }
         self.init(installation: installation, name: name, state: list.state == "fine" ? .fine : list.state == "needs" ? .needs : .unknown,

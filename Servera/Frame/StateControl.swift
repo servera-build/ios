@@ -304,9 +304,9 @@ private struct NeedRow: View {
     @ViewBuilder
     private var title: some View {
         if idea {
-            Text("\(Text(need.title).foregroundStyle(.fg))\(Text(verbatim: quiet.isEmpty ? "" : "  \(quiet)").foregroundStyle(.fgSubtle))").type(.body)
+            Text("\(Text(need.says).foregroundStyle(.fg))\(Text(verbatim: quiet.isEmpty ? "" : "  \(quiet)").foregroundStyle(.fgSubtle))").type(.body)
         } else {
-            Text(need.title).type(.body, .medium).foregroundStyle(.fg)
+            Text(need.says).type(.body, .medium).foregroundStyle(.fg)
         }
     }
 

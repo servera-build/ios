@@ -503,7 +503,7 @@ final class Toasts {
         return note.id
     }
 
-    func fail(_ error: Error) { show(error.localizedDescription, tone: .danger) }
+    func fail(_ error: Error) { show(error.said, tone: .danger) }
     func fail(_ text: String) { show(text, tone: .danger) }
 
     /// Its button was pressed. While it leaves it can still be pressed, and is not heard.

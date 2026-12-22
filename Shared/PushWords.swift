@@ -8,12 +8,20 @@ struct PushWords: Equatable {
     let title: String
     let body: String
 
-    init(type: String, title: String, body: String) {
+    /// `sent`: when it was, which gives a time of day in it its day.
+    init(type: String, title: String, body: String, sent: Date? = nil) {
         let sentence = Self.durations(String(body.drop { !$0.isLetter && !$0.isNumber && $0 != "\"" }))
         // "High CPU on api (shop/production): cpu is 0.9 (above 0.8)", "Resolved: High CPU on api (shop/production)"
         if type.hasPrefix("monitor."), let found = sentence.firstMatch(of: /^(?:Resolved: )?(.+?) \(([^()]+)\/([^()\/]+)\)(?:: (.+))?$/.dotMatchesNewlines()) {
             self.title = type == "monitor.resolved" ? "\(found.1) is over" : String(found.1)
             self.body = [Self.place(found.2, found.3), found.4.map(String.init)].compactMap { $0 }.joined(separator: " · ")
+            return
+        }
+        // "14 tables disappeared from postgres at 12:02 UTC. users, orders and 12 more. Servera can open them again."
+        if type == "database.tables_gone", let found = sentence.firstMatch(of: /^(.+?) (at|around) (\d\d):(\d\d) UTC\.\s*(.*)$/.dotMatchesNewlines()),
+           let hour = Int(found.3), let minute = Int(found.4) {
+            self.title = String(found.1)
+            self.body = "\(Self.capital(String(found.2))) \(Self.clock(hour, minute, before: sent ?? .now)). \(found.5)".trimmingCharacters(in: .whitespaces)
             return
         }
         guard let name = title.split(separator: " · ", maxSplits: 1).dropFirst().first.map(String.init),
@@ -74,6 +82,15 @@ struct PushWords: Equatable {
             let parts = [(m.1 ?? "0", "hr"), (m.2, "min"), (m.3, "s")].filter { $0.0 != "0" }.map { "\($0.0) \($0.1)" }
             return parts.isEmpty ? "0 s" : parts.joined(separator: " ")
         }
+    }
+
+    /// A time of day of the last 24 hours in UTC, as the clock here showed it.
+    private static func clock(_ hour: Int, _ minute: Int, before sent: Date) -> String {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        var at = utc.date(bySettingHour: hour, minute: minute, second: 0, of: sent) ?? sent
+        if at > sent { at = utc.date(byAdding: .day, value: -1, to: at) ?? at }
+        return at.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "en_GB")))
     }
 
     private static func reason(_ text: String) -> String { capital(text.hasSuffix(".") ? String(text.dropLast()) : text) }

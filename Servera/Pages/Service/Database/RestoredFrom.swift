@@ -22,8 +22,9 @@ struct RestoredUsers {
     static func who(_ names: [String]) -> String { names.count > 3 ? Format.plural(names.count, "service") : listed(names) }
 }
 
-/// On a database restored beside another one: that its data is still coming, then who uses the other,
-/// and the way to have them use this one. Their variables change, which a deployment brings to them.
+/// On a database restored beside another one: that its data is still coming, then the tables the other
+/// misses, on their way back into it, and who uses the other, with the way to have them use this one.
+/// Their variables change, which a deployment brings to them.
 struct RestoredFrom: View {
     let project: ProjectModel
     let item: CanvasService
@@ -46,15 +47,15 @@ struct RestoredFrom: View {
         let all = RestoredUsers(services, project.connections, id: item.id, from: from, changes: Self.edited(project, item).isEmpty ? [] : changes)
         let going = services.filter { deployed.contains($0.id) && $0.condition.doing != nil }.map(\.service)
         let next = all.waiting.isEmpty ? going : all.waiting
+        let loss = project.losses.all.missing(besides: item.id), still = all.other != nil && !all.using.isEmpty
         return Group {
-            if let other = all.other, !all.using.isEmpty {
-                Pane {
+            if loss != nil || still || !next.isEmpty { Pane {
+                if let loss { LossRow(project: project, loss: loss, onCopy: true) }
+                if let other = all.other, still {
                     Row("\(says(all.using)) \(other.name)", trail: {
                         if session.canDeploy { WorkButton("Use This One", .secondary, .small) { try await point(all.using) } }
                     })
-                }
-            } else if !next.isEmpty {
-                Pane {
+                } else if !next.isEmpty {
                     Row("\(says(next)) this one from \(next.count == 1 ? "its" : "their") next deployment", lead: Dot(.change), trail: {
                         if session.canDeploy {
                             if deploying || all.waiting.isEmpty { Spinner().padding(.trailing, 8).accessibilityLabel("Deploying") } else {
@@ -63,7 +64,7 @@ struct RestoredFrom: View {
                         }
                     })
                 }
-            }
+            } }
         }
     }
 
