@@ -303,8 +303,20 @@ struct VariableProblem: Equatable, Sendable {
         let value: String
     }
 
+    /// A service that was deleted and can still be put back.
+    struct Gone: Equatable, Sendable {
+        let id: UUID
+        let name: String
+        var text: String { "\(name) was deleted" }
+
+        /// The one a reference calls by its name.
+        static func of(_ deleted: [Gone], _ scope: String) -> Gone? { deleted.first { alike($0.name, scope) == 1 } }
+    }
+
     let text: String
     var fix: Fix?
+    /// The service it leads to was deleted: with that put back, nothing is wrong.
+    var gone: Gone?
     /// Where the reference stands in the value, to choose another in its place.
     var at: NSRange?
 
@@ -332,7 +344,7 @@ struct VariableProblem: Equatable, Sendable {
 
     /// What is wrong with each variable, by name, with what mends it; and what the server says about
     /// none of them in particular: a reference that is broken further on, or in a sealed value.
-    static func of(_ list: VariableList, _ refs: References, in own: String?) -> (rows: [String: VariableProblem], rest: [String]) {
+    static func of(_ list: VariableList, _ refs: References, in own: String?, deleted: [Gone] = []) -> (rows: [String: VariableProblem], rest: [String]) {
         var rows: [String: VariableProblem] = [:]
         let me = refs.service(id: own)
         // The server has them in no order, another one each time.
@@ -349,6 +361,11 @@ struct VariableProblem: Equatable, Sendable {
         for v in list.variables where !v.isSealed {
             for part in Reference.split(v.value) {
                 guard let r = part.reference, let gap = refs.gap(r, in: own), confirmed(r, gap), rows[v.key] == nil else { continue }
+                if gap == .service, let gone = Gone.of(deleted, r.scope) {
+                    // Never another service in its place: that one's database may be another app's.
+                    rows[v.key] = VariableProblem(text: gone.text, gone: gone, at: part.range)
+                    continue
+                }
                 let path = refs.repair(r, among: refs.candidates(for: own, except: v.key))
                 rows[v.key] = VariableProblem(
                     text: broken(refs, r, gap),
@@ -371,7 +388,7 @@ struct VariableProblem: Equatable, Sendable {
                     continue
                 }
             }
-            let line = further(warning, words)
+            let line = further(warning, words, deleted)
             if !rest.contains(line) { rest.append(line) }
         }
         return (rows, rest)
@@ -384,10 +401,10 @@ struct VariableProblem: Equatable, Sendable {
         return "\(refs.service(r.scope)?.name ?? r.scope) has no variable called \(r.key)"
     }
 
-    private static func further(_ warning: Warning?, _ words: String) -> String {
+    private static func further(_ warning: Warning?, _ words: String, _ deleted: [Gone]) -> String {
         switch warning {
         case nil: words
-        case let .service(scope): "A value leads to a service called \(scope), which does not exist"
+        case let .service(scope): Gone.of(deleted, scope)?.text ?? "A value leads to a service called \(scope), which does not exist"
         case let .variable(scope, key): "A value leads to \(scope).\(key), which does not exist"
         case let .circle(scope, key): "\(scope).\(key) leads back to itself"
         case .deep: "A value leads on through more than ten references"

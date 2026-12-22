@@ -118,7 +118,7 @@ final class VariablesUITests: XCTestCase {
 
         // All of it as text.
         app.buttons["More"].firstMatch.tap()
-        app.buttons["Edit as Text"].tap()
+        app.buttons["Edit as Text…"].tap()
         sleep(2)
         shot(app, "13-text")
     }

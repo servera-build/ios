@@ -321,6 +321,13 @@ struct VariableListTests {
         #expect(circle.rows == ["HOST": VariableProblem(text: "It leads back to itself", at: NSRange(location: 0, length: 8))] && circle.rest.isEmpty)
     }
 
+    @Test func saysThatAServiceWasDeletedAndNeverTakesAnotherForIt() {
+        let gone = VariableProblem.Gone(id: UUID(), name: "PostgreSQL"), said = [#"reference to unknown service "PostgreSQL""#]
+        let one = VariableProblem.of(list([variable("URL", "${{PostgreSQL.DATABASE_URL}}")], warnings: said), refs, in: "api", deleted: [gone])
+        #expect(one.rows["URL"] == VariableProblem(text: "PostgreSQL was deleted", gone: gone, at: NSRange(location: 0, length: 28)))
+        #expect(VariableProblem.of(list([], warnings: said), refs, in: "api", deleted: [gone]).rest == ["PostgreSQL was deleted"])
+    }
+
     @Test func whatIsBrokenFurtherOnBelongsToNoRow() {
         let said = ["variable references nested too deeply", #"reference to unknown service "gone""#, "something new"]
         let a = [variable("A", "${{Postgres.DATABASE_URL}}")]

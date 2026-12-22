@@ -141,7 +141,7 @@ private extension NSWindow {
     @objc func quietFront(_ sender: Any?) { orderBack(sender) }
 }
 
-nonisolated(unsafe) private let ownPasteboard = NSPasteboard(name: .init("build.servera.look.variables.board"))
+nonisolated(unsafe) private let ownPasteboard = NSPasteboard(name: .init("build.servera.debug.board"))
 private extension NSPasteboard {
     @objc class func ownBoard() -> NSPasteboard { ownPasteboard }
 }
