@@ -61,7 +61,7 @@ struct LogKind: Identifiable {
         LogKind(id: "alerts", label: "Alerts and webhooks", actions: "monitor,webhook"),
         LogKind(id: "people", label: "People", actions: "workspace"),
         LogKind(id: "signins", label: "Sign-ins and accounts", actions: "auth,user,device,scim,setup", installation: true),
-        LogKind(id: "tokens", label: "Agents and tokens", actions: "token", installation: true),
+        LogKind(id: "tokens", label: "Agents and tokens", actions: "token,approval", installation: true),
         LogKind(id: "servers", label: "Servers", actions: "node", installation: true),
         LogKind(id: "settings", label: "Settings and updates", actions: "settings,system,installation,control_plane,notification_channel,signin,git,github,registry"),
     ]
@@ -274,7 +274,11 @@ enum LogWords {
         case "registry.create": return "added the registry \(d.text("registry"))"
         case "registry.update": return "changed the registry \(d.text("registry"))"
         case "registry.delete": return "removed the registry \(d.text("registry"))"
-        case "auth.login": return d.text("provider").isEmpty ? "signed in" : "signed in with \(d.text("provider"))"
+        case "auth.login": return d.text("provider").isEmpty ? d.text("passkey").isEmpty ? "signed in" : "signed in with a passkey" : "signed in with \(d.text("provider"))"
+        case "auth.passkey.add": return "added the passkey \(d.text("passkey"))"
+        case "auth.passkey.rename": return "renamed the passkey \(d.text("was")) to \(d.text("passkey"))"
+        case "auth.passkey.remove": return "removed the passkey \(d.text("passkey"))"
+        case "auth.passkey.refused": return "was not let in with the passkey \(d.text("passkey")), which may have been copied"
         case "auth.two_step.reset": return "turned off two-step sign-in for \(person ?? "someone")"
         case "auth.password.reset": return "gave \(person ?? "someone") a new password"
         case "auth.sso.connect": return "connected \(d.text("provider")) to their account"
@@ -285,6 +289,12 @@ enum LogWords {
         case "device.pair": return "connected the app on \(d.text("name"))"
         case "device.revoke": return d.text("name").isEmpty ? "signed out an app" : "signed out the app on \(d.text("name"))"
         case "token.create": return d.text("via").hasPrefix("cli-login") ? "signed in \(d.text("name"))" : "created {token}"
+        case "token.update": return d.on("asks") ? "made {token} ask first" : "let {token} go ahead without asking"
+        case "approval.ask": return "asked to \(d.text("what"))"
+        case "approval.allow": return "allowed \(d.text("asker")) to \(d.text("what"))"
+        case "approval.refuse": return "did not allow \(d.text("asker")) to \(d.text("what"))"
+        case "approval.revoke": return "took back the yes for \(d.text("asker")) to \(d.text("what"))"
+        case "approval.expire": return "did not allow \(d.text("asker")) to \(d.text("what")), because nobody answered"
         case "node.update": return d.values["schedulable"] == .bool(false) ? "closed {t} to new services" : "opened {t} to new services"
         case "notification_channel.create": return "turned on notifications by \(channels[d.text("kind")] ?? d.text("kind"))"
         case "system.upgrade": return "updated Servera to \(d.text("to"))"
@@ -355,6 +365,7 @@ enum LogWords {
     private static let labels = [
         "ip": "IP address", "twoStep": "Second step", "cmd": "Command", "set": "Set", "remove": "Removed", "seal": "Sealed", "url": "Address", "baseUrl": "Address",
         "sha": "Commit", "expiresInDays": "Expires", "targetTime": "Restored to", "bytes": "Size", "with": "Together with", "requireTls": "Requires TLS",
+        "asks": "Asks first",
     ]
     private static let values = [
         "twoStep app": "A code from their app", "twoStep recovery-code": "A recovery code", "via cli-login": "The dashboard",
@@ -363,7 +374,7 @@ enum LogWords {
     /// What a token may do, by its role, in the words it was made with.
     private static let access = ["viewer": "Read only", "member": "Deploy", "admin": "Full"]
     /// Yes or no of these is what the sentence says.
-    private static let said: Set = ["automatic", "dismissed", "install", "new", "on", "protected", "providersOnly", "proxied", "schedulable"]
+    private static let said: Set = ["approval.ask asker", "approval.ask token", "token.update asks", "automatic", "dismissed", "install", "new", "on", "protected", "providersOnly", "proxied", "schedulable"]
 
     /// What else an entry recorded: a line for each fact its sentence does not say, and what is no
     /// line (a service's settings) as it is stored.
@@ -371,7 +382,7 @@ enum LogWords {
         let sentence = sentence(e)
         var facts: [(String, String)] = []
         var more: [String: JSONValue] = [:]
-        for (key, value) in Recorded(e.data).values.sorted(by: { $0.key < $1.key }) where value != .null && value != .string("") && !said.contains(key) {
+        for (key, value) in Recorded(e.data).values.sorted(by: { $0.key < $1.key }) where value != .null && value != .string("") && !said.contains(key) && !said.contains("\(e.action) \(key)") {
             switch value {
             case .object: more[key] = value
             case .array(let list) where list.contains(where: { if case .object = $0 { true } else if case .array = $0 { true } else { false } }): more[key] = value
