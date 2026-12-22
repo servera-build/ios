@@ -22,6 +22,8 @@ final class InstallationModel {
     private(set) var deleted: DeletedList?
     private(set) var deletedFailure: String?
     private(set) var version: HomeVersionInfo?
+    /// Whether it plans a folder that is sent to it (ADR 0106); nil until it has said so.
+    private(set) var plansFolders: Bool?
     /// Called when the installation no longer knows this device.
     @ObservationIgnored var signedOut: () -> Void = {}
     /// The projects that were opened here: coming back to one shows it at once, as it was.
@@ -63,7 +65,8 @@ final class InstallationModel {
         async let list: Void = again(live, loadLists)
         async let needs: Void = again(live) { await self.loadNeeds() }
         async let silence: Void = listen()
-        _ = await (list, needs, silence)
+        async let folders: Void = askFolders()
+        _ = await (list, needs, silence, folders)
     }
 
     private func loadLists() async {
@@ -158,6 +161,9 @@ final class InstallationModel {
             deletedFailure = error.localizedDescription
         }
     }
+
+    /// One from before that may have been updated since.
+    func askFolders() async { if plansFolders != true { plansFolders = await client.plansFolders() ?? plansFolders } }
 
     func loadVersion() async { version = (try? await client.get("/system/version")) ?? version }
 

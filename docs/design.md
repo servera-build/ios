@@ -260,6 +260,7 @@ A development build opens any page without a person:
 | `-at "/projects/storefront?service=api&tab=logs"` | Opens a place by the dashboard's address; names work too |
 | `-show search`, `add`, `state`, `shortcuts`, `deleted`, `connect`, `new-workspace` or `sign-out` | Opens that |
 | `-cookie "needs=many"` | Sent with every request, for a server of made-up data |
+| `-folder '{"shop":{"index.html":"<h1>Hello</h1>"}}'` | Puts that folder online, as if it had been dropped where `-at` stands |
 | `-look dark` | iPhone: the dark appearance |
 | `-macAppearance dark`, `-macSize 1440x900` | Mac: the appearance, the window's size |
 | `-show camera`, `camera-off` or `no-link` | iPhone, not paired: the page of the camera, and what its welcome says |

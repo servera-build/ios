@@ -126,6 +126,7 @@ private struct FrameDialogs: ViewModifier {
         content
             .modifier(SearchHost(wide: wide))
             .modifier(FrameQuestions())
+            .modifier(FolderHost())
             .overlay { if wide, route.showingState { StateLayer() } }
             .animation(.surface, value: route.showingState)
             .sheet(isPresented: Binding(get: { !wide && route.showingState }, set: { route.showingState = $0 })) { StateSheet() }

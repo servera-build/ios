@@ -10,6 +10,8 @@ import SwiftUI
 ///   project or a service may be named instead of numbered: `/projects/shop?service=api`.
 /// - `-show search|add|state|shortcuts|connect` opens one of them over it, `-show review` the changes that
 ///   wait, `-show zoom` the map's zoom buttons, and `-show stop|delete` the question about the service it stands at.
+/// - `-folder '{"shop":{"index.html":"<h1>Hello</h1>"}}'` puts what is written there online, as if it had been
+///   dropped where `-at` stands (FolderHost): a folder is an object, an archive `"base64:…"`.
 /// - `-look light|dark` keeps the app in one appearance.
 @MainActor
 enum DebugStart {
@@ -28,6 +30,22 @@ enum DebugStart {
         case "sign-out": route.dialog = .signOut
         case "connect": route.dialog = .connect
         default: break
+        }
+        // The defaults would read what begins with a brace as a property list.
+        let given = ProcessInfo.processInfo.arguments
+        if let index = given.firstIndex(of: "-folder"), index + 1 < given.count, let things = try? JSONSerialization.jsonObject(with: Data(given[index + 1].utf8)) as? [String: Any] {
+            let root = FileManager.default.temporaryDirectory.appending(path: "given-\(UUID().uuidString)")
+            do { try write(things, to: root) } catch { return NSLog("folder: \(error)") }
+            route.folder = FolderAsk(urls: things.keys.sorted().map { root.appending(path: $0) })
+        }
+    }
+
+    private static func write(_ thing: Any, to url: URL) throws {
+        if let folder = thing as? [String: Any] {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            for (name, one) in folder { try write(one, to: url.appending(path: name)) }
+        } else if let text = thing as? String {
+            try (text.hasPrefix("base64:") ? Data(base64Encoded: String(text.dropFirst(7))) ?? Data() : Data(text.utf8)).write(to: url)
         }
     }
 

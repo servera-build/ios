@@ -1,8 +1,8 @@
 import SwiftUI
 
 extension View {
-    /// Takes a folder or a zip dropped on the page from Finder: a new project, or with `project` a
-    /// service of it. A Compose file brings its services.
+    /// Takes a folder or an archive dropped anywhere on it from Finder: a new project, or with `project` more
+    /// of it. A Compose file brings its services.
     func takesFolders(_ project: ProjectModel? = nil) -> some View {
         #if os(macOS)
         modifier(TakesFolders(project: project))
@@ -52,21 +52,13 @@ private struct TakesFolders: ViewModifier {
     }
 
     private func taking(_ content: Content) -> some View {
-        content.macFolderDrop(installation: model.installation, place: place, projects: project == nil ? model.projects(in: session.workspace?.id) ?? [] : [],
-                              otherFile: compose) { run in
-            guard let id = run.projectID else { return }
-            Task {
-                await model.load()
-                await project?.loadServices()
-                let one = run.single
-                route.arrive(at: HomeCreated(projectID: id, environmentID: run.environmentID, serviceID: one?.service), on: one == nil ? .overview : .deployments, deployment: one?.deployment)
-            }
-        }
+        content.macFolderDrop(place: place, projects: project == nil && route.place.home == .projects ? model.projects(in: session.workspace?.id) ?? [] : [], any: model.plansFolders == true,
+                              otherFile: compose) { route.folder = FolderAsk(urls: $0, place: $1) }
     }
 
     private var place: MacDropPlace {
         guard let project, let environment = project.environmentID else { return .projects(workspaceID: session.workspace?.id) }
-        return .project(id: project.id, name: model.project(project.id)?.name ?? "", environmentID: environment, environmentName: project.environment?.label ?? "")
+        return .project(id: project.id, name: model.project(project.id)?.name ?? "", environmentID: environment)
     }
 
     /// A Compose file: the page that shows what it becomes.

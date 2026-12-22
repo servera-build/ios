@@ -1,11 +1,11 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Where a folder dragged onto a page goes (ADR 0083): the projects page makes a new project, or
-/// adds to the card it is dropped on; a project's canvas adds to the project.
+/// Where a folder dragged onto a page goes (ADR 0083): at home it makes a new project, or adds to the
+/// card it is dropped on; in a project it adds to the project.
 enum MacDropPlace: Equatable {
     case projects(workspaceID: UUID?)
-    case project(id: UUID, name: String, environmentID: UUID, environmentName: String)
+    case project(id: UUID, name: String, environmentID: UUID)
 }
 
 /// A project card's frame, for the liquid to run round and the drop to land on.
@@ -22,39 +22,23 @@ extension View {
         anchorPreference(key: MacDropCardKey.self, value: .bounds) { [projectID: $0] }
     }
 
-    /// Lets a folder or a zip be dragged onto the page: the liquid shows where it can go, and the
-    /// drop opens what it would become. `projects` names the cards' projects (the projects page);
-    /// `otherFile` takes a single file that is not a folder or a zip (a Compose file on the canvas).
-    func macFolderDrop(installation: Installation, place: MacDropPlace, projects: [ProjectSummary] = [],
-                       otherFile: ((URL) -> Bool)? = nil, opened: @escaping (DropRun) -> Void) -> some View {
-        modifier(MacFolderDrop(installation: installation, place: place, projects: projects, otherFile: otherFile, opened: opened))
+    /// Lets a folder or an archive be dragged onto the page: the liquid shows where it can go. `projects`
+    /// names the cards' projects (the projects page); `otherFile` takes a single file that is neither (a
+    /// Compose file). `any` takes everything the server's plan takes: several things, a page, a .tar.gz.
+    func macFolderDrop(place: MacDropPlace, projects: [ProjectSummary] = [], any: Bool, otherFile: ((URL) -> Bool)? = nil,
+                       dropped: @escaping ([URL], FolderPlace) -> Void) -> some View {
+        modifier(MacFolderDrop(place: place, projects: projects, any: any, otherFile: otherFile, opened: dropped))
     }
 }
 
-/// A drop read and planned, waiting for the person's word.
-struct MacDropReviewItem: Identifiable {
-    let id = UUID()
-    let tree: any DropTree
-    let plan: DropPlan
-    let target: DropTarget
-    /// The repository the folder is a clone of, when it is one.
-    let git: DropGit?
-    /// The dropped file, kept open for reading until the review ends.
-    let url: URL
-    let scoped: Bool
-}
-
 private struct MacFolderDrop: ViewModifier {
-    let installation: Installation
     let place: MacDropPlace
     let projects: [ProjectSummary]
+    let any: Bool
     let otherFile: ((URL) -> Bool)?
-    let opened: (DropRun) -> Void
+    let opened: ([URL], FolderPlace) -> Void
     @State private var sim = DropSim()
     @State private var active = false
-    @State private var review: MacDropReviewItem?
-    @State private var reading = false
-    @State private var working = false
     @Environment(Toasts.self) private var toasts
     @Environment(\.colorScheme) private var scheme
 
@@ -64,7 +48,7 @@ private struct MacFolderDrop: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: entrance?.handed, initial: true) { old, url in
-                if case .projects = place, let url, old != url { dropped(url, cardID: nil) }
+                if case .projects = place, let url, old != url { dropped([url], cardID: nil) }
             }
             .overlayPreferenceValue(MacDropCardKey.self) { anchors in
                 GeometryReader { proxy in
@@ -84,22 +68,7 @@ private struct MacFolderDrop: ViewModifier {
                 }
                 .allowsHitTesting(false)
             }
-            .onDrop(of: [.fileURL], delegate: MacDropCatcher(sim: sim, place: place, wake: { active = true }, drop: dropped))
-            .overlay {
-                if reading {
-                    HStack(spacing: 10) {
-                        Spinner(size: 14)
-                        Text("Reading the Folder").type(.body, .medium)
-                    }
-                    .foregroundStyle(.fg)
-                    .padding(.horizontal, 18).padding(.vertical, 12)
-                    .glass()
-                    .transition(.opacity)
-                }
-            }
-            .dialog(item: Binding { review } set: { if $0 == nil { finish(nil) } }, size: .large, locked: working) { item in
-                MacDropReview(installation: installation, item: item, working: $working) { finish($0) }
-            }
+            .onDrop(of: [.fileURL], delegate: MacDropCatcher(sim: sim, any: any, wake: { active = true }, drop: dropped))
             #if DEBUG
             // A click while simulating drops the fixture "my-site" where the pointer is, as a release
             // from Finder would: for recordings, which cannot drag between apps. Inside the
@@ -110,7 +79,7 @@ private struct MacFolderDrop: ViewModifier {
                         let card = sim.snappedCard
                         let landed = sim.snappedDock || card != nil
                         sim.end(landed: landed)
-                        if landed, let url = try? MacDropFixtures.write("my-site") { dropped(url, cardID: card) }
+                        if landed, let url = try? MacDropFixtures.write("my-site") { dropped([url], cardID: card) }
                     }
                 }
             }
@@ -149,7 +118,7 @@ private struct MacFolderDrop: ViewModifier {
                 }
                 let card = sim.snappedCard, landed = sim.snappedDock || card != nil
                 sim.end(landed: landed)
-                if landed, let url = try? MacDropFixtures.write(UserDefaults.standard.string(forKey: "macDropWhat") ?? "my-site") { dropped(url, cardID: card) }
+                if landed, let url = try? MacDropFixtures.write(UserDefaults.standard.string(forKey: "macDropWhat") ?? "my-site") { dropped([url], cardID: card) }
             }
             .task {
                 // -macDropFixture static|node|mono|compose|images|prisma|php|git|photos: a folder written in the app's
@@ -157,7 +126,7 @@ private struct MacFolderDrop: ViewModifier {
                 guard case .projects = place, let name = UserDefaults.standard.string(forKey: "macDropFixture"),
                       let url = try? MacDropFixtures.write(name) else { return }
                 try? await Task.sleep(for: .seconds(1.5))
-                dropped(url, cardID: nil)
+                dropped([url], cardID: nil)
             }
             #endif
     }
@@ -184,7 +153,7 @@ private struct MacFolderDrop: ViewModifier {
         } else {
             switch place {
             case .projects: "New Project"
-            case .project(_, let name, _, _): "Add to \(name)"
+            case .project(_, let name, _): "Add to \(name)"
             }
         }
         return Text(text).type(.lead, .semibold).lineLimit(1).truncationMode(.middle)
@@ -231,56 +200,20 @@ private struct MacFolderDrop: ViewModifier {
 
     // MARK: Drop
 
-    private func dropped(_ url: URL, cardID: UUID?) {
-        if let otherFile, sim.otherFile {
+    private func dropped(_ urls: [URL], cardID: UUID?) {
+        if let otherFile, sim.otherFile, let url = urls.first {
             _ = otherFile(url)
             return
         }
-        var target: DropTarget
         switch place {
         case .projects(let workspace):
-            if let id = cardID, let project = projects.first(where: { $0.id == id }) {
-                let env = (project.environments ?? []).first { $0.name == "production" } ?? project.environments?.first
-                target = DropTarget(projectID: project.id, environmentID: env?.id, projectName: project.name, workspaceID: workspace)
-            } else {
-                target = DropTarget(workspaceID: workspace)
+            guard let id = cardID, let project = projects.first(where: { $0.id == id }) else { return opened(urls, FolderPlace(workspace: workspace)) }
+            guard let env = (project.environments ?? []).first(where: { $0.name == "production" }) ?? project.environments?.first else {
+                return toasts.fail("That project has no environment to add to")
             }
-        case .project(let id, let name, let env, _):
-            target = DropTarget(projectID: id, environmentID: env, projectName: name)
+            opened(urls, FolderPlace(project: project.id, environment: env.id))
+        case .project(let id, _, let env): opened(urls, FolderPlace(project: id, environment: env))
         }
-        if target.projectID != nil, target.environmentID == nil {
-            toasts.fail("That project has no environment to add to")
-            return
-        }
-        let scoped = url.startAccessingSecurityScopedResource()
-        withAnimation(.panel) { reading = true }
-        let finalTarget = target
-        Task {
-            do {
-                let (tree, plan, git) = try await Task.detached(priority: .userInitiated) { () throws -> (any DropTree, DropPlan, DropGit?) in
-                    let isZip = url.pathExtension.lowercased() == "zip"
-                    if isZip {
-                        let tree = try ZipTree(url: url)
-                        return (tree, DropPlanner.plan(tree), DropGit.read(folder: nil, tree: tree))
-                    }
-                    let tree = try FolderTree(url: url, prune: DropPlanner.prune)
-                    return (tree, DropPlanner.plan(tree, pruned: tree.pruned), DropGit.read(folder: url, tree: tree))
-                }.value
-                withAnimation(.panel) { reading = false }
-                review = MacDropReviewItem(tree: tree, plan: plan, target: finalTarget, git: git, url: url, scoped: scoped)
-            } catch {
-                withAnimation(.panel) { reading = false }
-                if scoped { url.stopAccessingSecurityScopedResource() }
-                toasts.fail(error)
-            }
-        }
-    }
-
-    private func finish(_ run: DropRun?) {
-        if let review, review.scoped { review.url.stopAccessingSecurityScopedResource() }
-        review = nil
-        working = false
-        if let run { opened(run) }
     }
 }
 
@@ -289,9 +222,9 @@ private struct MacFolderDrop: ViewModifier {
 /// The system's drag: where it is, and whether what it carries can be deployed.
 private struct MacDropCatcher: DropDelegate {
     let sim: DropSim
-    let place: MacDropPlace
+    let any: Bool
     let wake: () -> Void
-    let drop: (URL, UUID?) -> Void
+    let drop: ([URL], UUID?) -> Void
 
     func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL]) }
 
@@ -300,7 +233,7 @@ private struct MacDropCatcher: DropDelegate {
         sim.begin(at: info.location)
         let providers = info.itemProviders(for: [.fileURL])
         if providers.count > 1 {
-            sim.rejection = "One folder at a time"
+            if any { sim.itemName = "\(providers.count) items" } else { sim.rejection = "One folder at a time" }
             return
         }
         providers.first?.loadURL { url in
@@ -308,7 +241,7 @@ private struct MacDropCatcher: DropDelegate {
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
             let ext = url.pathExtension.lowercased()
             sim.itemName = url.deletingPathExtension().lastPathComponent
-            if isDirectory || ext == "zip" {
+            if isDirectory || ext == "zip" || any && (FolderWork.isArchive(url) || FolderWork.isPage(url)) {
                 sim.rejection = nil
                 sim.otherFile = false
             } else if ["yml", "yaml"].contains(ext) {
@@ -333,9 +266,12 @@ private struct MacDropCatcher: DropDelegate {
         let card = sim.snappedCard
         let landed = sim.rejection == nil && (sim.snappedDock || card != nil)
         sim.end(landed: landed)
-        guard landed, let provider = info.itemProviders(for: [.fileURL]).first else { return false }
-        provider.loadURL { url in
-            if let url { drop(url, card) }
+        let providers = info.itemProviders(for: [.fileURL])
+        guard landed, !providers.isEmpty else { return false }
+        Task {
+            var urls: [URL] = []
+            for provider in providers { if let url = await provider.url() { urls.append(url) } }
+            if !urls.isEmpty { drop(urls, card) }
         }
         return true
     }
@@ -348,6 +284,9 @@ private extension NSItemProvider {
             Task { @MainActor in done(url) }
         }
     }
+
+    @MainActor
+    func url() async -> URL? { await withCheckedContinuation { given in loadURL { given.resume(returning: $0) } } }
 }
 
 // MARK: - Motion

@@ -36,7 +36,7 @@ extension AddModel {
 
     private var start: AddView {
         let ask = "Paste a link, or say what you need"
-        if typed.isEmpty { return AddView(ask: ask, items: AddChoice.allCases.map { choice($0, logos: true) }) }
+        if typed.isEmpty { return AddView(ask: ask, items: AddChoice.allCases.filter(offers).map { choice($0, logos: true) }) }
         let found = shelf.ready ? find(said) : []
         if !shelf.ready || (repos.pending && patient && !AddFind.isCertain(said, found.first)) { return AddView(ask: ask, waiting: true) }
         let items = found.prefix(30).flatMap(items)
@@ -46,9 +46,19 @@ extension AddModel {
         return AddView(ask: ask, items: items)
     }
 
+    /// An older installation plans no folder; a Mac reads one for it (MacOlderDrop).
+    private func offers(_ choice: AddChoice) -> Bool {
+        #if os(macOS)
+        true
+        #else
+        choice != .folder || model.plansFolders == true
+        #endif
+    }
+
     private func choice(_ choice: AddChoice, logos: Bool = false) -> AddItem {
         let act: AddItem.Act = switch choice {
         case .git: .now { self.go(.git(.app)) }
+        case .folder: .now { self.choosingFolder = true }
         case .database: .now { self.go(.database) }
         case .template: .now { self.go(.template) }
         case .image: .now { self.go(.image) }
@@ -65,7 +75,7 @@ extension AddModel {
 
     private func items(_ found: AddFound) -> [AddItem] {
         switch found {
-        case .choice(let choice): return [self.choice(choice)]
+        case .choice(let choice): return offers(choice) ? [self.choice(choice)] : []
         case .repo(let ref, let known):
             return [AddItem(id: "repo:\(ref.repo)", mark: .provider(known?.host ?? AddGit.provider(ref.repo)), verb: "Deploy", name: AddGit.label(ref.repo), hint: Self.within(ref),
                             end: known?.pushedAt.map { .text(Format.ago($0)) }, act: .work { try await self.pick(ref, known: known, .app) }, ahead: { self.peek(ref, known: known) })]

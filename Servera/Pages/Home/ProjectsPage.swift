@@ -60,7 +60,6 @@ struct ProjectsPage: View {
             async let deleted: Void = model.loadDeleted()
             _ = await (projects, needs, deleted)
         }
-        .takesFolders()
         .onChange(of: ids, initial: true) { _, ids in
             held = ids
             if !ids.isEmpty { rows.wrappedValue = ids.count }

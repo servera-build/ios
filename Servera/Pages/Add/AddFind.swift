@@ -2,12 +2,13 @@ import Foundation
 
 /// The ways to start, in the one order they have everywhere, and what else people call each of them.
 enum AddChoice: String, CaseIterable, Sendable {
-    case git, database, template, image, function, cron, bucket, compose, railway, empty, prompt
+    case git, folder, database, template, image, function, cron, bucket, compose, railway, empty, prompt
 
     /// At home the last way to start with nothing is a project, in a project it is a service.
     func name(home: Bool) -> String {
         switch self {
         case .git: "Git Repository"
+        case .folder: "Folder"
         case .database: "Database"
         case .template: "Template"
         case .image: "Container Image"
@@ -24,6 +25,7 @@ enum AddChoice: String, CaseIterable, Sendable {
     var words: String {
         switch self {
         case .git: "github gitlab gitea forgejo codeberg repo source code push branch app website static dockerfile nextjs next js react vue svelte astro remix nuxt express django flask fastapi rails laravel spring java rust"
+        case .folder: "directory upload zip archive drop drag local computer files website static html project"
         case .database: "db data store"
         case .template: "apps catalogue ready made one click self hosted stack"
         case .image: "docker registry hub ghcr"

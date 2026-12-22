@@ -119,10 +119,13 @@ private struct AddQuestions: View {
         .overlay(alignment: .top) { if view.agent { AgentEdge() } }
         .modifier(AboveKeyboard(covered: $covered))
         .task(id: add.workspace?.id) { await add.run() }
+        .task { await add.model.askFolders() }
         .onChange(of: view.items.first?.id) { add.answerEarly() }
         .onChange(of: phase) { if phase == .active { Task { await add.returned() } } }
         .onAppear { add.openURL = { openURL($0) } }
         .fileImporter(isPresented: $add.choosingFile, allowedContentTypes: [.yaml, .plainText, .text]) { if case .success(let url) = $0 { add.chose(file: url) } }
+        // One view asks for one kind of thing.
+        .background { Color.clear.fileImporter(isPresented: $add.choosingFolder, allowedContentTypes: UTType.folders) { if case .success(let url) = $0 { add.chose(folder: url) } } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("add")
     }
