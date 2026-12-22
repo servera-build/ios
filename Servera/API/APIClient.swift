@@ -107,8 +107,21 @@ struct APIClient: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(body)
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response): (Data, URLResponse)
+        // The system waits a minute before it calls that a silence.
+        let late = Task { [server] in
+            try await Task.sleep(for: .seconds(10))
+            Silence.heard(from: server)
+        }
+        defer { late.cancel() }
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch let error as URLError where error.code != .cancelled {
+            Silence.heard(from: server)
+            throw error
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if Silence.statuses.contains(status) { Silence.heard(from: server) }
         guard (200..<300).contains(status) else {
             let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
             throw APIError(status: status, message: body?.error, code: body?.code)
@@ -125,6 +138,24 @@ struct APIClient: Sendable {
             print("\(method) \(path): \(error)")
             #endif
             throw APIError(status: status, message: "This app and the installation are too far apart in version. Update the older one.")
+        }
+    }
+}
+
+/// A question that got no answer, told to whoever watches whether anybody answers.
+enum Silence {
+    /// Only what stands in front of Servera says these.
+    static let statuses = [502, 503, 504]
+    private static let name = Notification.Name("build.servera.silence")
+
+    static func heard(from server: URL) {
+        NotificationCenter.default.post(name: name, object: nil, userInfo: ["server": server, "at": Date.now])
+    }
+
+    /// When each of this server's questions stayed without an answer.
+    static func times(of server: URL) -> AsyncCompactMapSequence<NotificationCenter.Notifications, Date> {
+        NotificationCenter.default.notifications(named: name).compactMap { note in
+            note.userInfo?["server"] as? URL == server ? note.userInfo?["at"] as? Date : nil
         }
     }
 }

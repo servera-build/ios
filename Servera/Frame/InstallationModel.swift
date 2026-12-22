@@ -60,16 +60,35 @@ final class InstallationModel {
 
     /// Reads again whenever something changes, for as long as a window shows the installation.
     func run(_ live: LiveChanges?) async {
+        async let list: Void = again(live, loadLists)
+        async let needs: Void = again(live) { await self.loadNeeds() }
+        async let silence: Void = listen()
+        _ = await (list, needs, silence)
+    }
+
+    private func loadLists() async {
+        guard !away else { return }
+        async let projects: Void = load()
+        async let deleted: Void = loadDeleted()
+        _ = await (projects, deleted)
+    }
+
+    /// While nobody answers it is asked again and again, so that the page says so no longer than it is true.
+    private func again(_ live: LiveChanges?, _ ask: @MainActor () async -> Void) async {
         while !Task.isCancelled {
-            if away { await loadNeeds() }
-            if !away {
-                async let projects: Void = load()
-                async let needs: Void = loadNeeds()
-                async let deleted: Void = loadDeleted()
-                _ = await (projects, needs, deleted)
-            }
-            // While nobody answers it is asked again and again, so that the page says so no longer than it is true.
+            await ask()
             if away { try? await Task.sleep(for: .seconds(3)) } else { await LiveChanges.wait(live, seconds: 15) }
+        }
+    }
+
+    /// Whatever a page asks and gets no answer to is asked about at once, not at the next look at the list.
+    private func listen() async {
+        for await time in Silence.times(of: installation.server) where time > answeredAt && !away {
+            await loadNeeds(patience: 5)
+            while away, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                await loadNeeds()
+            }
         }
     }
 
@@ -89,26 +108,28 @@ final class InstallationModel {
     }
 
     /// A single lost answer is not worth a word: before it says that nobody answers, it asks once more.
-    func loadNeeds(doubt: Bool = true) async {
+    func loadNeeds(patience: Double = 10, doubt: Bool = true) async {
         let asked = Date.now
         do {
-            needs = try await Self.patiently { [client] in try await client.get("/needs") }
+            needs = try await Self.patiently(patience) { [client] in try await client.get("/needs") }
             needsFailure = nil
             answeredAt = .now
         } catch let error as APIError where error.status == 404 {
             // An installation from before it kept the list: what its projects say of themselves.
+            answeredAt = .now
             if projects == nil { await load() }
             needs = projects.map(NeedsList.init(projects:))
-            needsFailure = projects == nil ? .init(APIError(status: 0, message: failure), on: installation) : nil
+            needsFailure = projects == nil ? .init(APIError(status: 500, message: failure), on: installation) : nil
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
             // Slow with this one, but it answers others.
-            if (error as? URLError)?.code == .timedOut, answeredAt > asked { return }
+            let late = (error as? URLError)?.code == .timedOut
+            if late, answeredAt > asked { return }
             let failure = Unanswered(error, on: installation)
-            if failure.silence, doubt, !away {
+            if failure.silence, doubt, !late, !away {
                 try? await Task.sleep(for: .seconds(0.7))
-                return await loadNeeds(doubt: false)
+                return await loadNeeds(patience: patience, doubt: false)
             }
             if !failure.silence { answeredAt = .now }
             needsFailure = failure
@@ -116,10 +137,10 @@ final class InstallationModel {
     }
 
     /// A question that waits this long has no answer; the system itself waits a minute.
-    private static func patiently<T: Sendable>(_ ask: @escaping @Sendable () async throws -> T) async throws -> T {
+    private static func patiently<T: Sendable>(_ seconds: Double, _ ask: @escaping @Sendable () async throws -> T) async throws -> T {
         try await withThrowingTaskGroup(of: T.self) { group in
             group.addTask(operation: ask)
-            group.addTask { try await Task.sleep(for: .seconds(10)); throw URLError(.timedOut) }
+            group.addTask { try await Task.sleep(for: .seconds(seconds)); throw URLError(.timedOut) }
             defer { group.cancelAll() }
             guard let first = try await group.next() else { throw CancellationError() }
             return first
@@ -175,7 +196,7 @@ struct Unanswered: Equatable {
     init(_ error: Error, on installation: Installation) {
         let code = (error as? URLError)?.code, status = (error as? APIError)?.status
         offline = !installation.isPrivate && [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(code)
-        silence = offline || code != nil || [0, 502, 503, 504].contains(status)
+        silence = offline || code != nil || status == 0 || status.map(Silence.statuses.contains) == true
         if offline {
             text = "This device is offline"
         } else if silence {

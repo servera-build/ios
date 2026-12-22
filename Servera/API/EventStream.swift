@@ -16,8 +16,8 @@ extension APIClient {
         if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) } }
         var request = URLRequest(url: components.url!)
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        // The server sends a keep-alive every 15 seconds; a quiet minute means the connection is gone.
-        request.timeoutInterval = 60
+        // The server sends a keep-alive every 15 seconds; two missed mean the connection is gone.
+        request.timeoutInterval = 35
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         #if DEBUG
         // The state a demo server of the main repository answers with, as for every other call.
