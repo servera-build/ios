@@ -126,9 +126,9 @@ struct References: Decodable, Sendable, Equatable {
     /// every other service's, by name unless the name cannot be written in a reference or is not the
     /// only one, then by slug. `except` is the variable being written: it cannot lead to itself.
     func candidates(for own: String?, except: String? = nil) -> [Candidate] {
-        // What is offered first while nothing typed says more. Servera's facts come last, except the
-        // private name others reach a service by.
-        let databaseAddress = 0, privateName = 1, sharedOne = 2, ofAnother = 3, itsOwn = 4, fact = 5
+        // What is offered first while nothing typed says more. What others reach a service by, its private
+        // name or a bucket's keys, comes before the rest; Servera's facts come last.
+        let databaseAddress = 0, reachedBy = 1, sharedOne = 2, ofAnother = 3, itsOwn = 4, fact = 5
         var out: [Candidate] = []
         let me = service(id: own)
         if let me {
@@ -143,7 +143,8 @@ struct References: Decodable, Sendable, Equatable {
             let address = s.kind == "database" ? s.own.first { $0.hasSuffix("_URL") && !$0.contains("PUBLIC") } : nil
             for key in s.own { out.append(Candidate(path: "\(scope).\(key)", kind: .service, key: key, service: s.id, rank: key == address ? databaseAddress : ofAnother)) }
             for key in s.provided {
-                out.append(Candidate(path: "\(scope).\(key)", kind: .service, key: key, service: s.id, rank: key == "SERVERA_PRIVATE_DOMAIN" && address == nil ? privateName : fact))
+                let reaches = !VariableList.isFact(key) || (key == "SERVERA_PRIVATE_DOMAIN" && address == nil && s.kind != "bucket")
+                out.append(Candidate(path: "\(scope).\(key)", kind: .service, key: key, service: s.id, rank: reaches ? reachedBy : fact))
             }
         }
         return out
@@ -270,7 +271,8 @@ struct ReferenceMatch: Sendable, Identifiable {
     }
 
     /// How well a candidate suits the variable being written, by name alone: DATABASE_URL most likely
-    /// wants another DATABASE_URL, PG_HOST a PGHOST, API_URL something of the service api.
+    /// wants another DATABASE_URL, PG_HOST a PGHOST, API_URL something of the service api and
+    /// AWS_ACCESS_KEY_ID a bucket's ACCESS_KEY_ID.
     static func suits(_ name: String, _ c: References.Candidate) -> Int {
         let want = flat(name)
         if want.isEmpty { return 0 }
@@ -281,7 +283,8 @@ struct ReferenceMatch: Sendable, Identifiable {
         let inScope = asked.count { $0.count > 1 && scope != "shared" && scope.contains($0) }
         // One word in common ("URL") says little; together with the service, or all of them, it does.
         if inKey + inScope >= asked.count { return 6 }
-        return inScope > 0 ? 3 + inKey : 0
+        if inScope > 0 { return 3 + inKey }
+        return name.uppercased().hasSuffix("_\(c.key.uppercased())") ? 2 : 0
     }
 }
 
