@@ -21,8 +21,8 @@ struct ExtensionsRow: View {
             Row("Extensions", note: waiting.isEmpty ? nil : "\(DBExtension.inShort(waiting, wide: true)) \(waiting.count == 1 ? "waits" : "wait") for a deploy", tone: .change, value: DBExtension.inShort(mine, wide: wide), action: { open = true })
                 .accessibilityIdentifier("extensions")
                 #if os(macOS)
-                .dialog(isPresented: $open, size: .large) { ExtensionsDialog(settings: settings, all: all).frame(height: tall) }
-                .onGeometryChange(for: CGFloat.self) { min(640, $0.bounds(of: .scrollView)?.height ?? 640) } action: { tall = $0 }
+                .dialog(isPresented: $open, size: .large) { [tall] in ExtensionsDialog(settings: settings, all: all).frame(height: tall) }
+                .onGeometryChange(for: CGFloat.self) { min(640, ($0.bounds(of: .scrollView)?.height ?? 664) - 24) } action: { tall = $0 }
                 #else
                 .sheet(isPresented: $open) { ExtensionsDialog(settings: settings, all: all).modifier(TallSheet()) }
                 #endif
