@@ -7,6 +7,7 @@ struct QueryPage: View {
     @Environment(Toasts.self) private var toasts
     @Environment(\.isWide) private var wide
     @Environment(\.foot) private var foot
+    @Environment(\.dynamicTypeSize) private var size
     @State private var before = false
     @State private var saving: SavedFile?
 
@@ -18,20 +19,24 @@ struct QueryPage: View {
     #endif
 
     private var query: QueryDesk { scene.desk.query }
+    private var heights: ClosedRange<CGFloat> {
+        // Very large type has a few words in a line, and what is wrong stands among them.
+        if size.isAccessibilitySize { return 72...440 }
+        return scene.desk.engine == "redis" ? 24...160 : wide ? 96...360 : 72...220
+    }
 
     var body: some View {
         @Bindable var query = query
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                CodeField(text: $query.shown, kind: query.kind, label: "Query", prompt: query.hint, handle: query.editor, mistake: query.problem?.at,
-                          heights: scene.desk.engine == "redis" ? 24...160 : (wide ? 96...360 : 72...220), focusesFirst: Self.types, completions: query.completions, onSelect: { query.selecting = $0 }, onKey: { key in
+                CodeField(text: $query.shown, kind: query.kind, label: "Query", prompt: query.hint, handle: query.editor, refusal: query.problem,
+                          heights: heights, focusesFirst: Self.types, completions: query.completions, onSelect: { query.selecting = $0 }, onKey: { key in
                     guard key == .run else { return false }
                     Task { await query.submit() }
                     return true
                 })
                 .padding(.horizontal, wide ? 28 : 16)
                 .padding(.top, wide ? 20 : 16)
-                if let problem = query.problem { said(problem).padding(.horizontal, wide ? 28 : 16).padding(.top, 10) }
                 tools
             }
             .onPane()
@@ -40,12 +45,14 @@ struct QueryPage: View {
             }
             .animation(.surface, value: query.write)
             .padding(.horizontal, 20)
+            // Where its place in the text is known, it stands there.
+            if let problem = query.problem, problem.at == nil { said(problem).padding(.horizontal, wide ? 48 : 36).padding(.top, 16) }
             QueryAnswer(scene: scene).padding(.top, 8).opacity(query.running ? 0.5 : 1).animation(.surface, value: query.running)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .task { await query.loadDatabases() }
         .fileExporter(isPresented: Binding { saving != nil } set: { if !$0 { saving = nil } }, document: saving, contentType: .data, defaultFilename: saving?.name) { result in
-            if case .success = result, query.cutShort { toasts.show("Values of more than 2,000 characters are cut in this file", tone: .neutral) }
+            if case .success = result, query.cutShort { toasts.show("File downloaded: \(QueryDesk.cut)", tone: .neutral) }
         }
     }
 
@@ -169,7 +176,7 @@ private struct HistoryList: View {
     var body: some View {
         let found = history.filter { text.isEmpty || $0.localizedCaseInsensitiveContains(text) }
         VStack(spacing: 6) {
-            if history.count > 12 { FindField("Search history", text: $text).padding(.horizontal, 4) }
+            if history.count > 12 { FindField("Search queries", text: $text).padding(.horizontal, 4) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(found, id: \.self) { query in
@@ -222,18 +229,20 @@ private struct QueryAnswer: View {
         GridContent(label: "Result", columns: query.look, count: query.rows.count, row: { query.rows.indices.contains($0) ? query.rows[$0] : nil }, top: query.run,
                     menu: { spot in
                         if spot.to != nil { return [.item("Copy \(Format.plural(spot.span.count, "Row"))") { copy(spot) }] }
-                        return [.item("Copy Value") { copy(spot) }, .item("Copy as JSON") { said(query.json(spot.row), "Row") }, .item("Open Row") { query.reading = spot.row }]
+                        return [.item("Copy Value") { copy(spot) }, .item("Copy as JSON") { said(query.json(spot.row), "Row", cut: !query.rows[spot.row].cut.isEmpty) }, .item("Open Row") { query.reading = spot.row }]
                     }, onOpen: { query.reading = $0 }, onCopy: copy)
     }
 
-    private func said(_ text: String, _ what: String) {
+    private func said(_ text: String, _ what: String, cut: Bool) {
         Clipboard.copy(text)
-        toasts.show("\(what) copied")
+        toasts.show("\(what) copied\(cut ? ": \(QueryDesk.cut)" : "")")
     }
 
     private func copy(_ spot: GridSpot) {
-        if spot.to != nil { said(RowText.sheet(query.look.map(\.name), query.rows[spot.span].map { $0.cells.map(\.written) }), Format.plural(spot.span.count, "row")) }
-        else if let value = query.rows[spot.row].cells[spot.col].written { said(value, "Value") }
+        if spot.to != nil {
+            let some = query.rows[spot.span]
+            said(RowText.sheet(query.look.map(\.name), some.map { $0.cells.map(\.written) }), Format.plural(some.count, "row"), cut: some.contains { !$0.cut.isEmpty })
+        } else if let value = query.rows[spot.row].cells[spot.col].written { said(value, "Value", cut: query.rows[spot.row].cut.contains(spot.col)) }
     }
 }
 
@@ -247,7 +256,7 @@ struct ResultRow: View {
         if let index = query.reading, query.rows.indices.contains(index) {
             RowPage(context: "Result", title: "Row \(index + 1)", columns: query.look, row: query.rows[index],
                     step: { by in query.rows.indices.contains(index + by) ? { query.reading = index + by } : nil },
-                    menu: [.item("Copy as JSON") { Clipboard.copy(query.json(index)); toasts.show("Row copied") }]) {
+                    menu: [.item("Copy as JSON") { Clipboard.copy(query.json(index)); toasts.show("Row copied\(query.rows[index].cut.isEmpty ? "" : ": \(QueryDesk.cut)")") }]) {
                 query.reading = nil
                 if wide { query.handle.select(GridSpot(row: index, col: 0)) }
             }

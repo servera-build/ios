@@ -490,14 +490,14 @@ final class Toasts {
     }
 
     @discardableResult
-    func show(_ text: String, tone: Tone = .success, stays: Bool = false, news: Bool = false, action: String? = nil, perform: (() -> Void)? = nil) -> UUID {
+    func show(_ text: String, tone: Tone = .success, stays: Bool = false, lasts: Double? = nil, news: Bool = false, action: String? = nil, perform: (() -> Void)? = nil) -> UUID {
         let note = Note(text: text, tone: tone, actionTitle: action, action: perform, news: news)
         // In an update of its own: with one that closes a dialog and turns the page, it would never appear.
         Task { withAnimation(.panel) { notes = Array((notes + [note]).suffix(3)) } }
-        // An error stays until it is read, and so does what `stays`.
+        // An error stays until it is read, and so does what `stays`. `lasts`: as many seconds as it takes to think it over.
         guard tone != .danger, !stays else { return note.id }
         Task {
-            try? await Task.sleep(for: .seconds(action == nil && tone != .danger ? 3.5 : 10))
+            try? await Task.sleep(for: .seconds(lasts ?? (action == nil ? 3.5 : 10)))
             remove(note.id)
         }
         return note.id

@@ -370,7 +370,9 @@ private struct DeleteProjectDialog: View {
     private func delete(skipping: Bool) async throws {
         struct Confirmed: Encodable, Sendable { let confirmName: String; let skipFinalBackup: Bool }
         do {
-            try await project.client.send("DELETE", "/projects/\(project.id.uuidString)", body: Confirmed(confirmName: name, skipFinalBackup: skipping))
+            try await model.deleting(project.id) {
+                try await project.client.send("DELETE", "/projects/\(project.id.uuidString)", body: Confirmed(confirmName: name, skipFinalBackup: skipping))
+            }
         } catch let error as APIError where error.noFinalBackup != nil {
             withAnimation(.panel) { failure = error.noFinalBackup }
             return

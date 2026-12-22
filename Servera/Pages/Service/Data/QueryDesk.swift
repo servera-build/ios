@@ -181,6 +181,8 @@ final class QueryDesk {
     }
 
     var csv: String { RowText.csv(look.map(\.name), rows.map { $0.cells.map(\.written) }) }
+    /// An answer has only the beginning of a long value, and there is no row to read it whole from.
+    static let cut = "values are cut after 2,000 characters"
     var cutShort: Bool { rows.contains { !$0.cut.isEmpty } }
     func json(_ index: Int) -> String { RowText.json(look.map { ($0.name, $0.kind) }, rows[index].cells) }
 

@@ -212,7 +212,7 @@ struct DocumentPage: View {
                 .padding(.bottom, 8)
             }
             if writing {
-                if let wrong {
+                if let wrong, wrong.at == nil {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(wrong.text).foregroundStyle(.danger)
                         if let more = wrong.more { Text(more).foregroundStyle(.fgMuted) }
@@ -220,7 +220,7 @@ struct DocumentPage: View {
                     .type(.caption).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 880, alignment: .leading).padding(.horizontal, wide ? 32 : 20).padding(.bottom, 10)
                 }
-                CodeField(text: Binding { text ?? "" } set: { text = $0; wrong = nil }, kind: .shell, label: "Document", mistake: wrong?.at, fills: true, focusesFirst: true, onKey: { key in
+                CodeField(text: Binding { text ?? "" } set: { text = $0; wrong = nil }, kind: .shell, label: "Document", refusal: wrong, fills: true, focusesFirst: true, onKey: { key in
                     switch key {
                     case .run: Task { try? await submit() }
                     case .leave: leave(closes: false)

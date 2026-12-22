@@ -123,7 +123,8 @@ struct CodeField: View {
     let label: String
     var prompt = ""
     var handle = CodeHandle()
-    var mistake: NSRange?
+    /// What is wrong with it; where its place is known, that is underlined and the words stand under its line.
+    var refusal: Refusal?
     /// A value beside others has their size; an editor by itself is a step larger.
     var small = false
     var heights: ClosedRange<CGFloat> = 20...400
@@ -138,6 +139,7 @@ struct CodeField: View {
     var onKey: (Key) -> Bool = { _ in false }
 
     fileprivate var font: CodeFont { CodeInk.font(small) }
+    fileprivate var mistake: NSRange? { refusal?.at }
     fileprivate var start: Int { !fills || !text.contains("\n") ? (text as NSString).length : text.hasPrefix("{\n  ") ? 4 : 0 }
 
     var body: some View {
@@ -152,6 +154,8 @@ struct CodeField: View {
 final class CodeView: NSTextView {
     var onKey: (CodeField.Key) -> Bool = { _ in false }
     var words: String { string }
+    var code: (storage: NSTextStorage, layout: NSLayoutManager)? { textStorage.flatMap { s in layoutManager.map { (s, $0) } } }
+    let note = CodeNote()
     /// It takes the keyboard once it stands in a window, after whatever had it has let go.
     var wantsKeyboard = false
 
@@ -172,6 +176,17 @@ final class CodeView: NSTextView {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if window?.firstResponder === self, event.specialKey == .carriageReturn, event.modifierFlags.contains(.command), onKey(.run) { return true }
         return super.performKeyEquivalent(with: event)
+    }
+
+    override func layout() {
+        super.layout()
+        note.settle(in: self)
+    }
+
+    /// Room under the last line, which has no space after it.
+    func leave(under height: CGFloat) {
+        guard let scroll = enclosingScrollView, scroll.contentInsets.bottom != height else { return }
+        scroll.contentInsets.bottom = height
     }
 
     override func cancelOperation(_ sender: Any?) { if !onKey(.leave) { super.cancelOperation(sender) } }
@@ -224,6 +239,7 @@ private struct CodeHost: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.verticalScrollElasticity = .none
+        scroll.automaticallyAdjustsContentInsets = false
         context.coordinator.view = view
         context.coordinator.paint()
         if field.focusesFirst {
@@ -245,6 +261,17 @@ private struct CodeHost: NSViewRepresentable {
 final class CodeView: UITextView {
     var onKey: (CodeField.Key) -> Bool = { _ in false }
     var words: String { text }
+    var code: (storage: NSTextStorage, layout: NSLayoutManager)? { (textStorage, layoutManager) }
+    /// Made when it is asked for: `init(usingTextLayoutManager:)` never runs what properties start with.
+    private(set) lazy var note = CodeNote()
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        note.settle(in: self)
+    }
+
+    /// Room under the last line, which has no space after it.
+    func leave(under height: CGFloat) { if textContainerInset.bottom != height { textContainerInset.bottom = height } }
 
     override var keyCommands: [UIKeyCommand]? {
         let run = UIKeyCommand(input: "\r", modifierFlags: .command, action: #selector(runKey)), leave = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(leaveKey))
@@ -321,7 +348,7 @@ extension CodeHost {
     final class Coordinator: NSObject {
         var field: CodeField
         weak var view: CodeView?
-        private var painted: (kind: CodeKind, mistake: NSRange?, size: CGFloat)?
+        private var painted: (kind: CodeKind, refusal: Refusal?, size: CGFloat)?
         private var wasSelecting = false
 
         init(_ field: CodeField) { self.field = field }
@@ -338,7 +365,7 @@ extension CodeHost {
                 view.text = next.text
                 #endif
                 paint()
-            } else if painted?.kind != next.kind || painted?.mistake != next.mistake || painted?.size != next.font.pointSize {
+            } else if painted?.kind != next.kind || painted?.refusal != next.refusal || painted?.size != next.font.pointSize {
                 paint()
             }
         }
@@ -346,7 +373,7 @@ extension CodeHost {
         func paint() {
             guard let view else { return }
             field.handle.view = view
-            painted = (field.kind, field.mistake, field.font.pointSize)
+            painted = (field.kind, field.refusal, field.font.pointSize)
             #if os(macOS)
             guard let storage = view.textStorage else { return }
             #else
@@ -356,13 +383,14 @@ extension CodeHost {
             #endif
             field.kind.paint(storage, font: field.font, mistake: field.mistake)
             view.typingAttributes = [.font: field.font, .foregroundColor: GridInk.fg, .paragraphStyle: CodeKind.lines(field.font)]
+            view.note.say(field.refusal, line: field.font.lineHeightOfCode, in: view)
         }
 
         func height(_ view: CodeView, _ width: CGFloat) -> CGFloat {
             let line = ceil(field.font.lineHeightOfCode) + 4
             let shown = view.words.isEmpty ? " " : view.words
             let text = NSAttributedString(string: shown.hasSuffix("\n") ? shown + " " : shown, attributes: [.font: field.font, .paragraphStyle: CodeKind.lines(field.font)])
-            return max(line, ceil(text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height) + 4)
+            return max(line, ceil(text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height) + 4) + view.note.height(width)
         }
 
         fileprivate func typed() {
@@ -383,6 +411,111 @@ extension CodeHost {
             let source = text as NSString, line = source.lineRange(for: NSRange(location: min(at, source.length), length: 0))
             return String(source.substring(with: NSRange(location: line.location, length: at - line.location)).prefix { $0 == " " || $0 == "\t" })
         }
+    }
+}
+
+/// What is wrong, under the line it is about: the lines below make room for it.
+@MainActor
+final class CodeNote {
+    #if os(macOS)
+    private let words = NSTextField(labelWithString: "")
+    #else
+    private let words = UITextView(usingTextLayoutManager: false)
+    #endif
+    private var said: NSAttributedString?
+    /// The line, and how tall it is.
+    private var line = NSRange(), tall: CGFloat = 0
+    private var room: CGFloat = 0
+    /// It has not been in view yet.
+    private var comes = false
+
+    init() {
+        words.isSelectable = true
+        #if os(macOS)
+        words.lineBreakMode = .byWordWrapping
+        words.cell?.wraps = true
+        words.maximumNumberOfLines = 0
+        #else
+        words.isEditable = false
+        words.isScrollEnabled = false
+        words.backgroundColor = .clear
+        words.textContainerInset = .zero
+        words.textContainer.lineFragmentPadding = 0
+        #endif
+    }
+
+    fileprivate func say(_ refusal: Refusal?, line: CGFloat, in view: CodeView) {
+        room = 0
+        guard let refusal, let at = refusal.at, NSMaxRange(at) <= (view.words as NSString).length else {
+            guard said != nil else { return }
+            said = nil
+            words.removeFromSuperview()
+            return view.leave(under: 0)
+        }
+        let style = NSMutableParagraphStyle(), text = NSMutableAttributedString()
+        style.lineSpacing = 2
+        #if os(macOS)
+        let font = NSFont.systemFont(ofSize: 13)
+        #else
+        let font = UIFont.preferredFont(forTextStyle: .footnote)
+        #endif
+        text.append(NSAttributedString(string: refusal.text, attributes: [.font: font, .foregroundColor: CodeInk.danger, .paragraphStyle: style]))
+        if let more = refusal.more { text.append(NSAttributedString(string: "\n" + more, attributes: [.font: font, .foregroundColor: GridInk.muted, .paragraphStyle: style])) }
+        if text != said { comes = true }
+        said = text
+        tall = ceil(line)
+        self.line = (view.words as NSString).lineRange(for: NSRange(location: NSMaxRange(at), length: 0))
+        #if os(macOS)
+        words.attributedStringValue = text
+        view.needsLayout = true
+        #else
+        words.attributedText = text
+        view.setNeedsLayout()
+        #endif
+        if words.superview == nil { view.addSubview(words) }
+    }
+
+    func height(_ width: CGFloat) -> CGFloat {
+        guard said != nil else { return 0 }
+        #if os(macOS)
+        let height = words.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: width + 4, height: .greatestFiniteMagnitude)).height ?? 0
+        #else
+        let height = words.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        #endif
+        return ceil(height) + 8
+    }
+
+    func settle(in view: CodeView) {
+        guard said != nil, let (storage, layout) = view.code, NSMaxRange(line) <= storage.length, line.length > 0, view.bounds.width > 0 else { return }
+        let need = height(view.bounds.width), last = NSMaxRange(line) == storage.length && !view.words.hasSuffix("\n")
+        if need != room {
+            room = need
+            let style = CodeKind.lines(view.font!).mutableCopy() as! NSMutableParagraphStyle
+            style.paragraphSpacing = need
+            storage.addAttribute(.paragraphStyle, value: style, range: line)
+            view.leave(under: last ? need : 0)
+            #if os(macOS)
+            // The lines below moved in the middle of a layout: where they stand now was not asked to be drawn.
+            view.needsDisplay = true
+            #endif
+        }
+        layout.ensureLayout(forCharacterRange: line)
+        let end = layout.glyphIndexForCharacter(at: NSMaxRange(line) - 1), top = layout.lineFragmentRect(forGlyphAt: end, effectiveRange: nil).minY
+        var frame = CGRect(x: 0, y: top + tall + 4, width: view.bounds.width, height: need - 8)
+        #if os(macOS)
+        // A label keeps two points to itself on each side.
+        frame = frame.insetBy(dx: -2, dy: 0)
+        #endif
+        if words.frame != frame { words.frame = frame }
+        guard comes else { return }
+        comes = false
+        // Told once: in a long text its line may be out of view.
+        let place = CGRect(x: 0, y: top, width: 1, height: tall + need)
+        #if os(macOS)
+        view.scrollToVisible(place)
+        #else
+        view.scrollRectToVisible(place, animated: false)
+        #endif
     }
 }
 

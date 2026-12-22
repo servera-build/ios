@@ -354,7 +354,7 @@ private struct Expiry: View {
 
     static func ms(_ amount: String, _ unit: Int64) -> Int64 { (Int64(amount) ?? 0) * unit }
     /// What it still wants, before it can be kept.
-    static func wants(_ amount: String, _ unit: Int64) -> String? { unit > 0 && ms(amount, unit) == 0 ? "Enter a number" : nil }
+    static func wants(_ amount: String, _ unit: Int64) -> String? { unit > 0 && ms(amount, unit) == 0 ? "Enter how long" : nil }
 }
 
 private struct AddKey: View {

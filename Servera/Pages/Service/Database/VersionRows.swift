@@ -155,8 +155,8 @@ extension DBRebuild {
         }
         if status == "failed", let finishedAt, finishedAt.timeIntervalSinceNow > -3 * 86_400 {
             let why = detail.hasSuffix(".") ? String(detail.dropLast()) : detail
-            // Only where going back failed too does it not run as before, and then it says what to do.
-            let after = why.contains("runs as before") || why.contains("going back failed") ? nil : "The database runs as before."
+            // Where it takes no writes yet, or going back failed too, it does not run as before, and the reason says so.
+            let after = doc.readOnly?.isEmpty == false || why.contains("runs as before") || why.contains("going back failed") ? nil : "The database runs as before."
             let text = "The \(upgrades ? "upgrade" : "rebuild") failed \(Format.ago(finishedAt)): \(why)."
             return .failed(text: [text, after].compactMap { $0 }.joined(separator: " "), why: "\(why.sentence).", after: after)
         }
@@ -224,12 +224,12 @@ private struct OldData: View {
                 }
             }
         }
-        .confirm(rebuild.upgrades ? "Put \(name) back on \(rebuild.doc.fromVersion ?? rebuild.doc.fromMajor)?" : "Put the old data of \(name) back?", isPresented: $back,
-                 text: "It restarts on its data as it was \(Format.ago(rebuild.switchedAt)). What was written since then is lost.", action: "Put Back") {
+        .confirm(rebuild.upgrades ? "Put \(name) Back on \(rebuild.doc.fromVersion ?? rebuild.doc.fromMajor)?" : "Put the Old Data of \(name) Back?", isPresented: $back,
+                 text: "It restarts on the data from before the \(what), \(Format.ago(rebuild.switchedAt)). What was written since then is lost.", action: "Put Back") {
             try await owner("Put the old data of \(name) back")
             try await settings.endRebuild(back: true)
         }
-        .confirm("Finish the \(what)?", isPresented: $finish, text: "The old data (\(Format.bytes(Double(rebuild.doc.sizeBytes)))) is deleted and can no longer be put back.", action: "Finish", danger: false) {
+        .confirm("Finish the \(what.capitalized)?", isPresented: $finish, text: "The old data (\(Format.bytes(Double(rebuild.doc.sizeBytes)))) is deleted and can no longer be put back.", action: "Finish", danger: false) {
             try await owner("Finish the \(what) of \(name)")
             try await settings.endRebuild(back: false)
         }
@@ -312,7 +312,7 @@ private struct RebuildAsk: View {
                         if !version.targets.isEmpty {
                             choices {
                                 ForEach(version.targets, id: \.self) { v in
-                                    Choice("PostgreSQL \(v)", text: v != version.major ? "Up from \(version.major)" : version.serveraImage ? "To sort by code point" : "With Servera's extensions",
+                                    Choice("PostgreSQL \(v)", text: v != version.major ? "Up from \(version.major)" : version.serveraImage ? "To sort by code point" : "With Servera’s extensions",
                                            badge: v == version.major ? "Now" : v == version.targets.first ? "Newest" : nil, on: !custom && v == picked) { own = false; target = v }
                                 }
                                 Choice("Another image", text: "Citus, ParadeDB or your own", on: custom) { own = true }

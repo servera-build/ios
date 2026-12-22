@@ -15,7 +15,7 @@ struct PrimaryLost: View {
                     if session.isAdmin { Button("Take Over…") { asking = true }.buttonStyle(.pill(.danger, .small)) }
                 }
             }
-            .confirm("Is \(lost) really off?", isPresented: $asking,
+            .confirm("Is \(lost) Really Off?", isPresented: $asking,
                      text: "The standby on \(standby) becomes \(name), with its name, address and variables. If \(lost) still runs somewhere, cut off, what it writes there is lost.",
                      action: "Take Over", typing: name) {
                 try await owner("Make the standby \(name)")
@@ -35,7 +35,7 @@ struct AvailabilityRows: View {
         if let id = settings.service.standbyOf {
             if let of = settings.project.item(id)?.service {
                 Row("Standby of", value: of.name, action: { route.settle { $0.service = id } })
-            } else { Row("Standby of", value: "Another database") }
+            } else { Row("Standby of", value: "another database") }
         } else if let s = settings.standby {
             if s.state == "none" { NoStandby(settings: settings, status: s) } else { StandbyRow(settings: settings, status: s) }
             if let t = s.takeover, s.state != "none" || t.automatic { TakeoverRow(settings: settings, status: s, takeover: t) }
@@ -60,6 +60,7 @@ private struct NoStandby: View {
         if !session.isAdmin { Row("Standby", value: "None") }
         // The one thing it takes: another server.
         else if !status.canAdd, reason.contains("second server") { Row("Standby", value: "Needs a second server", action: { route.go { $0.leaveProject(); $0.home = .servers } }) }
+        else if !status.canAdd, reason.contains("must be running") { Row("Standby", value: "Needs a running database") }
         else {
             Row("Standby", note: status.canAdd || reason.isEmpty ? nil : "\(reason.sentence).", value: status.canAdd ? nil : "None") {
                 if status.canAdd { Button("Add…") { open = true }.buttonStyle(.pill(.secondary, .small)) }
@@ -115,7 +116,7 @@ private struct StandbyRow: View {
                 }
             }
         }
-        .confirm("Remove the standby of \(settings.service.name)?", isPresented: $asking, text: "Its copy is deleted. A new one copies the database again.", action: "Remove") {
+        .confirm("Remove the Standby of \(settings.service.name)?", isPresented: $asking, text: "Its copy is deleted. A new one copies the database again.", action: "Remove") {
             try await owner("Remove the standby of \(settings.service.name)")
             try await settings.removeStandby()
         }
@@ -160,7 +161,7 @@ private struct TakeoverRow: View {
             }
         }
         .help(takeover.decides ?? "")
-        .confirm("Turn automatic takeover off?", isPresented: $asking,
+        .confirm("Turn Off Automatic Takeover?", isPresented: $asking,
                  text: "If \(status.primaryNode ?? "its server") is lost, \(settings.service.name) stays down until someone confirms the takeover.", action: "Turn Off", danger: false) {
             failure = nil
             try await settings.setTakeover(false)
@@ -205,7 +206,7 @@ private struct LeftBehind: View {
         let on = data.node.isEmpty ? "a lost server" : data.node
         Row("Old data on \(on)", value: data.name, action: { open = true })
             .dialog(isPresented: $open) {
-                DialogFrame("Old Data on \(on)", text: "A takeover left it there, in case something is missing. Once nothing is, delete it on \(on):") {
+                DialogFrame("Old Data on \(on)", text: "A takeover left it there, in case something is missing. When nothing is, delete it on that server:") {
                     CodeBlock("docker volume rm \(data.docker)", title: "Terminal")
                 }
             }

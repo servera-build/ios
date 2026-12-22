@@ -7,8 +7,13 @@ struct LostTables: View {
     let item: CanvasService
 
     var body: some View {
-        let open = project.losses.all.open(in: item.id)
-        if !open.isEmpty { Pane { ForEach(open) { LossRow(project: project, loss: $0) } } }
+        let open = project.losses.all.open(in: item.id), failure = project.losses.failure
+        if failure != nil || !open.isEmpty {
+            Pane {
+                if let failure { UnreadRow("Whether tables are missing", failure) { await project.losses.load(project) } }
+                ForEach(open) { LossRow(project: project, loss: $0) }
+            }
+        }
     }
 }
 
@@ -61,7 +66,7 @@ struct LossRow: View {
         HStack(alignment: size.isAccessibilitySize ? .firstTextBaseline : .center, spacing: 16) {
             if !onCopy { Dot(words.busy ? .warning : .danger).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 13 } }
             VStack(alignment: .leading, spacing: 2) {
-                Text(words.title).type(.body, .medium).foregroundStyle(.fg)
+                Text(title(words)).accessibilityLabel(words.title).type(.body, .medium).foregroundStyle(.fg)
                 // On the copy, what is so is plain.
                 if !onCopy || words.busy || words.failed {
                     if !words.note.isEmpty { Text(words.note).type(.caption).foregroundStyle(words.failed ? .danger : .fgMuted) }
@@ -75,6 +80,14 @@ struct LossRow: View {
             Spacer(minLength: 0)
             end()
         }
+    }
+
+    private func title(_ words: LossWords) -> String {
+        #if os(iOS)
+        words.title.breaking
+        #else
+        words.title
+        #endif
     }
 
     @ViewBuilder
@@ -111,9 +124,13 @@ struct LossRow: View {
         }
     }
 
+    /// The copy's name says its time as this row does. An installation that names it itself ignores it.
+    private struct Asked: Encodable, Sendable { var name: String? }
+
     private func act(_ what: String) async throws {
         do {
-            let now: DataLoss = try await project.client.call("POST", "/losses/\(loss.id.uuidString)/\(what)", body: Empty())
+            let asked = Asked(name: what == "reopen" ? Clocks.restoredName(loss.service, at: loss.happenedAt) : nil)
+            let now: DataLoss = try await project.client.call("POST", "/losses/\(loss.id.uuidString)/\(what)", body: asked)
             withAnimation(.surface) { project.losses.put(now) }
             Task { await model.loadNeeds() }
         } catch {
@@ -156,7 +173,7 @@ private struct BringBackDialog: View {
                     text: failure ?? plan?.words(loss.service) ?? "Looking at both databases…") {
             if let plan, !left.isEmpty {
                 Pane {
-                    ForEach(left.prefix(Self.most)) { Row(plan.name($0), note: $0.why, value: "Left alone") }
+                    ForEach(left.prefix(Self.most)) { LeftAlone(name: plan.name($0), why: $0.why) }
                     if left.count > Self.most { Row("\(left.count - Self.most) more", value: "Left alone") }
                 }
             }
@@ -189,15 +206,47 @@ private struct BringBackDialog: View {
     }
 }
 
+/// A table that stays as it is. Its name is read to its end: another one may begin the same way.
+private struct LeftAlone: View {
+    let name: String
+    let why: String?
+    @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let under = !wide || size.isAccessibilitySize
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name.breaking).type(.body, .medium).foregroundStyle(.fg).accessibilityLabel(name)
+                if under { value }
+                if let why { Text(why).type(.caption).foregroundStyle(.fgMuted) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            if !under { value.fixedSize() }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .frame(minHeight: Size.row)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var value: some View { Text("Left alone").type(.body).foregroundStyle(.fgMuted) }
+}
+
 /// Follows what became of lost tables while the page of a database is in view, and says once how what was
-/// watched ended: its row changes, or leaves without a word.
+/// watched ended: its row changes, or leaves without a word. The copy's own page shows it by itself.
 struct WatchesLosses: ViewModifier {
     let project: ProjectModel
     let item: CanvasService
     /// What was so before the page came into view is no news.
     @State private var watched = false
+    /// The note that offers to delete the copy, for as long as this page is there to ask.
+    @State private var offered: UUID?
     @Environment(LiveChanges.self) private var live: LiveChanges?
     @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
 
     private var looks: Bool { item.service.database?.engine == "postgres" }
@@ -213,18 +262,24 @@ struct WatchesLosses: ViewModifier {
                 if project.losses.busy { try? await Task.sleep(for: .seconds(2)) } else { await LiveChanges.wait(live, seconds: 15, project: project.id) }
             }
         }
+        .onDisappear { if let offered { toasts.remove(offered) } }
     }
 
     private func tell(_ before: [DataLoss], _ now: [DataLoss]) {
-        for l in now where l.serviceId == item.id || l.copy?.serviceId == item.id {
+        for l in now where l.serviceId == item.id {
             guard let was = before.first(where: { $0.id == l.id }) else { continue }
-            if was.copy?.state == "preparing", l.copy?.state == "ready", let copy = l.copy?.serviceId, l.serviceId == item.id {
+            let copy = l.copy?.serviceId
+            if was.copy?.state == "preparing", l.copy?.state == "ready", let copy {
                 Task { await project.loadServices() }
                 toasts.show(l.one ? "It is open again in a copy" : "The tables are open again in a copy", news: true, action: "Open the Copy") { route.open(service: copy) }
             }
             if was.bringBack?.state == "running", l.bringBack?.state == "done" {
                 let detail = l.bringBack?.detail ?? ""
-                toasts.show("\(l.one ? "It is" : "The tables are") back in \(l.service)\(detail.isEmpty ? "" : ". \(detail)")", news: true)
+                let done = session.isWorkspaceAdmin ? copy : nil
+                let note = toasts.show(l.backIn + (detail.isEmpty ? "" : ". \(detail)"), lasts: 20, news: true, action: done == nil ? nil : "Delete the Copy…") {
+                    if let done { route.asking = ServiceQuestion(kind: .delete, project: project.id, service: done) }
+                }
+                offered = note
             }
         }
     }

@@ -83,7 +83,7 @@ private struct DeletedRow: View {
 
     private var days: Int { item.daysLeft() }
     private var left: Text {
-        Text(days < 1 ? "Last day" : "\(Format.plural(days, "day")) left").foregroundStyle(days < 3 ? .warning : .fgSubtle)
+        Text(days <= 1 ? "Last day" : "\(Format.plural(days, "day")) left").foregroundStyle(days <= 3 ? .warning : .fgSubtle)
     }
 
     /// What is cut is at the end, so what tells it apart goes first.
@@ -189,7 +189,7 @@ struct DeletedNews: ViewModifier {
             }
             // The list itself is open.
             if route.dialog == .deleted { return }
-            for item in now.items where item.deletedAt > last && concerns(item) && (item.byToken == true || item.deletedBy != session.user?.name) {
+            for item in now.items where item.deletedAt > last && !model.own.contains(item.id) && concerns(item) && (item.byToken == true || item.deletedBy != session.user?.name) {
                 let what = item.kind == "project" ? item.name : "\(item.name) in \(item.project)"
                 notes[item.id] = toasts.show("\(what) was deleted\(item.by)", tone: .neutral, news: true, action: "Put Back") {
                     Task { await model.putBack(item.id, name: item.name, toasts: toasts) }

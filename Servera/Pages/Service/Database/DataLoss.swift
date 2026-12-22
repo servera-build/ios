@@ -41,6 +41,8 @@ struct DataLoss: Decodable, Sendable, Identifiable, Equatable {
     var one: Bool { title.hasPrefix("The ") }
     var them: String { one ? "It" : "Them" }
     var busy: Bool { copy?.state == "preparing" || bringBack?.state == "running" }
+    /// "The lost tables are back in postgres"
+    var backIn: String { "The lost \(title.hasPrefix("The database ") ? "database is" : one ? "table is" : "tables are") back in \(service)" }
 }
 
 /// What bringing them back would do, read from both databases (GET /losses/{id}/bring-back).
@@ -131,6 +133,9 @@ extension [DataLoss] {
 
     /// What a copy still has that its database misses, whoever looked at it meanwhile.
     func missing(besides copy: UUID) -> DataLoss? { first { $0.copy?.serviceId == copy && $0.copy?.state == "ready" && $0.endedWhy != "back" } }
+
+    /// The one that was brought back from a copy, which has done its work with it.
+    func broughtBack(from copy: UUID) -> DataLoss? { first { $0.copy?.serviceId == copy && $0.endedWhy == "back" } }
 }
 
 private extension String {
@@ -144,19 +149,32 @@ private extension String {
 @Observable
 final class Losses {
     private(set) var all: [DataLoss] = []
+    /// It was read: until then nobody can say that no table is missing, nor what a copy is for.
+    private(set) var known = false
+    /// Why it could not be.
+    private(set) var failure: String?
     /// When it was last read: "yesterday at 14:02" holds from then.
     private(set) var now = Date.now
     private var environment: UUID?
     /// An installation from before it looked.
     @ObservationIgnored private var unknown = false
+    /// The installation looks for them.
+    var looks: Bool { known && !unknown }
 
     /// Work goes on: look again soon.
     var busy: Bool { all.contains(where: \.busy) }
 
+    /// Read along with an environment's services: a database's page has them above its address, and later
+    /// than the page they would push it down.
+    func begin(_ project: ProjectModel) {
+        guard project.environmentID != environment else { return }
+        Task { await load(project) }
+    }
+
     /// `changed` hears what was known before and what is now.
     func load(_ project: ProjectModel, changed: (([DataLoss], [DataLoss]) -> Void)? = nil) async {
         let environment = project.environmentID
-        if environment != self.environment { (all, self.environment) = ([], environment) }
+        if environment != self.environment { (all, known, failure, self.environment) = ([], unknown, nil, environment) }
         guard !unknown else { return }
         do {
             // Its first version compares the environment letter by letter, and knows no capitals.
@@ -164,12 +182,17 @@ final class Losses {
             let fresh: [DataLoss] = try await project.client.get("/projects/\(project.id.uuidString)/losses", query: query)
             guard environment == self.environment else { return }
             now = .now
+            (known, failure) = (true, nil)
             let before = all
             if fresh != before { all = fresh }
             changed?(before, fresh)
         } catch let error as APIError where error.status == 404 {
-            unknown = true
-        } catch {}
+            (unknown, known, failure) = (true, true, nil)
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
+        } catch {
+            if !known, environment == self.environment { failure = Unread.why(error) }
+        }
     }
 
     /// Shows what the server answered to a press, before the next reading.
