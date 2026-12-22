@@ -20,6 +20,8 @@ struct KeptBackup: Decodable, Sendable, Equatable, Identifiable {
     let offsiteStatus: String?
     let offsiteAt: Date?
     let offsiteDetail: String?
+    /// Of an app, the volume it is of. An older installation backs up only the first, and does not say.
+    let volumeId: UUID?
 
     /// One people restore. A base backup is not one to choose.
     var own: Bool { kind != "base" }
@@ -51,6 +53,9 @@ struct RecoveryState: Decodable, Sendable, Equatable {
         let startedAt: Date
         var finishedAt: Date?
         var error: String?
+        /// The new database ends before the moment that was chosen, and where.
+        var short: Bool?
+        var reached: Date?
     }
     struct Log: Decodable, Sendable, Equatable {
         let enabled: Bool?
@@ -69,6 +74,8 @@ struct RecoveryState: Decodable, Sendable, Equatable {
     /// Postgres: whether what runs keeps its log.
     var archiving: Bool?
     var earliest: Date?
+    /// Where the log is whole again after a gap, when it reaches back less far than it is set to for that.
+    var wholeSince: Date?
     var binlog: Log?
     var offsite = true
     var walShipping: Shipping?
@@ -88,6 +95,24 @@ struct RestoreTest: Decodable, Sendable, Equatable, Identifiable {
 
     var running: Bool { status == "running" }
     var failed: Bool { status == "failed" }
+
+    /// What was counted: "28 tables, 1,330 rows", "5 keys"; nil where nothing was.
+    func counted(engine: String?) -> String? {
+        let (thing, item) = Holds.of(engine)
+        let words = [engine != "redis" && (tables ?? 0) > 0 ? Format.plural(tables!, thing) : nil, (rows ?? 0) > 0 ? Format.plural(rows!, item) : nil].compactMap { $0 }
+        return words.isEmpty ? nil : words.joined(separator: ", ")
+    }
+}
+
+/// What each engine keeps, and what that is made of.
+private enum Holds {
+    static func of(_ engine: String?) -> (thing: String, item: String) {
+        switch engine {
+        case "mongo": ("collection", "document")
+        case "redis": ("database", "key")
+        default: ("table", "row")
+        }
+    }
 }
 
 // MARK: - Schedules
@@ -199,6 +224,11 @@ enum BackupTime {
         "\(day(date, now: now)), \(Format.time(date, seconds: seconds))".replacing(" ", with: "\u{00a0}")
     }
 
+    /// When something began, after "since" or "from": today it is the time alone.
+    static func sinceThen(_ date: Date, now: Date = .now) -> String {
+        Calendar.current.isDate(date, inSameDayAs: now) ? Format.time(date, seconds: false) : inSentence(date, now: now)
+    }
+
     /// A start, to the minute, never earlier than it is: 14:02:11 is "14:03".
     static func start(_ date: Date) -> Date { Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 60).rounded(.up) * 60) }
 
@@ -217,30 +247,36 @@ enum BackupTime {
     }
 
     /// An error of the server, as a sentence; what a tool printed stays as it is.
-    static func sentence(_ text: String) -> String { text.contains(/^[a-z]+[ ,]/) ? text.prefix(1).uppercased() + text.dropFirst() : text }
+    static func sentence(_ text: String) -> String { BackupReason.sentence(text) }
 }
 
 // MARK: - What is wrong
 
 struct BackupTrouble: Equatable, Identifiable {
-    enum Kind { case restore, backup, changes, base, test, copy, log }
+    enum Kind { case restore, gap, backup, changes, base, test, copy, log }
     let id: Kind
     let words: String
     /// When it happened, or since when it has.
     var since: Date?
-    let reason: String
+    /// Empty where the one before it gave the same.
+    var reason: String
+    /// What still holds, where that is known better than from the backups.
+    var still: String?
 
-    init(_ id: Kind, _ words: String, since: Date?, reason: String?) {
-        self.id = id
-        self.words = words
-        self.since = since
-        self.reason = reason.flatMap { $0.isEmpty ? nil : BackupTime.sentence(StorageProblem.withoutFiles($0)) } ?? "The server gave no reason."
-    }
+    /// It goes on failing, rather than having failed once.
+    var lasts: Bool { [.changes, .copy, .log].contains(id) }
 
-    /// "3 hr ago"; of what goes on failing, "since today, 04:17": the last time it worked.
+    /// "3 hr ago"; of what goes on failing, "since yesterday, 04:17": the last time it worked.
     func time(now: Date = .now) -> String? {
-        since.map { [.changes, .copy, .log].contains(id) ? "since \(BackupTime.inSentence($0, now: now))" : BackupTime.when($0, now: now) }
+        since.map { lasts ? "since \(BackupTime.sinceThen($0, now: now))" : BackupTime.when($0, now: now) }
     }
+}
+
+/// A server that does not answer: whether what is on it runs, nobody can say.
+struct ServerAway: Equatable {
+    var server = "Its server"
+    /// When it was last heard; only the installation's admins are told.
+    var since: Date?
 }
 
 /// From when the data can be brought back.
@@ -252,16 +288,16 @@ struct BackupReach: Equatable {
     /// The newest backup that can be put back.
     var good: KeptBackup?
 
-    /// "Any second since 12 December, 14:03", "Any second from … to today, 09:12".
+    /// "any second since 12 December, 14:03", "any second from … to today, 09:12", after "go back to".
     func anySecond(now: Date = .now) -> String? {
         guard let from else { return nil }
-        let start = BackupTime.inSentence(BackupTime.start(from), now: now)
-        return to.map { "Any second from \(start) to \(BackupTime.inSentence($0, now: now))" } ?? "Any second since \(start)"
+        let start = BackupTime.sinceThen(BackupTime.start(from), now: now)
+        return to.map { "any second from \(start) to \(BackupTime.inSentence($0, now: now))" } ?? "any second since \(start)"
     }
 }
 
 struct BackupFact: Equatable, Identifiable {
-    enum Kind { case why, still, test, start, next, `where` }
+    enum Kind { case why, still, gap, test, start, next, `where` }
     let id: Kind
     let text: String
 }
@@ -278,6 +314,9 @@ struct BackupHeadline: Equatable {
     var more: [BackupTrouble] = []
 }
 
+/// The one thing to do first.
+enum BackupStep: Equatable { case daily, backup, base, test, copy, restore }
+
 /// Everything known of how something is backed up.
 struct Protection: Equatable {
     /// Newest first, as the server lists them.
@@ -288,6 +327,7 @@ struct Protection: Equatable {
     var rules = ServiceConfig.Backup()
     /// Whether what is backed up runs: only then are backups made.
     var running = true
+    var away: ServerAway?
     /// One was asked for that the server does not list yet.
     var asked = false
 
@@ -299,29 +339,38 @@ struct Protection: Equatable {
     /// back when the server is lost.
     func troubles(now: Date = .now) -> [BackupTrouble] {
         var out: [BackupTrouble] = []
-        // A restore somebody asked for: news for a day, not a state that lasts.
-        if let r = recovery?.restore, let error = r.error, !error.isEmpty, let end = r.finishedAt, now.timeIntervalSince(end) < 24 * Self.hour {
-            out.append(BackupTrouble(.restore, r.kind == "import" ? "The last import failed" : "The last restore failed", since: end, reason: error))
+        // A restore somebody asked for: news for a day, not a state that lasts; for an hour where all is as it was.
+        if let r = recovery?.restore, let end = r.finishedAt, now.timeIntervalSince(end) < 24 * Self.hour {
+            if let error = r.error, !error.isEmpty {
+                let (reason, unchanged) = BackupReason.restore(r.kind, error)
+                let still = r.kind == "moment" ? "The database itself was not changed." : unchanged ? "Nothing was changed." : nil
+                if still == nil || now.timeIntervalSince(end) < Self.hour {
+                    out.append(BackupTrouble(id: .restore, words: r.kind == "import" ? "The last import failed" : "The last restore failed", since: end, reason: reason, still: still))
+                }
+            } else if r.short == true {
+                let goes = r.reached.map { "The new database goes only up to \(BackupTime.inSentence($0, now: now, seconds: true))" } ?? "The new database ends before the moment you chose"
+                out.append(BackupTrouble(id: .gap, words: "The last restore ended early", since: end, reason: "\(goes): a part of the log is missing."))
+            }
         }
         let own = list.filter(\.own)
         if let newest = own.first(where: { !$0.running }), newest.failed {
-            out.append(BackupTrouble(.backup, "The last backup failed", since: newest.createdAt, reason: newest.statusDetail))
+            out.append(BackupTrouble(id: .backup, words: "The last backup failed", since: newest.createdAt, reason: BackupReason.of(newest.statusDetail)))
         }
         if let log = recovery?.binlog, log.enabled == true, let error = log.error, !error.isEmpty {
-            out.append(BackupTrouble(.changes, "Changes are not being copied", since: log.shippedAt, reason: error))
+            out.append(BackupTrouble(id: .changes, words: "Changes are not being copied", since: log.shippedAt, reason: BackupReason.of(error)))
         }
         if recovery?.pitr == true, let base = list.first(where: { !$0.own && !$0.running }), base.failed {
-            out.append(BackupTrouble(.base, "The last full copy failed", since: base.createdAt, reason: base.statusDetail))
+            out.append(BackupTrouble(id: .base, words: "The last full copy failed", since: base.createdAt, reason: BackupReason.of(base.statusDetail)))
         }
         if let test = tests?.first(where: { !$0.running }), test.failed {
-            out.append(BackupTrouble(.test, "The last test restore failed", since: test.finishedAt ?? test.startedAt, reason: test.detail))
+            out.append(BackupTrouble(id: .test, words: "The last test restore failed", since: test.finishedAt ?? test.startedAt, reason: BackupReason.of(test.detail)))
         }
         if recovery?.offsite == true {
-            if own.first(where: \.good)?.offsiteStatus == "failed" {
-                let detail = own.first(where: \.good)?.offsiteDetail ?? ""
-                out.append(BackupTrouble(.copy, "Copies elsewhere are failing", since: own.first { $0.offsiteStatus == "uploaded" }?.offsiteAt, reason: StorageProblem.reason(detail)))
+            if let good = own.first(where: \.good), good.offsiteStatus == "failed" {
+                let copied = own.first { $0.offsiteStatus == "uploaded" }
+                out.append(BackupTrouble(id: .copy, words: "Copies elsewhere are failing", since: copied?.offsiteAt ?? copied?.createdAt, reason: BackupReason.elsewhere(good.offsiteDetail ?? "")))
             } else if let wal = recovery?.walShipping, let error = wal.lastError, !error.isEmpty {
-                out.append(BackupTrouble(.log, "Changes are not copied elsewhere", since: wal.lastShippedAt, reason: StorageProblem.reason(error)))
+                out.append(BackupTrouble(id: .log, words: "Copies elsewhere are failing", since: wal.lastShippedAt, reason: BackupReason.elsewhere(error)))
             }
         }
         return out
@@ -333,8 +382,9 @@ struct Protection: Equatable {
         let good = list.first { $0.own && $0.good }
         guard let recovery, recovery.pitr, let earliest = recovery.earliest else { return BackupReach(good: good) }
         // A stopped database's log is only what was copied of it; without a copy it cannot be read at all.
+        // One on a server that does not answer has its whole log there, up to when it was last heard.
         let to: Date?
-        if running {
+        if let away { to = away.since } else if running {
             guard let log = recovery.binlog, let error = log.error, !error.isEmpty else { return BackupReach(from: earliest, good: good) }
             to = log.shippedAt
         } else if let log = recovery.binlog { to = log.latest } else { to = recovery.offsite ? recovery.walShipping?.lastShippedAt : nil }
@@ -347,7 +397,7 @@ struct Protection: Equatable {
     /// Never better than it is: only what was made, tested or copied counts.
     func headline(now: Date = .now) -> BackupHeadline {
         let all = troubles(now: now), can = reach, span = can.anySecond(now: now)
-        let facts = [startFact(can), nextFact(can, now), testFact(now), whereFact(all)].compactMap { $0 }
+        let facts = [awayFact, startFact, gapFact(can), nextFact(can, now), testFact(now), whereFact(all)].compactMap { $0 }
 
         if let doing = recovery?.restore, doing.finishedAt == nil {
             let what: String? = switch (doing.kind, doing.to) {
@@ -359,16 +409,32 @@ struct Protection: Equatable {
                                   facts: [what.map { BackupFact(id: .why, text: $0) }, BackupFact(id: .next, text: "Started \(Format.ago(doing.startedAt, now: now))")].compactMap { $0 },
                                   more: all)
         }
-        if let trouble = all.first {
-            return BackupHeadline(tone: .danger, title: trouble.words,
-                                  aside: trouble.time(now: now), trouble: trouble, facts: [stillFact(trouble, can, now)], more: Array(all.dropFirst()))
+        // A reason that was just given is not given again.
+        let more = zip(all.dropFirst(), all).map { t, before in
+            var t = t
+            if t.reason == before.reason { t.reason = "" }
+            return t
         }
-        if let span { return BackupHeadline(tone: can.to == nil ? .success : .neutral, title: span, facts: facts) }
+        if let trouble = all.first {
+            // What goes on failing says below since when.
+            return BackupHeadline(tone: .danger, title: trouble.words, aside: trouble.lasts ? nil : trouble.time(now: now), trouble: trouble, facts: [stillFact(trouble, can, now)], more: more)
+        }
+        if let span { return BackupHeadline(tone: can.to == nil ? .success : .neutral, title: "Can go back to \(span)", facts: facts) }
         if let good = can.good { return BackupHeadline(tone: tone(of: good, now), title: "Backed up \(BackupTime.when(good.createdAt, now: now))", facts: facts) }
         if asked || list.contains(where: { $0.own && $0.running }) {
             return BackupHeadline(tone: .warning, busy: true, title: "Making the first backup…", facts: facts.filter { $0.id == .where })
         }
         return BackupHeadline(tone: .neutral, title: rules.scheduled || !running ? "No backup yet" : "Not backed up", facts: facts.filter { $0.id != .test })
+    }
+
+    /// What mends the page, and where all is well, bringing something back.
+    static func firstStep(_ trouble: BackupTrouble.Kind?, _ can: BackupReach, scheduled: Bool, storage: Bool, restore: Bool) -> BackupStep? {
+        if trouble == .base { return .base }
+        if can.from == nil, can.good == nil { return scheduled ? .backup : .daily }
+        if trouble == .backup { return .backup }
+        if trouble == .test { return .test }
+        if trouble == .copy || trouble == .log, storage { return .copy }
+        return restore ? .restore : nil
     }
 
     /// Green while the schedule keeps up; a backup older than that waits for the next one.
@@ -377,6 +443,9 @@ struct Protection: Equatable {
         guard let due = BackupSchedule.next(rules.schedule, after: good.createdAt) else { return .success }
         return now < due.addingTimeInterval(2 * Self.hour) ? .success : .warning
     }
+
+    /// Why nothing can be done here now.
+    private var awayFact: BackupFact? { away.map { BackupFact(id: .why, text: "\($0.server) does not answer") } }
 
     /// What the last test restore showed; a failed one is a trouble.
     private func testFact(_ now: Date) -> BackupFact? {
@@ -389,10 +458,17 @@ struct Protection: Equatable {
         return BackupFact(id: .test, text: (rules.drillIntervalDays ?? 0) < 0 ? "Restores are not tested" : "No test restore yet")
     }
 
-    /// Point-in-time recovery that is on but has nothing to start from yet.
-    private func startFact(_ can: BackupReach) -> BackupFact? {
-        guard can.good != nil, running, let recovery, recovery.pitr, recovery.earliest == nil, recovery.archiving != false else { return nil }
-        return BackupFact(id: .start, text: "Point-in-time recovery is starting")
+    /// Point-in-time recovery that is on but has nothing to start from yet: that is made at once.
+    private var startFact: BackupFact? {
+        guard running, let recovery, recovery.pitr, recovery.earliest == nil, recovery.archiving != false else { return nil }
+        // MySQL starts from a backup, and none is made.
+        if recovery.binlog != nil, !rules.scheduled { return nil }
+        return BackupFact(id: .start, text: recovery.wholeSince == nil ? "Point-in-time recovery is starting" : "Point-in-time recovery is starting again")
+    }
+
+    /// Why it reaches back less far than it is set to.
+    private func gapFact(_ can: BackupReach) -> BackupFact? {
+        can.from != nil && recovery?.wholeSince != nil ? BackupFact(id: .gap, text: "Before that, a part of the log is missing") : nil
     }
 
     /// When the next backup is made, where the last one does not say enough.
@@ -401,28 +477,44 @@ struct Protection: Equatable {
         if let good = can.good, tone(of: good, now) == .success { return nil }
         let has = can.good != nil
         guard rules.scheduled else { return has ? BackupFact(id: .next, text: "No backups are scheduled") : nil }
+        if away != nil { return nil }
         guard running else { return BackupFact(id: .next, text: has ? "The next one is made when it runs again" : "The first one is made when it runs") }
+        // A new database has its first within minutes, where point-in-time recovery needs one to start from.
+        // Whether MySQL keeps the log for it is known once it was asked.
+        if !has {
+            if startFact != nil { return nil }
+            if let log = recovery?.binlog, log.shippedAt == nil, (log.error ?? "").isEmpty { return nil }
+        }
         return BackupSchedule.next(rules.schedule, after: now).map {
             BackupFact(id: .next, text: "The \(has ? "next" : "first") one is made \(BackupTime.ahead($0, now: now))")
         }
     }
 
     private func whereFact(_ all: [BackupTrouble]) -> BackupFact? {
-        guard let recovery, !recovery.offsite, all.isEmpty, list.contains(where: \.good) else { return nil }
-        return BackupFact(id: .where, text: "On this server only")
+        guard let recovery, all.isEmpty, list.contains(where: \.good) else { return nil }
+        if !recovery.offsite { return BackupFact(id: .where, text: "On this server only") }
+        return list.contains { $0.offsiteStatus == "uploaded" } ? nil : BackupFact(id: .where, text: "Not copied elsewhere yet")
     }
 
     /// What still holds while something is wrong.
     private func stillFact(_ t: BackupTrouble, _ can: BackupReach, _ now: Date) -> BackupFact {
         func still(_ text: String) -> BackupFact { BackupFact(id: .still, text: text) }
+        if let away { return still("\(away.server) does not answer: nothing can be restored until it does.") }
         if t.id == .test {
             if tests?.first?.running == true { return still("Testing again…") }
             return still(tests?.first { $0.status == "succeeded" }.map { "One passed \(BackupTime.when($0.finishedAt ?? $0.startedAt, now: now))." } ?? "None has passed yet.")
         }
-        if t.id == .copy {
-            return still(list.contains { $0.offsiteStatus == "uploaded" } ? "This server still has every backup." : "The backups are on this server only.")
+        if let holds = t.still { return still(holds) }
+        if t.id == .copy || t.id == .log {
+            return still("No \(t.id == .copy ? "backup has" : "changes have") reached it \(t.since.map { "since \(BackupTime.sinceThen($0, now: now))" } ?? "yet").")
         }
-        if let span = can.anySecond(now: now) { return still("You can still go back to \(span.prefix(1).lowercased())\(span.dropFirst()).") }
+        if t.id == .gap {
+            // The restore had a new full copy made: replay does not pass the gap from an older one.
+            let begun = recovery?.restore?.startedAt ?? .distantPast
+            let again = list.first { !$0.own && $0.good && $0.finishedAt != nil && $0.createdAt >= begun }?.finishedAt
+            return still(again.map { "Any second since \(BackupTime.sinceThen(BackupTime.start($0), now: now)) can be reached." } ?? "From the next full copy on, any second can be reached again.")
+        }
+        if let span = can.anySecond(now: now) { return still("You can still go back to \(span).") }
         if let good = can.good { return still("The newest good backup is from \(BackupTime.inSentence(good.createdAt, now: now)).") }
         return still("There is no good backup yet.")
     }
@@ -446,11 +538,7 @@ struct ImportResult: Decodable, Sendable {
 
     /// What arrived, and what did not arrive as it was.
     func words(engine: String?) -> (held: String?, doubt: String?) {
-        let (thing, item) = switch engine {
-        case "mongo": ("collection", "document")
-        case "redis": ("database", "key")
-        default: ("table", "row")
-        }
+        let (thing, item) = Holds.of(engine)
         let counted = (counts ?? []).filter { $0.target >= 0 }
         let less = counted.filter { $0.source >= 0 && $0.source != $0.target }
         let more = less.count > 2 ? ", and \(less.count - 1) other \(thing)s differ" : less.count > 1 ? ", and 1 other \(thing) differs" : ""

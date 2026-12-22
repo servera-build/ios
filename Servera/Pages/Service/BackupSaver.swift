@@ -44,7 +44,7 @@ final class BackupSaver {
         } catch let error as APIError where error.status == 404 || error.status == 405 {
             toasts.fail("This installation cannot send its backups yet. Update Servera first.")
         } catch is CancellationError {
-        } catch { toasts.fail("The backup was not downloaded: \(error.localizedDescription)") }
+        } catch { toasts.fail("The backup was not downloaded: \(BackupReason.of((error as? APIError)?.message ?? error.localizedDescription))") }
     }
 
     /// A database's whole data: the app keeps no copy of it.

@@ -1,13 +1,16 @@
 import SwiftUI
 
 /// Restore, for a database that can go back to any second: a moment is chosen, by its time or by what
-/// happened around it, and becomes a new database beside this one.
+/// happened around it, and becomes a new database. The moment of a backup can also go over this one.
 struct MomentDialog: View {
-    let name: String
+    let subject: BackupSubject
     let reach: BackupReach
     let list: [KeptBackup]
     let keeper: BackupKeeper
-    let restore: (Date) -> Void
+    let beside: (Date) -> Void
+    let over: (KeptBackup) -> Void
+    /// Over the database itself, where the moment is one of a backup.
+    @State private var replaces = false
     /// Read again every few seconds: what is said beside it stays true while the dialog is open.
     @State private var now = Date.now
     @State private var opened: MomentSpan
@@ -18,12 +21,15 @@ struct MomentDialog: View {
     @Environment(\.isWide) private var wide
     @ScaledMetric(relativeTo: .body) private var field: CGFloat = 128
 
-    init(name: String, reach: BackupReach, list: [KeptBackup], keeper: BackupKeeper, restore: @escaping (Date) -> Void) {
-        self.name = name
+    /// `first` is the backup that was picked in the list.
+    init(subject: BackupSubject, reach: BackupReach, list: [KeptBackup], first: KeptBackup?, keeper: BackupKeeper, beside: @escaping (Date) -> Void, over: @escaping (KeptBackup) -> Void) {
+        self.subject = subject
         self.reach = reach
         self.list = list
         self.keeper = keeper
-        self.restore = restore
+        self.beside = beside
+        self.over = over
+        _chosen = State(initialValue: first?.moment)
         _opened = State(initialValue: MomentSpan(from: reach.from ?? .now, to: reach.to ?? .now))
     }
 
@@ -34,8 +40,9 @@ struct MomentDialog: View {
         let moment = chosen ?? around.firstMoment(in: opened)
         let timeline = MomentTimeline(around, in: span, since: keeper.deployed?.since, now: now, ends: reach.to != nil)
         let wrong = wrong(moment, span)
+        let name = subject.name, backup = subject.running ? list.at(moment) : nil, replaces = replaces && backup != nil
 
-        DialogFrame("Restore \(name)", text: "Makes a new database beside this one, as it was at the moment you choose. \(name) itself is not changed.") {
+        DialogFrame("Restore \(name)") {
             VStack(alignment: .leading, spacing: 12) {
                 let layout = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                 layout {
@@ -66,14 +73,19 @@ struct MomentDialog: View {
                 // The rail measures in lines of one height: text grows as far as those have room.
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .padding(.horizontal, -24)
-                .padding(.bottom, -8)
+                VStack(spacing: 8) {
+                    Choice("Into a new database", text: "\(name) itself is not changed.", on: !replaces) { self.replaces = false }
+                    Choice("Over \(name)", text: !subject.running ? "Only while it runs." : backup == nil ? "Only from a backup." : subject.outlives, on: replaces) { self.replaces = true }
+                        .disabled(backup == nil)
+                        .opacity(backup == nil ? 0.5 : 1)
+                }
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton()
-            WorkButton("Restore", .primary) {
+            WorkButton("Restore", replaces ? .danger : .primary) {
                 guard wrong == nil, await confirmsRestore(name) else { return }
                 dismiss()
-                restore(moment)
+                if replaces, let backup { over(backup) } else { beside(moment) }
             }
             .disabled(wrong != nil)
             .keyboardShortcut(.defaultAction)
@@ -169,7 +181,7 @@ private struct MomentRail: View {
     #if os(macOS)
     private let line: CGFloat = 40
     /// The dialog fits in the smallest window.
-    static let height: CGFloat = 272
+    static let height: CGFloat = 240
     #else
     private let line: CGFloat = 46
     static let height: CGFloat = 320

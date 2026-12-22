@@ -10,16 +10,7 @@ struct VolumePage: View {
     var body: some View {
         switch place.servicePlace {
         case .backups:
-            // Of a service with several, the first is the one that is backed up and restored.
-            if let first = item.volumes?.first, first.id != volume.id {
-                Page {
-                    BackupHead(says: BackupHeadline(tone: .neutral, title: "Not backed up", facts: [
-                        BackupFact(id: .where, text: "Servera backs up one volume of each service. For \(item.service.name), it is \(first.name ?? "the first")."),
-                    ])) { EmptyView() }
-                }
-            } else {
-                BackupsOf(subject: BackupSubject(project, item, volume: volume)).id(volume.id)
-            }
+            BackupsOf(subject: BackupSubject(project, item, volume: volume)).id(volume.id)
         case .settings: VolumeSettings(project: project, item: item, volume: volume)
         default: VolumeUsagePage(project: project, item: item, volume: volume).id(volume.id)
         }
@@ -39,6 +30,7 @@ struct VolumeServer: Decodable, Sendable, Identifiable, Equatable {
     /// Reached from the internet; a server at home is not.
     let `public`: Bool?
     let capacity: Capacity?
+    var lastSeenAt: Date?
 }
 
 // MARK: - Settings
@@ -81,7 +73,7 @@ private struct VolumeSettings: View {
                 // A database keeps its data on it: the two are deleted together, in its own Settings.
                 if admin, item.service.kind != "database" {
                     Pane {
-                        if running {
+                        if running, volume.nodeId != nil {
                             HStack(spacing: 16) {
                                 Text("Delete Volume…").type(.body, .medium).foregroundStyle(.fgSubtle).lineLimit(1)
                                 Spacer(minLength: 0)
@@ -169,7 +161,7 @@ private struct DeleteVolumeQuestion: View {
 
     var body: some View {
         let name = volume.name ?? "the volume"
-        QuestionFrame("Delete \(name)?", text: "\(item.service.name) starts without what it stored at \(volume.mountPath ?? "its path"). \(back.words)", action: "Delete", typing: back == .none ? name : nil) {
+        QuestionFrame("Delete \(name)?", text: "\(volume.nodeId == nil ? "Nothing is stored on it yet." : "\(item.service.name) starts without what it stored at \(volume.mountPath ?? "its path").") \(back.words)", action: "Delete", typing: back == .none ? name : nil) {
             guard let id = volume.id else { return }
             try await project.client.send("DELETE", "/services/\(item.id.uuidString)/volumes/\(id.uuidString)", query: project.query)
             dismiss()

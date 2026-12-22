@@ -190,7 +190,7 @@ private struct CopiesElsewhere: View {
 
     var body: some View {
         if session.isAdmin {
-            Row("Copies elsewhere", value: failed ? "Cannot be read" : found.map { $0.target.map { wide ? "\($0.name), encrypted" : $0.short } ?? "None" } ?? "") { route.open(settings: .backups) }
+            Row("Copies elsewhere", value: recovery?.offsite == false ? "None" : failed ? "Cannot be read" : found.map { $0.target.map { wide ? "\($0.name), encrypted" : $0.short } ?? "None" } ?? "") { route.open(settings: .backups) }
                 .task {
                     do { found = try await session.client.get("/settings/backup-target") } catch { failed = found == nil && !(error is CancellationError) }
                 }
