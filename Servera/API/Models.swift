@@ -308,6 +308,9 @@ struct Deployment: Decodable, Sendable, Hashable, Identifiable {
         let authorName: String?
         let authorLogin: String?
         let image: String?
+        /// The exact image it runs, and the files it was made of when they came from a computer.
+        let digest: String?
+        let upload: String?
     }
     let id: UUID
     let status: DeploymentStatus
