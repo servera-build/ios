@@ -5,13 +5,14 @@ struct EmptyProject: View {
     let project: ProjectModel
     @Environment(Session.self) private var session
     @Environment(InstallationModel.self) private var model
+    @Environment(Route.self) private var route
     @Environment(\.isWide) private var wide
     @State private var height: CGFloat = 0
 
     var body: some View {
         ZStack(alignment: .top) {
             if AddSurface.mayAdd(project, session, model) {
-                AddSurface(project: project)
+                AddSurface(project: project, leave: { route.farther() })
                     .clipShape(.rect(cornerRadius: Corner.dialog, style: .continuous))
                     .background { RoundedRectangle(cornerRadius: Corner.dialog, style: .continuous).fill(.surface).depth(.raised, radius: Corner.dialog) }
                     .onOver()

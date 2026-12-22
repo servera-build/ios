@@ -16,7 +16,7 @@ struct BarPath: View {
         HStack(spacing: 2) {
             if wide { markButton } else if place.fartherOnPhone != nil { backButton } else { mark }
             if place.page != nil {
-                EmptyView()
+                if place.page == .newProject { WorkspaceMenu() }
             } else if !wide, let title {
                 PathLabel(title)
             } else if let id = place.project {
@@ -171,6 +171,8 @@ struct Places {
     let choose: (String) -> Void
 
     init?(_ place: Place, route: Route, session: Session, model: InstallationModel) {
+        // A new project is begun at home, wherever one was.
+        let place = place.page == .newProject ? Place() : place
         guard place.page == nil else { return nil }
         if place.distance == 2, let id = place.project {
             let project = model.open(id), places: [ServicePlace]
@@ -204,8 +206,7 @@ struct Places {
             current = place.home.rawValue
             level = "home"
             choose = { id in
-                guard let to = HomePlace(rawValue: id) else { return }
-                route.go { $0.home = to; $0.server = nil; $0.pane = nil }
+                if let to = HomePlace(rawValue: id) { route.home(to) }
             }
         }
     }
