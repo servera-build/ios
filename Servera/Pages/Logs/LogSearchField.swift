@@ -116,7 +116,7 @@ struct LogSearchField: View {
             active = nil
         }
         .task(id: text) {
-            guard text.trimmingCharacters(in: .whitespaces) != value, LogQuery.readable(text) else { return }
+            guard text.trimmingCharacters(in: .whitespaces) != value, LogQuery.readable(text, vocabulary) else { return }
             try? await Task.sleep(for: Self.pause)
             if !Task.isCancelled { run(text) }
         }
