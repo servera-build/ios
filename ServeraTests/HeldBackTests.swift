@@ -85,6 +85,14 @@ struct HeldBackTests {
         #expect(try CardFace.line(of: item(["is": "online", "doing": "deploying"], ["next": next]), installation: nil) == .init(text: "Waiting for prices", tone: .work))
     }
 
+    @Test func searchFindsItsSettingWhereItHasOne() {
+        func finds(_ kind: SearchSettings.Kind) -> Bool { SearchSettings.service.contains { $0.row == "deploy.pageCheck" && $0.fits(kind) } }
+        #expect(finds(.init(kind: "app", source: "image")))
+        #expect(!finds(.init(kind: "app", source: "image", volume: true)))
+        #expect(!finds(.init(kind: "app", source: "image", cron: true)))
+        #expect(!finds(.init(kind: "app", source: "code")))
+    }
+
     @Test func inTheActivity() {
         func outcome(_ all: [(status: String, detail: String?, service: String?)]) -> Happening {
             var h = Happening(id: UUID(), at: .now, title: "", services: [])
