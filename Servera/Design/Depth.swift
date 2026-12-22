@@ -16,9 +16,10 @@ private struct DepthModifier: ViewModifier {
                             .stroke(layer.color.color, lineWidth: layer.spread)
                             .padding(-layer.spread / 2)
                     } else {
-                        // What casts the shadow lies under the shape that has it, so it never shows.
+                        // What casts the shadow lies under the shape that has it, in its colour: while the
+                        // two fade in or out together it would show through.
                         RoundedRectangle(cornerRadius: max(0, radius + layer.spread), style: .continuous)
-                            .fill(.black)
+                            .fill(.surface)
                             .padding(0.5 - layer.spread)
                             .shadow(color: layer.color.color, radius: layer.blur / 2, x: layer.x, y: layer.y)
                     }

@@ -1,22 +1,30 @@
 import SwiftUI
 
-/// A cron job's runs (ADR 0055), newest first, with when the next is due. A run opens on the end of
-/// what it printed.
+/// A cron job's runs (ADR 0055): when the next one is due, and how the last ones went. A run folds out
+/// what it printed, and goes on printing there while it runs.
 struct CronRuns: View {
     let project: ProjectModel
     let item: CanvasService
-    @State private var runs: [Run]?
-    @State private var next: Date?
-    @State private var shown = 5
-    @State private var open: UUID?
+    @Environment(Session.self) private var session
+    @State private var answer: Answer?
+    @State private var older: [Run]?
+    @State private var failure: String?
+    @State private var open: Set<UUID> = []
+    @State private var known: Set<UUID>?
 
-    struct Run: Decodable, Sendable, Identifiable {
+    /// How many the page shows by itself.
+    private static let first = 5
+
+    struct Run: Decodable, Sendable, Identifiable, Equatable {
         let id: UUID
         let trigger: String
+        let triggeredBy: UUID?
         let triggeredByName: String?
         let status: String
         let detail: String?
         let output: String?
+        let exitCode: Int?
+        let deploymentId: UUID?
         let startedAt: Date
         let finishedAt: Date?
     }
@@ -26,104 +34,381 @@ struct CronRuns: View {
         let nextRunAt: Date?
     }
 
+    private var path: String { "/services/\(item.id.uuidString)/cron-runs" }
+
     var body: some View {
-        Group {
-            if let runs {
-                Pane("Runs") {
-                    if runs.isEmpty { EmptyRow("No runs yet") }
-                    ForEach(runs.prefix(shown)) { run in row(run) }
-                    if runs.count > shown { ActionRow("Show Older") { withAnimation(.surface) { shown += 20 } } }
-                } action: {
-                    if let next { Text("Next \(Format.ago(next))").type(.caption).foregroundStyle(.fgMuted) }
+        VStack(spacing: 0) {
+            if let answer {
+                let ids = Set(answer.runs.map(\.id))
+                let runs = older.map { answer.runs + $0.filter { !ids.contains($0.id) } } ?? Array(answer.runs.prefix(Self.first))
+                // The schedule goes on without the service, but nothing runs then.
+                let next = item.condition.serves ? answer.nextRunAt : nil
+                if next != nil || !runs.isEmpty {
+                    TimelineView(.periodic(from: .now, by: runs.contains { $0.status == "running" } ? 1 : 10)) { time in
+                        Pane {
+                            if let next {
+                                Row(runs.isEmpty ? "First run" : "Next run", lead: NoDot(), value: next.timeIntervalSince(time.date) > 30 ? Format.ago(next, now: time.date) : "any moment") { Color.clear.frame(width: 12, height: 1) }
+                            }
+                            ForEach(runs) { run in
+                                RunRow(project: project, run: run, now: time.date, open: open.contains(run.id)) {
+                                    withAnimation(.surface) { open.formSymmetricDifference([run.id]) }
+                                }
+                            }
+                            if answer.runs.count > Self.first, older == nil { OlderRow(title: "Show Older") { Task { await more() } } }
+                        }
+                    }
                 }
+            } else if let failure {
+                Pane { EmptyRow(failure) { WorkButton("Try Again", .secondary, .small) { await load() } } }
+            } else {
+                SkeletonRows(3)
             }
         }
         .task(id: item.id) {
             while !Task.isCancelled {
-                if let answer: Answer = try? await project.client.get("/services/\(item.id.uuidString)/cron-runs", query: project.query) {
-                    runs = answer.runs
-                    next = answer.nextRunAt
-                }
-                // Close while one runs; otherwise a scheduled run shows up within half a minute.
-                try? await Task.sleep(for: .seconds(runs?.contains { $0.status == "running" } == true ? 3 : 30))
+                await load()
+                try? await Task.sleep(for: .seconds(pause))
             }
         }
     }
 
-    private func row(_ run: Run) -> some View {
-        let output = (run.output ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let opened = open == run.id
-        return VStack(spacing: 0) {
-            Row(outcome(run), lead: Dot(tone(run), busy: run.status == "running"), note: run.trigger == "manual" ? "By \(run.triggeredByName ?? "hand")" : nil,
-                value: when(run), chevron: false, action: output.isEmpty ? nil : { withAnimation(.surface) { open = opened ? nil : run.id } })
-            if opened { CodeBlock(String(output.suffix(6000))).padding(.horizontal, 12).padding(.bottom, 12) }
-        }
+    /// Soon while one runs, and right after the next one is due.
+    private var pause: Double {
+        guard let answer else { return 5 }
+        if answer.runs.contains(where: { $0.status == "running" }) { return 2 }
+        return min(30, max(1.5, (answer.nextRunAt?.timeIntervalSinceNow ?? 30) + 1.5))
     }
 
-    private func tone(_ run: Run) -> Tone {
-        switch run.status {
-        case "succeeded": .success
-        case "failed": .danger
-        case "running": .warning
-        default: .neutral
-        }
+    private func load() async {
+        do {
+            let new: Answer = try await project.client.get(path, query: project.query.merging(["limit": String(Self.first + 1)]) { $1 })
+            // One this person started while they look is open at once.
+            let fresh = known.map { known in new.runs.filter { !known.contains($0.id) && $0.trigger == "manual" && $0.triggeredBy == session.user?.id }.map(\.id) } ?? []
+            withAnimation(known == nil ? nil : .surface) {
+                answer = new
+                open.formUnion(fresh)
+            }
+            known = (known ?? []).union(new.runs.map(\.id))
+            failure = nil
+            // A job of every minute leaves a gap between the two after a while.
+            if let older, !new.runs.contains(where: { run in older.contains { $0.id == run.id } }) { await more() }
+        } catch { if !Task.isCancelled { failure = error.localizedDescription } }
     }
 
-    private func outcome(_ run: Run) -> String {
-        switch run.status {
-        case "running": "Running"
-        case "skipped": "Skipped, the run before was still going"
-        case "succeeded": "Done"
-        default: run.detail.flatMap { $0.isEmpty ? nil : $0 } ?? "Failed"
-        }
-    }
-
-    private func when(_ run: Run) -> String {
-        let took = run.finishedAt.map { Format.duration($0.timeIntervalSince(run.startedAt)) }
-        return [run.status == "skipped" ? nil : took, Format.ago(run.startedAt)].compactMap { $0 }.joined(separator: " · ")
+    private func more() async {
+        guard let all: Answer = try? await project.client.get(path, query: project.query) else { return }
+        withAnimation(.surface) { older = all.runs }
     }
 }
 
-/// A serverless function's last requests, and why its last start failed.
+/// The place of a dot in a row that has none, so the words stand in one line.
+private struct NoDot: View {
+    var body: some View { Color.clear.frame(width: 8, height: 8) }
+}
+
+/// Shows the rest of a list whose words stand behind a dot's place.
+private struct OlderRow: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 16) {
+                NoDot()
+                Text(title).type(.body, .medium).foregroundStyle(.fgMuted)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20)
+            .frame(minHeight: Size.row)
+            .contentShape(.rect)
+        }
+        .buttonStyle(RowPressStyle())
+    }
+}
+
+/// A row that folds something out under itself.
+private struct RunFold<Title: View, Value: View>: View {
+    let tone: Tone?
+    var busy = false
+    var note: String?
+    let open: Bool
+    let press: () -> Void
+    @ViewBuilder var title: Title
+    @ViewBuilder var value: Value
+
+    var body: some View {
+        Button(action: press) {
+            HStack(spacing: 16) {
+                if let tone { Dot(tone, busy: busy) } else { NoDot() }
+                VStack(alignment: .leading, spacing: 2) {
+                    title.type(.body, .medium).foregroundStyle(.fg)
+                    if let note {
+                        Text(note).type(.caption).foregroundStyle(tone == .danger ? .danger : .fgMuted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                value.type(.body).monospacedDigit().foregroundStyle(.fgMuted).lineLimit(1).fixedSize()
+                Chevron().rotationEffect(.degrees(open ? 90 : 0))
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .frame(minHeight: Size.row)
+            .contentShape(.rect)
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(RowPressStyle())
+        .accessibilityValue(open ? "Open" : "Closed")
+    }
+}
+
+private struct RunRow: View {
+    let project: ProjectModel
+    let run: CronRuns.Run
+    let now: Date
+    let open: Bool
+    let press: () -> Void
+    @Environment(\.isWide) private var wide
+    @Environment(Route.self) private var route
+
+    var body: some View {
+        let words = words, running = run.status == "running", failed = run.status == "failed"
+        if run.status == "skipped" {
+            Row(words.title, lead: NoDot(), note: words.note, value: Format.ago(run.startedAt, now: now)) { Color.clear.frame(width: 12, height: 1) }
+        } else {
+            VStack(spacing: 0) {
+                RunFold(tone: running ? .warning : failed ? .danger : nil, busy: running, note: words.note, open: open, press: press) {
+                    Text(words.title)
+                } value: {
+                    if running { Text(Format.stopwatch(now.timeIntervalSince(run.startedAt))).foregroundStyle(.warning) } else { Text(Format.ago(run.startedAt, now: now)) }
+                }
+                if open { printed.transition(.opacity) }
+            }
+        }
+    }
+
+    private var printed: some View {
+        // Only the end of a long output is kept, after this mark.
+        let kept = (run.output ?? "").replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: ""), cut = kept.hasPrefix("…\n")
+        let text = cut ? String(kept.dropFirst(2)) : kept
+        let facts = [run.trigger == "manual" ? "Run by \(run.triggeredByName ?? "hand")" : nil, run.exitCode.flatMap { $0 == 0 ? nil : "Exit code \($0)" }, Format.dateTime(run.startedAt)]
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text(facts.compactMap { $0 }.joined(separator: " · ")).type(.caption).foregroundStyle(.fgMuted)
+                Spacer(minLength: 0)
+                if cut, let deployment = run.deploymentId { Button("Show All") { route.open(deployment: deployment) }.buttonStyle(.pill(.ghost, .small)) }
+                if !text.isEmpty { CopyButton(text, label: "Copy Output") }
+            }
+            .frame(minHeight: 32)
+            if text.isEmpty {
+                Text(run.status == "running" ? "Nothing printed yet" : "It printed nothing").type(.body).foregroundStyle(.fgMuted)
+            } else {
+                Printed { Text(text).frame(maxWidth: .infinity, alignment: .leading) }
+            }
+        }
+        .padding(.leading, wide ? 44 : 20)
+        .padding(.trailing, 12)
+        .padding(.bottom, 16)
+    }
+
+    private var words: (title: String, note: String?) {
+        let took = Format.duration((run.finishedAt ?? run.startedAt).timeIntervalSince(run.startedAt))
+        switch run.status {
+        case "running": return ("Running", nil)
+        case "skipped": return ("Skipped", "The one before it was still running")
+        case "failed":
+            // Without an exit code it never ran to an end, and what the server knows says more than a time.
+            guard let code = run.exitCode else { return ("Failed", run.detail.flatMap { $0.isEmpty ? nil : $0.capitalizedFirst }) }
+            return ("Failed after \(took)", code == 137 ? "It was killed, usually for lack of memory" : ownWords(run.detail) ?? "Exit code \(code)")
+        default: return ("Finished in \(took)", nil)
+        }
+    }
+}
+
+/// What a program printed about its own end, when the server found it in its output.
+private func ownWords(_ detail: String?) -> String? {
+    guard let detail, let range = detail.range(of: " it last printed: ") else { return nil }
+    return String(detail[range.upperBound...])
+}
+
+/// Printed lines in a row: as high as they are up to a third of a page, then they move, at their end first.
+private struct Printed<Lines: View>: View {
+    @ViewBuilder var lines: Lines
+    @State private var height: CGFloat = 20
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) { lines }
+                .type(.caption, mono: true).lineSpacing(4).foregroundStyle(.fg)
+                .textSelection(.enabled)
+                .padding(.trailing, 8)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .defaultScrollAnchor(.bottom)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(height, 320))
+    }
+}
+
+/// What a serverless function was asked lately, and how it went (ADR 0067). Pressing one folds out what
+/// it printed meanwhile.
 struct FunctionRequests: View {
     let project: ProjectModel
     let item: CanvasService
+    @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
     @State private var activity: FnActivity?
+    /// A row stays where it is while the next answers come in.
+    @State private var order: [String] = []
+    @State private var all = false
+
+    private static let first = 5
+
+    /// One thing it was asked, as it went the last time: each place once per outcome.
+    private struct Asked: Identifiable {
+        let id: String
+        let call: FnInvocation
+    }
 
     var body: some View {
-        Group {
-            if let activity, activity.serverless {
-                let recent = Array((activity.recent ?? []).prefix(12))
-                Pane("Requests") {
-                    if let error = activity.lastError, !error.isEmpty { Row("Its last start failed", note: error, tone: .danger) }
-                    if recent.isEmpty { EmptyRow("No requests yet") }
-                    ForEach(recent, id: \.self) { request in
-                        HStack(spacing: 12) {
-                            Text(request.status == 0 ? "—" : String(request.status)).type(.body, .medium).monospacedDigit()
-                                .foregroundStyle(request.status == 0 || request.status >= 500 ? .danger : request.status >= 400 ? .warning : .fgMuted)
-                                .frame(width: 36, alignment: .leading)
-                            Text("\(request.method) \(request.path)").type(.caption, mono: true).foregroundStyle(.fg).lineLimit(1).truncationMode(.middle)
-                            Spacer(minLength: 0)
-                            Text((request.cold == true ? "cold · " : "") + Format.latency(Double(request.durationMs)))
-                                .type(.caption).monospacedDigit().foregroundStyle(.fgMuted)
+        VStack(spacing: 0) {
+            if let activity {
+                if activity.serverless {
+                    let rows = rows(activity)
+                    let shown = all ? rows : rows.enumerated().filter { $0.offset < Self.first || $0.element.call.broke }.map(\.element)
+                    let hidden = rows.count - shown.count
+                    TimelineView(.periodic(from: .now, by: 10)) { time in
+                        Pane {
+                            if let error = activity.lastError, !error.isEmpty {
+                                Row("Its last start failed", lead: Dot(.danger), note: ownWords(error) ?? error.capitalizedFirst, tone: .danger) {
+                                    route.open(service: item.id, at: .logs)
+                                }
+                            }
+                            ForEach(shown) { row in RequestRow(project: project, item: item, request: row.call, now: time.date) }
+                            if hidden > 0 { OlderRow(title: "Show \(hidden) More") { withAnimation(.surface) { all = true } } }
+                            if rows.isEmpty {
+                                EmptyRow("No recent requests") {
+                                    if session.canDeploy {
+                                        Button("Test") {
+                                            FnDesk.of(item.id, project.environmentID).testing = true
+                                            route.open(service: item.id, at: .code)
+                                        }
+                                        .buttonStyle(.pill(.secondary, .small))
+                                    }
+                                }
+                            }
                         }
-                        .padding(.horizontal, 20)
-                        .frame(minHeight: 40)
                     }
-                } action: {
-                    Text(summary(activity)).type(.caption).monospacedDigit().foregroundStyle(activity.errors > 0 ? .danger : .fgMuted)
                 }
+            } else {
+                SkeletonRows(3)
             }
         }
         .task(id: item.id) {
             while !Task.isCancelled {
-                activity = (try? await project.client.get("/services/\(item.id.uuidString)/function-activity", query: project.query)) ?? activity
+                if let new: FnActivity = try? await project.client.get("/services/\(item.id.uuidString)/function-activity", query: project.query) {
+                    let keys = (new.recent ?? []).map(\.key)
+                    var seen = Set(order)
+                    withAnimation(activity == nil ? nil : .surface) {
+                        order = keys.filter { seen.insert($0).inserted } + order
+                        activity = new
+                    }
+                }
                 try? await Task.sleep(for: .seconds(5))
             }
         }
     }
 
-    private func summary(_ activity: FnActivity) -> String {
-        activity.errors > 0 ? "\(Format.count(activity.errors)) of \(Format.count(activity.requests)) failed" : Format.plural(activity.requests, "request")
+    private func rows(_ activity: FnActivity) -> [Asked] {
+        var seen: Set<String> = []
+        let place = Dictionary(order.enumerated().map { ($1, $0) }) { a, _ in a }
+        return (activity.recent ?? []).filter { seen.insert($0.key).inserted }.map { Asked(id: $0.key, call: $0) }
+            .sorted { (place[$0.id] ?? 0) < (place[$1.id] ?? 0) }
+    }
+}
+
+private extension FnInvocation {
+    /// Its path without the query.
+    var place: String { path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? path }
+    /// It broke, or gave no answer: trouble of the function's own. An answer of 400 to 499 is the caller's.
+    var broke: Bool { status == 0 || status >= 500 }
+    var key: String { "\(method) \(place) \(status > 0 && status < 400 ? "ok" : String(status))" }
+}
+
+private struct RequestRow: View {
+    let project: ProjectModel
+    let item: CanvasService
+    let request: FnInvocation
+    let now: Date
+    /// What is folded out is the one that was pressed, also when the next has been answered.
+    @State private var open: FnInvocation?
+    @State private var lines: [Line]?
+    @State private var failed = false
+    @Environment(\.isWide) private var wide
+
+    private struct Line: Decodable, Sendable, Identifiable {
+        let id: String
+        let message: String
+        let level: String?
+        let replica: String
+    }
+
+    private struct Page: Decodable, Sendable { let entries: [Line]? }
+
+    var body: some View {
+        let r = request, broke = r.broke
+        VStack(spacing: 0) {
+            RunFold(tone: broke ? .danger : nil, note: broke ? (r.status > 0 ? "Answered \(r.status)" : "No answer after \(Format.latency(Double(r.durationMs)))") : nil, open: open != nil) {
+                lines = nil
+                withAnimation(.surface) { open = open == nil ? r : nil }
+            } title: {
+                Text("\(Text(r.method).foregroundStyle(.fgMuted).fontWeight(.regular)) \(open?.path ?? r.place)").lineLimit(open == nil ? 1 : nil).truncationMode(.middle)
+            } value: {
+                HStack(spacing: 0) {
+                    if !broke, wide || r.status >= 400 {
+                        Text((r.cold == true ? "cold start, " : "") + (r.status < 400 ? Format.latency(Double(r.durationMs)) : String(r.status)))
+                    }
+                    Text(Format.ago(r.date, now: now)).frame(minWidth: wide ? 88 : nil, alignment: .trailing).padding(.leading, wide ? 0 : 12)
+                }
+            }
+            if let open { printed(open).transition(.opacity) }
+        }
+    }
+
+    private func printed(_ r: FnInvocation) -> some View {
+        let took = Format.latency(Double(r.durationMs))
+        let facts = [r.status >= 400 ? took : r.status > 0 ? "\(r.status) in \(took)" : nil, r.cold == true ? "cold start" : nil, Format.dateTime(r.date)]
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(facts.compactMap { $0 }.joined(separator: " · ")).type(.caption).foregroundStyle(.fgMuted)
+            if let lines, !lines.isEmpty {
+                Printed {
+                    ForEach(lines) { line in
+                        Text(line.message.replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: "")).foregroundStyle(line.level == "error" ? .danger : .fg)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            } else {
+                Text(failed ? "Its log could not be read" : lines == nil ? " " : "It printed nothing").type(.body).foregroundStyle(.fgMuted)
+            }
+        }
+        .padding(.leading, wide ? 44 : 20)
+        .padding(.trailing, 20)
+        .padding(.top, 2)
+        .padding(.bottom, 20)
+        .task(id: r) {
+            // A line reaches the store a moment after it was printed.
+            repeat {
+                let from = r.date.addingTimeInterval(-Double(r.durationMs + 20) / 1000), until = r.date.addingTimeInterval(0.5)
+                do {
+                    let page: Page = try await project.client.get("/projects/\(project.id.uuidString)/logs", query: project.query.merging([
+                        "from": from.ISO8601Format(.iso8601.time(includingFractionalSeconds: true)), "until": until.ISO8601Format(.iso8601.time(includingFractionalSeconds: true)),
+                        "services": item.id.uuidString, "limit": "200",
+                    ]) { $1 })
+                    withAnimation(.surface) { lines = (page.entries ?? []).filter { $0.replica.hasSuffix("-\(r.instance)") } }
+                    failed = false
+                } catch { failed = !Task.isCancelled && lines == nil }
+                try? await Task.sleep(for: .seconds(1))
+            } while !Task.isCancelled && Date.now.timeIntervalSince(r.date) < 10
+        }
     }
 }

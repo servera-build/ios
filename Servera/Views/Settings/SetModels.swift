@@ -11,15 +11,6 @@ struct SetProblem: Decodable, Sendable, Equatable {
 
 // MARK: - Workspace
 
-/// A project as the list gives it, for what Settings asks of projects: their workspace, name, logo.
-struct SetProject: Decodable, Sendable, Identifiable, Hashable {
-    let id: UUID
-    let workspaceId: UUID?
-    let name: String
-    let logo: String?
-    let preview: [ServicePreview]?
-}
-
 struct SetMembers: Decodable, Sendable {
     let members: [SetMember]
     let invites: [SetInvite]?
@@ -59,7 +50,7 @@ struct SetRegistries: Decodable, Sendable {
 }
 
 struct SetRegistry: Decodable, Sendable, Identifiable, Equatable {
-    let id: UUID
+    let id: String
     let registry: String
     let username: String
     let usedBy: Int
@@ -71,87 +62,7 @@ struct SetSavedRegistry: Decodable, Sendable {
     let problem: SetProblem?
 }
 
-struct SetAuditPage: Decodable, Sendable {
-    let entries: [SetAuditEntry]
-    let actors: [SetAuditActor]?
-    let next: String?
-}
-
-struct SetAuditActor: Decodable, Sendable, Hashable {
-    let id: UUID?
-    let kind: String
-    let name: String?
-    let email: String?
-    let avatar: String?
-}
-
-struct SetAuditEntry: Decodable, Sendable, Identifiable {
-    let id: UUID
-    let at: Date
-    let actor: SetAuditActor
-    let action: String
-    let targetKind: String
-    let targetName: String?
-    let project: String?
-    let data: JSONValue?
-}
-
 // MARK: - Installation
-
-struct SetBackupOverview: Decodable, Sendable {
-    let configured: Bool
-    let lastOffsite: Date?
-    let waiting: Int
-    let failed: Int
-    let databases: Int
-    let volumes: Int
-    let buckets: Int
-    let kitSavedAt: Date?
-}
-
-struct SetBackupTargetState: Decodable, Sendable {
-    let configured: Bool
-    let target: SetBackupTarget?
-}
-
-struct SetBackupTarget: Decodable, Sendable {
-    struct SFTP: Decodable, Sendable { let host: String; let port: Int?; let user: String }
-    struct S3: Decodable, Sendable { let endpoint: String; let bucket: String }
-    let type: String
-    let prefix: String?
-    let sftp: SFTP?
-    let s3: S3?
-}
-
-struct SetControlPlaneBackup: Decodable, Sendable, Identifiable {
-    let location: String
-    let createdAt: Date
-    let sizeBytes: Int64
-    let offsite: String
-    let error: String?
-    var id: String { location }
-}
-
-struct SetSignInSettings: Decodable, Sendable {
-    struct Policy: Decodable, Sendable { let providersOnly: Bool }
-    let providers: [SetSignInProvider]
-    let policy: Policy
-    let redirectUri: String
-}
-
-struct SetSignInProvider: Decodable, Sendable, Identifiable {
-    struct Mapping: Decodable, Sendable { let group: String }
-    let id: UUID
-    let kind: String
-    let name: String
-    let issuer: String?
-    let samlMetadataUrl: String?
-    let allowedDomains: [String]
-    let joinWorkspaceId: UUID?
-    let joinRole: String
-    let groupMappings: [Mapping]
-    let scim: Bool
-}
 
 struct SetGitHubStatus: Decodable, Sendable {
     struct App: Decodable, Sendable {
@@ -187,7 +98,7 @@ struct SetGitHubStatus: Decodable, Sendable {
 }
 
 struct SetGitConnection: Decodable, Sendable, Identifiable {
-    let id: UUID
+    let id: String
     let kind: String
     let flavor: String?
     let name: String
@@ -215,25 +126,22 @@ struct SetCloudflareDomain: Decodable, Sendable, Identifiable {
     let environmentName: String
     let serviceId: UUID
     let serviceName: String
-    let serviceKind: String
-    let serviceTemplate: String
-    let serviceIcon: String
-    let sourceType: String
-    let repo: String?
     var id: String { "\(hostname)-\(environmentId)" }
     var live: Bool { dnsState == "live" || dnsState == "ready" || dnsState == "proxied" }
 }
 
 struct SetNotifications: Decodable, Sendable {
-    let channels: [SetChannel]
+    var channels: [SetChannel]
     let activeAlerts: [SetAlert]
     let events: [String]
+    /// What fails, and when it works again.
+    let problemEvents: [String]?
     let platformEvents: [String]
     let smtp: SetSMTP
 }
 
 struct SetChannel: Decodable, Sendable, Identifiable, Equatable {
-    let id: UUID
+    let id: String
     let name: String
     let kind: String
     let target: String
@@ -323,6 +231,14 @@ struct SetUpgrade: Decodable, Sendable {
         let detail: String?
         let startedAt: Date?
         let finishedAt: Date?
+        /// Started by itself, in its window (ADR 0104).
+        let auto: Bool?
+    }
+    /// Updating by itself: when, the release it takes next, and one that waits for a person.
+    struct Auto: Decodable, Sendable {
+        let window: AutoHours
+        let next: String?
+        let asks: String?
     }
     struct Node: Decodable, Sendable, Identifiable {
         let name: String
@@ -342,6 +258,7 @@ struct SetUpgrade: Decodable, Sendable {
     let nodesDone: [Outcome]
     let plan: Plan?
     let status: Status?
+    let auto: Auto?
 }
 
 // MARK: - Your account
@@ -371,21 +288,4 @@ struct SetToken: Decodable, Sendable, Identifiable, Equatable {
     var loginHost: String? {
         name.hasPrefix("CLI on ") && role == nil && projects == nil ? String(name.dropFirst(7)) : nil
     }
-}
-
-struct SetCreatedToken: Decodable, Sendable {
-    let id: UUID
-    let token: String
-}
-
-/// The roles of a workspace, with what each may do (MembersSection.tsx, ROLES).
-enum SetRole {
-    static let all: [(role: String, label: String, hint: String)] = [
-        ("viewer", "Viewer", "Sees projects, logs and metrics, not variables; changes nothing."),
-        ("member", "Member", "Deploys, and changes services, variables and domains."),
-        ("admin", "Admin", "Also invites people and changes project settings."),
-        ("owner", "Owner", "Everything, including deleting projects and the workspace."),
-    ]
-
-    static func label(_ role: String) -> String { all.first { $0.role == role }?.label ?? role }
 }

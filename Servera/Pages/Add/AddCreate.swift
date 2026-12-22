@@ -1,0 +1,198 @@
+import Foundation
+
+// Makes what was chosen, deploys it and opens it: in the open project, or in a new one named after it.
+extension AddModel {
+    enum Starter: String { case http, webhook, cron }
+
+    /// One service to make, and when it runs.
+    private struct New {
+        var service: AddNewService
+        var schedule: String?
+    }
+
+    private struct Made: Decodable, Sendable { let id: UUID; var name: String? }
+
+    /// What was made, and where it opens when it is one thing.
+    private struct Filled {
+        var services: [Made] = []
+        var place: ServicePlace = .overview
+        var deployment: UUID?
+    }
+
+    // MARK: The things
+
+    func makeRepo(_ code: AddRepoRef) async throws { try await run(AddNames.code(code.repo), [from(code)]) }
+
+    /// Every app of one repository, each from its own folder.
+    func makeApps(_ code: AddRepoRef, _ folders: [String]) async throws {
+        try await run(AddNames.code(code.repo), folders.map { folder in
+            var one = code
+            one.rootDir = folder.isEmpty ? nil : folder
+            return from(one)
+        })
+    }
+
+    func makeImage(_ image: String) async throws { try await run(AddNames.image(image), [from(image)]) }
+
+    func makeJob(_ job: AddJob, _ schedule: String) async throws {
+        switch job {
+        case .function(let runtime): try await run(AddNames.random(), [from(runtime, .cron, schedule)], opens: .code)
+        case .repo(let code): try await run(AddNames.code(code.repo, in: code.rootDir), [from(code, schedule)])
+        case .image(let image): try await run(AddNames.image(image), [from(image, schedule)])
+        }
+    }
+
+    /// From a starter it opens on its code, which is what there is to do next.
+    func makeFunction(_ runtime: AddRuntime, _ starter: Starter) async throws { try await run(AddNames.random(), [from(runtime, starter)], opens: .code) }
+
+    func makeFunction(_ runtime: AddRuntime, of code: AddRepoRef) async throws {
+        let source = AddNewService.Source(type: "code", repo: code.repo, branch: code.branch, rootDir: code.rootDir, runtime: runtime.key, autoDeploy: true)
+        try await run(AddNames.code(code.repo), [New(service: AddNewService(name: AddNames.code(code.repo, in: code.rootDir), source: source))])
+    }
+
+    // Databases, buckets and templates deploy themselves.
+    func makeDatabase(_ database: AddDatabase, _ version: String?) async throws {
+        try await put(database.name) { at in Filled(services: try await self.add([New(service: AddNewService(name: database.name, template: database.key, version: version))], at)) }
+    }
+
+    func makeBucket() async throws {
+        try await put("storage") { at in Filled(services: try await self.add([New(service: AddNewService(name: "Bucket", template: "bucket"))], at)) }
+    }
+
+    func makeTemplate(_ template: AddTemplate) async throws {
+        try await put(template.name) { at in try await self.deploying(self.client.call("POST", "/projects/\(at.project)/stacks/\(template.key)"), at) }
+    }
+
+    func makeCompose(_ name: String, _ content: String) async throws {
+        try await put(name) { at in try await self.deploying(self.client.call("POST", "/projects/\(at.project)/compose", body: ["content": content]), at) }
+    }
+
+    /// An empty service in a project; at home, an empty project.
+    func makeEmpty() async throws {
+        try await put(AddNames.random()) { at in self.home ? Filled() : Filled(services: try await self.add([New(service: AddNewService(name: "service"))], at)) }
+    }
+
+    // MARK: How
+
+    private func from(_ code: AddRepoRef, _ schedule: String? = nil) -> New {
+        New(service: AddNewService(name: AddNames.code(code.repo, in: code.rootDir), source: .init(type: "repo", repo: code.repo, branch: code.branch, rootDir: code.rootDir, autoDeploy: true)), schedule: schedule)
+    }
+
+    private func from(_ image: String, _ schedule: String? = nil) -> New {
+        New(service: AddNewService(name: AddNames.image(image), source: .init(type: "image", image: image, autoDeploy: false)), schedule: schedule)
+    }
+
+    private func from(_ runtime: AddRuntime, _ starter: Starter, _ schedule: String? = nil) -> New {
+        let name = switch starter { case .http: "function"; case .webhook: "webhook"; case .cron: "cron" }
+        return New(service: AddNewService(name: name, source: .init(type: "code", runtime: runtime.key, autoDeploy: false), starter: starter.rawValue), schedule: schedule)
+    }
+
+    private struct At: Sendable {
+        let project: UUID
+        let environment: UUID
+        var query: [String: String] { ["environment": environment.uuidString] }
+    }
+
+    /// Makes the project first, at home. When filling it fails it is there and empty: it opens, and the
+    /// same choice can be made in it.
+    private func put(_ name: String, _ fill: (At) async throws -> Filled) async throws {
+        let here = still()
+        if let project {
+            guard let environment = project.environmentID else { throw APIError(status: 0, message: nil) }
+            let filled = try await fill(At(project: project.id, environment: environment))
+            return await open(project.id, filled, here: here)
+        }
+        struct Body: Encodable, Sendable { let name: String; let workspaceId: UUID? }
+        let made: HomeCreatedProject = try await client.call("POST", "/projects", body: Body(name: name, workspaceId: workspace?.id))
+        var filled = Filled()
+        do { filled = try await fill(At(project: made.project.id, environment: made.environment.id)) } catch {
+            toasts.fail("The project was created, but adding to it failed: \(error.localizedDescription)")
+        }
+        await open(made.project.id, filled, here: here)
+    }
+
+    /// The map has the new service before it is shown, so its page opens at once. Someone who went on to
+    /// something else meanwhile is only told.
+    private func open(_ id: UUID, _ filled: Filled, here: () -> Bool) async {
+        let project = model.open(id)
+        async let projects: Void = model.load()
+        async let map: Void = project.load()
+        _ = await (projects, map)
+        let service = filled.services.count == 1 ? filled.services[0].id : nil
+        let environment = self.project == nil ? nil : route.place.environment
+        let go = { [route] in
+            route.arrive(at: HomeCreated(projectID: id, environmentID: environment, serviceID: service), on: filled.place, deployment: filled.deployment)
+        }
+        if here() {
+            done()
+            go()
+        } else {
+            let name = service.flatMap { project.item($0)?.service.name } ?? model.project(id)?.name ?? "It"
+            toasts.show("\(name) was created", action: "Open", perform: go)
+        }
+    }
+
+    private func add(_ things: [New], _ at: At) async throws -> [Made] {
+        if let project, project.services == nil { await project.loadServices() }
+        let there = project?.services ?? []
+        var names = there.map(\.service.name)
+        let placed = MapLayout.positions(there.map(MapLayout.Item.init)).values
+        let free = CGPoint(x: placed.map(\.x).max().map { $0 + MapLayout.step } ?? 0, y: placed.map(\.y).min() ?? 0)
+        var made: [Made] = []
+        for (i, thing) in things.enumerated() {
+            var service = thing.service
+            service.name = AddNames.free(service.name, among: names)
+            service.canvasX = (free.x + CGFloat(i) * MapLayout.step).rounded()
+            service.canvasY = free.y.rounded()
+            names.append(service.name)
+            var one: Made = try await client.call("POST", "/projects/\(at.project)/services", body: service)
+            one.name = one.name ?? service.name
+            if let schedule = thing.schedule {
+                // When it runs is a setting of the environment, set before it is deployed.
+                var config: JSONValue = try await client.get("/services/\(one.id)/config", query: at.query)
+                config["deploy.cronSchedule"] = .string(schedule)
+                try await client.send("PUT", "/services/\(one.id)/config", query: at.query, body: config)
+            }
+            made.append(one)
+        }
+        return made
+    }
+
+    private struct Begun: Decodable, Sendable { let id: UUID }
+
+    /// Makes them and deploys them; a deployment that cannot begin is said, and the service opens.
+    private func run(_ name: String, _ things: [New], opens place: ServicePlace = .deployments) async throws {
+        try await put(name) { at in
+            var filled = Filled(services: try await self.add(things, at), place: place)
+            var failure: Error?
+            for (i, service) in filled.services.enumerated() {
+                do {
+                    let begun: Begun = try await self.client.call("POST", "/services/\(service.id)/deployments", query: at.query)
+                    if i == 0, place == .deployments { filled.deployment = begun.id }
+                } catch { failure = failure ?? error }
+            }
+            if let failure {
+                let what = filled.services.count == 1 ? filled.services[0].name ?? "It" : "Everything"
+                self.toasts.fail("\(what) was created, but could not be deployed: \(failure.localizedDescription)")
+            }
+            return filled
+        }
+    }
+
+    /// What the server deploys by itself; one service alone opens on that deployment.
+    private func deploying(_ services: [Made], _ at: At) async throws -> Filled {
+        var filled = Filled(services: services, place: .deployments)
+        if services.count == 1 {
+            var query = at.query
+            query["limit"] = "1"
+            let list: [Begun]? = try? await client.get("/services/\(services[0].id)/deployments", query: query)
+            filled.deployment = list?.first?.id
+        }
+        return filled
+    }
+}
+
+private extension MapLayout {
+    /// From one card to the next beside it.
+    static let step = cardWidth + 60
+}

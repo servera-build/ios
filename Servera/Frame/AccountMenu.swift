@@ -1,13 +1,15 @@
 import SwiftUI
 
-/// Who is signed in, the look of the app, the installations it knows, and the way out.
+extension AppLinks {
+    static let guides = URL(string: "https://github.com/servera-build/servera/tree/main/docs/guides")!
+}
+
+/// Who is signed in, what is theirs wherever they are, and the way out.
 struct AccountMenu: View {
     @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
     @Environment(InstallationModel.self) private var model
     @Environment(Route.self) private var route
-    @State private var leaving = false
-    @State private var connecting = false
     @AppStorage("appearance") private var appearance = "automatic"
 
     private var installation: Installation { model.installation }
@@ -16,39 +18,52 @@ struct AccountMenu: View {
     var body: some View {
         Menu {
             Section { Button(name) { route.open(settings: .you) } }
+            // Outside a project the path names these, and is the menu of the others.
+            if route.place.project != nil {
+                let workspaces = session.workspaces.count > 1, installations = app.installations.count > 1
+                if workspaces { Section { WorkspaceChoice() } }
+                if installations { Section(workspaces ? "Installations" : "") { InstallationChoice() } }
+            }
             Section {
-                Picker("Appearance", selection: look) {
-                    Text("Light").tag("light")
-                    Text("Dark").tag("dark")
-                    Text("Automatic").tag("automatic")
+                Picker(selection: look) {
+                    Label("Light", systemImage: "sun.max").tag("light")
+                    Label("Dark", systemImage: "moon").tag("dark")
+                    Label("Automatic", systemImage: "circle.lefthalf.filled").tag("automatic")
+                } label: {
+                    EmptyView()
                 }
-                #if os(macOS)
-                .pickerStyle(.inline)
-                #endif
+                .accessibilityLabel("Appearance")
+                .pickerStyle(.palette)
             }
             Section {
                 #if os(macOS)
+                // Help and Support and the Privacy Policy are in the Help menu.
                 Button("Keyboard Shortcuts") { route.showingShortcuts = true }
+                Link("Guides", destination: AppLinks.guides)
+                #else
+                Menu("Help") {
+                    Link("Guides", destination: AppLinks.guides)
+                    Link("Help and Support", destination: AppLinks.support)
+                    Link("Privacy Policy", destination: AppLinks.privacy)
+                }
                 #endif
-                Button("Connect Another Servera…") { connecting = true }
-                Button(installation.isDemo ? "Leave Demo" : "Sign Out") { leaving = true }
+            }
+            Section {
+                Button("Connect Another…") { route.dialog = .connect }
+                Button(installation.isDemo ? "Leave Demo…" : "Sign Out…") { route.dialog = .signOut }
             }
         } label: {
             Avatar(name: name, address: session.user?.avatar, installation: installation).padding((Size.target - 28) / 2).contentShape(.circle)
         }
         .menuIndicator(.hidden)
         .menuStyle(.button)
+        .toggleStyle(.automatic)
         .buttonStyle(QuietRound())
-        .accessibilityLabel("Account and appearance")
+        .accessibilityLabel("Account")
         .accessibilityIdentifier("account")
         #if os(macOS)
         .help(name)
         #endif
-        .confirm(installation.isDemo ? "Leave the demo?" : "Sign out of \(installation.title)?", isPresented: $leaving,
-                 text: installation.isDemo ? nil : "Your projects keep running.", action: installation.isDemo ? "Leave Demo" : "Sign Out", danger: false) {
-            await app.unpair(installation)
-        }
-        .sheet(isPresented: $connecting) { ConnectAnother { connecting = false } }
     }
 
     private var look: Binding<String> {

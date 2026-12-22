@@ -31,11 +31,17 @@ struct ServiceIcon: View {
                 .frame(width: size * 0.82, height: size * 0.82)
                 .foregroundStyle(Theme.fg)
                 .frame(width: size, height: size)
+        case .gitlab:
+            Image("set-gitlab")
+                .resizable()
+                .scaledToFit()
+                .frame(width: size * 0.82, height: size * 0.82)
+                .foregroundStyle(Theme.fg)
+                .frame(width: size, height: size)
         case let .mark(icon):
             TemplateMark(icon: icon, size: size)
-        case let .symbol(name):
-            Image(systemName: name)
-                .font(.system(size: size * 0.66, weight: .regular))
+        case let .glyph(icon):
+            DSIcon(icon, size: size * 0.75, stroke: 1.75)
                 .foregroundStyle(Theme.fg)
                 .frame(width: size, height: size)
         }
@@ -43,9 +49,9 @@ struct ServiceIcon: View {
 
     private enum Mark {
         case logo(String, lift: Bool)
-        case github
+        case github, gitlab
         case mark(String)
-        case symbol(String)
+        case glyph(Icons)
     }
 
     private static let logos: [String: (String, Bool)] = [
@@ -58,18 +64,20 @@ struct ServiceIcon: View {
     ]
 
     private var mark: Mark {
-        if kind == "bucket" { return .symbol("archivebox") }
+        if kind == "bucket" { return .glyph(.archive) }
         if let logo = Self.logos[template ?? ""] ?? Self.logos[icon ?? ""] { return .logo(logo.0, lift: logo.1) }
         // The mark of the template an app came from (stacks.go sets its icon), as the dashboard's.
         if let icon, TemplateMark.has(icon) || remote?.mark(icon) != nil { return .mark(icon) }
         if sourceType == "image", let logo = Self.logo(ofImage: image) { return .logo(logo.0, lift: logo.1) }
-        if kind == "database" { return .symbol("cylinder") }
+        if kind == "database" { return .glyph(.database) }
         switch sourceType {
         case "repo":
-            return (repo ?? "").contains("gitlab") ? .symbol("arrow.triangle.branch") : .github
+            // A bare "owner/name" is GitHub's; a server nobody knows is a branch.
+            let repo = (repo ?? "").lowercased()
+            return repo.contains("gitlab") ? .gitlab : repo.contains("://") && !repo.contains("github") ? .glyph(.gitBranch) : .github
         case "image": return .logo("logo-docker", lift: false)
-        case "code": return .symbol("curlybraces")
-        default: return .symbol("shippingbox")
+        case "code": return .glyph(.braces)
+        default: return .glyph(.box)
         }
     }
 
@@ -97,7 +105,8 @@ extension ServiceIcon {
     }
 }
 
-/// A project's logo, or, without one, the Servera mark drawn as an outline on a quiet square.
+/// A project's own logo. Without one there is nothing: the same mark beside every name would say
+/// nothing.
 struct ProjectLogo: View {
     let address: String?
     let installation: Installation
@@ -105,35 +114,19 @@ struct ProjectLogo: View {
 
     @State private var image: UIImage?
 
-    private var radius: CGFloat { size >= 32 ? Theme.control : 6 }
-
     var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: size, height: size)
-                    .clipShape(.rect(cornerRadius: radius))
-                    .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.border, lineWidth: 1))
-            } else {
-                RoundedRectangle(cornerRadius: radius)
-                    .fill(Theme.surface3)
-                    .frame(width: size, height: size)
-                    .overlay {
-                        MarkOutline()
-                            .stroke(Theme.fgSubtle, style: StrokeStyle(lineWidth: size >= 48 ? 0.9 : 1.4, lineJoin: .round))
-                            .frame(width: size * 0.72, height: size * 0.72)
-                    }
+        if let address, !address.isEmpty {
+            let shape = RoundedRectangle(cornerRadius: size >= 32 ? Corner.control : Corner.xs, style: .continuous)
+            Group {
+                if let image { Image(uiImage: image).resizable().scaledToFill() } else { Color.clear }
             }
-        }
-        .accessibilityHidden(true)
-        .task(id: address) {
-            guard let address, !address.isEmpty else { image = nil; return }
-            if let data = try? await installation.client().data(at: address) { image = UIImage(data: data) }
+            .frame(width: size, height: size)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(.border, lineWidth: image == nil ? 0 : 1))
+            .accessibilityHidden(true)
+            .task(id: address) {
+                if let data = try? await installation.client().data(at: address) { image = UIImage(data: data) }
+            }
         }
     }
 }
-
-/// How long ago something happened, in the dashboard's words: "32 min ago", "9 hr ago".
-func relativeTime(_ date: Date, now: Date = .now) -> String { Format.ago(date, now: now) }

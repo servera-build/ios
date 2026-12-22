@@ -10,8 +10,16 @@ struct ServeraApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(delegate.model)
+            #if DEBUG
+            // -widgets home|tinted|clear|standby|lock|activity: what shows while the app is closed.
+            if let page = UserDefaults.standard.string(forKey: "widgets") {
+                WidgetGallery(page: page)
+            } else {
+                RootView().environment(delegate.model)
+            }
+            #else
+            RootView().environment(delegate.model)
+            #endif
         }
     }
 }
@@ -76,13 +84,15 @@ struct RootView: View {
     @State private var offered: PairingLink?
 
     var body: some View {
-        Group {
+        ZStack {
             if let installation = model.current {
-                InstallationFrame(installation).id(installation.id)
+                // Everything below keeps the address it was made with.
+                InstallationFrame(installation).id(installation.server).id(installation.id)
             } else {
-                WelcomeView(onLink: { offered = $0 }, onDemo: { model.startDemo() })
+                WelcomeView(onLink: { offered = $0 }, onDemo: { model.startDemo() }).transition(.opacity)
             }
         }
+        .animation(.panel, value: model.current == nil)
         .onOpenURL { url in
             if let link = PairingLink(url) {
                 offered = link
@@ -138,8 +148,6 @@ struct RootView: View {
             }
         }
         #endif
-        .sheet(item: $offered) { link in
-            ConnectSheet(link: link)
-        }
+        .dialog(item: $offered, size: .small) { ConnectSheet(link: $0) }
     }
 }

@@ -21,5 +21,15 @@ enum MacSave {
         }
         if let window = NSApp.keyWindow { panel.beginSheetModal(for: window, completionHandler: write) } else { write(panel.runModal()) }
     }
+
+    /// Where a file of this name is to go, when somebody says so.
+    static func place(for name: String) async -> URL? {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        panel.canCreateDirectories = true
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        guard let window = NSApp.keyWindow else { return panel.runModal() == .OK ? panel.url : nil }
+        return await panel.beginSheetModal(for: window) == .OK ? panel.url : nil
+    }
 }
 #endif

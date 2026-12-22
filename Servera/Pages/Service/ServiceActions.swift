@@ -7,9 +7,11 @@ enum ServiceAction: Identifiable, Hashable {
     var id: Self { self }
     var danger: Bool { self == .delete }
 
-    /// `admin`: a shell in a database is its superuser's, so it is for the project's admins only.
-    static func of(_ item: CanvasService, admin: Bool) -> [ServiceAction] {
-        guard item.service.kind != "bucket" else { return [.delete] }
+    /// Only what the person may do. `admin`: of the project. They alone delete a service, and have a
+    /// shell in a database, which is its superuser's. A `viewer` only looks.
+    static func of(_ item: CanvasService, admin: Bool, viewer: Bool = false) -> [ServiceAction] {
+        guard !viewer else { return [] }
+        guard item.service.kind != "bucket" else { return admin ? [.delete] : [] }
         let state = item.condition, deployment = item.deployment
         var actions: [ServiceAction] = []
         if state.is == "asleep" { actions.append(.wake) }
@@ -18,7 +20,7 @@ enum ServiceAction: Identifiable, Hashable {
         if let deployment, item.next == nil, !deployment.inProgress { actions.append(deployment.status == .removed ? .start : .redeploy) }
         if state.serves, item.service.kind != "database" || admin { actions.append(.terminal) }
         if deployment?.status == .active { actions.append(.stop) }
-        return actions + [.delete]
+        return admin ? actions + [.delete] : actions
     }
 
     func label(_ item: CanvasService) -> String {
@@ -68,7 +70,7 @@ extension ProjectModel {
         case .redeploy, .start:
             guard let deployment = item.deployment, await owner("\(action == .start ? "Start" : "Redeploy") \(name)") else { return }
             follow(try await client.post("/deployments/\(deployment.id.uuidString)/redeploy", body: Empty()), of: item)
-            toasts.show("\(action == .start ? "Starting" : "Redeploying") \(name)")
+            if !showsCard(route) { toasts.show("\(action == .start ? "Starting" : "Redeploying") \(name)") }
         case .terminal:
             route.open(terminal: item.id)
             return
@@ -76,6 +78,12 @@ extension ProjectModel {
         case .delete: route.asking = ServiceQuestion(kind: .delete, project: id, service: item.id); return
         }
         await loadServices()
+    }
+
+    /// The map is in view, and a card tells itself what became of an action.
+    fileprivate func showsCard(_ route: Route) -> Bool {
+        let place = route.place
+        return place.project == id && place.projectPlace == .services && place.near == nil && place.page == nil
     }
 
     /// A phone asks for its owner before it changes what runs (ADR 0075).
@@ -87,8 +95,9 @@ extension ProjectModel {
         #endif
     }
 
-    /// A deployment started here is followed on the phone's Lock Screen (ADR 0077).
+    /// A deployment started here shows at once, and is followed on the phone's Lock Screen (ADR 0077).
     private func follow(_ deployment: Deployment, of item: CanvasService) {
+        show(started: deployment, of: item.id)
         #if os(iOS)
         guard let environmentID else { return }
         DeployActivities.start(deployment, context: ServiceContext(installation: installation, projectID: id, environmentID: environmentID, item: item,
@@ -108,7 +117,7 @@ struct ServiceActionItems: View {
     @Environment(Toasts.self) private var toasts
 
     var body: some View {
-        let actions = ServiceAction.of(item, admin: session.isWorkspaceAdmin).filter { $0 != lead }
+        let actions = ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: session.workspace?.role == "viewer").filter { $0 != lead }
         ForEach(actions) { action in
             if action.danger, actions.first != action { Divider() }
             Button(action.label(item), role: action.danger ? .destructive : nil) {
@@ -153,11 +162,11 @@ struct ServiceQuestionDialog: View {
                       action: "Stop") {
             guard let deployment = item.deployment else { return }
             #if os(iOS)
-            guard await OwnerCheck.confirm("Stop \(item.service.name)") else { return }
+            guard await OwnerCheck.confirm("Stop \(item.service.name)", asked: true) else { return }
             #endif
             try await project.client.post("/deployments/\(deployment.id.uuidString)/cancel")
-            toasts.show("\(item.service.name) stopped")
             await project.loadServices()
+            if !project.showsCard(route) { toasts.show("\(item.service.name) stopped") }
             dismiss()
         }
     }
@@ -169,8 +178,8 @@ struct ServiceQuestionDialog: View {
     }
 
     private func deleteAnyway(_ item: CanvasService, _ reason: String) -> some View {
-        QuestionFrame("\(item.service.name) couldn't be backed up", warning: true,
-                      text: "Nothing was deleted, and earlier backups are kept. \(way == .none ? "Deleting it now loses every change since its last backup." : way.words)",
+        QuestionFrame("Delete \(item.service.name) Without a Backup?", warning: true,
+                      text: "Backing it up failed, so nothing was deleted yet. \(way == .none ? "Deleted now, every change since its last backup is lost." : way.words)",
                       details: reason, action: "Delete Without Backup") { try await remove(item, unsaved: true) }
     }
 

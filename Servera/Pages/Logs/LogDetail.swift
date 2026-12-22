@@ -14,7 +14,7 @@ struct LogDetailFrame<Actions: View, Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 2) {
-                if wide, !beside { IconButton(.arrowLeft, "Back", action: close).padding(.leading, -10).padding(.trailing, 4) }
+                if wide, !beside { IconButton(.chevronLeft, "Back", action: close).padding(.leading, -10).padding(.trailing, 4) }
                 Text(title).type(.body, .semibold).monospacedDigit().foregroundStyle(.fg).lineLimit(1).minimumScaleFactor(0.5)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)

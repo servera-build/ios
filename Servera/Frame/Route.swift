@@ -19,6 +19,8 @@ final class Route {
     var asking: ServiceQuestion?
     /// The list of what needs someone is open.
     var showingState = false
+    /// A dialog that belongs to no page (FrameDialog).
+    var dialog: FrameDialog?
     /// The list of shortcuts is open.
     var showingShortcuts = false
 
@@ -36,6 +38,7 @@ final class Route {
 
     private func arrive(at next: Place) {
         for distance in 0..<3 where place.distance >= distance { last[distance] = place }
+        if next.page != place.page { work = nil }
         place = next
     }
 
@@ -60,6 +63,12 @@ final class Route {
 
     /// What the things in view are called, for the bar: a page that reads one says its name here.
     var names: [UUID: String] = [:]
+    /// What Escape does on the page in view, where it is not the way out: a step back in it, or
+    /// nothing while something typed there would be lost.
+    var escape: (() -> Void)?
+    /// What the full page in view has in hand. It outlasts the view, which is made anew when a phone unfolds
+    /// or a window changes from narrow to wide.
+    @ObservationIgnored var work: AnyObject?
     /// A Compose file that was dropped, for the import page to start with.
     var compose: String?
 

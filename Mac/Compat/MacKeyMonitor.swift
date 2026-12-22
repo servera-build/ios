@@ -16,6 +16,40 @@ extension View {
     }
 }
 
+/// Esc belongs to what is open inside a page (a row, a chosen cell) before it leads out of the page.
+@MainActor
+protocol MacEscapeKeeper: NSView {
+    var keepsEscape: Bool { get }
+}
+
+@MainActor
+enum MacEscape {
+    private static let keepers = NSHashTable<NSView>.weakObjects()
+
+    static func add(_ keeper: some MacEscapeKeeper) { keepers.add(keeper) }
+
+    static func isKept(in window: NSWindow) -> Bool {
+        keepers.allObjects.contains { $0.window === window && ($0 as? any MacEscapeKeeper)?.keepsEscape == true }
+    }
+}
+
+/// Behind what closes with Esc for as long as it shows.
+struct MacEscapeKept: NSViewRepresentable {
+    func makeNSView(context: Context) -> Keeper { Keeper() }
+    func updateNSView(_ view: Keeper, context: Context) {}
+
+    final class Keeper: NSView, MacEscapeKeeper {
+        let keepsEscape = true
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            MacEscape.add(self)
+        }
+    }
+}
+
 private struct MacKeyCatcher: NSViewRepresentable {
     let keyCode: UInt16
     let modifiers: NSEvent.ModifierFlags
@@ -58,7 +92,7 @@ private struct MacKeyCatcher: NSViewRepresentable {
             Self.waiting.append(Waiting(view: self))
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, let window = self.window, event.window === window, window.attachedSheet == nil,
-                      self.matches(event), !Self.typing(in: window)
+                      self.matches(event), !Self.typing(in: window), event.keyCode != 53 || !MacEscape.isKept(in: window)
                 else { return event }
                 self.action?()
                 return nil
@@ -98,20 +132,4 @@ private struct MacKeyCatcher: NSViewRepresentable {
 #endif
 
 #if os(macOS)
-/// 1 to 7 switch the service panel's sections, as on the dashboard (not while typing).
-struct MacPanelDigits: ViewModifier {
-    let tabs: [PanelTab]
-    let select: (PanelTab) -> Void
-    private static let codes: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
-
-    func body(content: Content) -> some View {
-        content.background {
-            ZStack {
-                ForEach(Array(tabs.prefix(9).enumerated()), id: \.offset) { index, tab in
-                    Color.clear.macKey(Self.codes[index], modifiers: []) { select(tab) }
-                }
-            }
-        }
-    }
-}
 #endif

@@ -67,6 +67,8 @@ private struct Pill<Label: View>: View {
             .labelStyle(PillLabelStyle(gap: scale == .small ? 6 : 8))
             .type(scale == .small ? .caption : scale == .tall ? .lead : .body, .medium)
             .lineLimit(1)
+            // It has one height, so its words stop growing where they would leave it.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .foregroundStyle(ink)
             .padding(.horizontal, scale == .small ? 14 : scale == .tall ? 20 : 16)
             .frame(maxWidth: fill ? .infinity : nil)
@@ -122,8 +124,11 @@ struct WorkButton: View {
     let action: () async throws -> Void
     @State private var working = false
     @State private var finished = false
+    @State private var latest = Latest()
     @Environment(Toasts.self) private var toasts: Toasts?
     @Environment(\.fillsActions) private var fills
+    @Environment(\.returns) private var returns
+    @Environment(\.isEnabled) private var enabled
 
     init(_ title: String, icon: Icons? = nil, _ kind: PillStyle.Kind = .secondary, _ scale: PillStyle.Scale = .regular, fill: Bool = false,
          done: String? = nil, action: @escaping () async throws -> Void) {
@@ -136,25 +141,13 @@ struct WorkButton: View {
         self.action = action
     }
 
+    /// What it does as it is drawn now. A key that stands for it may call the button as it was first
+    /// drawn, with the values of then.
+    private final class Latest { var action: (() async throws -> Void)? }
+
     var body: some View {
-        Button {
-            guard !working, !finished else { return }
-            working = true
-            Task {
-                do {
-                    try await action()
-                    working = false
-                    if done != nil {
-                        withAnimation(.surface) { finished = true }
-                        try? await Task.sleep(for: .seconds(1.6))
-                        withAnimation(.surface) { finished = false }
-                    }
-                } catch {
-                    working = false
-                    if !(error is CancellationError) { toasts?.fail(error) }
-                }
-            }
-        } label: {
+        let _ = latest.action = action
+        Button(action: press) {
             HStack(spacing: scale == .small ? 6 : 8) {
                 if working { Spinner(size: 14) } else if finished { DrawnCheck(size: 14) } else if let icon { Icon(icon, size: 16) }
                 Text(finished ? done ?? title : title).contentTransition(.opacity)
@@ -164,7 +157,48 @@ struct WorkButton: View {
         .environment(\.isWorking, working)
         .disabled(working)
         .sensoryFeedback(.success, trigger: finished) { _, now in now }
+        .onChange(of: returns) { if enabled, kind == .primary || kind == .danger { press() } }
     }
+
+    private func press() {
+        guard !working, !finished else { return }
+        working = true
+        Task {
+            do {
+                try await (latest.action ?? action)()
+                working = false
+                if done != nil {
+                    withAnimation(.surface) { finished = true }
+                    try? await Task.sleep(for: .seconds(1.6))
+                    withAnimation(.surface) { finished = false }
+                }
+            } catch {
+                working = false
+                if !(error is CancellationError) { toasts?.fail(error) }
+            }
+        }
+    }
+}
+
+/// A dialog's main button where there is no work to wait for: "Done".
+struct MainDialogButton: ViewModifier {
+    @Environment(\.fillsActions) private var fills
+
+    func body(content: Content) -> some View {
+        content.buttonStyle(.pill(.primary, fills ? .tall : .regular, fill: fills)).keyboardShortcut(.defaultAction)
+    }
+}
+
+extension EnvironmentValues {
+    /// How often Return was pressed in a field of this dialog.
+    @Entry var returns = 0
+}
+
+/// Return in any of a dialog's fields presses its main button. A field keeps the key to itself, so the
+/// button's own shortcut does not hear it.
+struct ReturnPresses: ViewModifier {
+    @State private var returns = 0
+    func body(content: Content) -> some View { content.onSubmit { returns += 1 }.environment(\.returns, returns) }
 }
 
 /// A round button with one mark.

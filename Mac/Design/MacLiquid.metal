@@ -38,21 +38,17 @@ static float along(float2 p, float2 c, float2 h) {
 // The dock: a pill, with a tongue of liquid reaching up toward the pointer.
 // The card: its outline as liquid, spreading from where the pointer is nearest.
 [[ stitchable ]] half4 liquid(float2 p, half4 color,
-                              float4 dock, float dockRadius, float dockGlow,
+                              float4 dock, float dockRadius,
                               float4 tongue, float tongueRadius, float tongueK,
                               float4 card, float cardRadius, float contact, float reach, float thickness,
-                              float2 cursor, float cursorRadius, float cursorK, float reject) {
+                              float2 cursor, float cursorRadius, float cursorK,
+                              half4 ink, half4 no, float reject) {
     float d = 1e5;
-    float glow = 0.0;
-    // The dock's own body (not its tongue): dark and nearly opaque, so its words read over any page.
-    float body = 0.0;
     if (dock.z > 0.0) {
         float bar = roundRect(p, dock.xy, dock.zw, dockRadius);
         float pill = bar;
         if (tongueRadius > 0.2) pill = smin(pill, capsule(p, tongue.xy, tongue.zw, tongueRadius), tongueK);
         d = pill;
-        glow = dockGlow * smoothstep(2.0, -6.0, pill);
-        body = clamp(0.5 - bar, 0.0, 1.0);
     }
     if (card.z > 0.0) {
         float edge = roundRect(p, card.xy, card.zw, cardRadius);
@@ -68,18 +64,6 @@ static float along(float2 p, float2 c, float2 h) {
     if (cursorRadius > 0.2) d = smin(d, length(p - cursor) - cursorRadius, cursorK);
 
     float coverage = clamp(0.5 - d, 0.0, 1.0);
-    if (coverage <= 0.0) return half4(0.0);
-    // Glass: a faint body, a bright rim; the dock fills with light when it is the target.
-    float depth = clamp(-d / 12.0, 0.0, 1.0);
-    float rim = pow(1.0 - depth, 3.0);
-    float alpha = (0.11 + 0.10 * glow + 0.6 * rim) * coverage;
-    float3 tint = mix(float3(0.9, 0.93, 1.0), float3(1.0), rim);
-    // Something that cannot be deployed: the liquid turns the danger red and does not reach out.
-    tint = mix(tint, float3(1.0, 0.36, 0.34), clamp(reject, 0.0, 1.0));
-    // The glass over the dock's dark body (premultiplied: glass, then what shows through it).
-    float3 dark = mix(float3(0.07, 0.07, 0.078), float3(0.16, 0.06, 0.06), clamp(reject, 0.0, 1.0));
-    float darkAlpha = (0.92 + 0.06 * dockGlow) * body;
-    float outAlpha = alpha + darkAlpha * (1.0 - alpha);
-    float3 outColor = tint * alpha + dark * darkAlpha * (1.0 - alpha);
-    return half4(half3(outColor), half(outAlpha));
+    // Ink, as solid as the main button; the danger's red over something that cannot be deployed.
+    return mix(ink, no, half(clamp(reject, 0.0, 1.0))) * half(coverage);
 }

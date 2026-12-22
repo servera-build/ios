@@ -4,6 +4,7 @@ import SwiftUI
 struct WideFrame: View {
     @Environment(Route.self) private var route
     @Environment(InstallationModel.self) private var model
+    @Environment(\.isTight) private var tight
 
     var body: some View {
         let place = route.place
@@ -27,11 +28,8 @@ struct WideFrame: View {
         #if os(macOS)
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .toolbar {
-            ToolbarItem(placement: .navigation) { BarPath(place: place).fixedSize() }.sharedBackgroundVisibility(.hidden)
-            ToolbarItem(placement: .principal) { BarPlaces(place: place) }.sharedBackgroundVisibility(.hidden)
-            ToolbarItem(placement: .primaryAction) { BarActions(place: place).fixedSize() }.sharedBackgroundVisibility(.hidden)
-        }
+        // The window measures an item when it comes: with other room, other items.
+        .toolbar { if tight { bar(place) } else { bar(place) } }
         #else
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 8) {
@@ -45,7 +43,31 @@ struct WideFrame: View {
         }
         #endif
     }
+
+    #if os(macOS)
+    @ToolbarContentBuilder
+    private func bar(_ place: Place) -> some ToolbarContent {
+        ToolbarItem(placement: .navigation) { BarPath(place: place).fixedSize().modifier(UnderSearch()) }.sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .principal) { BarPlaces(place: place).modifier(UnderSearch()) }.sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .primaryAction) { BarActions(place: place).fixedSize().modifier(UnderSearch()) }.sharedBackgroundVisibility(.hidden)
+    }
+    #endif
 }
+
+#if os(macOS)
+/// A Mac's toolbar lies over everything in its window: with Search or Add open it is darkened as the page is.
+private struct UnderSearch: ViewModifier {
+    @Environment(Route.self) private var route
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let under = route.searching || route.adding != nil
+        content
+            .colorMultiply(under ? Color(white: scheme == .dark ? 0.45 : 0.64) : .white)
+            .animation(.surface, value: under)
+    }
+}
+#endif
 
 #if os(iOS)
 /// On an iPad whose window floats, the window's own buttons stand in the corner the path starts from.
@@ -59,13 +81,15 @@ private struct WindowControlsRoom: ViewModifier {
 /// Everything there is: the projects, the servers, Settings.
 struct HomeStage: View {
     @Environment(Route.self) private var route
+    @Environment(\.isWide) private var wide
 
     var body: some View {
         let place = route.place
         ZStack {
             switch place.home {
             case .projects: ProjectsPage()
-            case .servers: if let server = place.server { ServerPage(server: server) } else { ServersPage() }
+            // On a phone a server is a page above the list, which a swipe uncovers.
+            case .servers: if wide, let server = place.server { ServerPage(server: server) } else { ServersPage() }
             case .settings: SettingsPage()
             }
         }

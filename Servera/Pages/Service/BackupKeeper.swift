@@ -1,0 +1,327 @@
+import SwiftUI
+
+/// What is backed up: a database, or the volume of an app.
+struct BackupSubject {
+    let project: ProjectModel
+    let item: CanvasService
+    /// What a sentence calls it: "postgres", "uploads".
+    let name: String
+    let isVolume: Bool
+
+    init(_ project: ProjectModel, _ item: CanvasService, volume: VolumeSummary? = nil) {
+        self.project = project
+        self.item = item
+        name = volume?.name ?? item.service.name
+        isVolume = volume != nil
+    }
+
+    var service: Service { item.service }
+    var rules: ServiceConfig.Backup { item.config?.backup ?? .init() }
+    /// Backups are only made of what runs.
+    var running: Bool { item.deployment?.status == .active }
+    /// Said where that keeps something from being done.
+    var stopped: String? { running ? nil : "\(name) does not run" }
+    /// It can go back to any second, into a new database.
+    var goesToMoments: Bool { !isVolume && service.database?.pointInTimeRecovery == true }
+    /// A PostgreSQL restored to a moment replays its log as it starts, after the server has answered.
+    var startsLast: Bool { service.database?.engine == "postgres" }
+    /// A backup can be put back over what is there.
+    var restoresInPlace: Bool { isVolume || (service.database.map { $0.restore ?? ($0.engine != "redis") } ?? true) }
+}
+
+/// Everything a page of backups knows, and what can be done from it. It lives on while something is
+/// being brought back, so that the end of it is told wherever its person has gone.
+@MainActor
+@Observable
+final class BackupKeeper {
+    let project: ProjectModel
+    let service: UUID
+    let isVolume: Bool
+    private(set) var list: [KeptBackup]?
+    private(set) var failure: String?
+    private(set) var recovery: RecoveryState?
+    private(set) var recoveryFailure: String?
+    private(set) var tests: [RestoreTest]?
+    private(set) var deployed: DeployedAround?
+    /// When it was last read: what is said of times holds from then.
+    private(set) var now = Date.now
+    /// The page is in view.
+    @ObservationIgnored var here = false
+
+    private struct Asked { let at: Date; let base: Bool; let before: Set<String> }
+    /// A backup asked for that the server does not list yet.
+    private var asked: Asked?
+    /// Data being brought back, until the server says so itself; and when the one before it began.
+    private var bringing: (state: RecoveryState.Restore, before: Date?)?
+    /// One whose answer was cut off: the server's word of it is followed instead.
+    private var followed: Date?
+    /// A test restore was asked for a moment ago.
+    private var testAsked: Date?
+
+    init(_ subject: BackupSubject) {
+        project = subject.project
+        service = subject.item.id
+        isVolume = subject.isVolume
+    }
+
+    private var path: String { "/services/\(service.uuidString)" }
+
+    // MARK: What is known
+
+    /// When one was asked for that the server does not list yet.
+    var early: Date? { asked.flatMap { $0.base ? nil : $0.at } }
+    var backingUp: Bool { asked != nil || (list ?? []).contains { $0.own && $0.running } }
+    var testing: Bool { testAsked != nil || tests?.first?.running == true }
+
+    /// What is being brought back now, by this person or another one.
+    var doing: RecoveryState.Restore? {
+        if let server = recovery?.restore, server.finishedAt == nil { return server }
+        if let bringing, recovery?.restore?.startedAt == bringing.before { return bringing.state }
+        return nil
+    }
+
+    /// Enough is known to say how it is.
+    var known: Bool { list != nil && (recovery != nil || recoveryFailure != nil) }
+
+    func protection(_ subject: BackupSubject) -> Protection {
+        var r = recovery
+        if let doing {
+            if r == nil { r = RecoveryState() }
+            r?.restore = doing
+        }
+        return Protection(list: list ?? [], recovery: r, tests: isVolume ? nil : tests, rules: subject.rules, running: subject.running, asked: early != nil)
+    }
+
+    // MARK: Reading
+
+    /// How often to look again, in seconds: a change of it looks at once.
+    var pace: Double {
+        if backingUp || testing || doing != nil { return 2 }
+        return (list ?? []).contains { $0.offsiteStatus == "pending" } ? 5 : 15
+    }
+
+    func run(_ live: LiveChanges?) async {
+        while !Task.isCancelled {
+            await load()
+            if pace < 15 { try? await Task.sleep(for: .seconds(pace)) } else { await LiveChanges.wait(live, seconds: 15, project: project.id) }
+        }
+    }
+
+    func load() async {
+        async let backups: [KeptBackup] = project.client.get("\(path)/backups", query: project.query)
+        async let state: RecoveryState = project.client.get("\(path)/recovery", query: project.query)
+        async let drills: [RestoreTest]? = isVolume ? nil : try? project.client.get("\(path)/backups/drills", query: project.query)
+        do {
+            let fresh = try await backups
+            withAnimation(list == nil ? nil : .surface) {
+                list = fresh
+                if let asked, Date.now.timeIntervalSince(asked.at) > 20 || fresh.contains(where: { !asked.before.contains($0.id) && !$0.own == asked.base }) { self.asked = nil }
+            }
+            failure = nil
+        } catch { if !Self.cancelled(error), list == nil { failure = error.localizedDescription } }
+        do {
+            recovery = try await state
+            recoveryFailure = nil
+        } catch { if !Self.cancelled(error), recovery == nil { recoveryFailure = BackupTime.sentence(error.localizedDescription) } }
+        if let fresh = await drills {
+            if let testAsked, fresh.first?.startedAt ?? .distantPast >= testAsked.addingTimeInterval(-5) || Date.now.timeIntervalSince(testAsked) > 20 { self.testAsked = nil }
+            tests = fresh
+        }
+        now = .now
+    }
+
+    private static func cancelled(_ error: Error) -> Bool { error is CancellationError || (error as? URLError)?.code == .cancelled }
+
+    // MARK: Making
+
+    /// It is in the list from the moment it is asked for, though the server lists it a little later;
+    /// how it ends is said by the list and by the top of the page.
+    func take(base: Bool = false, toasts: Toasts) async {
+        // A second press while the button is on its way out asks for nothing more.
+        guard base ? asked == nil : !backingUp else { return }
+        withAnimation(.surface) { asked = Asked(at: .now, base: base, before: Set((list ?? []).map(\.id))) }
+        do {
+            try await project.client.send("POST", "\(path)/\(base ? "base-backups" : "backups")", query: project.query)
+        } catch {
+            withAnimation(.surface) { asked = nil }
+            toasts.fail(error)
+        }
+        await load()
+    }
+
+    func test(toasts: Toasts) async {
+        guard !testing else { return }
+        testAsked = .now
+        do { try await project.client.send("POST", "\(path)/backups/drills", query: project.query) } catch {
+            testAsked = nil
+            toasts.fail(error)
+        }
+    }
+
+    func delete(_ backup: KeptBackup) async throws {
+        do { try await project.client.delete("/backups/\(backup.id)") } catch let error as APIError where [404, 405].contains(error.status) {
+            await load()
+            guard (list ?? []).contains(where: { $0.id == backup.id }) else { return }
+            throw APIError(status: error.status, message: "This installation cannot delete a single backup yet. Update Servera first.")
+        }
+        withAnimation(.surface) { list?.removeAll { $0.id == backup.id } }
+        await load()
+    }
+
+    // MARK: Bringing back
+
+    private struct Moment: Encodable, Sendable { let targetTime: String; let name: String }
+    private struct Source: Encodable, Sendable { let sourceUrl: String }
+    private struct Made: Decodable, Sendable { let id: UUID; let name: String }
+
+    func restore(_ backup: KeptBackup, of subject: BackupSubject, toasts: Toasts) {
+        bring("backup", to: backup.createdAt, subject, toasts) { [project] in
+            try await project.client.send("POST", "/backups/\(backup.id)/restore")
+            return { toasts.show("\(subject.name) is back to \(BackupTime.inSentence(backup.createdAt))") }
+        }
+    }
+
+    /// A new database beside this one, as it was then.
+    func restore(to moment: Date, of subject: BackupSubject, route: Route, toasts: Toasts) {
+        let iso = ISO8601DateFormatter().string(from: moment)
+        bring("moment", to: moment, subject, toasts) { [project, path] in
+            let made: Made = try await project.client.call("POST", "\(path)/pitr", query: project.query,
+                                                           body: Moment(targetTime: iso, name: "\(subject.service.name) (\(Format.dayTime(moment)))"))
+            await project.loadServices()
+            return { [weak self] in
+                if self?.here == true { route.open(service: made.id) } else {
+                    toasts.show("\(made.name) is \(subject.startsLast ? "starting" : "ready")", action: "Open") { route.open(service: made.id) }
+                }
+            }
+        }
+    }
+
+    func load(from address: String, into subject: BackupSubject, toasts: Toasts) {
+        bring("import", to: nil, subject, toasts) { [project, path] in
+            let result: ImportResult = try await project.client.call("POST", "\(path)/import-data", query: project.query, body: Source(sourceUrl: address))
+            let (held, doubt) = result.words(engine: subject.service.database?.engine)
+            return {
+                if let doubt { toasts.show("The data is in \(subject.name), but not all as it was. \(doubt)", tone: .warning, stays: true, action: "Close") {} } else {
+                    toasts.show("The data is in \(subject.name)" + (held.map { ": \($0)" } ?? ""))
+                }
+            }
+        }
+    }
+
+    private func bring(_ kind: String, to: Date?, _ subject: BackupSubject, _ toasts: Toasts, work: @escaping @MainActor () async throws -> @MainActor () -> Void) {
+        guard doing == nil else { return }
+        let before = recovery?.restore?.startedAt
+        withAnimation(.surface) { bringing = (RecoveryState.Restore(kind: kind, to: to, startedAt: .now), before) }
+        Task {
+            do {
+                let say = try await work()
+                withAnimation(.surface) { bringing = nil }
+                say()
+            } catch {
+                await failed(error, before: before, subject, toasts)
+            }
+            await load()
+        }
+    }
+
+    private func failed(_ error: Error, before: Date?, _ subject: BackupSubject, _ toasts: Toasts) async {
+        let what = bringing?.state.kind == "import" ? "The import into \(subject.name)" : "The restore of \(subject.name)"
+        let theirs: RecoveryState? = try? await project.client.get("\(path)/recovery", query: project.query)
+        let state = theirs?.restore.flatMap { $0.startedAt == before ? nil : $0 }
+        if let theirs { recovery = theirs }
+        withAnimation(.surface) { bringing = nil }
+        let status = (error as? APIError)?.status, cut = error is URLError || status == 0 || (status ?? 0) >= 502
+        if let state, state.finishedAt == nil, cut {
+            // The answer did not come through; what was asked for goes on all the same.
+            followed = state.startedAt
+            if here { await follow(subject, toasts) } else { toasts.show("\(what) is still running. Its Backups say how it goes.", tone: .warning) }
+        } else if state == nil, cut {
+            toasts.show("The server did not answer. \(what) may still be running.", tone: .warning, action: "Close") {}
+        } else if !here || state?.error == nil {
+            // On its page, the top says that it failed and why.
+            toasts.fail("\(what) failed: \(StorageProblem.withoutFiles(error.localizedDescription))")
+        }
+    }
+
+    private func follow(_ subject: BackupSubject, _ toasts: Toasts) async {
+        while let since = followed, here {
+            try? await Task.sleep(for: .seconds(2))
+            guard let end = recovery?.restore, end.startedAt == since, end.finishedAt != nil else { continue }
+            followed = nil
+            guard (end.error ?? "").isEmpty else { return }
+            toasts.show(end.kind == "import" ? "The data is in \(subject.name)" : end.kind == "backup" && end.to != nil ? "\(subject.name) is back to \(BackupTime.inSentence(end.to!))"
+                                                                                                                       : "The new database is \(subject.startsLast ? "starting" : "ready")")
+            await project.loadServices()
+        }
+        followed = nil
+    }
+
+    // MARK: Around it
+
+    private static let past = 100
+
+    /// What was deployed around the database: the services that use it, or, where no variable says so,
+    /// the project's apps.
+    func loadDeployed() async {
+        let apps = (project.services ?? []).filter { !["database", "bucket"].contains($0.service.kind) && $0.id != service }
+        let users = Set(project.connections.filter { $0.to == service }.map(\.from))
+        let around = (users.isEmpty ? apps : apps.filter { users.contains($0.id) }).prefix(12)
+        let client = project.client, query = project.query.merging(["limit": String(Self.past)]) { $1 }
+        let lists = await withTaskGroup(of: (UUID, [PastDeployment]).self) { group in
+            for app in around {
+                group.addTask { (app.id, (try? await client.get("/services/\(app.id.uuidString)/deployments", query: query)) ?? []) }
+            }
+            var found: [UUID: [PastDeployment]] = [:]
+            for await (id, list) in group { found[id] = list }
+            return found
+        }
+        let full = lists.values.filter { $0.count >= Self.past }.compactMap { $0.last?.createdAt }
+        deployed = DeployedAround(services: around.map { ($0.service.name, lists[$0.id] ?? []) }, since: full.max())
+    }
+}
+
+/// Changes how something is backed up. It applies at once, and its row says so.
+@MainActor
+@Observable
+final class BackupSaving {
+    enum Field: Hashable { case schedule, keep, pause, pitr, test }
+    /// What was chosen, until the project has heard of it.
+    private var draft: ServiceConfig.Backup?
+    private(set) var saved: Field?
+    @ObservationIgnored private var turn = 0
+
+    func rules(_ subject: BackupSubject) -> ServiceConfig.Backup { draft ?? subject.rules }
+
+    @discardableResult
+    func save(_ field: Field, _ subject: BackupSubject, toasts: Toasts, change: (inout ServiceConfig.Backup) -> Void) async -> Bool {
+        var next = rules(subject)
+        change(&next)
+        draft = next
+        turn += 1
+        let mine = turn
+        let path = "/services/\(subject.item.id.uuidString)/config", client = subject.project.client, query = subject.project.query
+        do {
+            var config: JSONValue = try await client.get(path, query: query)
+            config["backup.schedule"] = .text(next.schedule ?? "")
+            config["backup.retentionDays"] = .number(next.retentionDays.map(Double.init))
+            config["backup.pause"] = next.pause == true ? .bool(true) : .null
+            config["backup.pitr"] = next.pitr == false ? .bool(false) : .null
+            config["backup.pitrDays"] = .number(next.pitrDays.map(Double.init))
+            config["backup.drillIntervalDays"] = .number(next.drillIntervalDays.map(Double.init))
+            try await client.send("PUT", path, query: query, body: config)
+            await subject.project.loadServices()
+            guard mine == turn else { return true }
+            draft = nil
+            withAnimation(.surface) { saved = field }
+            Task {
+                try? await Task.sleep(for: .seconds(1.8))
+                if turn == mine { withAnimation(.surface) { saved = nil } }
+            }
+            return true
+        } catch {
+            if mine == turn { withAnimation(.surface) { draft = nil } }
+            toasts.fail(error)
+            return false
+        }
+    }
+}

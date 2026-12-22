@@ -118,17 +118,19 @@ final class AppModel {
     struct Errand: Equatable {
         let installation: UUID
         let place: Place
+        /// With the list of what needs someone open over it.
+        var showsState = false
     }
     var errand: Errand?
 
     /// Opens a place: switches to its installation, when this device is paired with it.
-    func open(_ place: Place, on installation: UUID) {
+    func open(_ place: Place, on installation: UUID, showsState: Bool = false) {
         guard installations.contains(where: { $0.id == installation }) else { return }
         select(installation)
-        errand = Errand(installation: installation, place: place)
+        errand = Errand(installation: installation, place: place, showsState: showsState)
     }
 
-    func open(_ destination: Destination) { open(Place(destination), on: destination.installationID) }
+    func open(_ destination: Destination) { open(Place(destination), on: destination.installationID, showsState: destination.showsState) }
 
     func select(_ id: UUID) {
         currentID = id
@@ -165,6 +167,13 @@ final class AppModel {
               installations[i].server != server || installations[i].local?.appsPort != appsPort else { return }
         installations[i].server = server
         installations[i].local?.appsPort = appsPort
+        save()
+    }
+
+    /// An installation answers at another address now: this device goes on there.
+    func follow(_ id: UUID, to server: URL) {
+        guard let i = installations.firstIndex(where: { $0.id == id }), installations[i].server != server else { return }
+        installations[i].server = server
         save()
     }
 
@@ -205,9 +214,13 @@ final class AppModel {
 
     /// Tells the widgets which installations there are and which one shows, then has them look again.
     private func shareDirectory() {
-        // The demo goes too: the widget shows it as it is, all running.
+        // The Mac has no widgets, and a check run with a list of its own leaves the widgets' list alone.
+        #if os(iOS)
+        guard Self.storeSuffix.isEmpty else { return }
+        // The demo goes too: the widget shows it as it is, all fine.
         Keychain.saveDirectory(.init(installations: installations.map { .init(id: $0.id, server: $0.server) }, current: currentID))
         WidgetCenter.shared.reloadAllTimelines()
+        #endif
     }
 
     /// The hardware model, as "iPhone17,1", which the installation lists by its product name; the

@@ -7,28 +7,36 @@ struct MacRootView: View {
     @Environment(AppModel.self) private var app
     @State private var links = MacLinks.shared
 
+    /// The way in, for as long as it is over the window (docs/design.md, "The entrance").
+    @State private var run = MacFirstRun()
+
     var body: some View {
-        Group {
-            if let installation = app.current {
+        ZStack {
+            if let installation = app.current, run.through || !run.shows {
                 MacHomeGate(installation: installation) {
                     // Everything below keeps the address it was made with.
                     InstallationFrame(installation).id(installation.server)
                 }
                 .id(installation.id)
-            } else {
-                // The entrance runs up under a clear title bar.
-                WelcomeView(onLink: { links.offered = $0 }, onDemo: { app.startDemo() })
+            }
+            if run.shows {
+                // It runs up under a clear title bar.
+                WelcomeView(onLink: { links.offered = $0 }, onDemo: { app.startDemo() }, given: run)
                     .navigationTitle("Servera")
                     .toolbar(removing: .title)
                     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
                     .ignoresSafeArea(.container, edges: .top)
+                    .transition(.opacity)
+                    #if DEBUG
+                    .transformEnvironment(\._accessibilityReduceMotion) { if MacFirstRun.reduced { $0 = true } }
+                    #endif
             }
         }
-        .frame(minWidth: 760, minHeight: 520)
+        .environment(run)
+        .onChange(of: app.current?.id, initial: true) { run.follow(app.current) }
+        .frame(minWidth: 800, minHeight: 520)
         .macWindowRoot()
-        .sheet(item: $links.offered) { link in
-            ConnectSheet(link: link).frame(width: 460, height: 380)
-        }
+        .dialog(item: $links.offered, size: .small) { ConnectSheet(link: $0) }
     }
 }
 
@@ -42,7 +50,7 @@ struct MacPlaceWindow: View {
             MacHomeGate(installation: installation) {
                 InstallationFrame(installation, place: at.place).id(installation.server)
             }
-            .frame(minWidth: 760, minHeight: 520)
+            .frame(minWidth: 800, minHeight: 520)
             .macWindowRoot()
         } else {
             EmptyState("Not connected", text: "This Mac is not signed in to that Servera any more.") {}
@@ -77,13 +85,14 @@ struct MacWindowParts: ViewModifier {
                 (entry.route, entry.session, entry.model, entry.toasts) = (route, session, model, toasts)
                 entry.openLink = { openingLink = true }
             })
+            .modifier(UnderEntrance())
             // The menu bar says the places of the window in front.
             .focusedSceneValue(\.macPlaces, places?.words.map(\.label) ?? [])
             .focusedSceneValue(\.macInProject, route.place.project != nil)
             .focusedSceneValue(\.macActions, actions)
             .background {
                 // Esc goes one distance back, and a digit to a place, while nothing is being typed.
-                Color.clear.macKey(53, modifiers: []) { if route.showingState { route.showingState = false } else { route.farther() } }
+                Color.clear.macKey(53, modifiers: []) { if route.showingState { route.showingState = false } else if let escape = route.escape { escape() } else { route.farther() } }
                 ForEach(Array((places?.words ?? []).prefix(9).enumerated()), id: \.offset) { index, word in
                     Color.clear.macKey(Self.digits[index], modifiers: []) { places?.choose(word.id) }
                 }
@@ -115,7 +124,7 @@ struct MacWindowParts: ViewModifier {
     /// What can be done with the service in view.
     private var actions: [MacAction] {
         guard let id = route.place.project, let item = model.open(id).item(route.place.service) else { return [] }
-        return ServiceAction.of(item, admin: session.isWorkspaceAdmin).map { MacAction(action: $0, label: $0.label(item)) }
+        return ServiceAction.of(item, admin: session.isWorkspaceAdmin, viewer: session.workspace?.role == "viewer").map { MacAction(action: $0, label: $0.label(item)) }
     }
 
     private var title: String {

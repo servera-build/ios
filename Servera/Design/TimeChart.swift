@@ -81,6 +81,9 @@ struct TimeChart: View {
     var empty = "Nothing measured in this range"
     /// Said in the part before the first measured moment, when that is empty by design.
     var note: String?
+    /// Only the line and how high it goes, from edge to edge of its pane, with when it begins and ends
+    /// under it: the page itself says the moment pointed at (`chartClock`).
+    var bare = false
     /// A value as it is said, "65 MB"; without it, as its unit is.
     var format: ((Double) -> String)?
 
@@ -93,7 +96,7 @@ struct TimeChart: View {
     @ScaledMetric(relativeTo: .caption) private var foot: CGFloat = 26
 
     init(_ label: String, times: [Date], series: [Series], unit: ChartUnit, step: TimeInterval = 60, span: ClosedRange<Date>? = nil, limit: Double? = nil,
-         height: CGFloat = 220, legend: Bool = true, empty: String = "Nothing measured in this range", note: String? = nil,
+         height: CGFloat = 220, legend: Bool = true, empty: String = "Nothing measured in this range", note: String? = nil, bare: Bool = false,
          format: ((Double) -> String)? = nil) {
         self.label = label
         self.times = times
@@ -106,6 +109,7 @@ struct TimeChart: View {
         self.legend = legend
         self.empty = empty
         self.note = note
+        self.bare = bare
         self.format = format
     }
 
@@ -133,9 +137,9 @@ struct TimeChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             GeometryReader { box in
-                let plot = Plot(size: box.size, gutter: gutter, head: Self.head, foot: foot, from: from, until: until, axis: axis)
+                let plot = Plot(size: box.size, gutter: bare ? 0 : gutter, head: bare ? foot : Self.head, foot: foot, from: from, until: until, axis: axis)
                 ZStack(alignment: .topLeading) {
-                    grid(plot)
+                    if bare { edges(plot) } else { grid(plot) }
                     if measured {
                         lines(plot)
                         if let note, let first = times.first, plot.x(first) - plot.left > 160 {
@@ -205,6 +209,24 @@ struct TimeChart: View {
         .accessibilityHidden(true)
     }
 
+    private func edges(_ plot: Plot) -> some View {
+        SwiftUI.Canvas { context, _ in
+            func say(_ words: String, _ at: CGPoint, _ anchor: UnitPoint) {
+                context.draw(Text(words).font(.step(.micro)).monospacedDigit().foregroundStyle(.fgSubtle), at: at, anchor: anchor)
+            }
+            for y in [plot.top, plot.top + plot.tall] {
+                context.fill(Path(CGRect(x: 0, y: y.rounded() - 0.5, width: plot.width, height: 1)), with: .style(Ink.border))
+            }
+            guard measured else { return }
+            say(self.say(plot.axis.top), CGPoint(x: plot.width - 20, y: plot.top - 5), .bottomTrailing)
+            // Over a day both ends have the same time: only their days tell them apart.
+            let name = plot.until.timeIntervalSince(plot.from) > 80_000 ? Format.dayTime : { Format.time($0, seconds: false) }
+            say(name(plot.from), CGPoint(x: 20, y: plot.top + plot.tall + 8), .topLeading)
+            say(name(plot.until), CGPoint(x: plot.width - 20, y: plot.top + plot.tall + 8), .topTrailing)
+        }
+        .accessibilityHidden(true)
+    }
+
     private func words(_ context: GraphicsContext, _ text: String) -> GraphicsContext.ResolvedText {
         context.resolve(Text(text).font(.step(.micro)).monospacedDigit().foregroundStyle(.fgSubtle))
     }
@@ -267,7 +289,7 @@ struct TimeChart: View {
                         .position(x: x, y: plot.y(v))
                 }
             }
-            if clock.chart == id { Reading(plot: plot, x: x) { reading(i, plot) } }
+            if clock.chart == id, !bare { ChartReading(plot: plot, x: x) { reading(i, plot) } }
         }
     }
 
@@ -347,7 +369,7 @@ private struct Plot {
 }
 
 /// The values of a moment, on the side of it that has more room.
-private struct Reading<Content: View>: View {
+private struct ChartReading<Content: View>: View {
     let plot: Plot
     let x: CGFloat
     @ViewBuilder var content: Content

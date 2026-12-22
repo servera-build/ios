@@ -177,8 +177,9 @@ extension PushBox {
     /// notification that arrives.
     static func reveal(into content: UNMutableNotificationContent, from userInfo: [AnyHashable: Any]) -> Bool {
         guard let payload = open(userInfo) else { return false }
-        content.title = payload.title
-        content.body = payload.body
+        let words = PushWords(type: payload.type, title: payload.title, body: payload.body)
+        content.title = words.title
+        content.body = words.body
         content.threadIdentifier = payload.project?.uuidString ?? "platform"
         content.userInfo = ["link": payload.link, "type": payload.type]
         content.relevanceScore = payload.severity == "critical" ? 1 : payload.severity == "warning" ? 0.6 : 0.2

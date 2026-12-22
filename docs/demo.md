@@ -4,7 +4,7 @@
 projects (storefront, analytics, docs), their deploys, logs, metrics, databases, variables,
 servers and settings. It needs no account, no network and no server. App Review uses it, and so can
 anyone who wants to look before installing Servera. **Leave Demo** in the account menu ends it; it
-is never kept across launches, never reaches the widgets, and turns on no notifications.
+is never kept across launches and turns on no notifications; a widget shows it as it is, all fine.
 
 ## How it works
 

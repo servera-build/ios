@@ -13,6 +13,9 @@ final class InstallationModel {
     private(set) var needs: NeedsList?
     /// The last question about what needs someone got no answer.
     private(set) var needsUnanswered = false
+    /// What was deleted and can still be put back; nil until it is known, or from before it was kept.
+    private(set) var deleted: DeletedList?
+    private(set) var deletedFailure: String?
     private(set) var version: HomeVersionInfo?
     /// Called when the installation no longer knows this device.
     @ObservationIgnored var signedOut: () -> Void = {}
@@ -55,7 +58,8 @@ final class InstallationModel {
         while !Task.isCancelled {
             async let projects: Void = load()
             async let needs: Void = loadNeeds()
-            _ = await (projects, needs)
+            async let deleted: Void = loadDeleted()
+            _ = await (projects, needs, deleted)
             await LiveChanges.wait(live, seconds: 15)
         }
     }
@@ -88,6 +92,18 @@ final class InstallationModel {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
             needsUnanswered = true
+        }
+    }
+
+    func loadDeleted() async {
+        do {
+            let fresh: DeletedList = try await client.get("/deleted")
+            deletedFailure = nil
+            if fresh != deleted { withAnimation(deleted == nil ? nil : .surface) { deleted = fresh } }
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
+        } catch {
+            deletedFailure = error.localizedDescription
         }
     }
 

@@ -22,6 +22,10 @@ struct DeployAttributes: ActivityAttributes {
     let deploymentID: UUID
     let service: String
     let installation: String
+    /// When the deploy began, by the installation's clock and by this phone's: the first says how long
+    /// it took, the second counts. One that an older version of the app started says neither.
+    var started: Date?
+    var begun: Date?
 
     /// Opens the deployment in the app.
     var link: URL {
@@ -30,34 +34,43 @@ struct DeployAttributes: ActivityAttributes {
     }
 }
 
-/// How a phase reads, and where it is on the way from building to live.
-enum DeployPhase {
-    static func label(_ phase: String) -> String {
-        switch phase {
-        case "waiting": "Waiting for checks"
-        case "queued": "Queued"
-        case "building": "Building"
-        case "deploying": "Deploying"
-        case "active": "Live"
-        case "failed": "Failed"
-        case "crashed": "Crashed"
-        case "cancelled": "Cancelled"
-        case "removed": "Stopped"
-        case "skipped": "Skipped"
-        default: phase.capitalized
+/// How a phase of a deploy reads: the words of the toast, the card and the notification.
+struct DeployPhase: Equatable {
+    let name: String
+
+    init(_ name: String) { self.name = name }
+
+    var word: Word { Words.deployment(name) }
+    var working: Bool { word.busy }
+    var live: Bool { name == "active" }
+    var failed: Bool { name == "failed" || name == "crashed" }
+
+    /// "api is deploying", "api is live", "api failed".
+    func sentence(_ service: String) -> String { service + " " + said }
+
+    /// What the sentence says of the service: "is deploying".
+    var said: String {
+        switch name {
+        case _ where working: "is deploying"
+        case "active": "is live"
+        case "failed": "failed"
+        case "crashed": "is down"
+        case "removed": "is stopped"
+        default: "was not deployed"
         }
     }
 
-    /// 0 before the build, 1 building, 2 starting, 3 live.
-    static func step(_ phase: String) -> Int {
-        switch phase {
-        case "building": 1
-        case "deploying": 2
-        case "active": 3
-        default: 0
+    /// The word under the sentence, while it says something the sentence does not.
+    var note: String? { live || failed || ["deploying", "removed"].contains(name) ? nil : word.label }
+
+    /// How much of the ring is closed. One that did not make it stops short.
+    var share: Double {
+        switch name {
+        case "waiting", "queued", "moving": 0.08
+        case "building": 0.4
+        case "deploying": 0.8
+        case "active": 1
+        default: 0.6
         }
     }
-
-    static func inProgress(_ phase: String) -> Bool { ["waiting", "queued", "building", "deploying"].contains(phase) }
-    static func failed(_ phase: String) -> Bool { ["failed", "crashed"].contains(phase) }
 }

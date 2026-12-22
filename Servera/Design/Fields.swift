@@ -59,13 +59,21 @@ struct Field: View {
         .type(.body, mono: mono)
         .foregroundStyle(.fg)
         .focused($focused)
-        .onSubmit { submit?() }
+        .modifier(Submits(submit: submit))
         .padding(.horizontal, 14)
         .frame(height: Size.field)
         .contentShape(.rect)
         .onTapGesture { focused = true }
         .modifier(FieldGround(focused: focused, wrong: wrong))
         .onAppear { if focusesFirst { focused = true } }
+    }
+}
+
+/// Return in a field: its own to use, or else the dialog's main button's.
+private struct Submits: ViewModifier {
+    let submit: (() -> Void)?
+    func body(content: Content) -> some View {
+        if let submit { content.onSubmit(submit).submitScope() } else { content }
     }
 }
 
@@ -132,11 +140,12 @@ struct SwitchStyle: ToggleStyle {
     private struct Switch: View {
         let configuration: Configuration
         @Environment(\.isEnabled) private var enabled
+        @Environment(\.labelsVisibility) private var labels
 
         var body: some View {
             Button { configuration.isOn.toggle() } label: {
                 HStack(spacing: 12) {
-                    configuration.label
+                    if labels != .hidden { configuration.label }
                     Capsule()
                         .fill(configuration.isOn ? .accent : .surface3)
                         .frame(width: 44, height: 26)
@@ -153,6 +162,7 @@ struct SwitchStyle: ToggleStyle {
             }
             .buttonStyle(.plain)
             .opacity(enabled ? 1 : 0.5)
+            .accessibilityLabel { _ in configuration.label }
             .accessibilityAddTraits(.isToggle)
             .accessibilityValue(configuration.isOn ? "On" : "Off")
             .sensoryFeedback(.selection, trigger: configuration.isOn)
@@ -178,7 +188,7 @@ struct SwitchRow: View {
 
     var body: some View {
         Row(title, note: note) {
-            Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.design)
+            Toggle(isOn: $isOn) { EmptyView() }.toggleStyle(.design).accessibilityLabel(title)
         }
     }
 }
@@ -306,6 +316,7 @@ struct PickerButton<Value: Hashable>: View {
         }
         .menuIndicator(.hidden)
         .menuStyle(.button)
+        .toggleStyle(.automatic)
         .buttonStyle(.plain)
         .fixedSize(horizontal: !asField, vertical: true)
         .accessibilityLabel(label)

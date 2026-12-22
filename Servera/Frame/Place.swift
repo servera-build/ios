@@ -20,26 +20,26 @@ enum ProjectPlace: String, CaseIterable, Codable, Sendable, Identifiable {
 
 /// The words in the bar inside a service or a volume, by what it is.
 enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
-    case overview, code, data, deployments, files, backups, logs, variables, settings
+    case overview, code, data, deployments, backups, logs, variables, settings
     var id: Self { self }
     var label: String { rawValue.capitalized }
 
     /// The first one always answers "is it all right?".
     static func of(_ item: CanvasService) -> [ServicePlace] {
-        switch item.service.kind {
-        case "bucket": return [.overview, .files, .settings]
-        // A standby's backups are its database's (ADR 0032).
-        case "database": return [.overview, .data] + (item.service.standbyOf == nil ? [.backups] : []) + [.logs, .settings]
-        default: return [.overview] + (item.config?.source?.type == "code" ? [.code] : []) + [.deployments, .logs, .variables, .settings]
-        }
+        of(kind: item.service.kind, code: item.config?.source?.type == "code", standby: item.service.standbyOf != nil)
     }
 
     /// The same, from the little the list of projects says, while the project itself is on its way.
     static func of(_ preview: ServicePreview) -> [ServicePlace] {
-        switch preview.kind {
-        case "bucket": [.overview, .files, .settings]
-        case "database": [.overview, .data, .backups, .logs, .settings]
-        default: [.overview] + (preview.sourceType == "code" ? [.code] : []) + [.deployments, .logs, .variables, .settings]
+        of(kind: preview.kind, code: preview.sourceType == "code", standby: false)
+    }
+
+    static func of(kind: String, code: Bool, standby: Bool) -> [ServicePlace] {
+        switch kind {
+        case "bucket": [.overview, .settings]
+        // A standby's backups are its database's (ADR 0032).
+        case "database": [.overview, .data] + (standby ? [] : [.backups]) + [.logs, .settings]
+        default: [.overview] + (code ? [.code] : []) + [.deployments, .logs, .variables, .settings]
         }
     }
 
@@ -48,7 +48,7 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
 
     /// By the name an address has for it, today's or an earlier version's.
     init?(address name: String) {
-        let old: [String: ServicePlace] = ["bucket": .files, "database": .data, "metrics": .overview, "terminal": .overview]
+        let old: [String: ServicePlace] = ["bucket": .overview, "files": .overview, "database": .data, "metrics": .overview, "terminal": .overview]
         guard let place = ServicePlace(rawValue: name) ?? old[name] else { return nil }
         self = place
     }
@@ -57,7 +57,7 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
 /// The panes of Settings. Agents and Tokens belong to You, Sign-In and the Activity Log to People:
 /// they open from there, one step further in.
 enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
-    case you, notifications, backups, domains, sources, people, updates, tokens, agents
+    case you, notifications, backups, domains, sources, people, updates, agents
     case signIn = "sign-in"
     case activity
     /// The server this Mac is (ADR 0099).
@@ -68,6 +68,7 @@ enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
         switch self {
         case .signIn: "Sign-In"
         case .activity: "Activity Log"
+        case .agents: "Agents and Tokens"
         case .thisMac: "This Mac"
         default: rawValue.capitalized
         }
@@ -76,7 +77,7 @@ enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
     /// The pane it opens from, when it has no word of its own in the list.
     var parent: SettingsPane? {
         switch self {
-        case .tokens, .agents: .you
+        case .agents: .you
         case .signIn, .activity: .people
         default: nil
         }
@@ -84,7 +85,7 @@ enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
 
     init?(address name: String) {
         let old: [String: SettingsPane] = ["account": .you, "audit": .activity, "cloudflare": .domains, "github": .sources, "members": .people,
-                                           "registries": .sources, "signin": .signIn, "workspace": .people, "phone": .notifications, "cli": .tokens]
+                                           "registries": .sources, "signin": .signIn, "workspace": .people, "phone": .notifications, "cli": .agents, "tokens": .agents]
         guard let pane = SettingsPane(rawValue: name) ?? old[name] else { return nil }
         self = pane
     }
@@ -131,6 +132,8 @@ struct Place: Hashable, Codable, Sendable {
     var servicePlace: ServicePlace = .overview
     /// A pane of the service's Settings, or a group on another of its pages, that was asked for.
     var section: String?
+    /// What is open in a database's Data: a table, a key, a collection, a list of its Health.
+    var open: String?
     var deployment: UUID?
     /// A shell in the service, over its page.
     var terminal = false
@@ -186,6 +189,7 @@ extension Place {
         volume = nil
         deployment = nil
         section = nil
+        open = nil
         terminal = false
     }
 
@@ -244,6 +248,7 @@ extension Place {
                 volume = id("volume")
                 deployment = id("deployment")
                 section = value("section")
+                open = value("open")
                 terminal = service != nil && (value("terminal") == "true" || value("tab") == "terminal")
                 let asked = value("tab").flatMap(ServicePlace.init(address:))
                 servicePlace = asked ?? (deployment != nil ? .deployments : section != nil ? .settings : .overview)
@@ -266,6 +271,10 @@ extension Place {
     }
 
     init(_ destination: Destination) {
+        if let address = destination.address.flatMap(URL.init(string:)), let place = Place(address: address) {
+            self = place
+            return
+        }
         self.init()
         project = destination.projectID
         environment = destination.environmentID
