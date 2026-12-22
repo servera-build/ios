@@ -730,7 +730,7 @@ extension View {
 }
 
 #if os(macOS)
-// MARK: - The Mac's look (docs/mac-design.md)
+// MARK: - The Mac's look (docs/design.md)
 
 extension SetSection {
     var macBody: some View {

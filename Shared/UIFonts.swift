@@ -3,7 +3,7 @@ import SwiftUI
 /// The text styles the shared screens use, as `.font(.ui.subheadline)`. On the iPhone they are the
 /// system's own text styles, unchanged. On the Mac, where those styles are 10–11 points, they are
 /// the dashboard's type scale (web/src/index.css): 13 for body text, 12 for captions, 14 and 18 for
-/// headings (docs/mac-design.md).
+/// headings (docs/design.md).
 enum UIFonts {
     #if os(macOS)
     static var largeTitle: Font { .system(size: 28, weight: .bold) }

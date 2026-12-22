@@ -397,7 +397,7 @@ extension Binding where Value == Bool {
 }
 
 #if os(macOS)
-// MARK: - The Mac's look (docs/mac-design.md): forms are the dashboard's dialogs as window sheets.
+// MARK: - The Mac's look (docs/design.md): forms are the dashboard's dialogs as window sheets.
 
 extension ProjFormSheet {
     var macBody: some View {

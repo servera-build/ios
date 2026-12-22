@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 // The pieces the generated tokens are made of (Tokens.generated.swift), and the text, shadow and
-// surface helpers every Mac component draws with. See docs/mac-design.md.
+// surface helpers every Mac component draws with. See docs/design.md.
 
 /// A colour as CSS writes it: red, green, blue and alpha, each 0...1, in sRGB.
 struct RGBA: Sendable {

@@ -645,7 +645,7 @@ extension View {
 }
 
 #if os(macOS)
-// MARK: - The Mac's look (docs/mac-design.md): the dashboard's panes. A section is a title over a
+// MARK: - The Mac's look (docs/design.md): the dashboard's panes. A section is a title over a
 // hairline, a list is rows divided by hairlines without a box, text is 13–14 points, details live in
 // an (i) rather than a paragraph, controls are the dashboard's.
 

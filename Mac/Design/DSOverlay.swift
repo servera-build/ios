@@ -4,7 +4,7 @@ import SwiftUI
 // dialogs over a dimmed, blurred page, menus and popovers beside their trigger, tooltips, toasts.
 // A view asks for one with a preference; the host at the window's root (`.dsOverlayHost()`) draws
 // it above everything, so nothing is clipped by the view that asked, and the content keeps reading
-// the asking view's state as it changes. Mac sheets are never used for these (docs/mac-design.md).
+// the asking view's state as it changes. Mac sheets are never used for these (docs/design.md).
 
 /// What floats, and where.
 enum DSOverlayKind {
