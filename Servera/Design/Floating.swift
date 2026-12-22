@@ -138,8 +138,6 @@ enum DialogSize: CGFloat {
 private struct DialogSurface: ViewModifier {
     let size: DialogSize
     let locked: Bool
-    /// Off from the moment it starts to leave.
-    let isOpen: Bool
     @State private var height: CGFloat = 0
     @State private var place = Toasts.Place()
     @State private var says = false
@@ -154,11 +152,9 @@ private struct DialogSurface: ViewModifier {
             content
             if !says { DialogNotes().padding(.horizontal, 24).padding(.bottom, 24) }
         })
-        .environment(\.notePlace, isOpen ? place : nil)
+        .environment(\.notePlace, place)
         .onPreferenceChange(SaysNotes.self) { says = $0 }
         .onAppear { toasts?.show(in: place) }
-        // What was read in it is not said again on the page.
-        .onChange(of: isOpen) { if !isOpen { toasts?.forgetFailures(); toasts?.leave(place) } }
         .onDisappear { toasts?.leave(place) }
     }
 
@@ -240,6 +236,17 @@ private extension UIView {
 }
 #endif
 
+/// What was read in a dialog is not said again on the page it closes over. Its sheet does not hear of it on a
+/// Mac until it is gone, so whoever opened it says so.
+private struct SaidOnce: ViewModifier {
+    let open: Bool
+    @Environment(Toasts.self) private var toasts: Toasts?
+
+    func body(content: Content) -> some View {
+        content.onChange(of: open) { if !open { toasts?.closed() } }
+    }
+}
+
 private struct OverGround: ViewModifier {
     func body(content: Content) -> some View {
         content
@@ -251,12 +258,14 @@ private struct OverGround: ViewModifier {
 extension View {
     /// Asks for something over the page. `locked` keeps it open while it works.
     func dialog(isPresented: Binding<Bool>, size: DialogSize = .medium, locked: Bool = false, @ViewBuilder content: @escaping () -> some View) -> some View {
-        sheet(isPresented: isPresented) { content().modifier(DialogSurface(size: size, locked: locked, isOpen: isPresented.wrappedValue)) }
+        sheet(isPresented: isPresented) { content().modifier(DialogSurface(size: size, locked: locked)) }
+            .modifier(SaidOnce(open: isPresented.wrappedValue))
     }
 
     func dialog<Item: Identifiable>(item: Binding<Item?>, size: DialogSize = .medium, locked: Bool = false,
                                     @ViewBuilder content: @escaping (Item) -> some View) -> some View {
-        sheet(item: item) { content($0).modifier(DialogSurface(size: size, locked: locked, isOpen: item.wrappedValue != nil)) }
+        sheet(item: item) { content($0).modifier(DialogSurface(size: size, locked: locked)) }
+            .modifier(SaidOnce(open: item.wrappedValue != nil))
     }
 
     /// The last question before something that matters: what will happen, then Cancel and the action.
@@ -430,6 +439,11 @@ final class Toasts {
 
     func show(in place: Place) { if front !== place { place.below = front; front = place } }
     func leave(_ place: Place) { if front === place { front = place.below } }
+    /// The dialog in front starts to leave: what comes now belongs to what is under it.
+    func closed() {
+        forgetFailures()
+        front = front?.below
+    }
     func notes(in place: Place, page: Bool) -> [Note] {
         let front = front == nil || front === place
         return notes.filter { $0.news ? page : front }

@@ -52,7 +52,7 @@ struct WebhookDialog: View {
             DialogFrame("Copy the Signing Secret", text: "Each request's X-Servera-Signature is made with it. It is not shown again.") {
                 CopyField(secret)
             } footer: {
-                WorkButton("Done", .primary) { dismiss() }
+                Button("Done") { dismiss() }.modifier(MainDialogButton(leaves: true))
             }
             .interactiveDismissDisabled()
         } else {
