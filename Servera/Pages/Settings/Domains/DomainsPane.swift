@@ -51,7 +51,7 @@ struct DomainsPane: View {
                 if !Task.isCancelled { await load() }
             }
         }
-        .refreshable { await load() }
+        .readsAgain(load)
     }
 
     private struct Watch: Equatable { let moving, old, looking: Bool }

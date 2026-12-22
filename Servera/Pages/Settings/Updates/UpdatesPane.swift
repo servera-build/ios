@@ -37,7 +37,7 @@ struct UpdatesPane: View {
             }
         }
         .task(id: round) { await upgrades.watch(session) { await model.loadVersion() } }
-        .refreshable { await upgrades.read(session) }
+        .readsAgain { await upgrades.read(session) }
         .dialog(item: $asking, size: asking?.size ?? .large) { ask in if let v = upgrades.version, let u = upgrades.upgrade { dialog(ask, v, u) } }
     }
 
