@@ -13,7 +13,7 @@ struct LogRangeButton: View {
     var body: some View {
         HStack(spacing: 0) {
             Menu {
-                ForEach(LogSpan.presets, id: \.span) { preset in
+                ForEach(span.offered, id: \.span) { preset in
                     Toggle(preset.name, isOn: Binding { preset.span.back == span.back } set: { _ in change(preset.span) })
                 }
                 Toggle("Custom…", isOn: Binding { chosen && span.back == nil } set: { _ in custom = true })

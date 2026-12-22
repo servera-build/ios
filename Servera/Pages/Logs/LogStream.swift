@@ -7,6 +7,8 @@ struct LogToolbar<Lead: View, Search: View, Trail: View>: View {
     @ViewBuilder var search: Search
     @ViewBuilder var trail: Trail
     @Environment(\.isWide) private var wide
+    /// Someone writes in the search.
+    @State private var writing = false
 
     var body: some View {
         Group {
@@ -21,7 +23,11 @@ struct LogToolbar<Lead: View, Search: View, Trail: View>: View {
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     lead
-                    HStack(spacing: 8) { search.frame(maxWidth: .infinity); trail }
+                    SearchRow(alone: writing) {
+                        search
+                        HStack(spacing: 8) { trail }.opacity(writing ? 0 : 1).allowsHitTesting(!writing).accessibilityHidden(writing)
+                    }
+                    .onPreferenceChange(LogSearchField.Writing.self) { on in withAnimation(.surface) { writing = on } }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
@@ -29,6 +35,28 @@ struct LogToolbar<Lead: View, Search: View, Trail: View>: View {
         }
         // What the search suggests lies over the bars and the lines.
         .zIndex(2)
+    }
+}
+
+/// On a phone the search has all of the row while someone writes, and never less than it can be read
+/// in: what stands beside it goes under it then.
+private struct SearchRow: Layout {
+    let alone: Bool
+    private static let least: CGFloat = 144
+
+    private func shares(_ width: CGFloat, _ subviews: Subviews) -> Bool { alone || width - subviews[1].sizeThatFits(.unspecified).width - 8 >= Self.least }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 353, height: 0)).width
+        let (a, b) = (subviews[0].sizeThatFits(.init(width: width, height: nil)).height, subviews[1].sizeThatFits(.unspecified).height)
+        return CGSize(width: width, height: shares(width, subviews) ? max(a, b) : a + 8 + b)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let trail = subviews[1].sizeThatFits(.unspecified), one = shares(bounds.width, subviews)
+        let search = subviews[0].sizeThatFits(.init(width: bounds.width, height: nil)).height
+        subviews[0].place(at: bounds.origin, proposal: .init(width: one && !alone ? bounds.width - trail.width - 8 : bounds.width, height: search))
+        subviews[1].place(at: CGPoint(x: one ? bounds.maxX - trail.width : bounds.minX, y: one ? bounds.minY : bounds.minY + search + 8), proposal: .unspecified)
     }
 }
 
@@ -116,17 +144,21 @@ private struct DetailSheet<Detail: View>: ViewModifier {
 
 /// Lines on their way.
 struct LogShapes: View {
+    /// On a phone each has words of its own above it.
+    var stacks = false
     @State private var shown = false
     @Environment(\.isWide) private var wide
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(0..<12, id: \.self) { i in
-                HStack(spacing: 16) {
-                    Skeleton(width: 56, height: 10)
-                    Skeleton(width: (wide ? 520 : 180) * [0.75, 1, 0.5, 0.9][i % 4], height: 10)
+                let stacked = stacks && !wide
+                let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 16))
+                layout {
+                    Skeleton(width: stacked ? 96 : 56, height: 10)
+                    Skeleton(width: (wide ? 520 : stacked ? 260 : 180) * [0.75, 1, 0.5, 0.9][i % 4], height: 10)
                 }
-                .frame(height: 24)
+                .frame(height: stacked ? 48 : 24)
             }
         }
         .padding(.horizontal, wide ? 32 : 20)
@@ -194,7 +226,7 @@ struct LogStream<Lead: View>: View {
         } list: { _ in
             lines
         } detail: { id, beside in
-            LineDetail(project: project, source: source, id: id, record: view?.records.first { $0.id == id }, replicas: replicas, beside: beside,
+            LineDetail(project: project, source: source, id: id, listed: message(id), replicas: replicas, beside: beside,
                        // One service without a search shows them right beside.
                        around: item == nil || !place.q.isEmpty || !beside,
                        open: { place.line = $0 }, narrow: { place.q = LogQuery.narrowed(place.q, by: $0) },
@@ -214,6 +246,12 @@ struct LogStream<Lead: View>: View {
         .dialog(isPresented: $downloads) {
             if let view { LogDownloadDialog(name: name, feed: view, total: bars?.reduce(0) { $0 + $1.total }) }
         }
+    }
+
+    /// The message a line is part of, as far as the list has it.
+    private func message(_ id: Int) -> [LogRecord] {
+        guard let view, let at = view.lines.firstIndex(where: { $0.id == id }), view.lines.count == view.records.count else { return [] }
+        return Array(view.records[view.lines.message(at: at)])
     }
 
     private var name: String { item?.service.name ?? [project.project?.name.lowercased().replacing(" ", with: "-"), project.environment?.slug].compactMap { $0 }.joined(separator: "-") }
@@ -244,7 +282,7 @@ struct LogStream<Lead: View>: View {
     private var lines: some View {
         if let view {
             switch view.status {
-            case .loading: LogShapes()
+            case .loading: LogShapes(stacks: !columns.isEmpty)
             case .failed(let message, let unreadable):
                 Group {
                     if unreadable {
@@ -266,7 +304,7 @@ struct LogStream<Lead: View>: View {
                         onNewest: { Task { await view.newest() } }, onReading: { view.reading($0) }, note: view.lost ? "Reconnecting" : nil, covered: !wide && place.line != nil)
                     .id(ObjectIdentifier(view))
             }
-        } else { LogShapes() }
+        } else { LogShapes(stacks: !columns.isEmpty) }
     }
 
     private func count() async {

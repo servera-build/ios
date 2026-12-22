@@ -30,8 +30,8 @@ struct TimeChart: View {
     struct Series: Identifiable, Equatable, Sendable {
         let id: String
         let name: String
-        /// Its place among the series colours, the same wherever it is drawn; without one it has the
-        /// colour of the text.
+        /// Its place among the series colours, the same wherever it is drawn. Beyond the eighth they
+        /// would repeat, so the rest are a quiet grey; without a place it has the colour of the text.
         var slot: Int?
         /// What it is about, when that is not itself: a volume's line belongs to its service.
         var of: String?
@@ -49,8 +49,20 @@ struct TimeChart: View {
 
         var ink: Ink {
             guard let slot else { return .fg }
-            return [.series1, .series2, .series3, .series4, .series5, .series6, .series7, .series8][((slot % 8) + 8) % 8]
+            return Self.isColored(slot) ? Self.colors[slot] : Self.grey
         }
+
+        private static let grey: Ink = {
+            func pale(_ p: Pair) -> Pair { Pair(Shade(p.light.hex, p.light.alpha * 0.4), Shade(p.dark.hex, p.dark.alpha * 0.4)) }
+            return Ink(pale(Ink.fgSubtle.page), pane: pale(Ink.fgSubtle.pane), over: pale(Ink.fgSubtle.over), overPane: pale(Ink.fgSubtle.overPane))
+        }()
+        /// As many lines as have a colour of their own.
+        static let colored = colors.count
+        private static let colors: [Ink] = [.series1, .series2, .series3, .series4, .series5, .series6, .series7, .series8]
+        static func isColored(_ slot: Int) -> Bool { colors.indices.contains(slot) }
+        fileprivate var isGrey: Bool { slot.map { !Self.isColored($0) } ?? false }
+        /// A grey line that is pointed at stands out from the other grey ones.
+        fileprivate func ink(lit: String?) -> Ink { isGrey && lit == owner ? .fg : ink }
     }
 
     let label: String
@@ -185,13 +197,8 @@ struct TimeChart: View {
                 context.fill(Path(CGRect(x: plot.left, y: y.rounded() - 0.5, width: plot.width, height: 1)), with: .style(tick.at == 0 ? Ink.borderStrong : Ink.border))
                 if measured { context.draw(Text(tick.label).font(.step(.micro)).monospacedDigit().foregroundStyle(.fgSubtle), at: CGPoint(x: 0, y: y), anchor: .leading) }
             }
-            let ticks = TimeTicks(from: plot.from, until: plot.until, most: max(min(4, Int(plot.width / 56)), Int(plot.width / 80)))
-            for date in ticks.at {
-                let text = context.resolve(Text(ticks.name(date)).font(.step(.micro)).monospacedDigit().foregroundStyle(.fgSubtle))
-                let half = text.measure(in: CGSize(width: 200, height: 40)).width / 2
-                // The first and the last are pushed inside.
-                let x = min(max(plot.x(date), plot.left + half - 8), plot.left + plot.width - half)
-                context.draw(text, at: CGPoint(x: x, y: plot.top + plot.tall + foot / 2 + 3), anchor: .center)
+            for mark in TimeTicks.marks(from: plot.from, until: plot.until, width: plot.width, room: plot.left, scale: gutter / 54, measure: { words(context, $0).measure(in: CGSize(width: 200, height: 40)).width }) {
+                context.draw(words(context, mark.name), at: CGPoint(x: plot.left + mark.x, y: plot.top + plot.tall + foot / 2 + 3), anchor: .center)
             }
             if let limit {
                 context.fill(Path(CGRect(x: plot.left, y: plot.y(limit).rounded() - 0.5, width: plot.width, height: 1)), with: .style(Ink.fgSubtle))
@@ -203,7 +210,7 @@ struct TimeChart: View {
     private func edges(_ plot: Plot) -> some View {
         SwiftUI.Canvas { context, _ in
             func say(_ words: String, _ at: CGPoint, _ anchor: UnitPoint) {
-                context.draw(Text(words).font(.step(.micro)).monospacedDigit().foregroundStyle(.fgSubtle), at: at, anchor: anchor)
+                context.draw(self.words(context, words), at: at, anchor: anchor)
             }
             for y in [plot.top, plot.top + plot.tall] {
                 context.fill(Path(CGRect(x: 0, y: y.rounded() - 0.5, width: plot.width, height: 1)), with: .style(Ink.border))
@@ -217,18 +224,24 @@ struct TimeChart: View {
         .accessibilityHidden(true)
     }
 
+    private func words(_ context: GraphicsContext, _ text: String) -> GraphicsContext.ResolvedText {
+        context.resolve(Text(text).font(.step(.micro)).monospacedDigit().foregroundStyle(.fgSubtle))
+    }
+
     private func lines(_ plot: Plot) -> some View {
         SwiftUI.Canvas { context, _ in
             let lit = lit
-            // The lit one last, over the others.
-            for s in series.sorted(by: { ($0.owner == lit ? 1 : 0) < ($1.owner == lit ? 1 : 0) }) {
+            // The grey ones are the ground the coloured ones stand on, and the lit one is over all.
+            let rank = { (s: Series) in s.owner == lit ? 2 : s.isGrey ? 0 : 1 }
+            for s in [0, 1, 2].flatMap({ n in series.filter { rank($0) == n } }) {
+                let ink = s.ink(lit: lit)
                 var layer = context
                 layer.opacity = lit == nil || s.owner == lit ? 1 : 0.2
                 for run in ChartSteps.runs(s.values) {
                     let points = run.compactMap { i in times.indices.contains(i) ? s.values[i].map { CGPoint(x: plot.x(times[i]), y: plot.y($0)) } : nil }
                     guard let first = points.first, let last = points.last else { continue }
                     if points.count == 1 {
-                        layer.fill(Path(ellipseIn: CGRect(x: first.x - 2, y: first.y - 2, width: 4, height: 4)), with: .style(s.ink))
+                        layer.fill(Path(ellipseIn: CGRect(x: first.x - 2, y: first.y - 2, width: 4, height: 4)), with: .style(ink))
                         continue
                     }
                     let line = Path { $0.addLines(points) }
@@ -237,9 +250,9 @@ struct TimeChart: View {
                         ground.addLine(to: CGPoint(x: last.x, y: plot.y(0)))
                         ground.addLine(to: CGPoint(x: first.x, y: plot.y(0)))
                         ground.closeSubpath()
-                        layer.fill(ground, with: .style(s.ink.opacity(0.06)))
+                        layer.fill(ground, with: .style(ink.opacity(0.06)))
                     }
-                    layer.stroke(line, with: .style(s.ink), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                    layer.stroke(line, with: .style(ink), style: StrokeStyle(lineWidth: s.isGrey && s.owner != lit ? 1 : 1.5, lineCap: .round, lineJoin: .round))
                 }
             }
         }
@@ -268,7 +281,7 @@ struct TimeChart: View {
             Rectangle().fill(.fgSubtle).frame(width: 1, height: plot.tall).offset(x: x - 0.5, y: plot.top)
             ForEach(series) { s in
                 if s.values.indices.contains(i), let v = s.values[i], lit == nil || lit == s.owner {
-                    Circle().fill(s.ink).frame(width: 7, height: 7)
+                    Circle().fill(s.ink(lit: lit)).frame(width: 7, height: 7)
                         .background { Circle().fill(ground == .page ? Ink.bg : ground == .over ? Ink.surface : Ink.pane).frame(width: 11, height: 11) }
                         .position(x: x, y: plot.y(v))
                 }
@@ -280,13 +293,15 @@ struct TimeChart: View {
     private func reading(_ i: Int, _ plot: Plot) -> some View {
         let said = series.compactMap { s in s.values.indices.contains(i) ? s.values[i].map { (series: s, value: $0) } : nil }.sorted { $0.value > $1.value }
         let most = min(10, max(3, Int(height / 22) - 3))
-        let shown = said.count > most + 1 ? Array(said.prefix(most)) : said
+        var shown = said.count > most + 1 ? Array(said.prefix(most)) : said
+        // The one that is pointed at is said even when many are higher.
+        if let one = said.first(where: { $0.series.owner == lit }), !shown.contains(where: { $0.series.id == one.series.id }) { shown[shown.count - 1] = one }
         return VStack(alignment: .leading, spacing: 3) {
             Text(ChartSteps.name(times[i], step: step)).foregroundStyle(.fgMuted).padding(.bottom, 1)
             ForEach(shown, id: \.series.id) { entry in
                 HStack(spacing: 8) {
                     if series.count > 1 || !legend && entry.series.slot != nil {
-                        Capsule().fill(entry.series.ink).frame(width: 12, height: 2)
+                        Capsule().fill(entry.series.ink(lit: lit)).frame(width: 12, height: 2)
                         Text(entry.series.name).lineLimit(1).truncationMode(.middle).frame(maxWidth: 140, alignment: .leading)
                         Spacer(minLength: 12)
                     }

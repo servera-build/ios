@@ -9,6 +9,11 @@ struct LogSearchField: View {
     var busy = false
     let search: (String) -> Void
 
+    struct Writing: PreferenceKey {
+        static let defaultValue = false
+        static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+    }
+
     @State private var text = ""
     @State private var open = false
     @State private var active: Int?
@@ -87,6 +92,7 @@ struct LogSearchField: View {
             }
         }
         .frame(maxWidth: 560)
+        .preference(key: Writing.self, value: focused)
         #if os(macOS)
         .macKey(character: "/") { asked = true; focused = true }
         #endif

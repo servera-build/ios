@@ -14,6 +14,8 @@ struct Happening: Identifiable, Sendable {
     let id: UUID
     let at: Date
     let title: String
+    /// The title says all there is to say about what it changed.
+    var whole = false
     var services: [String] = []
     /// Who did it, when a person did.
     var who: String?
@@ -139,9 +141,13 @@ final class HealthActivity {
             return Happening.Change(id: id, name: name(id), rows: rows, deployment: of[id])
         }
         let message = set.message.trimmingCharacters(in: .whitespacesAndNewlines)
-        var h = Happening(id: set.id, at: e.at, title: message.isEmpty ? changed(set.summary) : message, services: touched.map(name), who: set.author.flatMap { $0.isEmpty ? nil : $0 }, changes: changes)
-        // A set with one service and nothing to tell about it is that deployment.
-        if changes.count == 1, changes[0].rows.isEmpty, let id = changes[0].deployment { h.only = (id, changes[0].id) }
+        let (words, whole) = changed(set.summary)
+        var h = Happening(id: set.id, at: e.at, title: message.isEmpty ? words : message, services: touched.map(name), who: set.author.flatMap { $0.isEmpty ? nil : $0 }, changes: changes)
+        // Changes the title tells whole are that deployment.
+        if changes.count == 1, changes[0].rows.isEmpty || (message.isEmpty && whole) {
+            h.whole = true
+            if let id = changes[0].deployment { h.only = (id, changes[0].id) }
+        }
         outcome(&h, set.deployments.map { ($0.status, $0.statusDetail, set.deployments.count > 1 ? name($0.serviceId) : nil) })
         return h
     }
@@ -171,22 +177,28 @@ final class HealthActivity {
         return "\(all.prefix(most - 1).joined(separator: ", ")) and \(all.count - most + 1) more"
     }
 
-    /// What was changed, for changes nobody left a note with.
-    private static func changed(_ summary: [ProjChangeSets.ChangeSet.Service]) -> String {
+    /// The longest value that is said in a title.
+    private static let short = 32
+
+    /// What was changed, for changes nobody left a note with, and whether that is all there is to tell.
+    private static func changed(_ summary: [ProjChangeSets.ChangeSet.Service]) -> (String, whole: Bool) {
         let settings = summary.flatMap(\.settings), variables = summary.flatMap { $0.variables + $0.shared }
         if let only = settings.first, settings.count == 1, variables.isEmpty {
-            let name = lower(ProjSetting.label(only.path)), value = ProjSetting.value(only.path, only.to)
-            if case .bool? = only.to { return "Turned \(name) \(value ?? "off")" }
-            guard let value else { return "Removed the \(name)" }
+            let name = lower(ProjSetting.label(only.path))
+            let (was, now) = (ProjSetting.value(only.path, only.from), ProjSetting.value(only.path, only.to))
+            if case .bool? = only.to { return ("Turned \(name) \(now ?? "off")", true) }
+            guard let now else { return ("Removed the \(name)", false) }
             // A command or a list of paths is read in what opens under it.
-            if case .array? = only.to { return "Changed the \(name)" }
-            return value.count <= 32 ? "Set \(name) to \(value)" : "Changed the \(name)"
+            if case .array? = only.to { return ("Changed the \(name)", false) }
+            if now.count > short { return ("Changed the \(name)", false) }
+            guard let was else { return ("Set \(name) to \(now)", true) }
+            return was.count > short ? ("Set \(name) to \(now)", false) : ("Set \(name) from \(was) to \(now)", true)
         }
         var names: [String] = []
         for name in settings.map({ lower(ProjSetting.label($0.path)) }) + variables.map(\.key) where !names.contains(name) { names.append(name) }
-        if names.isEmpty { return "Deployed" }
+        if names.isEmpty { return ("Deployed", false) }
         let same = settings.isEmpty && Set(variables.map(\.change)).count == 1
-        return "\(same ? did[variables[0].change] ?? "Changed" : "Changed") \(listed(names))"
+        return ("\(same ? did[variables[0].change] ?? "Changed" : "Changed") \(listed(names))", same && names.count <= 3 && summary.allSatisfy(\.shared.isEmpty))
     }
 
     /// An image as people name it: "postgres:18", without its registry's address and its digest.
@@ -230,17 +242,19 @@ struct HealthActivityList: View {
     var body: some View {
         Group {
             if let activity, let all = activity.all {
-                Pane("Activity") {
-                    if all.isEmpty { EmptyRow("Nothing has happened here yet") }
-                    ForEach(all.prefix(shown)) { h in
-                        HappeningRow(h: h, open: open.contains(h.id)) { withAnimation(.panel) { if open.remove(h.id) == nil { open.insert(h.id) } } }
-                    }
-                    if all.count > shown || activity.more {
-                        ActionRow("Show More", icon: .chevronDown) {
-                            withAnimation(.panel) { shown += 15 }
-                            if shown > all.count { Task { await activity.older(project.services ?? []) } }
+                // Before anything has happened there is nothing to tell.
+                if !all.isEmpty || activity.more {
+                    Pane("Activity") {
+                        ForEach(all.prefix(shown)) { h in
+                            HappeningRow(h: h, open: open.contains(h.id)) { withAnimation(.panel) { if open.remove(h.id) == nil { open.insert(h.id) } } }
                         }
-                        .disabled(activity.reading)
+                        if all.count > shown || activity.more {
+                            ActionRow("Show More", icon: .chevronDown) {
+                                withAnimation(.panel) { shown += 15 }
+                                if shown > all.count { Task { await activity.older(project.services ?? []) } }
+                            }
+                            .disabled(activity.reading)
+                        }
                     }
                 }
             } else if activity?.failed == true {
@@ -268,10 +282,12 @@ private struct HappeningRow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Button { if let only = h.only { go(only.deployment, only.service) } else { toggle() } } label: { line }
-                .buttonStyle(RowPressStyle())
-                .accessibilityValue(h.only == nil ? open ? "Expanded" : "Collapsed" : "")
-            if open, h.only == nil {
+            if h.whole, h.only == nil { line.accessibilityElement(children: .combine) } else {
+                Button { if let only = h.only { go(only.deployment, only.service) } else { toggle() } } label: { line }
+                    .buttonStyle(RowPressStyle())
+                    .accessibilityValue(h.only == nil ? open ? "Expanded" : "Collapsed" : "")
+            }
+            if open, !h.whole {
                 VStack(alignment: .leading, spacing: 16) { ForEach(h.changes) { change($0) } }
                     .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 20)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -291,14 +307,20 @@ private struct HappeningRow: View {
                     }
                 } else {
                     title
-                    about.type(.caption)
+                    // Who and when share a line, and the time is the part that stays whole.
+                    HStack(spacing: 0) {
+                        about
+                        Text(" · ").foregroundStyle(.fgMuted)
+                        when.fixedSize()
+                    }
+                    .type(.caption)
                 }
                 if let problem = h.problem { Text(problem).type(.caption).foregroundStyle(.danger).lineLimit(2) }
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(h.doing ?? Format.ago(h.at)).type(.body).monospacedDigit().foregroundStyle(h.doing == nil ? .fgMuted : .warning).lineLimit(1).frame(minWidth: wide ? 112 : nil, alignment: .trailing)
-            if h.only != nil { Chevron() } else { Icon(.chevronDown, size: 16).foregroundStyle(.fgSubtle).rotationEffect(.degrees(open ? 180 : 0)) }
+            if wide { when.type(.body).lineLimit(1).frame(minWidth: 112, alignment: .trailing) }
+            if h.only != nil { Chevron() } else if h.whole { Color.clear.frame(width: 12, height: 1) } else { Icon(.chevronDown, size: 16).foregroundStyle(.fgSubtle).rotationEffect(.degrees(open ? 180 : 0)).padding(.trailing, -4) }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
@@ -306,9 +328,11 @@ private struct HappeningRow: View {
         .contentShape(.rect)
     }
 
+    private var when: some View { Text(h.doing ?? Format.ago(h.at)).monospacedDigit().foregroundStyle(h.doing == nil ? .fgMuted : .warning) }
+
     private var title: some View {
-        HStack(spacing: 8) {
-            Text(h.title).type(.body, .medium).foregroundStyle(.fg).lineLimit(1)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(h.title).type(.body, .medium).foregroundStyle(.fg).lineLimit(wide ? 1 : 2)
             if let dropped = h.dropped { Text(dropped).type(.body).foregroundStyle(.fgMuted).fixedSize() }
         }
     }

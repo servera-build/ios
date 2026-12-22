@@ -147,13 +147,13 @@ struct LogAround<Action: View>: View {
     }
 }
 
-/// One stored line: what it says, its fields, where it was written, and what came around it.
+/// One message: what it says, its fields, where it was written, and what came around it.
 struct LineDetail: View {
     let project: ProjectModel
     let source: LogSource
     let id: Int
-    /// The line itself, when the list has it.
-    let record: LogRecord?
+    /// The message this line is part of, as far as the list has it.
+    let listed: [LogRecord]
     /// Something here runs more than once.
     let replicas: Bool
     let beside: Bool
@@ -165,32 +165,43 @@ struct LineDetail: View {
     let all: (() -> Void)?
     let close: () -> Void
     @State private var near: [LogRecord] = []
+    /// The same lines as they are read.
+    @State private var read: [LogView.Line] = []
     @State private var gone = false
     @State private var failure: String?
     @State private var turn = 0
     @State private var deployments: [Deployment] = []
     @Environment(Route.self) private var route
 
-    /// How many of its service's lines are shown before and after it.
-    private static let each = 5
+    /// How many of its service's messages are shown before and after it, and the lines read to find them.
+    private static let each = 5, reads = 50
 
-    private var line: LogRecord? {
-        let found = record ?? near.first { $0.id == id }
-        return source.service != nil && found?.service != source.service ? nil : found
+    private var message: [LogRecord] {
+        // Among the lines of its service alone it is whole; the list may have lines of others in between.
+        let alone = read.firstIndex { $0.id == id }.map { Array(near[read.message(at: $0)]) } ?? []
+        let found = alone.count > listed.count ? alone : listed
+        return source.service != nil && found.first?.service != source.service ? [] : found
+    }
+
+    private static func text(_ message: [LogRecord]) -> String {
+        var text = message.map { LogText.plain($0.message) }.joined(separator: "\n")
+        while let last = text.last, last.isWhitespace { text.removeLast() }
+        return text
     }
 
     var body: some View {
+        let message = message, line = message.first, text = Self.text(message)
         LogDetailFrame(title: line.map { LogText.exact($0.at) } ?? (gone ? "No longer kept" : ""), beside: beside, close: close) {
             if let line {
-                CopyButton(LogText.plain(line.message))
+                CopyButton(text)
                 Menu {
                     if let link { Button("Copy Link") { Clipboard.copy(link) } }
-                    Button("Copy as JSON") { Clipboard.copy(line.json(project: project.id, environment: project.environmentID).printed()) }
+                    Button("Copy as JSON") { Clipboard.copy(line.json(text, project: project.id, environment: project.environmentID).printed()) }
                 } label: { Icon(.ellipsis).foregroundStyle(.fgMuted).frame(width: Size.target, height: Size.target).contentShape(.circle) }
                     .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(QuietRound()).fixedSize().accessibilityLabel("More")
             }
         } content: {
-            if let line { content(line) } else if let failure, !gone {
+            if let line { content(line, text, message.count) } else if let failure, !gone {
                 PageError(failure) { turn += 1 }
             } else if !gone {
                 VStack(alignment: .leading, spacing: 12) {
@@ -202,7 +213,7 @@ struct LineDetail: View {
                 .accessibilityElement().accessibilityLabel("Loading")
             }
         }
-        .task(id: [id, turn]) { await read() }
+        .task(id: [id, turn]) { await look() }
         .task(id: line?.service) {
             guard let service = line?.service, line?.deployment.isEmpty == false else { return }
             deployments = (try? await project.client.get("/services/\(service.uuidString.lowercased())/deployments", query: project.query)) ?? []
@@ -210,9 +221,8 @@ struct LineDetail: View {
     }
 
     @ViewBuilder
-    private func content(_ line: LogRecord) -> some View {
-        let plain = LogText.plain(line.message)
-        if !line.line.text.isEmpty { LogMessage(plain.hasPrefix(" ") && !plain.hasPrefix("  ") ? String(plain.dropFirst()) : plain) }
+    private func content(_ line: LogRecord, _ plain: String, _ count: Int) -> some View {
+        if count > 1 || !line.line.text.isEmpty { LogMessage(plain.hasPrefix(" ") && !plain.hasPrefix("  ") ? String(plain.dropFirst()) : plain) }
         let facts = line.facts
         if !facts.isEmpty {
             VStack(spacing: 0) {
@@ -230,8 +240,10 @@ struct LineDetail: View {
             }
             if line.stream != "stdout" { LogFact(name: "Stream", value: line.stream, filter: "@stream:\(line.stream)", narrow: narrow) }
         }
-        if around, near.count > 1 {
-            LogAround(title: "Before and After", lines: near.map(\.line), current: id, open: open) {
+        let firsts = around ? read.firsts : []
+        // The line it is reached by may be any of the message's.
+        if firsts.count > 1, let here = firsts.lastIndex(where: { f in read.firstIndex { $0.id == f.id }! <= read.firstIndex { $0.id == id } ?? -1 }) {
+            LogAround(title: "Before and After", lines: Array(firsts[max(0, here - Self.each)..<min(firsts.count, here + Self.each + 1)]), current: firsts[here].id, open: open) {
                 if let all { Button("Show All", action: all).buttonStyle(.plain).type(.caption, .medium).foregroundStyle(.fgMuted) }
             }
         }
@@ -262,13 +274,14 @@ struct LineDetail: View {
         return url?.string
     }
 
-    private func read() async {
-        guard around || record == nil else { near = []; return }
+    private func look() async {
+        guard around || listed.isEmpty else { near = []; read = []; return }
         while !Task.isCancelled {
             do {
-                let lines = try await source.around(id, Self.each)
-                gone = lines == nil && record == nil
+                let lines = try await source.around(id, Self.reads)
+                gone = lines == nil && listed.isEmpty
                 near = lines ?? []
+                read = near.map(\.line)
                 failure = nil
                 guard let lines, let at = lines.firstIndex(where: { $0.id == id }), lines.count - at <= Self.each else { return }
             } catch {

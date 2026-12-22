@@ -29,10 +29,17 @@ final class LogLayout {
         static let goesOn = Mark(rawValue: 1)
         /// It is an error, or part of one.
         static let fails = Mark(rawValue: 2)
-        /// It was written in the same second.
+        /// It was written in the same second, which a line a little above it says.
         static let sameTime = Mark(rawValue: 4)
-        /// It was written at the same place.
-        static let samePlace = Mark(rawValue: 8)
+        /// It was written by the same service.
+        static let sameService = Mark(rawValue: 8)
+        /// It was written at the same place, which is one replica of a service.
+        static let samePlace = Mark(rawValue: 16)
+        /// A second that goes on for longer is said again every so many lines, so that the time is always in sight.
+        fileprivate static let again = 8
+        /// How many lines above it its second was said.
+        fileprivate var ago: Int { rawValue >> 5 }
+        fileprivate static func said(_ ago: Int) -> Mark { Mark(rawValue: ago << 5) }
     }
 
     /// The part of a line that is a field's name or its value.
@@ -98,6 +105,24 @@ final class LogLayout {
 
     func place(_ line: Int) -> Int? { index[line] }
 
+    /// The first and the last line of the message that a line is part of.
+    func message(_ place: Int) -> ClosedRange<Int> {
+        var first = place, last = place
+        while first > 0, items[first].mark.contains(.goesOn) { first -= 1 }
+        while last + 1 < items.count, items[last + 1].mark.contains(.goesOn) { last += 1 }
+        return first...last
+    }
+    func message(of line: Int?) -> ClosedRange<Int>? { line.flatMap(place).map(message) }
+
+    /// What a message says, all of its lines.
+    func text(_ lines: ClosedRange<Int>) -> String { items[lines].map { $0.shape.text as String }.joined(separator: "\n") }
+
+    /// Where a message stands, without the day above it.
+    func span(_ lines: ClosedRange<Int>) -> ClosedRange<CGFloat> {
+        let first = items[lines.lowerBound]
+        return (first.y + (first.day == nil ? 0 : Self.dayHeight))...items[lines.upperBound].bottom
+    }
+
     func item(at y: CGFloat) -> Int? {
         guard !items.isEmpty else { return nil }
         var low = 0, high = items.count - 1
@@ -117,13 +142,13 @@ final class LogLayout {
     /// Above the message of a line that stacks: its time and its short words.
     func head(_ item: Item) -> CGFloat { hasHead(item.mark) ? row : 0 }
     private func hasHead(_ mark: Mark) -> Bool {
-        look.stacks && !look.columns.isEmpty && !mark.contains(.goesOn) && !(mark.contains(.sameTime) && mark.contains(.samePlace))
+        look.stacks && !look.columns.isEmpty && !mark.contains(.goesOn) && !(mark.contains(.sameTime) && mark.contains(look.columns.contains { $0.id == "replica" } ? .samePlace : .sameService))
     }
 
     /// Where the rows of a line's message begin.
     func rowsY(_ item: Item) -> CGFloat { item.y + (item.day == nil ? 0 : Self.dayHeight) + above(item.mark) + head(item) }
     private func above(_ mark: Mark) -> CGFloat {
-        guard look.stacks, !look.columns.isEmpty else { return 2 }
+        guard look.stacks, !look.columns.isEmpty else { return mark.contains(.goesOn) ? 0 : 2 }
         return hasHead(mark) ? 4 : 0
     }
 
@@ -145,8 +170,6 @@ final class LogLayout {
         let days = Days(calendar)
         let several = (lines.first.map { days.of($0.at) } != lines.last.map { days.of($0.at) }) || lines.first.map { !calendar.isDateInToday($0.at) } ?? false
         var y = Self.top
-        var last: LogView.Line?
-        var lastMark: Mark = []
         var lastDay: Int?
         var chunk = 0, chunkY = y, print = Hasher()
         func close(_ end: Int) {
@@ -155,22 +178,27 @@ final class LogLayout {
             chunk = end; chunkY = y; print = Hasher()
         }
         blocks.removeAll(keepingCapacity: true)
+        var next = lines.first.map { Self.mark($0, after: nil, []) } ?? []
         for (i, line) in lines.enumerated() {
-            let mark = Self.mark(line, after: last, lastMark)
+            let mark = next
+            next = i + 1 < lines.count ? Self.mark(lines[i + 1], after: line, mark) : []
             let shape = shapes[line.id] ?? form(line)
             let day = days.of(line.at)
             let heading = several && day != lastDay
             // The blocks are cut at the same lines however many stand before them.
             if heading || i - chunk >= 48 || (i - chunk >= 8 && UInt64(bitPattern: Int64(line.id)) &* 0x9E37_79B9_7F4A_7C15 >> 60 == 0) { close(i) }
             let stacks = look.stacks && !look.columns.isEmpty
-            let height = CGFloat(max(1, shape.rows.count)) * row + above(mark) + (hasHead(mark) ? row : 0) + (stacks ? 4 : 2) + (heading ? Self.dayHeight : 0)
+            // The lines of a message stand as close as one that is wrapped.
+            let below: CGFloat = next.contains(.goesOn) ? 0 : stacks ? 4 : 2
+            let height = CGFloat(max(1, shape.rows.count)) * row + above(mark) + (hasHead(mark) ? row : 0) + below + (heading ? Self.dayHeight : 0)
             index[line.id] = i
             items.append(Item(line: line, shape: shape, mark: mark, day: heading ? line.at : nil, y: y, height: height))
             print.combine(line.id)
             print.combine(mark.rawValue)
             print.combine(heading)
+            print.combine(below)
             y += height
-            (last, lastMark, lastDay) = (line, mark, day)
+            lastDay = day
         }
         close(lines.count)
         height = y
@@ -201,12 +229,16 @@ final class LogLayout {
     /// that go on from the first share its red.
     static func mark(_ line: LogView.Line, after last: LogView.Line?, _ lastMark: Mark) -> Mark {
         guard let last else { return line.fails ? .fails : [] }
-        let same = line.place != nil && line.place == last.place
-        let goesOn = same && line.continues && abs(line.at.timeIntervalSince(last.at)) < 1
+        let placed = line.place != nil && last.place != nil
+        let goesOn = line.goesOn(from: last)
         var mark: Mark = goesOn ? .goesOn : []
         if line.fails || (goesOn && lastMark.contains(.fails)) { mark.insert(.fails) }
-        if line.at.timeIntervalSince1970.rounded(.down) == last.at.timeIntervalSince1970.rounded(.down) { mark.insert(.sameTime) }
-        if same { mark.insert(.samePlace) }
+        if line.at.timeIntervalSince1970.rounded(.down) == last.at.timeIntervalSince1970.rounded(.down) {
+            let ago = lastMark.ago + 1
+            if ago < Mark.again || goesOn { mark.formUnion([.sameTime, .said(ago)]) }
+        }
+        if placed, line.cells["service"] == last.cells["service"] { mark.insert(.sameService) }
+        if placed, line.place == last.place { mark.insert(.samePlace) }
         return mark
     }
 
