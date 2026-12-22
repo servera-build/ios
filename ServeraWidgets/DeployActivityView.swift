@@ -26,7 +26,8 @@ struct DeployLine: View {
         .frame(minHeight: 42)
     }
 
-    /// "Building · 0:42" while it works, counting by itself; then how long it took.
+    /// "Building · 0:42" while it works, counting by itself; then "1 min 12 s", or "After 1 min 12 s" where
+    /// it failed.
     private var under: Text? {
         let phase = DeployPhase(state.phase)
         if phase.working {
@@ -39,7 +40,8 @@ struct DeployLine: View {
     private var took: String? {
         guard let started = attributes.started, DeployPhase(state.phase).live || DeployPhase(state.phase).failed else { return nil }
         let seconds = state.sinceDate.timeIntervalSince(started)
-        return seconds >= 1 ? Format.duration(seconds.rounded()) : nil
+        guard seconds >= 1 else { return nil }
+        return (DeployPhase(state.phase).failed ? "After " : "") + Format.duration(seconds.rounded())
     }
 }
 

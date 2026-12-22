@@ -114,7 +114,14 @@ struct StatusView: View {
             Lamp(tone: need.broken ? .danger : .warning, size: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1.5 }
             VStack(alignment: .leading, spacing: 1) {
                 Text(need.title).font(.system(size: 15, weight: .medium)).foregroundStyle(ink(.fg))
-                if why, let line = need.line { Text(line).font(.system(size: 13)).foregroundStyle(ink(.fgMuted)) }
+                if why, let line = need.line {
+                    // Half a name says nothing: where both do not fit, the reason stands alone.
+                    ViewThatFits(in: .horizontal) {
+                        Text(line)
+                        Text(need.reason ?? line)
+                    }
+                    .font(.system(size: 13)).foregroundStyle(ink(.fgMuted))
+                }
             }
             .lineLimit(1)
             Spacer(minLength: 0)
@@ -176,7 +183,8 @@ struct StatusView: View {
     }
 }
 
-/// The dot of a state. Where nothing has a colour, a broken thing is a full dot and the rest a ring.
+/// The dot of a state. Where nothing has a colour, all well is a check, a broken thing a full dot and
+/// the rest a ring.
 struct Lamp: View {
     let tone: Tone
     var size: CGFloat = 8
@@ -186,7 +194,9 @@ struct Lamp: View {
         Group {
             if mode == .fullColor {
                 Circle().fill(ink)
-            } else if tone == .danger || tone == .success {
+            } else if tone == .success {
+                DSIcon(.check, size: size * 1.6, stroke: 3).foregroundStyle(.primary)
+            } else if tone == .danger {
                 Circle().fill(.primary)
             } else {
                 Circle().strokeBorder(.primary, lineWidth: 2)
