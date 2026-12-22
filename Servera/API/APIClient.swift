@@ -108,12 +108,12 @@ struct APIClient: Sendable {
             request.httpBody = try JSONEncoder().encode(body)
         }
         let (data, response): (Data, URLResponse)
-        // The system waits a minute before it calls that a silence.
-        let late = Task { [server] in
+        // A question is answered at once; the system waits a minute before it calls that a silence.
+        let late = method == "GET" ? Task { [server] in
             try await Task.sleep(for: .seconds(10))
             Silence.heard(from: server)
-        }
-        defer { late.cancel() }
+        } : nil
+        defer { late?.cancel() }
         do {
             (data, response) = try await URLSession.shared.data(for: request)
         } catch let error as URLError where error.code != .cancelled {
