@@ -186,7 +186,7 @@ struct SettingsSaveTests {
                 Self.now.bodies.append(sent)
                 let refused = Self.now.refuses.map { sent.contains("\"\($0)\"") } == true
                 status = refused ? 422 : 200
-                body = Data((refused ? #"{"error": "invalid request body: json: unknown field \"base\""}"# : #"{"runtime": "bun", "files": []}"#).utf8)
+                body = Data((refused ? #"{"error": "invalid request body: json: unknown field \"base\""}"# : #"{"runtime": "bun", "runtimeVersion": "1.3", "files": []}"#).utf8)
             } else if request.httpMethod == "PUT" {
                 let from = request.value(forHTTPHeaderField: "X-Servera-Settings")
                 Self.now.sent.append(from)
