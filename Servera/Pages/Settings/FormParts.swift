@@ -46,6 +46,37 @@ struct HintField<Content: View>: View {
     }
 }
 
+/// A row's name in full, and at its end what goes with it; that goes under the name when both do not fit.
+struct NameLine<Value: View>: View {
+    let name: String
+    @ViewBuilder var value: Value
+
+    init(_ name: String, @ViewBuilder value: () -> Value) {
+        self.name = name
+        self.value = value()
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                title.lineLimit(1)
+                Spacer(minLength: 0)
+                end.lineLimit(1)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                title
+                end
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var title: some View { Text(name).type(.body, .medium).foregroundStyle(.fg) }
+    private var end: some View { value.type(.body).foregroundStyle(.fgMuted) }
+}
+
 /// What to do somewhere else, in order.
 struct NumberedSteps: View {
     let steps: [String]

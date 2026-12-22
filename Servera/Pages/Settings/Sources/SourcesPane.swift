@@ -182,19 +182,13 @@ private struct SourceRow: View {
         HStack(spacing: 16) {
             BrandLogo(source.logo)
             VStack(alignment: .leading, spacing: 2) {
-                if wide || action != nil { name } else {
-                    // One line, where both have room in it.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 16) { name.lineLimit(1); Spacer(minLength: 0); place.lineLimit(1) }
-                        VStack(alignment: .leading, spacing: 2) { name; place }
-                    }
-                }
+                NameLine(source.name) { if action == nil { Text(source.place) } }
                 if let trouble = source.trouble { Text(trouble.text).type(.caption).foregroundStyle(trouble.tone.ink) }
                 if !wide, let action { action.padding(.top, 4) }
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if wide { if let action { action } else { place.lineLimit(1).truncationMode(.middle) } }
+            if wide, let action { action }
             if hasMenu { RowMenu("More for \(source.name)") { menu } }
         }
         .padding(.leading, 20)
@@ -202,9 +196,6 @@ private struct SourceRow: View {
         .padding(.vertical, 10)
         .frame(minHeight: Size.row)
     }
-
-    private var name: some View { Text(source.name).type(.body, .medium).foregroundStyle(.fg) }
-    private var place: some View { Text(source.place).type(.body).foregroundStyle(.fgMuted) }
 
     /// The one thing it waits for.
     private var action: AnyView? {

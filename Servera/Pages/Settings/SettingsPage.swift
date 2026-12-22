@@ -57,7 +57,7 @@ extension SettingsPane {
         return allCases.filter { pane in
             guard pane.parent == nil else { return false }
             switch pane {
-            case .backups, .domains: return session.isAdmin
+            case .backups, .domains, .updates: return session.isAdmin
             case .sources: return session.isAdmin || (member && session.role != "viewer")
             case .people: return member
             case .thisMac:

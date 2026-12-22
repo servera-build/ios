@@ -97,19 +97,24 @@ private struct ChannelRow: View {
     @Environment(Toasts.self) private var toasts
     @State private var testing = false
     @State private var delivered = false
-    @Environment(\.isWide) private var wide
 
     var body: some View {
-        Row(channel.name, lead: BrandLogo(channel.kind).opacity(channel.enabled ? 1 : 0.5), note: channel.enabled ? problem : nil, tone: .danger,
-            value: delivered || (!wide && channel.enabled && problem != nil) ? nil : value) {
-            if delivered {
-                HStack(spacing: 6) {
-                    DrawnCheck(size: 14)
-                    Text("Delivered").type(.body)
+        HStack(spacing: 16) {
+            BrandLogo(channel.kind).opacity(channel.enabled ? 1 : 0.5)
+            VStack(alignment: .leading, spacing: 2) {
+                NameLine(channel.name) {
+                    if delivered {
+                        HStack(spacing: 6) {
+                            DrawnCheck(size: 14)
+                            Text("Delivered")
+                        }
+                        .foregroundStyle(.success)
+                        .transition(.opacity)
+                    } else if let value { Text(value).monospacedDigit() }
                 }
-                .foregroundStyle(.success)
-                .transition(.opacity)
+                if channel.enabled, let problem { Text(problem).type(.caption).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true) }
             }
+            .accessibilityElement(children: .combine)
             RowMenu("More for \(channel.name)") {
                 Button("Send a Test") { Task { await test() } }.disabled(!channel.enabled || testing)
                 Button("Edit…", action: edit)
@@ -118,6 +123,9 @@ private struct ChannelRow: View {
                 Button("Delete…", role: .destructive, action: delete)
             }
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .frame(minHeight: Size.row)
         .animation(.surface, value: delivered)
     }
 
