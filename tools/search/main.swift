@@ -9,6 +9,7 @@ struct Installation: Equatable, Sendable {
     let id = UUID()
     var server = URL(string: "https://example.com")!
     var dashboardURL: URL { server }
+    var ownDashboardURL: URL { server }
     struct Local: Equatable, Sendable { let publicURL: URL }
     var local: Local?
     var isDemo: Bool { false }
@@ -22,11 +23,12 @@ enum AppLinks {
 enum Session {
     struct Workspace { let id: UUID; let name: String; let role: String?; var logo: String? }
 }
-struct Destination { var address: String?; var projectID, environmentID, serviceID, deploymentID: UUID?; var tab: PanelTab? }
-enum PanelTab { case overview; var slug: String { "" } }
+struct Destination { var address: String?; var projectID, environmentID, serviceID, deploymentID: UUID?; var tab: ServicePlace? }
 struct SvcVolume { let id: UUID; let name: String; let mountPath: String; let nodeId: UUID?; let usedBytes: Int64?; let createdAt: Date }
 enum DSIconElement: Sendable { case path(String), circle(CGFloat, CGFloat, CGFloat), ellipse(CGFloat, CGFloat, CGFloat, CGFloat), rect(CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) }
 typealias Icons = DSIcons
+/// The app says "deploying" of an image that is pulled (DeploymentWords.swift).
+extension Deployment { var phase: String { status.rawValue } }
 
 // MARK: Checking
 
@@ -305,7 +307,7 @@ do {
     expect(inPeople("owner").contains("Delete Workspace…"))
     expect(!inPeople("admin").contains("Delete Workspace…"))
     expect(inPeople("member"), ["People", "Members"])
-    expect(SearchSettings.project[.general]!.filter { $0.fits(role: "viewer") }.map(\.name), [])
+    expect(SearchSettings.project.filter { $0.pane == .general && $0.group == nil }.flatMap(\.entries).filter { $0.fits(role: "viewer") }.map(\.name), [])
     expect(top("recovery codes", with(home) { $0.twoStep = true }), ["Recovery codes · You"])
     expect(!top("recovery codes", home, 9).contains("Recovery codes · You"))
 }
@@ -432,7 +434,7 @@ do {
 let repo = SearchSettings.Kind(kind: "app", source: "repo"), image = SearchSettings.Kind(kind: "app", source: "image"), code = SearchSettings.Kind(kind: "app", source: "code")
 let postgres = SearchSettings.Kind(kind: "database", template: "postgres", source: "image"), bucket = SearchSettings.Kind(kind: "bucket", template: "bucket")
 expect(Set(SearchSettings.installation.keys), Set(SettingsPane.allCases))
-expect(Set(SearchSettings.project.keys), Set(ProjectPane.allCases))
+expect(Set(SearchSettings.project.map(\.pane)), Set(ProjectPane.allCases))
 expect(Set(SearchSettings.places.keys), Set(ServicePlace.allCases))
 expect(section("dockerfile", repo), ["source"])
 expect(section("domain", repo), ["networking"])

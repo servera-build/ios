@@ -5,8 +5,8 @@ set -e
 cd "${0:A:h}/../.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-# The actions of a service, without what performs them.
-sed '/^extension CanvasService/,$d' Servera/Pages/Service/ServiceActions.swift | sed '/static func of(_ item/,/^    }$/d' > "$out/ServiceActions.swift"
+# The actions of a service, without what performs them and how their buttons look.
+sed '/^extension CanvasService/,$d' Servera/Pages/Service/ServiceActions.swift | sed -e '/static func of(_ item/,/^    }$/d' -e '/var button: PillStyle/,/^    }$/d' > "$out/ServiceActions.swift"
 { echo 'import Foundation'; for name in ProjEnvironment ProjAttention; do sed -n "/^struct $name/,/^}\$/p" Servera/Views/Project/ProjAPI.swift; done } > "$out/ProjAPI.swift"
 cp tools/search/main.swift "$out/main.swift"
 swiftc -O -swift-version 6 -o "$out/check" "$out/main.swift" "$out/ServiceActions.swift" "$out/ProjAPI.swift" \
