@@ -167,8 +167,11 @@ final class Route {
         go { $0.leaveProject(); $0.page = nil; $0.server = nil; $0.home = .settings; $0.pane = pane }
     }
 
-    func open(server id: UUID) {
-        go { $0.leaveProject(); $0.page = nil; $0.home = .servers; $0.server = id }
+    /// `asking`: whether Servera itself moves there.
+    func open(server id: UUID, asking: Bool = false) {
+        // Asked on its own page, there is no step to come back from.
+        if asking, place.distance == 0, place.page == nil, place.home == .servers, place.server == id { return settle { $0.section = Place.moveHome } }
+        go { $0.leaveProject(); $0.page = nil; $0.home = .servers; $0.server = id; $0.section = asking ? Place.moveHome : nil }
     }
 
     /// Goes where a link, a row or a notification leads. A question is asked over the place one is at,

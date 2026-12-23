@@ -16,7 +16,7 @@ struct ServersPage: View {
                     }
                 }
             } else if list.count == 1 {
-                ServerView(node: list[0], servers: servers, told: told).id(list[0].id)
+                ServerView(node: list[0], servers: servers, told: told, add: { adding = true }).id(list[0].id)
             } else {
                 Fleet(list: list.inOrder(told), told: told) { adding = true }
             }
@@ -80,6 +80,8 @@ private struct ServersGate<Content: View>: View {
                 }
             }
             .task { await servers.run() }
+            // With its home the way to Servera changes, and with that who can join it.
+            .onChange(of: servers.home?.reach) { was, _ in if was != nil { Task { await session.load() } } }
         }
     }
 }

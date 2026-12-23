@@ -148,7 +148,7 @@ struct Place: Hashable, Codable, Sendable {
     var volume: UUID?
     var servicePlace: ServicePlace = .overview
     /// A pane of the service's Settings, or a group on another of its pages or of the project's
-    /// Settings, that was asked for.
+    /// Settings, that was asked for; on a server's page the question whether Servera moves there (`moveHome`).
     var section: String?
     /// What is open in a database's Data: a table, a key, a collection, a list of its Health.
     var open: String?
@@ -189,7 +189,7 @@ extension Place {
             return place
         }
         if project != nil { place.leaveProject(); return place }
-        if server != nil { place.server = nil; return place }
+        if server != nil { place.server = nil; place.section = nil; return place }
         if let pane, let parent = pane.parent { place.pane = parent; return place }
         return nil
     }
@@ -243,6 +243,9 @@ extension Place {
 // MARK: - Addresses
 
 extension Place {
+    /// The part of a server's address that asks whether Servera moves there.
+    static let moveHome = "move-servera"
+
     /// The place an address of the dashboard names (web/src/app/router.tsx), today's or an earlier
     /// version's: from a pasted link, a row of what needs someone, a message.
     init?(address url: URL) {
@@ -282,6 +285,7 @@ extension Place {
         case "servers", "nodes":
             home = .servers
             server = parts.count > 1 ? UUID(uuidString: parts[1]) : nil
+            if server != nil, url.fragment() == Self.moveHome { section = Self.moveHome }
         case "agents":
             home = .settings
             pane = .agents

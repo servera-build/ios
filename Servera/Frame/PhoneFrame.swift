@@ -99,7 +99,9 @@ enum Step: Hashable {
 
     func leave(_ place: inout Place) {
         switch self {
-        case .server: place.server = nil
+        case .server:
+            place.server = nil
+            place.section = nil
         case .pane: place.pane = place.pane?.parent
         case .parentPane: place.pane = nil
         case .project: place.leaveProject()

@@ -309,6 +309,7 @@ struct Choice: View {
     var badge: String?
     let on: Bool
     let select: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
 
     init(_ title: String, text: String? = nil, badge: String? = nil, on: Bool, select: @escaping () -> Void) {
         self.title = title
@@ -321,9 +322,11 @@ struct Choice: View {
     var body: some View {
         Button(action: select) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                // The largest text leaves no room for both in a line.
+                let line = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+                line {
                     Text(title).type(.body, .semibold).foregroundStyle(.fg)
-                    Spacer(minLength: 0)
+                    if !size.isAccessibilitySize { Spacer(minLength: 0) }
                     if let badge { Text(badge).type(.caption).foregroundStyle(.fgMuted) }
                 }
                 if let text { Text(text).type(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) }

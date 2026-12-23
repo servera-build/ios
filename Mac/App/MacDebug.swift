@@ -32,6 +32,7 @@ import UserNotifications
 ///   now|background` at launch, `-macFeed <url>` in another appcast, `-macTellAgain YES` says it at every launch.
 /// - `-macClosed YES` shows the page of a Mac that is off or on its way.
 /// - `-macLeftover "why"`: Remove finds that something would stay at Cloudflare.
+/// - `-macSecond lastWay|unread`: this Mac is a server of the installation, and its Remove asks the second question. Nothing is removed.
 /// - `-macDeliveredNotifications YES` logs the notifications Notification Center holds for the app
 ///   (title and text, public), to check what the notification extension made of them.
 @MainActor
@@ -47,6 +48,7 @@ enum MacDebug {
 
     static func launched(model: AppModel) {
         if quiet { MacQuiet.start() }
+        if UserDefaults.standard.string(forKey: "macSecond") != nil { Task { await HostClient.shared.refresh() } }
         if let appearance = UserDefaults.standard.string(forKey: "macAppearance") {
             NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
         }

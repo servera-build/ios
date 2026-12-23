@@ -95,12 +95,9 @@ struct Pane<Content: View, Action: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if title != nil || Action.self != EmptyView.self {
-                HStack(spacing: 12) {
-                    if let title {
-                        Text(title).type(.subtitle, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
-                    }
-                    Spacer(minLength: 0)
-                    action
+                PaneHead {
+                    Text(title ?? "").type(.subtitle, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader).accessibilityHidden(title == nil)
+                    HStack(spacing: 12) { action }
                 }
                 .frame(minHeight: Size.smallButton)
                 .padding(.horizontal, 4)
@@ -117,6 +114,48 @@ struct Pane<Content: View, Action: View>: View {
                     .onPane()
                 }
             }
+        }
+    }
+}
+
+/// A group's title, and at the end of its line what can be done with it: under the title where the two do not
+/// fit beside each other, so that a long name on a button never breaks it.
+private struct PaneHead: Layout {
+    private static let gap: CGFloat = 12, under: CGFloat = 8
+
+    private func beside(_ title: LayoutSubview, _ action: LayoutSubview, _ room: CGFloat) -> Bool {
+        let end = action.sizeThatFits(.unspecified).width
+        return end == 0 || title.sizeThatFits(.unspecified).width + Self.gap + end <= room
+    }
+
+    /// How wide the title may be beside the action.
+    private func left(_ action: LayoutSubview, of room: CGFloat) -> CGFloat {
+        let end = action.sizeThatFits(.unspecified).width
+        return end == 0 ? room : max(0, room - end - Self.gap)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let title = subviews[0], action = subviews[1]
+        guard let room = proposal.width, room.isFinite else {
+            let (a, b) = (title.sizeThatFits(.unspecified), action.sizeThatFits(.unspecified))
+            return CGSize(width: a.width + (b.width > 0 ? Self.gap + b.width : 0), height: max(a.height, b.height))
+        }
+        if beside(title, action, room) {
+            return CGSize(width: room, height: max(title.sizeThatFits(.init(width: left(action, of: room), height: nil)).height, action.sizeThatFits(.unspecified).height))
+        }
+        let all = ProposedViewSize(width: room, height: nil)
+        return CGSize(width: room, height: title.sizeThatFits(all).height + Self.under + action.sizeThatFits(all).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let title = subviews[0], action = subviews[1]
+        if beside(title, action, bounds.width) {
+            title.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .init(width: left(action, of: bounds.width), height: nil))
+            action.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        } else {
+            let all = ProposedViewSize(width: bounds.width, height: nil)
+            title.place(at: bounds.origin, proposal: all)
+            action.place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: all)
         }
     }
 }
@@ -226,14 +265,18 @@ struct Row<Trail: View, Lead: View>: View {
             if Lead.self != EmptyView.self { lead }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
-                    Text(whole ? title.breaking : title).type(.body, .medium).foregroundStyle(.fg).lineLimit(isWhole ? nil : size.isAccessibilitySize ? 4 : note == nil && wide ? 1 : 2).truncationMode(.tail)
+                    Text(whole ? title.breaking(at: size) : title).type(.body, .medium).foregroundStyle(.fg).lineLimit(isWhole ? nil : size.isAccessibilitySize ? 4 : note == nil && wide ? 1 : 2).truncationMode(.tail)
+                        .unhyphenated(whole && !title.contains(" "))
                         .fixedSize(horizontal: false, vertical: isWhole)
                     if noteUnderBoth {
                         Spacer(minLength: 0).layoutPriority(-1)
                         worth
                     }
                 }
-                if let value, valueUnder { Text(value).type(size.isAccessibilitySize ? .body : .caption).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(3) }
+                if let value, valueUnder {
+                    Text(whole ? value.breaking(at: size) : value).type(size.isAccessibilitySize ? .body : .caption).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit()
+                        .lineLimit(whole ? nil : 3).fixedSize(horizontal: false, vertical: whole)
+                }
                 if let note {
                     Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -250,6 +293,8 @@ struct Row<Trail: View, Lead: View>: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
         .frame(minHeight: Size.row)
+        // As high as its words also where a dialog first offers it less.
+        .fixedSize(horizontal: false, vertical: isWhole)
         .accessibilityElement(children: .combine)
     }
 }

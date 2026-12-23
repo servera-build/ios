@@ -2,7 +2,8 @@ import Foundation
 
 /// One press sends one request. The same change asked for again while it is on its way, or within a
 /// double click, is the same press: it gets the same answer. What was refused is asked anew, and so is
-/// everything after another change was sent, since that may have made the answer an old one.
+/// everything after another change was sent, since that may have made the answer an old one. Nothing is kept
+/// for longer than that: what was sent may be a password, and what came back a token.
 final class OnePress: @unchecked Sendable {
     typealias Answer = (Data, HTTPURLResponse?)
 
@@ -20,6 +21,8 @@ final class OnePress: @unchecked Sendable {
     /// Guards everything below, and what a `Sent` holds.
     private let lock = NSLock()
     private var last: Sent?
+    /// Whether anything of a press is still held.
+    var holds: Bool { lock.withLock { last != nil } }
 
     func send(_ what: [Data], _ work: @escaping @Sendable () async throws -> Answer) async throws -> Answer {
         nonisolated(unsafe) let sent = join(what, work)
@@ -38,6 +41,11 @@ final class OnePress: @unchecked Sendable {
                 do {
                     let answer = try await work()
                     self.lock.withLock { sent.ended = true }
+                    let rest = Motion.doubleClick - Date.now.timeIntervalSince(sent.at)
+                    Task {
+                        if rest > 0 { try? await Task.sleep(for: .seconds(rest)) }
+                        self.forget(sent)
+                    }
                     return answer
                 } catch {
                     self.forget(sent)

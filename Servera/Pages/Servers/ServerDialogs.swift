@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What a server's menu, or a problem on its page, opens.
 enum ServerQuestion: String, Identifiable {
-    case details, move, remove
+    case details, move, home, remove
     var id: Self { self }
 }
 
@@ -13,6 +13,8 @@ struct ServerMenuItems: View {
     let several: Bool
     /// One of them can take its services now.
     let canMove: Bool
+    /// Servera itself can move to it.
+    let canBeHome: Bool
     /// There is a newer Servera for it.
     let behind: Bool
     let ask: (ServerQuestion) -> Void
@@ -35,6 +37,7 @@ struct ServerMenuItems: View {
                     Button(node.schedulable ? "Stop Taking New Services" : "Take New Services") { Task { await take(!node.schedulable) } }
                 }
                 if canMove { Button("Move Services…") { ask(.move) } }
+                if canBeHome { Button("Move Servera Here…") { ask(.home) } }
                 if !node.leads { Button("New Join Command…", action: command) }
             }
         } else if !node.leads {
@@ -105,8 +108,19 @@ struct ServerDetails: View {
 
 // MARK: - Move, remove
 
-/// Moves what can move by itself, then names what stays: services whose data moves with them, one by one.
+/// Everything on a server moves to another one, its data with it. Off one that is away only what keeps none, and so
+/// at an installation from before the data could go along.
 struct ServerMove: View {
+    let node: ServerNode
+    let servers: ServersModel
+
+    var body: some View {
+        if node.online, servers.movesHome != false { ServerEmpty(node: node, servers: servers) } else { ServerLeave(node: node, servers: servers) }
+    }
+}
+
+/// Moves what can move by itself, then names what stays: services whose data is on it.
+private struct ServerLeave: View {
     let node: ServerNode
     let servers: ServersModel
     @Environment(Route.self) private var route
@@ -164,7 +178,23 @@ struct ServerRemove: View {
     @Environment(\.dismiss) private var dismiss
     @State private var moving = false
 
+    /// What goes with it is known, and what leads to it was asked for.
+    private var known: Bool { node.joining || servers.contents[node.id] != nil && (node.leads || servers.namesAsked.contains(node.id)) }
+
     var body: some View {
+        Group {
+            #if os(macOS)
+            // It may be this Mac.
+            AsksAgain { remove in content(remove) }
+            #else
+            content { try await $0() }
+            #endif
+        }
+        .task { if !node.joining, !node.leads { await servers.loadNames(node.id) } }
+    }
+
+    @ViewBuilder
+    private func content(_ remove: @escaping @MainActor (@MainActor () async throws -> Void) async throws -> Void) -> some View {
         let contents = servers.contents[node.id]
         let services = contents?.services.count ?? node.services ?? 0, volumes = contents?.volumes.count ?? node.volumes ?? 0
         if moving {
@@ -173,10 +203,20 @@ struct ServerRemove: View {
             inUse(services, volumes)
         } else {
             QuestionFrame("Remove \(node.name)?", text: node.joining ? "Its join command stops working." : "It leaves this Servera\(here ? ", and what it ran is deleted from this Mac" : ""). \(contents?.lost ?? "To have it back, add it again.")",
-                          action: "Remove", ready: node.joining || contents != nil) {
-                try await servers.remove(node) {
-                    dismiss()
-                    removed()
+                          action: "Remove", ready: known) {
+                try await remove {
+                    try await servers.remove(node) {
+                        dismiss()
+                        removed()
+                    }
+                }
+            } content: {
+                // A name that leads to a server stops with it.
+                if !node.joining, !node.leads, servers.namesAsked.contains(node.id) {
+                    let names = servers.names[node.id]
+                    ForEach([names?.warning, NodeNames.doubt(names)].compactMap(\.self), id: \.self) {
+                        HostName($0).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }
@@ -238,15 +278,28 @@ struct ServerJoinFrame: View {
     /// It is shown over its own page: there is nothing to open.
     var here = false
     @Environment(Route.self) private var route
+    @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
+    /// The next question is asked once this one is gone.
+    @State private var goesOn = false
 
     var body: some View {
         let joined = servers.list?.contains { $0.id == join.id && $0.online } == true
+        // Joined to an installation on somebody's computer, it is there for Servera to move to.
+        let home = servers.lead
+        let moves = home != nil && DialsOut.fromComputer(door: session.door, lead: home) && join.node.public != false && servers.movesHome != false
         Group {
             if joined {
-                DialogFrame("\(join.node.name) Joined") {} footer: {
-                    Button("Close") { dismiss() }.dialogButton(leaves: true)
-                    if !here {
+                DialogFrame("\(join.node.name) Joined",
+                            text: home.flatMap { moves ? "Servera itself still runs on \($0.name). Move it here, then your projects, and \($0.name) can be switched off." : nil }) {} footer: {
+                    Button(moves ? "Not Now" : "Close") { dismiss() }.dialogButton(leaves: true)
+                    if moves {
+                        Button("Move Servera Here…") {
+                            goesOn = true
+                            dismiss()
+                        }
+                        .dialogDone()
+                    } else if !here {
                         Button("Open") {
                             dismiss()
                             route.open(server: join.id)
@@ -274,6 +327,8 @@ struct ServerJoinFrame: View {
             }
         }
         .sensoryFeedback(.success, trigger: joined) { $1 }
+        .onDisappear { if goesOn { route.open(server: join.id, asking: true) } }
+        .task { await session.load() }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
@@ -286,12 +341,18 @@ struct ServerJoinFrame: View {
 /// One command to copy, and what it needs; whoever shows it sees the machine arrive.
 struct ServerCommand: View {
     let join: ServerJoin
+    @Environment(Session.self) private var session
+
+    private var needs: String {
+        if join.node.public == false { return "Its router needs nothing opened. What runs on it runs while it is on." }
+        return DialsOut.from(door: session.door) ? "Its firewall has to let in UDP 51820, and TCP 80 and 443."
+            : "UDP 51820 has to be open to your other servers, and TCP 80 and 443 to the internet."
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             CodeBlock(join.joinCommand, title: "As root, on Ubuntu 24.04 or 26.04")
-            Text((join.node.public == false ? "Its router needs nothing opened. What runs on it runs while it is on."
-                    : "UDP 51820 has to be open to your other servers, and TCP 80 and 443 to the internet.") + " The command is shown only now.")
+            Text("\(needs) The command is shown only now.")
                 .type(.caption).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -300,7 +361,9 @@ struct ServerCommand: View {
 // MARK: - Add
 
 /// Add Server: what it is and its name, then one command to run on it. The dialog sees it arrive and
-/// says so. A Mac needs no command: the one this runs on is taken here, another from its own app.
+/// says so. A Mac needs no command: the one this runs on is taken here, another from its own app. An
+/// installation without an address of its own asks for the server's: it connects to that. On somebody's computer
+/// nothing else can join it.
 struct AddServerDialog: View {
     let servers: ServersModel
     @Environment(Session.self) private var session
@@ -308,7 +371,9 @@ struct AddServerDialog: View {
     @Environment(\.dismiss) private var dismiss
     @State private var kind = Kind.server
     @State private var name = ""
+    @State private var address = ""
     @State private var wrong: String?
+    @State private var wrongAddress: String?
     @State private var join: ServerJoin?
 
     private enum Kind: CaseIterable, Identifiable {
@@ -338,9 +403,14 @@ struct AddServerDialog: View {
         }
     }
 
-    /// Installations nothing can join: the server refuses it as well (ADR 0086, 0099).
+    /// It has to know where the server is.
+    private var byAddress: Bool { DialsOut.from(door: session.door) && kind == .server }
+    private var onlyServer: Bool { DialsOut.fromComputer(door: session.door, lead: servers.lead) }
+
+    /// Nothing could join one of these before Servera could move (ADR 0115), and such a server refuses it still.
     private var alone: String? {
-        if session.door == "cloudflare" || servers.list?.contains(where: { $0.tunnel == true }) == true {
+        guard servers.movesHome == false else { return nil }
+        if session.door == "cloudflare" {
             return "This Servera is reached through a Cloudflare Tunnel, and runs on one server for now."
         }
         return session.isPrivate ? "This Servera is private, on this computer only. Other servers cannot join it." : nil
@@ -358,20 +428,36 @@ struct AddServerDialog: View {
         }
         .task {
             name = ServerNode.nextName((servers.list ?? []).map(\.name))
+            // It may be reached another way by now.
+            await session.load()
+            if DialsOut.from(door: session.door), servers.movesHome == nil { await servers.loadHome() }
         }
     }
 
     private var form: some View {
         DialogFrame("Add Server") {
             VStack(alignment: .leading, spacing: 20) {
-                let layout = wide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
-                layout {
-                    ForEach(Kind.allCases) { k in
-                        Choice(k.title, text: k.text, on: kind == k) { withAnimation(.surface) { kind = k } }
+                if !onlyServer {
+                    let layout = wide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
+                    layout {
+                        ForEach(Kind.allCases) { k in
+                            Choice(k.title, text: k.text, on: kind == k) {
+                                (wrong, wrongAddress) = (nil, nil)
+                                withAnimation(.surface) { kind = k }
+                            }
+                        }
+                    }
+                }
+                if byAddress {
+                    FormField("Public IPv4 address", error: wrongAddress, wants: DialsOut.isAddress(address.trimmed) ? nil : "Enter its address, such as 203.0.113.10") {
+                        Field("Public IPv4 address", text: $address, prompt: "203.0.113.10", wrong: wrongAddress != nil, focusesFirst: onlyServer).asIdentifier()
+                            #if os(iOS)
+                            .keyboardType(.numbersAndPunctuation)
+                            #endif
                     }
                 }
                 if kind != .mac {
-                    FormField("Name", error: wrong, wants: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter a name" : nil) {
+                    FormField("Name", error: wrong, wants: name.trimmed.isEmpty ? "Enter a name" : nil) {
                         Field("Name", text: $name, wrong: wrong != nil).asIdentifier()
                     }
                 } else {
@@ -384,7 +470,9 @@ struct AddServerDialog: View {
                     #endif
                 }
             }
-            .onChange(of: name) { wrong = nil }
+            .onChange(of: onlyServer) { if onlyServer { kind = .server } }
+            .onChange(of: name) { (wrong, wrongAddress) = (nil, nil) }
+            .onChange(of: address) { (wrong, wrongAddress) = (nil, nil) }
         } footer: {
             if kind != .mac {
                 Button("Cancel") { dismiss() }.dialogButton(leaves: true)
@@ -403,10 +491,11 @@ struct AddServerDialog: View {
 
     private func add() async throws {
         do {
-            let added = try await servers.add(name.trimmingCharacters(in: .whitespaces), behindRouter: kind == .computer)
+            let added = byAddress ? try await servers.add(name.trimmed, address: address.trimmed) : try await servers.add(name.trimmed, behindRouter: kind == .computer)
             withAnimation(.panel) { join = added }
         } catch let error as APIError {
-            wrong = error.status == 409 ? "Another server has this name" : error.said
+            // A conflict is a name that is taken; what is wrong with the address is said as such (422).
+            if error.status == 409 { wrong = "Another server has this name" } else if byAddress { wrongAddress = error.said } else { wrong = error.said }
         }
     }
 }

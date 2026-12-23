@@ -1,17 +1,6 @@
 import Foundation
 
-/// Where Servera runs, as it says itself (GET /system/home, ADR 0115).
-struct SystemHome: Decodable, Sendable {
-    let nodeId: UUID
-    let name: String
-    /// When it came there from another server.
-    var movedAt: Date?
-    /// The dashboard's address, and whether it leads to the new home by now.
-    var url: String?
-    var reachable: Bool?
-}
-
-/// What an installation answered when it was asked for that.
+/// What an installation answered when it was asked where it runs (`SystemHome`).
 enum HomeWord: Sendable {
     case said(SystemHome)
     /// It is of before, or this person does not administer it.

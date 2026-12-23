@@ -347,12 +347,13 @@ private struct ServerSteps: View {
     }
 }
 
-private struct StepRow: View {
+/// One step of something Servera does to itself: an upgrade, or its move to another server.
+struct StepRow: View {
     let title: String
     let state: UpgradeStage
     var value: String?
     var why: String?
-    var tone = Tone.danger
+    var tone: Tone? = .danger
 
     var body: some View {
         Row(title, lead: mark, note: why, tone: tone, value: value).opacity(state == .later ? 0.6 : 1).accessibilityValue(state.rawValue)

@@ -333,6 +333,8 @@ struct ServerContents: Decodable, Sendable, Equatable {
     let deleted: [String]?
     /// Backups that have no copy elsewhere.
     let onlyBackups: Int?
+    /// Everything on it is being moved to another server, or was.
+    var emptying: ServerEmptying?
 
     /// What goes for good when a server that nothing uses any more is removed.
     var lost: String? {

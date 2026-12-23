@@ -37,8 +37,8 @@ struct ThisMac: View {
             if let now = status?.size { MacShareForm(now: now, runs: status?.phase == .running) }
         }
         .onChange(of: status?.sizeProblem) { _, why in if let why { toasts.fail(HostError(message: why)) } }
-        .confirm("Stop Serving From This Mac?", isPresented: $removing, text: "Its VM and everything in it is deleted, and it leaves this Servera.", action: "Remove") {
-            try await host.leave(ServersModel.of(model.installation))
+        .dialog(isPresented: $removing, size: .small) {
+            StopServingDialog(text: "Its VM and everything in it is deleted, and it leaves this Servera.") { try await host.leave(ServersModel.of(model.installation)) }
         }
         .task {
             while !Task.isCancelled {
@@ -152,8 +152,8 @@ struct ThisMacForm: View {
                 form
             }
         }
-        .confirm("Stop Serving From This Mac?", isPresented: $removing, text: "Its VM and everything in it is deleted.", action: "Remove") {
-            try await host.leave(nil)
+        .dialog(isPresented: $removing, size: .small) {
+            StopServingDialog(text: "Its VM and everything in it is deleted.") { try await host.leave(nil) }
         }
         .task {
             await host.refresh()
@@ -294,12 +294,13 @@ extension HostStatus {
 
 extension HostClient {
     /// The server leaves the installation first: one that still runs services or holds volumes cannot,
-    /// and then its VM stays too.
+    /// and then its VM stays too. Before anything goes, this app must not need the VM any more (`LastWay`).
     func leave(_ servers: ServersModel?) async throws {
+        try await MacHome.shared.letGo()
         if let servers, let id = status?.nodeID {
             do { try await servers.client.delete("/nodes/\(id.uuidString)") } catch let error as APIError where error.status == 404 {}
         }
-        if let error = await remove() { throw APIError(status: 0, message: error) }
+        if let error = await remove() { throw MacHome.shared.refused(error) }
         // The helper stops and deletes the VM by itself; unregistered before it is done, it would be
         // stopped with the VM still running.
         for _ in 0..<300 {
@@ -310,7 +311,7 @@ extension HostClient {
         if status?.phase == HostStatus.Phase.none {
             await unregister()
         } else if status?.phase == .failed {
-            throw APIError(status: 0, message: status?.detail)
+            throw MacHome.shared.refused(status?.detail ?? "Servera Host did not answer")
         }
         await servers?.load()
     }

@@ -86,7 +86,7 @@ stand side by side (the dashboard's 720 and 1,120 less their margins), the whole
 | `Page(.column)` | A page's room, its margins and its scrolling |
 | `Groups` and `Pane` | One grey ground with rows, and a heading only where two need telling apart |
 | `Row` | One line: a title, and at its end a value, a control or a menu. `whole`: read to its end, as what is wrong is; on a phone its button stands under the words |
-| `HostName` | An address: never cut, it goes on in the next line between its parts |
+| `HostName` | An address, also within a sentence: never cut, it goes on in the next line between its parts |
 | `WorkButton` | A button whose press takes a while: it takes one press at a time, and keeps its width while a spinner stands where its words were |
 | `ActionRow`, `EmptyRow` | The line that adds something; the line that says there is nothing |
 | `SettingsFrame` | A list of words and the chosen pane beside it; on a phone a list that leads to it |
@@ -181,7 +181,8 @@ its name is blue where changes wait; then only the names are left, and at last o
 A double click is one press: what comes under the pointer (the page a card grew into, the next change
 in Review, a card under the pill that just left) does not take its second half (`Motion.doubleClick`).
 One press also sends one request: the client takes the same change asked for again, while it is on its way
-or within a double click, as the same press (`OnePress`), so no button has to see to that itself.
+or within a double click, as the same press (`OnePress`), so no button has to see to that itself. What was sent is forgotten
+after that time: it may hold a password.
 
 A deploy is an amber light that travels round its card, drawn by Core Animation (`DeployRing`). When it
 is live the ring closes once in green and a check is drawn; when it fails the card says why, in red.
@@ -243,6 +244,34 @@ missing, and until it is known a copy's page offers nothing. The server does the
 when the app is opened again, and says once how it ended while it is watched. What it says of who may do
 what, and why something cannot be done, is the server's answer. An installation from before it looked
 shows none of it.
+
+## Moving Servera
+
+Servera itself moves to another server from that server's page (ADR 0115 in the main repository), and a server
+is emptied from its own. The words and the steps are the dashboard's (`web/src/features/nodes`): `HomeSteps.swift`
+decides them without a view, as `home.ts` does, `HomeMove.swift` and `Emptying.swift` show them.
+
+- **Move Servera Here…** checks first. What stands in the way is a list with **Check Again**, or **Delete Old
+  Copy** where that is all; otherwise the same dialog asks for the password, and says where an installation
+  nobody could reach opens to everyone. The address of a server opens it with
+  `#move-servera`, which is how the dialog a server joined with leads to it.
+- **Three steps stand on both servers' pages.** In the middle one nobody answers, or a 503 that says so. That is
+  part of it: the last known steps stay, `GET /system/home` is asked every two seconds, and only the bar says
+  "Cannot check". An iPhone that has no network itself is not Servera being away.
+- **Afterwards** the old home lists the names that still lead to it and Servera's copy, and the new one says
+  while visitors still come in through the old one. An emptied server lists its names too, and offers **Remove**
+  once none is left, all could be looked up and visitors do not come in through it (`ServerNode.canGo`). Remove
+  itself says which names would stop working, and which could not be checked.
+- **How the installation is reached changes with its home**: `GET /me` is asked again then (`SystemHome.reach`),
+  and as a dialog opens that depends on it.
+- **Move Services…** moves everything with its data to one server and says what stayed and why. A server that is
+  offline can only have services without data deployed elsewhere.
+- **Add Server** asks an installation without an address of its own for the server's, since it dials out. While
+  it runs on somebody's computer that is all it asks: nothing behind a router could find it (`DialsOut`). A name
+  that is taken is a 409 and stands under the name; what is wrong with the address is a 422 and stands under that.
+
+An installation from before answers 404 to `GET /system/home`: none of this shows, Move Services deploys what
+keeps no data elsewhere, and a private installation takes no servers, as before. No version number is read for it.
 
 ## A question of an agent
 
@@ -310,6 +339,7 @@ A development build opens any page without a person:
 | `-demo YES` | Opens the demo ([demo.md](demo.md)) |
 | `-server http://127.0.0.1:8080 -token srv_…` | Opens that installation for this launch, without pairing |
 | `-at "/projects/storefront?service=api&tab=logs"` | Opens a place by the dashboard's address; names work too |
+| `-at "/servers/<id>#move-servera"` | A server's page with the question whether Servera moves there |
 | `-show search`, `add`, `state`, `shortcuts`, `deleted`, `connect`, `new-workspace` or `sign-out` | Opens that |
 | `-cookie "needs=many"` | Sent with every request, for a server of made-up data |
 | `-folder '{"shop":{"index.html":"<h1>Hello</h1>"}}'` | Puts that folder online, as if it had been dropped where `-at` stands |
@@ -319,5 +349,6 @@ A development build opens any page without a person:
 | `-pairLink "servera://pair?…"` | iPhone: asks whether to connect to that installation; the Mac takes it as `-openLink` |
 | `-macSetup "download,60"` | Mac: holds the first run in a state (`MacFirstRun.swift` lists them); `play` goes through all |
 | `-macSetupDrop static` or `node` | Mac: drops a small folder on the first run's `drop` |
+| `-macSecond lastWay` or `unread` | Mac: this Mac is a server of the installation, and its Remove asks the second question; nothing is removed |
 | `-macQuiet YES` | Mac: no Dock icon, and the window stays behind everything, for pictures |
 | `-macDrive "wait:1;click:350,190;key:esc"` | Mac: presses and types by itself |

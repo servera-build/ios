@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 @testable import Servera
 
@@ -16,5 +17,12 @@ struct HostNameTests {
         #expect(parts("*.acme.example") == ["*", ".acme", ".example"])
         #expect(parts("The last one failed. Try again.") == ["The last one failed. Try again."])
         #expect(parts("") == [""])
+    }
+
+    @Test func inASentenceOnlyALongNameBreaks() {
+        #expect("fra-1 runs version v0.1.0-rc.43".breaking(at: .large) == "fra-1 runs version v0.1.0-rc.43")
+        #expect("Get acme.servera.example.com first".breaking(at: .large) == "Get \("acme.servera.example.com".breaking) first")
+        #expect("runs v0.1.0-rc.43".breaking(at: .accessibility1) == "runs v0.1.0-rc.43".breaking)
+        #expect("db.example.com".breaking(at: .large) == "db.example.com".breaking)
     }
 }

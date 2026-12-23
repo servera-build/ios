@@ -64,6 +64,11 @@ for key, a in answers.items():
                 n["capacity"] = cap
                 fixed.append(n)
             body = json.dumps(fixed, separators=(",", ":"))
+        if key == "GET /api/v1/system/home?":
+            # Where Servera runs, by the demo's name for it, and nothing of a move that was tried.
+            d = json.loads(body)
+            body = json.dumps({"nodeId": d["nodeId"], "name": names.get(d["name"], d["name"]), "copies": [], "former": [], "reachable": True,
+                               "url": "https://demo.servera.build"}, separators=(",", ":"))
         if "/standby?" in key or key.startswith("GET /api/v1/system/upgrade?") or key == "GET /api/v1/settings/notifications?":
             d = json.loads(body)
             def prune(x):
@@ -102,6 +107,9 @@ for key, a in answers.items():
                     body = body.replace(f'"{field}{sep}{old}"', f'"{field}{sep}{new}"')
         a = dict(a, body=body)
     out[key] = a
+# Asked only where a server is about to be removed, which the walk does not do: no name leads to one.
+for n in keep:
+    out.setdefault(f"GET /api/v1/nodes/{n['id'].upper()}/names?", {"status": 200, "contentType": "application/json", "body": '{"names":[],"unread":[]}'})
 for k in list(out):
     if "srv_" in json.dumps(out[k]) and "prefix" not in json.dumps(out[k]):
         print("token-like text in", k)

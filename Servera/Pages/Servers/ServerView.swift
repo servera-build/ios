@@ -8,6 +8,9 @@ struct ServerView: View {
     let told: ServersTold
     /// It was opened from the list, so on a phone the bar has its name.
     var pushed = false
+    /// Asks for another server, where this is the only one. The page asks, not this view: with two
+    /// servers it is a list, and the command to join with must stay.
+    var add: (() -> Void)?
     @Environment(Route.self) private var route
     @Environment(Toasts.self) private var toasts
     @Environment(\.isWide) private var wide
@@ -17,13 +20,17 @@ struct ServerView: View {
     @State private var by: ServerMeasure?
     @State private var asking: ServerQuestion?
     @State private var commanding = false
-    @State private var adding = false
     @State private var freeing = false
     /// What it just freed, said for a moment.
     @State private var freed: Double?
+    /// The move of Servera itself that was seen under way here.
+    @State private var saw: String?
 
     private var others: [ServerNode] { (servers.list ?? []).filter { $0.id != node.id } }
     private var canMove: Bool { others.contains(where: \.takesWork) }
+
+    /// The names that lead to it are looked up one by one, so they are asked for only where they are shown.
+    private var showsNames: Bool { servers.home?.wasOn(node.id) == true || node.emptied(servers.contents[node.id]) != nil }
 
     var body: some View {
         let now = node.standing(told)
@@ -40,13 +47,25 @@ struct ServerView: View {
             answer(question)
         }
         .dialog(isPresented: $commanding, size: .large) { ServerNewCommand(node: node, servers: servers) }
-        .dialog(isPresented: $adding, size: .large) { AddServerDialog(servers: servers) }
         .task(id: node.joining) {
             guard !node.joining else { return }
             while !Task.isCancelled {
                 await servers.loadContents(node.id)
-                try? await Task.sleep(for: .seconds(10))
+                try? await Task.sleep(for: .seconds(servers.contents[node.id]?.emptying?.runs == true ? 4 : 10))
             }
+        }
+        .task(id: showsNames) {
+            while showsNames, !Task.isCancelled {
+                await servers.loadNames(node.id)
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+        .onChange(of: servers.home?.move, initial: true) { _, move in if let move, move.runs { saw = move.attempt } }
+        // Part of the address, so that the dialog a server joins with can lead to it.
+        .onChange(of: route.place.section, initial: true) { _, section in
+            guard section == Place.moveHome, route.place.server == node.id else { return }
+            route.settle { $0.section = nil }
+            if !node.joining { asking = .home }
         }
     }
 
@@ -60,13 +79,21 @@ struct ServerView: View {
         // itself was restarted since and only its volumes are known.
         let onlyData = away && contents.map { $0.services.isEmpty && !$0.volumes.isEmpty } == true
         let offer: (() -> Void)? = ofDisk || !node.online ? nil : { free() }
-        ServerWrong(node: node, now: now, contents: contents, found: wrong, named: wide || !pushed, canMove: canMove, freeing: freeing,
+        let emptied = node.emptied(contents)
+        if let home = servers.home {
+            HomeMoveRows(node: node, home: home, servers: servers, saw: saw) { asking = .home }
+        }
+        if let emptying = contents?.emptying { EmptyingRows(node: node, emptying: emptying, volumes: contents?.volumes ?? [], servers: servers) }
+        if let emptied { EmptiedRow(node: node, emptying: emptied, names: servers.names[node.id], home: servers.home) { asking = .remove } }
+        ServerWrong(node: node, now: now, contents: contents, found: wrong, named: wide || !pushed, canMove: canMove,
+                    leaving: emptied != nil || contents?.emptying?.runs == true, freeing: freeing,
                     free: { free() }, move: { asking = .move }, take: { try await servers.take(node, new: true) })
         if !away {
             ServerMeters(node: node, client: servers.client, answers: now.answers, found: wrong, chosen: Binding(get: { chosen }, set: { choose($0) }))
         }
         ServerTakers(node: node, contents: contents, failure: servers.contentsFailure[node.id], away: away, measure: by ?? (ofDisk || onlyData ? .disk : .memory),
                      freeing: freeing, freed: freed, free: offer) { await servers.loadContents(node.id) }
+        if let home = servers.home { FormerHome(node: node, home: home, servers: servers, emptied: emptied != nil) }
     }
 
     @ViewBuilder
@@ -74,6 +101,7 @@ struct ServerView: View {
         switch question {
         case .details: ServerDetails(node: node)
         case .move: ServerMove(node: node, servers: servers)
+        case .home: MoveHomeQuestion(node: node, servers: servers)
         case .remove: ServerRemove(node: node, servers: servers, canMove: canMove) { route.home(.servers) }
         }
     }
@@ -122,8 +150,8 @@ struct ServerView: View {
                 }
                 Spacer(minLength: 0)
             }
-            Menu { ServerMenuItems(node: node, several: !others.isEmpty, canMove: canMove, behind: servers.behind(node), ask: { asking = $0 }, command: { commanding = true },
-                                   add: others.isEmpty ? { adding = true } : nil, free: free) { new in
+            Menu { ServerMenuItems(node: node, several: !others.isEmpty, canMove: canMove, canBeHome: node.canBeHome(servers.home), behind: servers.behind(node), ask: { asking = $0 }, command: { commanding = true },
+                                   add: others.isEmpty ? add : nil, free: free) { new in
                 do { try await servers.take(node, new: new) } catch { toasts.fail(error) }
             } } label: {
                 Icon(.ellipsis).foregroundStyle(.fg).frame(width: Size.button, height: Size.button)
@@ -206,6 +234,8 @@ private struct ServerWrong: View {
     let named: Bool
     /// There is a server that can take its services.
     let canMove: Bool
+    /// It is being emptied, or was: that it takes no new services goes without saying.
+    let leaving: Bool
     let freeing: Bool
     let free: () -> Void
     let move: () -> Void
@@ -214,7 +244,7 @@ private struct ServerWrong: View {
 
     var body: some View {
         let away = !node.online && !now.busy
-        let paused = node.online && !node.schedulable
+        let paused = node.online && !node.schedulable && !leaving
         let meanwhile = node.meanwhile(contents, canMove: canMove)
         // What can move leaves a server with a public address by itself.
         let waits = canMove && node.behindRouter && contents?.services.isEmpty == false

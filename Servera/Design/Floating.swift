@@ -325,7 +325,7 @@ private struct Confirm: View {
 }
 
 /// A question as a dialog's content, for one that turns into another. `perform` closes it.
-struct QuestionFrame: View {
+struct QuestionFrame<Content: View>: View {
     let title: String
     var warning = false
     var text: String?
@@ -338,13 +338,15 @@ struct QuestionFrame: View {
     /// What it does is known; until then it cannot be done.
     var ready = true
     let perform: () async throws -> Void
+    /// What else has to be read or filled in first.
+    let content: Content
     @State private var typed = ""
     /// Why it could not be done, said where it was asked.
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
 
     init(_ title: String, warning: Bool = false, text: String? = nil, details: String? = nil, action: String, danger: Bool = true, typing: String? = nil,
-         ready: Bool = true, perform: @escaping () async throws -> Void) {
+         ready: Bool = true, perform: @escaping () async throws -> Void, @ViewBuilder content: () -> Content) {
         self.title = title
         self.warning = warning
         self.text = text
@@ -354,6 +356,7 @@ struct QuestionFrame: View {
         self.typing = typing
         self.ready = ready
         self.perform = perform
+        self.content = content()
     }
 
     var body: some View {
@@ -362,9 +365,12 @@ struct QuestionFrame: View {
             if let typing {
                 FormField("Type \(typing) to confirm", wants: typed == typing ? nil : typed.isEmpty ? "Type the name" : "That is another name") { Field("Name", text: $typed, mono: true, focusesFirst: true) }.padding(.top, details == nil ? 0 : 16)
             }
-            if let failure {
-                Text(failure).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                    .padding(.top, details == nil && typing == nil ? 0 : 16)
+            Group(subviews: content) { parts in
+                if !parts.isEmpty { VStack(alignment: .leading, spacing: 16) { parts }.padding(.top, details == nil && typing == nil ? 0 : 16) }
+                if let failure {
+                    Text(failure).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .padding(.top, details == nil && typing == nil && parts.isEmpty ? 0 : 16)
+                }
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
@@ -374,6 +380,13 @@ struct QuestionFrame: View {
                 // Return answers, except where something would be gone.
                 .keyboardShortcut(danger ? nil : .defaultAction)
         }
+    }
+}
+
+extension QuestionFrame where Content == EmptyView {
+    init(_ title: String, warning: Bool = false, text: String? = nil, details: String? = nil, action: String, danger: Bool = true, typing: String? = nil,
+         ready: Bool = true, perform: @escaping () async throws -> Void) {
+        self.init(title, warning: warning, text: text, details: details, action: action, danger: danger, typing: typing, ready: ready, perform: perform) { EmptyView() }
     }
 }
 

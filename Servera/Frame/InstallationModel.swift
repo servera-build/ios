@@ -143,7 +143,7 @@ final class InstallationModel {
     }
 
     /// A question that waits this long has no answer; the system itself waits a minute.
-    private static func patiently<T: Sendable>(_ seconds: Double, _ ask: @escaping @Sendable () async throws -> T) async throws -> T {
+    static func patiently<T: Sendable>(_ seconds: Double, _ ask: @escaping @Sendable () async throws -> T) async throws -> T {
         try await withThrowingTaskGroup(of: T.self) { group in
             group.addTask(operation: ask)
             group.addTask { try await Task.sleep(for: .seconds(seconds)); throw URLError(.timedOut) }

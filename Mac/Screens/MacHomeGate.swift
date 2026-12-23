@@ -143,6 +143,82 @@ extension View {
     }
 }
 
+/// The second question before this Mac's VM goes, asked in the place of the first: what is in it, or what it is
+/// for, could not be told (`UnreadVM`, `LastWay`).
+private struct RemoveAnywayQuestion: View {
+    enum Why { case unread, lastWay }
+    let why: Why
+    let remove: () async throws -> Void
+
+    var body: some View {
+        switch why {
+        case .unread:
+            QuestionFrame("This Mac Does Not Answer", warning: true,
+                          text: "Servera was moving to another server when it last did. Projects and data may be on this Mac and nowhere else. Remove it now, and they are deleted. The recovery keys stay in your keychain.",
+                          action: "Remove Anyway", typing: "This Mac", perform: remove)
+        case .lastWay:
+            QuestionFrame("Servera Does Not Answer", warning: true,
+                          text: "It moved to another server, and this Mac may be this app’s only way there. Remove it now, and what is on this Mac is deleted and the app forgets this Servera. The recovery keys stay in your keychain.",
+                          action: "Remove Anyway", typing: "This Mac", perform: remove)
+        }
+    }
+}
+
+/// Asks before this Mac stops being a server of an installation elsewhere. `leave` removes it.
+struct StopServingDialog: View {
+    let text: String
+    let leave: @MainActor () async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        AsksAgain { remove in
+            QuestionFrame("Stop Serving From This Mac?", text: text, action: "Remove") {
+                try await remove(leave)
+                dismiss()
+            }
+        }
+    }
+}
+
+/// A question that may take this Mac away as a server. It removes by what it is given, and what that finds out
+/// (`UnreadVM`, `LastWay`) is asked in its place.
+struct AsksAgain<Question: View>: View {
+    typealias Remove = @MainActor (@MainActor () async throws -> Void) async throws -> Void
+    @ViewBuilder let question: (@escaping Remove) -> Question
+    @State private var again: RemoveAnywayQuestion.Why?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if let again {
+            RemoveAnywayQuestion(why: again) {
+                try await remove { try await MacHome.shared.removeAnyway() }
+                dismiss()
+            }
+        } else {
+            question(remove)
+        }
+    }
+
+    private func remove(_ work: @MainActor () async throws -> Void) async throws {
+        do {
+            #if DEBUG
+            // `-macSecond lastWay` or `unread`: the second question, whatever this Mac is, and nothing is removed.
+            if let second = UserDefaults.standard.string(forKey: "macSecond") {
+                guard again == nil else { return }
+                throw second == "unread" ? UnreadVM() : LastWay() as any Error
+            }
+            #endif
+            try await work()
+        } catch is LastWay {
+            withAnimation(.panel) { again = .lastWay }
+            throw CancellationError() // nothing was removed yet
+        } catch is UnreadVM {
+            withAnimation(.panel) { again = .unread }
+            throw CancellationError()
+        }
+    }
+}
+
 private struct RemoveThisMacDialog: View {
     let lost: String?
     @State private var home = MacHome.shared
@@ -164,17 +240,9 @@ private struct RemoveThisMacDialog: View {
 
     @ViewBuilder private var question: some View {
         if home.unread {
-            QuestionFrame("This Mac Does Not Answer", warning: true,
-                          text: "Servera was moving to another server when it last did. Projects and data may be on this Mac and nowhere else. Remove it now, and they are deleted. The recovery keys stay in your keychain.",
-                          action: "Remove Anyway", typing: "This Mac") {
-                try await remove { try await home.removeAnyway() }
-            }
+            RemoveAnywayQuestion(why: .unread) { try await remove { try await home.removeAnyway() } }
         } else if lastWay {
-            QuestionFrame("Servera Does Not Answer", warning: true,
-                          text: "It moved to another server, and this Mac may be this app’s only way there. Remove it now, and what is on this Mac is deleted and the app forgets this Servera. The recovery keys stay in your keychain.",
-                          action: "Remove Anyway", typing: "This Mac") {
-                try await remove { try await home.removeAnyway() }
-            }
+            RemoveAnywayQuestion(why: .lastWay) { try await remove { try await home.removeAnyway() } }
         } else if let left {
             QuestionFrame("Not Everything Is Closed", warning: true,
                           text: "What Servera made in your Cloudflare account could not be removed. Remove Servera now, and you delete what is named servera-… there yourself.",

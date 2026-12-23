@@ -94,7 +94,8 @@ Servers → This Mac → **Use This Mac** makes the Mac a server of the installa
 - `HostShared/HostProtocol.swift`: the XPC protocol and the JSON status both sides read; every field
   may be missing, so an app and a helper of different versions still talk.
 - `Mac/Model/HostClient.swift` registers the helper and calls it; `Servera/Pages/Servers/ThisMac.swift`
-  is what Servers says of it.
+  is what Servers says of it. Its **Remove** asks what the installation's own does before this Mac's VM goes,
+  a second, typed question included ([when Servera moved](#when-servera-moves-to-another-server)): `StopServingDialog`.
 - **Lima** is fetched by `scripts/fetch-lima.sh` (a pinned version, checked against its SHA-256
   sums, `limactl` made universal with `lipo`, cached in `~/Library/Caches/servera-build`) into
   `build/lima`, and the build's **Embed Lima** phase (`scripts/embed-lima.sh`) copies it into
@@ -196,6 +197,9 @@ repository). The installation's own programs do that in the VM; the helper follo
 - **The app does not give up its only way.** While the installation answers through this Mac and its own address does
   not, Remove is refused. Where nobody answers, or this person does not administer it, a second, typed question
   removes the VM all the same; the app forgets the pairing and keeps the recovery keys (`LastWay`).
+  This and the refusal of a VM that says nothing are the same wherever this Mac is removed: Settings → This Mac, and
+  its row and its own page in Servers (`HostClient.leave`, `ServersModel.remove`; `AsksAgain` asks the second
+  question). The server is deleted only after the app is known to get to Servera without this Mac.
 
 ### Trying it without touching the real helper
 

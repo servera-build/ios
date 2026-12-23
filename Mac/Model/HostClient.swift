@@ -61,6 +61,15 @@ final class HostClient {
 
     /// Asks the helper where it stands (a registered helper only: asking starts it).
     func refresh() async {
+        #if DEBUG
+        // `-macSecond`: this Mac as a server, without the helper.
+        if UserDefaults.standard.string(forKey: "macSecond") != nil {
+            var made = HostStatus()
+            (made.phase, made.nodeName, made.joined) = (.running, "this-mac", true)
+            (agent, status) = (.enabled, made)
+            return
+        }
+        #endif
         agent = service.status
         if renewing, !replacing { renew() }
         guard agent == .enabled else {

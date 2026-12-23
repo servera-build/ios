@@ -213,7 +213,8 @@ final class MacHome: MacStanding {
         await removed()
     }
 
-    private func refused(_ why: String) -> any Error {
+    /// What the helper said against it, as an error that a second question can be asked about.
+    func refused(_ why: String) -> any Error {
         guard why == HostAsk.unread else { return HostError(message: why) }
         unread = true
         return UnreadVM()
@@ -248,10 +249,18 @@ final class MacHome: MacStanding {
     /// installation's list, which keeps one that still runs or holds something.
     private func leaveMoved() async throws {
         defer { poke() }
-        guard let id = paired?.id else { throw HostError(message: HostAsk.elsewhere) }
-        try await letGo()
-        guard let installation = model?.installations.first(where: { $0.id == id }), host.status?.nodeID != nil else { throw HostError(message: HostAsk.elsewhere) }
+        guard let paired else { throw HostError(message: HostAsk.elsewhere) }
+        let installation = try await letGo(of: paired)
+        guard host.status?.nodeID != nil else { throw HostError(message: HostAsk.elsewhere) }
         try await host.leave(ServersModel.of(installation))
+    }
+
+    /// `letGo`, and the installation as it is reached from then on: its list is asked there, not through this Mac.
+    func letGo(of installation: Installation) async throws -> Installation {
+        try await letGo()
+        guard let model, !installation.isDebug else { return installation }
+        guard let now = model.installations.first(where: { $0.id == installation.id }) else { throw HostError(message: HostAsk.elsewhere) }
+        return now
     }
 
     /// Before the VM goes: this app must not need it any more to reach the installation. Where that cannot be

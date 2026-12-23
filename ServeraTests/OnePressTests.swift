@@ -45,6 +45,17 @@ struct OnePressTests {
         #expect(await server.asked == 5)
     }
 
+    /// What was sent may be a password.
+    @Test func keepsNothingOfWhatWasSent() async throws {
+        let server = Server(), presses = OnePress()
+        _ = try await presses.send(Self.deploy) { try await server.answer() }
+        #expect(presses.holds)
+        try await Task.sleep(for: .seconds(Motion.doubleClick + 0.3))
+        #expect(!presses.holds)
+        await #expect(throws: APIError.self) { _ = try await presses.send(Self.stop) { try await server.answer(403) } }
+        #expect(!presses.holds)
+    }
+
     @Test func aViewThatGoesTakesNobodyElsesAnswer() async throws {
         let server = Server(), presses = OnePress()
         let first = Task { try await presses.send(Self.deploy) { try await server.answer(after: .milliseconds(120)) } }
