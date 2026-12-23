@@ -5,6 +5,15 @@
     <link>https://github.com/servera-build/ios/releases</link>
     <language>en</language>
     <item>
+      <title>Servera 1.6 (10)</title>
+      <pubDate>Wed, 23 Dec 2026 00:28:03 GMT</pubDate>
+      <sparkle:version>10</sparkle:version>
+      <sparkle:shortVersionString>1.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:releaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.6-10</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/servera-build/ios/releases/download/mac-v1.6-10/Servera.dmg" length="75472434" type="application/octet-stream" sparkle:edSignature="PMOY4jn8GGaP8AmcG8TzTowX7L5GQ9x10bnlWEbrXXAetpm71Yl5K7u7tm7U5UMrOkurw1+fiPoiKjezLBO1DQ=="/>
+    </item>
+    <item>
       <title>Servera 1.5 (9)</title>
       <pubDate>Tue, 22 Dec 2026 20:14:36 GMT</pubDate>
       <sparkle:version>9</sparkle:version>
