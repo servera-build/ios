@@ -54,6 +54,10 @@ struct Publishing: Decodable, Sendable, Equatable {
     var addresses: [Address] = []
     var open = false
     var problem: String?
+    /// Private again, and what was made at Cloudflare is still being taken away; nil from a server of before
+    /// it said so. What kept the last try from it.
+    var closing: Bool?
+    var closingProblem: String?
 
     /// Where the dialog begins: with the token while none is of use, then with the domain.
     var step: Step {
@@ -111,5 +115,22 @@ extension Installation {
         get { local == nil ? nil : UserDefaults.standard.string(forKey: publishedKey).flatMap(URL.init(string:)) }
         nonmutating set { UserDefaults.standard.set(newValue?.absoluteString, forKey: publishedKey) }
     }
-    private var publishedKey: String { "published-\(id.uuidString)" }
+    /// It was made private then, and has not said yet that all it made at Cloudflare is gone.
+    var closingSince: Date? {
+        get { local == nil ? nil : UserDefaults.standard.object(forKey: closingKey) as? Date }
+        nonmutating set { UserDefaults.standard.set(newValue, forKey: closingKey) }
+    }
+    private var publishedKey: String { Self.published + id.uuidString }
+    private var closingKey: String { Self.closing + id.uuidString }
+    private static let published = "published-", closing = "closing-"
+
+    private static var openKeys: [String] {
+        UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix(published) || $0.hasPrefix(closing) }
+    }
+    /// Signing out leaves an installation as open as it is: this is known without anyone signed in.
+    static var leftOpen: Bool { !openKeys.isEmpty }
+    /// Forgets which are open, but for one: a Mac holds one installation at a time.
+    static func forgetOpen(except id: UUID? = nil) {
+        for key in openKeys where id.map({ !key.hasSuffix($0.uuidString) }) ?? true { UserDefaults.standard.removeObject(forKey: key) }
+    }
 }

@@ -51,6 +51,7 @@ final class Session {
     private(set) var door: String?
     /// Nobody else is in the workspace in view; nil until it is known.
     private(set) var alone: Bool?
+    @ObservationIgnored private var following: Task<Void, Never>?
     var workspaceID: UUID? {
         didSet { UserDefaults.standard.set(workspaceID?.uuidString, forKey: storeKey) }
     }
@@ -86,8 +87,13 @@ final class Session {
         // Published, from here or in a browser, or private again: what is opened and copied follows.
         if installation.local != nil {
             struct Named: Decodable, Sendable { let panelUrl: String }
-            if me.door == "none" { installation.publishedURL = nil } else if me.door != nil, let named: Named = try? await client.get("/settings/domains") {
+            if me.door == "none" {
+                if installation.publishedURL != nil { installation.closingSince = .now }
+                installation.publishedURL = nil
+                followClosing()
+            } else if me.door != nil, let named: Named = try? await client.get("/settings/domains") {
                 installation.publishedURL = URL(string: named.panelUrl)
+                installation.closingSince = nil
             }
         }
         door = me.door
@@ -99,5 +105,30 @@ final class Session {
         guard let id = workspace?.id else { alone = true; return }
         let people: People? = try? await client.get("/workspaces/\(id.uuidString)/members")
         alone = (people?.members?.count ?? 1) < 2
+    }
+
+    /// Asks until all it made at Cloudflare is gone: that takes seconds, or an internet that comes back.
+    private func followClosing() {
+        guard following == nil, installation.closingSince != nil else { return }
+        following = Task { [weak self] in
+            var pause = 3.0
+            while await self?.stillCloses() == true {
+                try? await Task.sleep(for: .seconds(pause))
+                pause = min(60, pause * 1.5)
+            }
+            self?.following = nil
+        }
+    }
+
+    /// False once there is nothing more to hear. A server of before does not say, and is given its time.
+    private func stillCloses() async -> Bool {
+        guard let since = installation.closingSince else { return false }
+        guard let now: Publishing = try? await client.get("/settings/publish") else { return true }
+        guard let closing = now.closing else {
+            if since.timeIntervalSinceNow < -600 { installation.closingSince = nil }
+            return installation.closingSince != nil
+        }
+        if !closing, now.closingProblem == nil { installation.closingSince = nil }
+        return closing
     }
 }

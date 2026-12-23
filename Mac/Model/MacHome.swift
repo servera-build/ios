@@ -143,9 +143,20 @@ final class MacHome: MacStanding {
         return error
     }
 
-    /// Deletes the installation with everything in it, and forgets it.
-    func remove() async -> String? {
-        if let error = await host.removeInstallation() { return error }
+    /// It may be open to the internet, or have something at Cloudflare still: removing it closes that first.
+    /// Nobody signed in here, it is what the last one saw.
+    var isPublished: Bool {
+        guard let paired else { return made && Installation.leftOpen }
+        return paired.publishedURL != nil || paired.closingSince != nil
+    }
+    /// Taking away what is at Cloudflare, before anything is deleted.
+    @ObservationIgnored private let closing = Stoppable()
+
+    /// Deletes the installation with everything in it, and forgets it. Published, it is made private first:
+    /// only the installation knows what it made at Cloudflare. `leaving` leaves that there.
+    func remove(leaving: Bool = false) async throws {
+        if !leaving { try await closing.run { try await self.unpublish() } }
+        if let error = await host.removeInstallation() { throw HostError(message: error) }
         removing = true
         for _ in 0..<600 {
             await host.refresh()
@@ -154,11 +165,35 @@ final class MacHome: MacStanding {
         }
         guard host.status?.phase == HostStatus.Phase.none else {
             removing = false
-            return host.status?.detail ?? "Servera Host did not answer"
+            throw HostError(message: host.status?.detail ?? "Servera Host did not answer")
         }
         removing = true // an answer read before the helper began may have cleared it
         await removed()
-        return nil
+    }
+
+    /// Not removed after all, while nothing is deleted yet. What was closed until then stays closed.
+    func keep() { closing.stop() }
+
+    private func unpublish() async throws {
+        #if DEBUG
+        // `-macLeftover "why"`: what Remove says when something would stay at Cloudflare.
+        if let why = UserDefaults.standard.string(forKey: "macLeftover") { throw StillPublished(why: why) }
+        #endif
+        guard let paired else {
+            if isPublished { throw StillPublished(why: "Nobody is signed in to it here. Sign in first, and it takes everything away itself.") }
+            return
+        }
+        guard running else {
+            if isPublished { throw StillPublished(why: "Servera is not running. Start it, and it takes everything away itself.") }
+            return
+        }
+        let client = paired.client()
+        try await Unpublishing(state: { try await client.get("/settings/publish") }, stop: {
+            try await client.post("/settings/publish/stop")
+            // Private from here on, whatever becomes of the removal.
+            (paired.publishedURL, paired.closingSince) = (nil, .now)
+        }).run(known: isPublished)
+        (paired.publishedURL, paired.closingSince) = (nil, nil)
     }
 
     /// Ends serving another installation, whatever that one still thinks: its VM goes, and this Mac is free.
@@ -194,6 +229,7 @@ final class MacHome: MacStanding {
             Keychain.deleteRecovery(for: paired.id)
             model?.forget(paired.id)
         }
+        Installation.forgetOpen()
         await host.unregister()
     }
 
@@ -208,7 +244,7 @@ final class MacHome: MacStanding {
     private func pause() async {
         let quick = settingUp || needsApproval || isRemoving || (exists && [.starting, .stopping].contains(status?.phase ?? .none))
         // A Mac that runs none has nothing to follow until it is asked to.
-        let idle = !quick && !exists && paired == nil && !asked
+        let idle = !quick && !exists && paired == nil && !asked && !host.renewing && !outdated
         if poked {
             poked = false
             return
@@ -226,6 +262,7 @@ final class MacHome: MacStanding {
 
     private func tick() async {
         await host.refresh()
+        await renewHelper()
         if removing, !asked, let phase = host.status?.phase, phase != .removing {
             if phase == .none { await removed() } else { removing = false }
         }
@@ -240,6 +277,21 @@ final class MacHome: MacStanding {
         }
         if needsOwner == nil || account != nil { needsOwner = try? await MacSignIn.needsOwner(server) }
         if let account, failure == nil, !connecting { await connect(server: server, appsPort: appsPort, account: account) }
+    }
+
+    /// The app was updated, and the helper of before still serves this Mac.
+    private var outdated: Bool {
+        guard let status = host.status, !renewed else { return false }
+        return !status.version.isEmpty && status.version != Self.version && status.phase != .none
+    }
+
+    /// It is replaced by this version's as soon as it has settled. What it serves goes on: the VM is a
+    /// process of its own, and the new helper finds it.
+    private func renewHelper() async {
+        guard outdated, let phase = host.status?.phase, [.running, .stopped].contains(phase) else { return }
+        renewed = true
+        await host.replace()
+        await host.refresh()
     }
 
     private func begin() async {

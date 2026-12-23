@@ -11,14 +11,26 @@ struct MacHomeGate<Content: View>: View {
 
     private var open: Bool { home.running && home.server == installation.server }
 
+    /// `-macClosed YES`: the page of a Mac that is off or on its way, over any installation.
+    private static var held: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "macClosed")
+        #else
+        false
+        #endif
+    }
+
     var body: some View {
-        if installation.local == nil || open {
+        if (installation.local == nil && !Self.held) || open {
             content
         } else {
             MacHomeClosed(installation: installation, home: home, host: host)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.bg)
+                .background { Rectangle().fill(.bg).ignoresSafeArea() }
                 .navigationTitle("This Mac")
+                // Under a clear title bar, as every other page is.
+                .toolbar(removing: .title)
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
     }
 }
@@ -112,10 +124,61 @@ struct MacHomeRemove: View {
 
     var body: some View {
         Button("Remove…") { asking = true }
-            .confirm("Remove Servera from this Mac?", isPresented: $asking,
-                     text: finished ? "Every project on it and all their data is deleted. This cannot be undone." : "What was set up so far is deleted.",
-                     action: "Remove", typing: finished ? "This Mac" : nil) {
-                if let failure = await home.remove() { throw HostError(message: failure) }
+            .removesThisMac(isPresented: $asking, lost: finished ? "Every project on it and all their data are" : nil)
+    }
+}
+
+extension View {
+    /// Asks before Servera is removed from this Mac. `lost`: what is deleted with it, when it was finished.
+    func removesThisMac(isPresented: Binding<Bool>, lost: String?) -> some View {
+        // Cancel, and Esc, end the wait at Cloudflare at once: the dialog is gone only after its animation.
+        let asking = Binding { isPresented.wrappedValue } set: { on in
+            if !on { MacHome.shared.keep() }
+            isPresented.wrappedValue = on
+        }
+        return dialog(isPresented: asking, size: .small) { RemoveThisMacDialog(lost: lost) }
+    }
+}
+
+private struct RemoveThisMacDialog: View {
+    let lost: String?
+    @State private var home = MacHome.shared
+    /// Why something is still at Cloudflare: removing it all the same is a second question.
+    @State private var left: String?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Session.self) private var session: Session?
+
+    var body: some View {
+        question
+            .onDisappear {
+                home.keep()
+                // It may be private by now, and what is opened and copied follows.
+                if let session, home.paired != nil { Task { await session.load() } }
             }
+    }
+
+    @ViewBuilder private var question: some View {
+        if let left {
+            QuestionFrame("Not Everything Is Closed", warning: true,
+                          text: "What Servera made in your Cloudflare account could not be removed. Remove Servera now, and you delete what is named servera-… there yourself.",
+                          details: left, action: "Remove Anyway") {
+                try await home.remove(leaving: true)
+                dismiss()
+            }
+        } else {
+            QuestionFrame("Remove Servera from this Mac?", text: text, action: "Remove", typing: lost == nil ? nil : "This Mac") {
+                do {
+                    try await home.remove()
+                    dismiss()
+                } catch let error as StillPublished {
+                    withAnimation(.panel) { left = error.why }
+                }
+            }
+        }
+    }
+
+    private var text: String {
+        guard let lost else { return "What was set up so far is deleted." }
+        return "\(lost) deleted. \(home.isPublished ? "Its addresses close, and what it made at Cloudflare goes too. " : "")This cannot be undone."
     }
 }

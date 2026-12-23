@@ -27,6 +27,7 @@ final class HostClient {
     func openLoginItems() { SMAppService.openSystemSettingsLoginItems() }
 
     func unregister() async {
+        renewing = false
         connection?.invalidate()
         connection = nil
         do { try await service.unregister() } catch { NSLog("Servera Host was not unregistered: \(error)") }
@@ -34,9 +35,34 @@ final class HostClient {
         status = nil
     }
 
+    /// The helper of an earlier version was ended, and this one's is not registered yet. Kept: a Mac whose app
+    /// quit in between, or that refused, would have none, and everything it serves would be down after a restart.
+    private(set) var renewing: Bool {
+        get { UserDefaults.standard.bool(forKey: "hostRenewing") }
+        set { UserDefaults.standard.set(newValue, forKey: "hostRenewing") }
+    }
+    @ObservationIgnored private var replacing = false
+
+    /// Ends the helper of an earlier version and starts this one's; what it said last stands meanwhile.
+    func replace() async {
+        (renewing, replacing) = (true, true)
+        defer { replacing = false }
+        connection?.invalidate()
+        connection = nil
+        do { try await service.unregister() } catch { NSLog("Servera Host was not unregistered: \(error)") }
+        try? await Task.sleep(for: .seconds(1))
+        renew()
+    }
+
+    private func renew() {
+        do { _ = try register() } catch { NSLog("Servera Host was not registered: \(error)") }
+        if [.enabled, .requiresApproval].contains(agent) { renewing = false }
+    }
+
     /// Asks the helper where it stands (a registered helper only: asking starts it).
     func refresh() async {
         agent = service.status
+        if renewing, !replacing { renew() }
         guard agent == .enabled else {
             status = nil
             return
@@ -75,6 +101,7 @@ final class HostClient {
         return await reply { proxy, done in proxy.resize(data) { done($0) } }
     }
     func setKeepAwake(_ on: Bool) async -> String? { await reply { proxy, done in proxy.setKeepAwake(on) { done($0) } } }
+    func setReachesHome(_ on: Bool) async -> String? { await reply { proxy, done in proxy.setReachesHome(on) { done($0) } } }
     func remove() async -> String? { await reply { proxy, done in proxy.remove { done($0) } } }
 
     // MARK: - XPC

@@ -152,10 +152,6 @@ struct RemoveThisMac: View {
     var body: some View {
         Button("Remove…") { asking = true }
             .buttonStyle(QuietWord())
-            .confirm("Remove Servera from this Mac?", isPresented: $asking,
-                     text: finished ? "Every project on it and all their data is deleted. This cannot be undone." : "What was set up so far is deleted.",
-                     action: "Remove", typing: finished ? "This Mac" : nil) {
-                if let failure = await home.remove() { throw APIError(status: 0, message: failure) }
-            }
+            .removesThisMac(isPresented: $asking, lost: finished ? "Every project on it and all their data are" : nil)
     }
 }

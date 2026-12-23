@@ -84,13 +84,14 @@ struct MacWindowParts: ViewModifier {
                 entry.openLink = { openingLink = true }
             })
             .modifier(UnderEntrance())
+            .modifier(SaysUpdate())
             // The menu bar says the places of the window in front.
             .focusedSceneValue(\.macPlaces, places?.words.map(\.label) ?? [])
             .focusedSceneValue(\.macInProject, route.place.project != nil)
             .focusedSceneValue(\.macActions, actions)
             .background {
                 // Esc goes one distance back, and a digit to a place, while nothing is being typed.
-                Color.clear.macKey(53, modifiers: []) { if route.showingState { route.showingState = false } else if let escape = route.escape { escape() } else { route.farther() } }
+                Color.clear.macKey(53, modifiers: []) { if route.hangs { (route.showingState, route.showingAccount) = (false, false) } else if let escape = route.escape { escape() } else { route.farther() } }
                 ForEach(Array((places?.words ?? []).prefix(9).enumerated()), id: \.offset) { index, word in
                     Color.clear.macKey(Self.digits[index], modifiers: []) { places?.choose(word.id) }
                 }
@@ -133,5 +134,20 @@ struct MacWindowParts: ViewModifier {
             return project.project?.name ?? model.project(id)?.name ?? "Project"
         }
         return place.pane?.label ?? place.home.label
+    }
+}
+
+/// A new version of the app, said on the page of the first window there is.
+private struct SaysUpdate: ViewModifier {
+    @Environment(Toasts.self) private var toasts
+    @State private var updater = MacUpdater.shared
+
+    func body(content: Content) -> some View {
+        content.task(id: updater.notice) {
+            // Once the page stands: the first one after a launch may give way to another.
+            guard let version = updater.notice, (try? await Task.sleep(for: .seconds(3))) != nil, updater.notice == version else { return }
+            toasts.show("Servera \(version) is here", tone: .neutral, lasts: 20, news: true, action: "What’s New") { updater.open() }
+            updater.told()
+        }
     }
 }

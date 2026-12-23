@@ -4,7 +4,9 @@ extension AppLinks {
     static let guides = URL(string: "https://github.com/servera-build/servera/tree/main/docs/guides")!
 }
 
-/// Who is signed in, what is theirs wherever they are, and the way out.
+#if os(iOS)
+/// Who is signed in, what is theirs wherever they are, and the way out. The Mac draws its own
+/// (MacAccountMenu).
 struct AccountMenu: View {
     @Environment(AppModel.self) private var app
     @Environment(Session.self) private var session
@@ -36,17 +38,11 @@ struct AccountMenu: View {
                 .pickerStyle(.palette)
             }
             Section {
-                #if os(macOS)
-                // Help and Support and the Privacy Policy are in the Help menu.
-                Button("Keyboard Shortcuts") { route.showingShortcuts = true }
-                Link("Guides", destination: AppLinks.guides)
-                #else
                 Menu("Help") {
                     Link("Guides", destination: AppLinks.guides)
                     Link("Help and Support", destination: AppLinks.support)
                     Link("Privacy Policy", destination: AppLinks.privacy)
                 }
-                #endif
             }
             Section {
                 Button("Connect Another…") { route.dialog = .connect }
@@ -61,15 +57,13 @@ struct AccountMenu: View {
         .buttonStyle(QuietRound())
         .accessibilityLabel("Account")
         .accessibilityIdentifier("account")
-        #if os(macOS)
-        .help(name)
-        #endif
     }
 
     private var look: Binding<String> {
         Binding(get: { appearance }, set: { appearance = $0; Appearance.apply($0) })
     }
 }
+#endif
 
 /// How the app looks: as the device does, or always light or dark.
 @MainActor

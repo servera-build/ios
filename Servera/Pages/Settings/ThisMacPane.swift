@@ -27,6 +27,7 @@ private struct ThisMacRows: View {
     @State private var sizing = false
     /// As it was just set, until the helper says so itself.
     @State private var awake: Bool?
+    @State private var reaches: Bool?
 
     private var status: HostStatus? { home.status }
     private var runs: Bool { status?.phase == .running }
@@ -45,6 +46,10 @@ private struct ThisMacRows: View {
                 })
                 SwitchRow("Keep awake", note: Self.hasLid ? "It still sleeps with the lid closed" : nil,
                           isOn: Binding(get: { awake ?? status?.keepAwake ?? true }, set: { keepAwake($0) }))
+                if let now = status?.reachesHome {
+                    SwitchRow("Let apps reach this Mac", note: status?.homeProblem ?? "Its own programs, and your network",
+                              isOn: Binding(get: { reaches ?? now }, set: { reach($0) }))
+                }
             }
             if let size = status?.size {
                 Pane("What it may use") {
@@ -65,9 +70,7 @@ private struct ThisMacRows: View {
         .dialog(isPresented: $sizing, size: .large) {
             if let now = status?.size { MacShareForm(now: now, runs: runs) }
         }
-        .confirm("Remove Servera from this Mac?", isPresented: $removing, text: lost, action: "Remove", typing: "This Mac") {
-            try check(await home.remove())
-        }
+        .removesThisMac(isPresented: $removing, lost: lost)
     }
 
     private var state: String? {
@@ -82,13 +85,12 @@ private struct ThisMacRows: View {
     }
 
     private var lost: String {
-        let what = switch projects {
+        switch projects {
         case 0: "Everything set up on it is"
         case 1: "The project on it and its data are"
         case let n?: "The \(n) projects on it and all their data are"
         case nil: "Every project on it and all their data are"
         }
-        return "\(what) deleted. This cannot be undone."
     }
 
     private func keepAwake(_ on: Bool) {
@@ -97,6 +99,15 @@ private struct ThisMacRows: View {
             if let error = await HostClient.shared.setKeepAwake(on) { toasts.fail(error) }
             await HostClient.shared.refresh()
             awake = nil
+        }
+    }
+
+    private func reach(_ on: Bool) {
+        reaches = on
+        Task {
+            if let error = await HostClient.shared.setReachesHome(on) { toasts.fail(error) }
+            await HostClient.shared.refresh()
+            reaches = nil
         }
     }
 

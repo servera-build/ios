@@ -187,7 +187,7 @@ struct UnderEntrance: ViewModifier {
     @Environment(MacFirstRun.self) private var run: MacFirstRun?
 
     func body(content: Content) -> some View {
-        let over = route.searching || route.showingState || route.showingShortcuts
+        let over = route.searching || route.hangs || route.showingShortcuts
         content
             .onChange(of: session.workspace?.id, initial: true) { run?.under(route, workspace: session.workspace?.id) }
             .onChange(of: route.place) { run?.leave() }

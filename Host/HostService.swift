@@ -9,7 +9,7 @@ import IOKit.pwr_mgt
 final class HostService: @unchecked Sendable {
     static let shared = HostService()
 
-    private let queue = DispatchQueue(label: "build.servera.vm.work")
+    let queue = DispatchQueue(label: "build.servera.vm.work")
     private let lock = NSLock()
     /// Lima's home, in the helper's container: inside the sandbox it may bind Unix sockets only
     /// there. A socket path may not pass 104 bytes, ssh's control socket with its 17-byte suffix the
@@ -33,6 +33,9 @@ final class HostService: @unchecked Sendable {
     /// A VM that did not start is tried again, each time after a longer pause.
     var startTries = 0
     private var nextTry = Date.distantPast
+    /// What runs in the VM is kept from the Mac, or not, as the person said (HostHome); this run of the
+    /// helper has seen to it.
+    var homeKept = false
     /// This helper made the VM for a server that joins: no need to look inside before deleting it.
     private var madeNode = false
 
@@ -74,6 +77,7 @@ final class HostService: @unchecked Sendable {
         }
         status.version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         status.log = []
+        status.reachesHome = status.reachesHome ?? false
         // A step the helper did not finish (it quit, or the Mac restarted): setting up is asked for
         // again; starting and stopping are settled by keepUp, from what the VM is doing.
         switch status.phase {
@@ -91,7 +95,7 @@ final class HostService: @unchecked Sendable {
             status.phase = .failed
             status.detail = "Setting up was interrupted"
         case .removing where !FileManager.default.fileExists(atPath: home.appendingPathComponent(vm).path):
-            status = HostStatus() // it was gone, and only the last word is missing
+            status = fresh() // it was gone, and only the last word is missing
             wanted = false
         case .removing:
             wanted = false
@@ -102,6 +106,13 @@ final class HostService: @unchecked Sendable {
         default:
             break
         }
+    }
+
+    /// Not a server, as this helper says it.
+    private func fresh() -> HostStatus {
+        var none = HostStatus()
+        (none.version, none.reachesHome) = (status.version, false)
+        return none
     }
 
     // MARK: - Requests (from XPC)
@@ -142,9 +153,7 @@ final class HostService: @unchecked Sendable {
             if busy { return "Servera Host is busy with another step" }
             switch (status.mode, status.phase) {
             case (_, .none):
-                let version = status.version
-                status = HostStatus()
-                status.version = version
+                status = fresh()
                 status.mode = .installation
                 (status.nodeName, status.cpus, status.memoryGB, status.diskGB) = (setup.nodeName, setup.cpus, setup.memoryGB, setup.diskGB)
                 status.keepAwake = setup.keepAwake
@@ -239,9 +248,7 @@ final class HostService: @unchecked Sendable {
                 _ = self.lima(["prune"])
                 self.locked {
                     self.madeNode = false
-                    let version = self.status.version
-                    self.status = HostStatus()
-                    self.status.version = version
+                    self.status = self.fresh()
                     self.saveLocked()
                 }
                 self.applyAssertion()
@@ -275,12 +282,23 @@ final class HostService: @unchecked Sendable {
                 self.applyAssertion()
                 return
             }
-            defer { self.locked { self.busy = false } }
+            var held = true
+            let free = {
+                if held { self.locked { self.busy = false } }
+                held = false
+            }
+            defer { free() }
             let (wanted, phase) = self.locked { (self.wanted, self.status.phase) }
             switch (wanted, self.vmRunning()) {
             case (true, true):
                 // Up, but not known to serve: an installation says so only when it answers.
-                if phase != .running { self.start() }
+                if phase != .running { return self.start() }
+                // The installation it is a server of may have another address by now.
+                let (kept, moves) = self.locked { (self.homeKept, self.status.mode == .node && self.status.reachesHome != true) }
+                if !kept || moves {
+                    free() // what a person asks for meanwhile waits its turn, and is not refused
+                    self.keepHome(again: kept)
+                }
             case (true, false):
                 self.start()
             case (false, true):
@@ -328,6 +346,7 @@ final class HostService: @unchecked Sendable {
         }
         set(.starting, "Starting the VM")
         guard startNode() else { return fail("The VM did not start") }
+        keepHome(joining: joinCommand)
         set(.joining, "Installing Servera in the VM and joining \(currentStatus().installationURL ?? "the installation")")
         guard lima(["shell", vm, "--", "bash", "-c", Self.inVM(joinCommand)]) == 0 else {
             return fail("Joining the installation failed")
@@ -343,6 +362,7 @@ final class HostService: @unchecked Sendable {
             if let why = startInstallation() { return fail(why) }
         } else {
             guard startNode() else { return fail("The VM did not start") }
+            keepHome()
         }
         locked { startTries = 0 }
         set(.running, "Serving")

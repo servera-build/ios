@@ -228,7 +228,7 @@ extension HostService {
     // MARK: - Starting
 
     private func startVM() -> String? {
-        if vmRunning() { return waitInside() }
+        if vmRunning() { return waitInside() ?? homeSettled() }
         // Another program may have taken a port while the VM was off. Lima would start all the same
         // and say so in its log only, and the app would talk to that program.
         let st = currentStatus()
@@ -246,7 +246,14 @@ extension HostService {
         }
         let ports = ".portForwards[0].hostPort = \(panel) | .portForwards[1].hostPort = \(apps)"
         guard lima(["start", vm, "--tty=false", "--set", ports]) == 0 else { return "Linux did not start" }
-        return waitInside()
+        return waitInside() ?? homeSettled()
+    }
+
+    /// Before the installer runs, or its apps are asked for. One that could not be kept from the Mac runs
+    /// all the same, says so, and is tried again every minute.
+    private func homeSettled() -> String? {
+        keepHome()
+        return nil
     }
 
     /// Lima calls a VM running as soon as its host agent is there. When the helper was cut off during a

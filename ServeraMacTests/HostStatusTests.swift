@@ -22,6 +22,21 @@ struct HostStatusTests {
     }
 }
 
+/// Whether what runs on this Mac may reach its other programs (ADR 0114).
+struct HostReachTests {
+    @Test func aHelperOfBeforeSaysNothingOfIt() throws {
+        let before = try JSONDecoder().decode(HostStatus.self, from: Data(#"{"phase":"running","version":"1.6.1"}"#.utf8))
+        #expect(before.phase == .running && before.reachesHome == nil && before.homeProblem == nil)
+    }
+
+    @Test func whatThePersonChoseIsKept() throws {
+        var status = HostStatus()
+        (status.reachesHome, status.homeProblem) = (true, "No")
+        let read = try JSONDecoder().decode(HostStatus.self, from: JSONEncoder().encode(status))
+        #expect(read.reachesHome == true && read.homeProblem == "No")
+    }
+}
+
 /// What a server on this Mac may use of it, and may be given later.
 struct HostSizeTests {
     private let now = HostSize(cpus: 4, memoryGB: 8, diskGB: 100)

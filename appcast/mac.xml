@@ -10,7 +10,8 @@
       <sparkle:version>11</sparkle:version>
       <sparkle:shortVersionString>1.6.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.6.1-11</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.6.1-11</sparkle:fullReleaseNotesLink>
+      <description sparkle:descriptionFormat="markdown"><![CDATA[- **From setup straight in.** When this Mac is ready, the app opens by itself, and says the address your Servera has.]]></description>
       <enclosure url="https://github.com/servera-build/ios/releases/download/mac-v1.6.1-11/Servera.dmg" length="75492914" type="application/octet-stream" sparkle:edSignature="NRMNY2UiElp6VgN/rUaa3TtI3eOMW3EbeheWhtfI6aa6BiEgJJFwPf2+ykli501J+RIxf0KRHUeI5JFOMdP5AQ=="/>
     </item>
     <item>
@@ -19,7 +20,10 @@
       <sparkle:version>10</sparkle:version>
       <sparkle:shortVersionString>1.6</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.6-10</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.6-10</sparkle:fullReleaseNotesLink>
+      <description sparkle:descriptionFormat="markdown"><![CDATA[- **Publish from your Mac.** Open your apps to everyone at your free servera.run name or at your own domain, through your own Cloudflare account.
+- **Say how much of the Mac it may use.** Processor, memory and disk, in Settings → This Mac.
+- **A Mac that served another Servera can start over.** Use This Mac takes it out of the old one first.]]></description>
       <enclosure url="https://github.com/servera-build/ios/releases/download/mac-v1.6-10/Servera.dmg" length="75472434" type="application/octet-stream" sparkle:edSignature="PMOY4jn8GGaP8AmcG8TzTowX7L5GQ9x10bnlWEbrXXAetpm71Yl5K7u7tm7U5UMrOkurw1+fiPoiKjezLBO1DQ=="/>
     </item>
     <item>
@@ -28,7 +32,10 @@
       <sparkle:version>9</sparkle:version>
       <sparkle:shortVersionString>1.5</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.5-9</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.5-9</sparkle:fullReleaseNotesLink>
+      <description sparkle:descriptionFormat="markdown"><![CDATA[- **A new design.** Projects, a project, a service: you come closer to what you click, and step back when you are done.
+- **Put back a deleted table.** When tables disappear from a database, Servera says so and brings them back from the last backup.
+- **Agents ask first.** What an AI agent wants to delete waits until you allow it.]]></description>
       <enclosure url="https://github.com/servera-build/ios/releases/download/mac-v1.5-9/Servera.dmg" length="75302491" type="application/octet-stream" sparkle:edSignature="sl2wRRuCyhigjgJyS3Ape3tDaLsrX4nOz6nzs6Srvi6JyCJLOZtAXuM+mqQgU2ByK9gnlhJ3RUfT4dev1PHzAg=="/>
     </item>
     <item>

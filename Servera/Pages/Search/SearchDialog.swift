@@ -368,7 +368,7 @@ struct SearchHost: ViewModifier {
                 .onOver()
             }
             // Going anywhere else, by the bar or a key, puts away what floats over the page.
-            .onChange(of: route.place) { if wide { (route.searching, route.showingState) = (false, false) } }
+            .onChange(of: route.place) { if wide { (route.searching, route.showingState, route.showingAccount) = (false, false, false) } }
             .onChange(of: route.place, initial: true) {
                 let opening = model.project(route.place.project).flatMap(SearchIndex.opening)?.id
                 if let visit = SearchVisit(route.place, opening: opening) { SearchVisit.note(visit, on: model.installation.id) }

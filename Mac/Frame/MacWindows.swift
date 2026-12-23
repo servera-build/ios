@@ -63,7 +63,15 @@ final class MacWindows {
     func open(settings pane: SettingsPane? = nil) {
         NSApp.activate()
         ensureMain()
-        front?.route?.open(settings: pane)
+        // The update window may be the one in front: then it is the page last seen.
+        guard let route = front?.route ?? last?.entry.route else { return }
+        if front?.route == nil, let last { NSApp.window(withWindowNumber: last.number)?.makeKeyAndOrderFront(nil) }
+        route.open(settings: pane)
+    }
+
+    private var last: (number: Int, entry: Entry)? {
+        let pages = entries.filter { $0.value.route != nil && NSApp.window(withWindowNumber: $0.key)?.isVisible == true }
+        return (pages.first { $0.value.route === lead } ?? pages.first).map { ($0.key, $0.value) }
     }
 }
 

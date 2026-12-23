@@ -62,7 +62,7 @@ struct ThisMac: View {
     private func line(_ status: HostStatus) -> some View {
         switch status.phase {
         case .running:
-            Row("This Mac", lead: Dot(.success), value: status.nodeName) { menu(status) }
+            Row("This Mac", lead: Dot(status.homeProblem == nil ? .success : .warning), note: status.homeProblem, value: status.nodeName) { menu(status) }
         case .stopped:
             Row("This Mac", lead: Dot(.neutral), note: "Stopped. Its services are down until it starts again.") { start; menu(status) }
         case .failed where status.joined:
@@ -87,6 +87,14 @@ struct ThisMac: View {
                 Toggle("Keep Awake", isOn: Binding { status.keepAwake } set: { on in
                     Task {
                         if let error = await host.setKeepAwake(on) { toasts.fail(error) }
+                        await host.refresh()
+                    }
+                })
+            }
+            if status.joined, let reaches = status.reachesHome {
+                Toggle("Let Services Reach This Mac", isOn: Binding { reaches } set: { on in
+                    Task {
+                        if let error = await host.setReachesHome(on) { toasts.fail(error) }
                         await host.refresh()
                     }
                 })

@@ -85,6 +85,12 @@ Servers → This Mac → **Use This Mac** makes the Mac a server of the installa
   installation's join command, starts it at login, holds a power assertion while it serves, and
   stops it from inside (Docker, then `poweroff`): a sandboxed helper cannot signal what an earlier
   run of itself started. Its state is `state.json` in Lima's home, in its container.
+- `Host/HostHome.swift` keeps what runs in the VM from the Mac's own programs and the network at home
+  (ADR 0114 in the main repository): an nftables table in the VM, put up by systemd before Docker and
+  checked by the helper at every start. The person opens it in Settings → This Mac, or in the server's
+  menu (`HostStatus.reachesHome`); where it could not be put up, `homeProblem` says so there. On a server of
+  an installation at home it is looked at every minute, since that installation's address may change: what is
+  open is where the agent dials (its `.env`, and `server-url.json` after a move) and where the app reaches it.
 - `HostShared/HostProtocol.swift`: the XPC protocol and the JSON status both sides read; every field
   may be missing, so an app and a helper of different versions still talk.
 - `Mac/Model/HostClient.swift` registers the helper and calls it; `Servera/Pages/Servers/ThisMac.swift`
@@ -96,7 +102,9 @@ Servers → This Mac → **Use This Mac** makes the Mac a server of the installa
   change the version and both sums in `fetch-lima.sh`.
 - The helper's bundle identifier, `build.servera.vm`, is short on purpose: it names the container
   that holds Lima's Unix sockets, whose paths may not pass 104 bytes.
-- After rebuilding, the running helper is the old one: `launchctl kickstart -k gui/$(id -u)/build.servera.vm`.
+- An app of another version replaces a helper that runs (`MacHome.renewHelper`); the VM goes on. Until the
+  new one is registered this is remembered (`HostClient.renewing`) and tried again, at the next launch too. After
+  rebuilding the same version, the running helper is the old one: `launchctl kickstart -k gui/$(id -u)/build.servera.vm`.
   Its VM, cache and state are in `~/Library/Containers/build.servera.vm`; **Remove** in the app
   deletes the VM and unregisters the helper.
 
@@ -140,6 +148,12 @@ the main repository). A Mac is either this or a server of another installation, 
   (`Servera/Pages/Settings/Domains/PublishDialog.swift`). **Stop Publishing…** is the way back. The app
   goes on talking to this Mac's own address and needs no internet for it; only what it opens in a
   browser or copies leads to the public one (`Installation.publishedURL`, read with `GET /me`).
+- **Remove** stops publishing first and waits until the server says that nothing of it is left at Cloudflare
+  (`Mac/Model/Unpublishing.swift`, `closing` in `GET /settings/publish`): deleted before, the installation
+  takes the only knowledge of it along. When that fails it says why, and removes only when asked again: without
+  internet, with Cloudflare disconnected, while Servera is off, or with nobody signed in here (what is open
+  is remembered over a sign-out). **Cancel** during the wait gives the removal up. A server from before
+  `closing` is given a minute, then asked whether Cloudflare answers it.
 
 ### Trying it without touching the real helper
 
@@ -230,14 +244,34 @@ iPhone app ships through the App Store, so *latest* is always the newest Mac bui
 
 ## Updates
 
-The app updates itself with [Sparkle](https://sparkle-project.org) 2. It checks
-`appcast/mac.xml` on this repository's `main` (`SUFeedURL`) once a day, and **Servera → Check for
-Updates…** checks at once. An update is installed only when its EdDSA signature matches
-`SUPublicEDKey` in the app's Info.plist; the DMG is also notarized, so it passes Gatekeeper. Debug
-builds never check, unless launched with `-macUpdates YES`; `-macCheckUpdates now` then checks as the
-menu does, and `-macCheckUpdates background` as the daily check does, downloading the update and
-installing it when the app quits. A Debug build with `CURRENT_PROJECT_VERSION=2` updated itself to
-the published 1.0 (3) that way, through the sandboxed installer.
+The app updates itself with [Sparkle](https://sparkle-project.org) 2: `appcast/mac.xml` on this
+repository's `main` (`SUFeedURL`) says what there is, and an update is installed only when its EdDSA
+signature matches `SUPublicEDKey` in the app's Info.plist; the DMG is also notarized, so it passes
+Gatekeeper. What a person sees is ours (`Mac/App/MacUpdater.swift` is Sparkle's user driver,
+`MacUpdateWindow.swift` the window):
+
+- It looks every six hours (`SUScheduledCheckInterval`). A new version is said once, as a note on the page
+  with **What's New**, and again after three days; until then it is a line in the app's menu and in the menu
+  bar's. Nothing is downloaded before someone clicks **Update** (`SUAllowsAutomaticUpdates` is off).
+- The window is the entrance's picture: what is new in every version since this one beside the mark, which
+  comes apart and is poured again while the download comes, and is whole when Servera restarts. **Later**
+  leaves it in the menus, **Skip This Version** forgets it until a newer one.
+- Sparkle looks no further while it waits for an answer, so an offer nobody answered is asked for again
+  after six hours: the newest one is offered.
+- What this Mac serves runs on. The helper of the version before is replaced by the new app
+  (`MacHome.renewHelper`), and finds the VM, which is a process of its own, running.
+
+What is new comes from `appcast/notes/<version>.md`: a list, each entry with its gist in bold and one or
+two sentences for a person. `scripts/mac-publish.sh` puts it in the appcast, as Markdown, and in the
+release's description; without the file nothing is released.
+
+Debug builds never look, unless launched with `-macUpdates YES`; `-macCheckUpdates now` then looks as the
+menu does and `-macCheckUpdates background` as the app does by itself. `-macUpdate offer|checking|newest|old|
+download,42|install|waits|failed|notice` shows one state with nothing behind it. For the whole way,
+`-macFeed <url>` reads another appcast. The trial needs two copies of Servera Dev signed again with a key of
+its own in `SUPublicEDKey`, Sparkle's parts signed by the team, and the `-spks` and `-spki` names of its
+bundle identifier among the lookup exceptions; and not in Documents or Desktop, where macOS holds the
+installer until someone allows it.
 
 The private key signs every update. It lives in the release Mac's login Keychain (account
 `servera-mac`) and, exported, in `~/.servera-sparkle/servera-mac.ed25519`; keep a copy in the team's
@@ -264,6 +298,8 @@ signs only. Nothing is uploaded to App Store Connect or TestFlight. Bump `MAC_MA
 `MAC_PROJECT_VERSION` in `project.yml`'s settings for each release (the app and its notification
 extension share them): Sparkle compares
 the build number.
+
+Write `appcast/notes/<version>.md` first; both scripts stop without it.
 
 `scripts/mac-publish.sh` then publishes it: it signs the DMG for Sparkle, creates the GitHub
 release `mac-v<version>-<build>` with `Servera.dmg` (marked latest), checks that the file downloads,

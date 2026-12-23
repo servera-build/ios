@@ -28,6 +28,7 @@ final class HostXPC: NSObject, HostProtocol {
     }
 
     func setKeepAwake(_ on: Bool, reply: @escaping (String?) -> Void) { reply(HostService.shared.setKeepAwake(on)) }
+    func setReachesHome(_ on: Bool, reply: @escaping (String?) -> Void) { HostService.shared.setReachesHome(on, reply) }
     func remove(reply: @escaping (String?) -> Void) { reply(HostService.shared.remove(.node)) }
 }
 

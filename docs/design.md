@@ -64,7 +64,9 @@ hand. It has no ground of its own; what scrolls under it fades out.
   is tight Search and **+** make room for them and for the name of what is open. What is on the page stops claiming anything (`isAway`): dots are grey
   and still, clocks stand (`Ticking`), a card has no coloured edge, and a service says when Servera last
   answered. Every unanswered question is asked about at once (`Silence`), then again every three seconds.
-- Menus are the system's own, with words and no icons.
+- Menus are the system's own, with words and no icons. One is ours: the person's on a Mac
+  (`Mac/Frame/MacAccountMenu.swift`), which shows who it is, the appearance that is chosen and the
+  installations, and is walked with the arrow keys like the menu bar's (`Mac/Views/MacMenu.swift`).
 - The list behind the state, and Search, lie over the page on a wide window
   (`FloatLayer`) and are sheets on a phone. Behind Search and Add the page steps back (`dims`); a Mac's
   toolbar lies over the window's content and is darkened by itself (`UnderSearch`).

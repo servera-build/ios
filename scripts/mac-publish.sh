@@ -3,6 +3,9 @@
 # Servera.dmg, then the build at the top of appcast/mac.xml, which every installed app reads
 # through Sparkle. Run after scripts/mac-release.sh.
 #
+# What is new is written beforehand in appcast/notes/<version>.md, a list whose entries begin with
+# their gist in bold. The release shows it, and so does the app's update window, from the appcast.
+#
 # The appcast item carries the DMG's EdDSA signature. sign_update reads the private key from
 # SPARKLE_KEY (default ~/.servera-sparkle/servera-mac.ed25519, exported with
 # `generate_keys --account servera-mac -x`), or else the login Keychain (account servera-mac).
@@ -34,6 +37,8 @@ VERSION=$(plist CFBundleShortVersionString)
 BUILD=$(plist CFBundleVersion)
 MIN_OS=$(plist LSMinimumSystemVersion)
 TAG="mac-v$VERSION-$BUILD"
+WHATS_NEW="appcast/notes/$VERSION.md"
+[[ -s $WHATS_NEW ]] || { print -u2 "$WHATS_NEW is missing: the app shows it before it updates."; exit 1; }
 URL="https://github.com/$REPO/releases/download/$TAG/Servera.dmg"
 
 step "Signing $TAG for Sparkle"
@@ -47,7 +52,9 @@ LENGTH=$(print -- "$ATTRS" | sed -n 's/.*length="\([^"]*\)".*/\1/p')
 [[ -n $SIGNATURE && -n $LENGTH ]] || { print -u2 "sign_update gave no signature: $ATTRS"; exit 1; }
 
 step "Releasing $TAG on GitHub"
-NOTES="Servera for Mac $VERSION ($BUILD). Open Servera.dmg and drag Servera to Applications; macOS $MIN_OS or later. Installed apps update themselves."
+NOTES="Servera for Mac $VERSION ($BUILD). Open Servera.dmg and drag Servera to Applications; macOS $MIN_OS or later. Installed apps offer it by themselves.
+
+$(<$WHATS_NEW)"
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
   gh release upload "$TAG" "$DMG" -R "$REPO" --clobber
 else
@@ -57,10 +64,11 @@ curl -fsIL "$URL" >/dev/null || { print -u2 "$URL does not download."; exit 1; }
 
 step "Adding $TAG to appcast/mac.xml"
 mkdir -p appcast
-/usr/bin/python3 - "$VERSION" "$BUILD" "$MIN_OS" "$URL" "$SIGNATURE" "$LENGTH" "$TAG" <<'PY'
+/usr/bin/python3 - "$VERSION" "$BUILD" "$MIN_OS" "$URL" "$SIGNATURE" "$LENGTH" "$TAG" "$WHATS_NEW" <<'PY'
 import sys, os, email.utils
 from xml.sax.saxutils import escape
-version, build, min_os, url, sig, length, tag = sys.argv[1:]
+version, build, min_os, url, sig, length, tag, notes = sys.argv[1:]
+notes = open(notes).read().strip().replace("]]>", "]]]]><![CDATA[>")
 path = "appcast/mac.xml"
 item = f"""    <item>
       <title>Servera {escape(version)} ({escape(build)})</title>
@@ -68,7 +76,8 @@ item = f"""    <item>
       <sparkle:version>{escape(build)}</sparkle:version>
       <sparkle:shortVersionString>{escape(version)}</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>{escape(min_os)}</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/servera-build/ios/releases/tag/{escape(tag)}</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://github.com/servera-build/ios/releases/tag/{escape(tag)}</sparkle:fullReleaseNotesLink>
+      <description sparkle:descriptionFormat="markdown"><![CDATA[{notes}]]></description>
       <enclosure url="{escape(url)}" length="{escape(length)}" type="application/octet-stream" sparkle:edSignature="{escape(sig)}"/>
     </item>
 """

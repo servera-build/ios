@@ -27,6 +27,11 @@ import UserNotifications
 ///   `dragging`, `over`, `building`, `live`, `failed`. `moving` after it lets the field breathe, `reduced`
 ///   shows it as with Reduce Motion (alone: with nothing held); `play` walks through all of it. `-macSetupDrop static|node` lets a
 ///   folder named `try-entrance` go onto `drop`: a real deploy.
+/// - `-macUpdate offer|checking|newest|old|download,42|install|waits|failed|notice` shows the update window, or the
+///   note about an update, in one state. `-macUpdates YES` lets a debug build look for updates, `-macCheckUpdates
+///   now|background` at launch, `-macFeed <url>` in another appcast, `-macTellAgain YES` says it at every launch.
+/// - `-macClosed YES` shows the page of a Mac that is off or on its way.
+/// - `-macLeftover "why"`: Remove finds that something would stay at Cloudflare.
 /// - `-macDeliveredNotifications YES` logs the notifications Notification Center holds for the app
 ///   (title and text, public), to check what the notification extension made of them.
 @MainActor
@@ -204,6 +209,7 @@ enum MacDriver {
                 NSPasteboard.general.setString(args.replacingOccurrences(of: "\\n", with: "\n"), forType: .string)
                 if let editor = window.map({ $0.attachedSheet ?? $0 })?.firstResponder { editor.tryToPerform(#selector(NSText.paste(_:)), with: nil) }
             case "key": key(args)
+            case "window": chosen = args.isEmpty ? nil : args
             case "hidscroll" where numbers.count >= 3:
                 // A real scroll at a point: the pointer goes there, then the wheel turns.
                 if let window {
@@ -230,8 +236,12 @@ enum MacDriver {
         }
     }
 
+    /// `window:<title>`: the steps after it are for that one.
+    private static var chosen: String?
+
     /// The main window: points are given in its content, whatever sheet is in front of it.
     private static var window: NSWindow? {
+        if let chosen, let window = NSApp.windows.first(where: { $0.isVisible && $0.title == chosen }) { return window }
         // Not the system's own little panels, such as the one that offers a password.
         let key = [NSApp.keyWindow, NSApp.mainWindow].compactMap(\.self).first { $0.isVisible && $0.frame.height > 160 } ?? NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }
         return sequence(first: key, next: { $0?.sheetParent }).compactMap { $0 }.last
@@ -324,7 +334,7 @@ enum MacDriver {
     /// "cmd+k", "escape", "return", "a"…
     static func key(_ text: String) {
         // Keys go where the person types: a sheet, when one is in front.
-        guard let window = NSApp.keyWindow.flatMap({ $0.frame.height > 160 ? $0 : nil }) ?? window else { return }
+        guard let window = chosen == nil ? NSApp.keyWindow.flatMap({ $0.frame.height > 160 ? $0 : nil }) ?? window : window else { return }
         var flags: NSEvent.ModifierFlags = []
         var name = text
         let prefixes: [(String, NSEvent.ModifierFlags)] = [("cmd+", .command), ("shift+", .shift), ("opt+", .option), ("ctrl+", .control)]

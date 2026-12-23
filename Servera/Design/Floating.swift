@@ -1,7 +1,7 @@
 import Combine
 import SwiftUI
 
-// What floats: a dialog, a toast. A menu is always the system's own.
+// What floats: a dialog, a toast. A menu is the system's own, but the person's on a Mac.
 
 /// A dialog's content: its title, what it asks for, and its actions at the end, the main one on the
 /// right. On a phone it is a sheet as tall as what is in it, its main action under the thumb.

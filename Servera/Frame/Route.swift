@@ -12,19 +12,35 @@ final class Route {
     private var last: [Int: Place] = [:]
 
     /// Search (⌘K) is open.
-    var searching = false
+    var searching = false { didSet { if searching { hang(nil) } } }
     /// Something is being added to the project in view, or a project is being started.
-    var adding: AddRequest? { didSet { if adding != oldValue { begun["add"] = nil } } }
+    var adding: AddRequest? {
+        didSet {
+            if adding != oldValue { begun["add"] = nil }
+            if adding != nil { hang(nil) }
+        }
+    }
     /// A service is about to be stopped or deleted.
     var asking: ServiceQuestion?
     /// The list of what needs someone is open.
-    var showingState = false
+    var showingState = false { didSet { if showingState { hang(\.showingState) } } }
+    /// The account's menu, where the app draws it itself.
+    var showingAccount = false { didSet { if showingAccount { hang(\.showingAccount) } } }
+    /// Search or Add lies over the page and the bar: nothing opens from the bar under it.
+    var covered: Bool { searching || adding != nil }
+    /// Something hangs from the bar over the page: Esc is its.
+    var hangs: Bool { showingState || showingAccount }
+    /// One thing hangs at a time, and none under what opens over the page.
+    private func hang(_ one: KeyPath<Route, Bool>?) {
+        if one != \.showingState, showingState { showingState = false }
+        if one != \.showingAccount, showingAccount { showingAccount = false }
+    }
     /// A dialog that belongs to no page (FrameDialog).
-    var dialog: FrameDialog?
+    var dialog: FrameDialog? { didSet { if dialog != nil { hang(nil) } } }
     /// A folder was dropped or chosen, to be put online (FolderHost).
     var folder: FolderAsk?
     /// The list of shortcuts is open.
-    var showingShortcuts = false
+    var showingShortcuts = false { didSet { if showingShortcuts { hang(nil) } } }
 
     /// What Add opens with: its first page, or one thing at once.
     struct AddRequest: Identifiable, Equatable {
@@ -159,7 +175,7 @@ final class Route {
     /// and answering it leads back there.
     func follow(_ next: Place) {
         guard let page = next.page, next.question != nil else { return go(to: next) }
-        (searching, showingState) = (false, false)
+        (searching, showingState, showingAccount) = (false, false, false)
         show(page)
     }
 

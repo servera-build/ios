@@ -163,7 +163,10 @@ final class AppModel {
                                         userName: me.user.name, userEmail: me.user.email, version: paired.version,
                                         local: appsPort.map { .init(publicURL: link.publicURL ?? link.server, appsPort: $0) })
         // Signed in to again after it was published: it is not said to be closed.
-        if installation.local != nil, let door = me.door { installation.publishedURL = door == "none" ? nil : link.publicURL }
+        if installation.local != nil, let door = me.door {
+            if door == "none", installation.publishedURL != nil { installation.closingSince = .now }
+            installation.publishedURL = door == "none" ? nil : link.publicURL
+        }
         installations.removeAll { $0.id == installation.id }
         installations.append(installation)
         save()
@@ -206,6 +209,7 @@ final class AppModel {
 
     /// Forgets an installation whose token stopped working (unpaired from its dashboard).
     func forget(_ id: UUID) {
+        if installations.contains(where: { $0.id == id && $0.local != nil }) { Installation.forgetOpen(except: id) }
         Keychain.delete(for: id)
         DataDesk.drop(id)
         // Its notifications stop: the installation dropped the grant when it revoked the phone.

@@ -11,6 +11,8 @@ import SwiftUI
 final class MacStage: EntranceScene {
     enum Scene: Equatable {
         case welcome, form, setup, stopped, ready, drop, building, live, gone
+        /// The empty mould beside words, before anything is poured into it.
+        case mould
     }
 
     private(set) var scene: Scene = .gone
@@ -86,6 +88,12 @@ final class MacStage: EntranceScene {
             for tween in [\Moves.halt, \.red, \.wake, \.settle, \.seam, \.opened, \.solid, \.shrink, \.held] { m[keyPath: tween].set(0) }
             m.load.set(0)
             broken = false
+        case .mould:
+            clearBody(t)
+            move(\.cast, over: before == .gone ? 1.4 : 0.9)
+            go(&m.words, 1, over: 0.9, Ease.smooth)
+            go(&m.calm, 0.8, over: 2)
+            if before == .gone { ring(\.castPoint, 0.35, speed: 900, life: 1.7, after: 0.4) }
         case .stopped:
             if before != .setup {
                 // Found stopped: the body is where it was left.

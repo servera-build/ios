@@ -6,8 +6,7 @@ struct MacStatusMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
-    @State private var cursor = MacMenuCursor()
-    @FocusState private var focused: Bool
+    @State private var updater = MacUpdater.shared
 
     private var installations: [Installation] { model.installations.filter { !$0.isDemo } }
 
@@ -20,6 +19,12 @@ struct MacStatusMenu: View {
                 Hairline().padding(.horizontal, 12)
             }
             VStack(alignment: .leading, spacing: 0) {
+                if let version = updater.offer?.version {
+                    MacMenuRow("Update to \(version)…") {
+                        dismiss()
+                        updater.open()
+                    }
+                }
                 MacMenuRow("Open Servera") { show {} }
                 MacMenuRow("Settings…", keys: "⌘,") { show { MacWindows.shared.open() } }.keyboardShortcut(",")
                 MacMenuRow("Quit Servera", keys: "⌘Q") { NSApp.terminate(nil) }.keyboardShortcut("q")
@@ -27,17 +32,7 @@ struct MacStatusMenu: View {
             .padding(6)
         }
         .frame(width: 360)
-        .environment(cursor)
-        .onPreferenceChange(MacMenuOrder.self) { [cursor] in cursor.rows = $0 }
-        .focusable()
-        .focusEffectDisabled()
-        .focused($focused)
-        .onKeyPress(.downArrow) { cursor.step(1) }
-        .onKeyPress(.upArrow) { cursor.step(-1) }
-        .onKeyPress(.return) { cursor.press() }
-        .onKeyPress(.space) { cursor.press() }
-        .onKeyPress(.escape) { dismiss(); return .handled }
-        .onAppear { cursor.at = nil; focused = true }
+        .modifier(MacMenuKeys { dismiss() })
         .onOver()
     }
 
@@ -147,88 +142,6 @@ private struct MacStatusRow: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// The one row that is lit, by the pointer or by the arrows, as in the system's menus.
-@MainActor
-@Observable
-private final class MacMenuCursor {
-    var at: String?
-    /// The row Return was pressed on.
-    private(set) var pressed: String?
-    @ObservationIgnored var rows: [String] = []
-
-    func step(_ by: Int) -> KeyPress.Result {
-        guard !rows.isEmpty else { return .ignored }
-        let from = rows.firstIndex { $0 == at } ?? (by > 0 ? -1 : rows.count)
-        at = rows[min(max(from + by, 0), rows.count - 1)]
-        return .handled
-    }
-
-    func press() -> KeyPress.Result {
-        guard let at, rows.contains(at) else { return .ignored }
-        pressed = at
-        return .handled
-    }
-
-    func done() { pressed = nil }
-}
-
-/// The rows from the top down.
-private struct MacMenuOrder: PreferenceKey {
-    static let defaultValue: [String] = []
-    static func reduce(value: inout [String], nextValue: () -> [String]) { value += nextValue() }
-}
-
-/// A row of the menu, as wide as the menu, with a quiet ground while it is the lit one.
-private struct MacMenuButton<Label: View>: View {
-    let id: String
-    let action: () -> Void
-    @ViewBuilder let label: Label
-    @Environment(MacMenuCursor.self) private var cursor
-
-    var body: some View {
-        Button(action: action) {
-            label
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(cursor.at == id ? AnyShapeStyle(.surface2) : AnyShapeStyle(.clear), in: .rect(cornerRadius: Corner.xs, style: .continuous))
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .onHover { inside in
-            if inside { cursor.at = id } else if cursor.at == id { cursor.at = nil }
-        }
-        .onChange(of: cursor.pressed) {
-            guard cursor.pressed == id else { return }
-            cursor.done()
-            action()
-        }
-        .preference(key: MacMenuOrder.self, value: [id])
-    }
-}
-
-private struct MacMenuRow: View {
-    let title: String
-    let keys: String?
-    let action: () -> Void
-
-    init(_ title: String, keys: String? = nil, action: @escaping () -> Void) {
-        self.title = title
-        self.keys = keys
-        self.action = action
-    }
-
-    var body: some View {
-        MacMenuButton(id: title, action: action) {
-            HStack {
-                Text(title).type(.body).foregroundStyle(.fg)
-                Spacer()
-                if let keys { Text(keys).type(.body).foregroundStyle(.fgSubtle).accessibilityHidden(true) }
-            }
-        }
     }
 }
 

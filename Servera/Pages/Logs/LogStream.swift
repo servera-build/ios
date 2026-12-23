@@ -117,7 +117,7 @@ struct LogPlaces<Head: View, Lines: View, Detail: View>: View {
         .background(.bg)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         #if os(macOS)
-        .background { if open != nil, !route.showingState { Color.clear.macKey(53, modifiers: []) { open = nil } } }
+        .background { if open != nil, !route.hangs { Color.clear.macKey(53, modifiers: []) { open = nil } } }
         #else
         .modifier(DetailSheet(open: $open, active: !wide, detail: detail))
         #endif

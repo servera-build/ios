@@ -39,6 +39,7 @@ struct StateControl: View {
             .fixedSize()
         }
         .buttonStyle(QuietRound())
+        .disabled(wide && route.covered)
         .animation(.surface, value: word)
         .animation(.surface, value: known)
         .accessibilityLabel(known ? "\(word.label). Show the list" : "Checking how things are")

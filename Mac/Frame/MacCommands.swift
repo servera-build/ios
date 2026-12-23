@@ -16,7 +16,8 @@ struct MacCommands: Commands {
         // The app delegate opens a window through this when a notification or a link arrives with none.
         let _ = MacWindows.shared.openMain = { [openWindow] in openWindow(id: "main") }
         CommandGroup(after: .appInfo) {
-            Button("Check for Updates…") { MacUpdater.shared.checkForUpdates() }
+            let found = MacUpdater.shared.offer?.version
+            Button(found.map { "Update to \($0)…" } ?? "Check for Updates…") { MacUpdater.shared.open() }
         }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { MacWindows.shared.open() }.keyboardShortcut(",")

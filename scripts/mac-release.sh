@@ -18,6 +18,8 @@ IDENTITY="Developer ID Application"
 APP_NAME=Servera
 
 cd "$ROOT"
+VERSION=$(sed -nE 's/^ *MAC_MARKETING_VERSION: *"?([0-9.]+)"?.*/\1/p' project.yml | head -1)
+[[ -s appcast/notes/$VERSION.md ]] || { print -u2 "Write appcast/notes/$VERSION.md first: the app shows it before it updates."; exit 1; }
 rm -rf "$OUT"
 mkdir -p "$OUT"
 

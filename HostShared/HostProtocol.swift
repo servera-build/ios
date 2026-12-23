@@ -45,6 +45,8 @@ enum HostLink {
     func resize(_ size: Data, reply: @escaping (String?) -> Void)
     /// Whether the Mac is kept from sleeping while it serves.
     func setKeepAwake(_ on: Bool, reply: @escaping (String?) -> Void)
+    /// Whether what runs in the VM may reach this Mac's own programs and its network. Replies when it holds.
+    func setReachesHome(_ on: Bool, reply: @escaping (String?) -> Void)
     /// Stops and deletes the VM and forgets the setup. The app removes the server from the installation.
     func remove(reply: @escaping (String?) -> Void)
 }
@@ -143,6 +145,11 @@ struct HostStatus: Codable, Sendable, Equatable {
     var joined: Bool = false
     /// Why the last change of its size was not made; it runs as before.
     var sizeProblem: String?
+    /// The person lets what runs in the VM reach this Mac's own programs and its network (ADR 0114); nil
+    /// from a helper of before, whose VM reaches them.
+    var reachesHome: Bool?
+    /// Why it still can, though it should not.
+    var homeProblem: String?
     var mode: Mode = .node
     /// A whole installation: the step under way or failed, when it began, and how much of Linux is
     /// downloaded (0…1, when known).
@@ -191,6 +198,8 @@ struct HostStatus: Codable, Sendable, Equatable {
         keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? true
         joined = try c.decodeIfPresent(Bool.self, forKey: .joined) ?? false
         sizeProblem = try c.decodeIfPresent(String.self, forKey: .sizeProblem)
+        reachesHome = try c.decodeIfPresent(Bool.self, forKey: .reachesHome)
+        homeProblem = try c.decodeIfPresent(String.self, forKey: .homeProblem)
         mode = (try? c.decodeIfPresent(Mode.self, forKey: .mode)) ?? .node
         step = try? c.decodeIfPresent(Step.self, forKey: .step)
         stepBegan = try c.decodeIfPresent(Date.self, forKey: .stepBegan)

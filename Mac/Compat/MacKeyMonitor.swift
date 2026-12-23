@@ -50,6 +50,29 @@ struct MacEscapeKept: NSViewRepresentable {
     }
 }
 
+/// A menu that is walked with the keys has them all while it shows, but for Esc.
+@MainActor
+enum MacKeys {
+    fileprivate static let keepers = NSHashTable<NSView>.weakObjects()
+
+    static func areKept(in window: NSWindow) -> Bool { keepers.allObjects.contains { $0.window === window } }
+}
+
+struct MacKeysKept: NSViewRepresentable {
+    func makeNSView(context: Context) -> Keeper { Keeper() }
+    func updateNSView(_ view: Keeper, context: Context) {}
+    static func dismantleNSView(_ view: Keeper, coordinator: ()) { MacKeys.keepers.remove(view) }
+
+    final class Keeper: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            MacKeys.keepers.add(self)
+        }
+    }
+}
+
 private struct MacKeyCatcher: NSViewRepresentable {
     let keyCode: UInt16
     let modifiers: NSEvent.ModifierFlags
@@ -92,7 +115,7 @@ private struct MacKeyCatcher: NSViewRepresentable {
             Self.waiting.append(Waiting(view: self))
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, let window = self.window, event.window === window, window.attachedSheet == nil,
-                      self.matches(event), !Self.typing(in: window), event.keyCode != 53 || !MacEscape.isKept(in: window)
+                      self.matches(event), !Self.typing(in: window), event.keyCode == 53 ? !MacEscape.isKept(in: window) : !MacKeys.areKept(in: window)
                 else { return event }
                 self.action?()
                 return nil

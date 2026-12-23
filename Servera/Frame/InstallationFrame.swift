@@ -145,6 +145,10 @@ private struct FrameDialogs: ViewModifier {
             .modifier(FolderHost())
             .overlay { if wide, route.showingState { StateLayer() } }
             .animation(.surface, value: route.showingState)
+            #if os(macOS)
+            .overlay { if route.showingAccount { MacAccountLayer() } }
+            .animation(.surface, value: route.showingAccount)
+            #endif
             .sheet(isPresented: Binding(get: { !wide && route.showingState }, set: { route.showingState = $0 })) { StateSheet() }
             .dialog(item: $route.asking, size: .small) { ServiceQuestionDialog(question: $0) }
             .overlay {
