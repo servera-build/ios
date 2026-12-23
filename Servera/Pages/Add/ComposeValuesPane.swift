@@ -67,7 +67,7 @@ struct ComposeValuesPane: View {
 
         var body: some View {
             HStack(spacing: 0) {
-                CodeInput(label: name, text: $text, lang: .value, prompt: prompt, focused: Binding { focus == name } set: { on in
+                CodeInput(label: name, text: $text, lang: .value, prompt: prompt, keeps: .none, focused: Binding { focus == name } set: { on in
                     // The next field may have taken it already.
                     if on { focus = name } else if focus == name { focus = nil }
                 })

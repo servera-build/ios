@@ -99,6 +99,12 @@ struct CodeFieldTests {
         #expect(page.contentOffset.x == 0)
     }
 
+    /// A value may be a name in any script; a command is not.
+    @Test func aValueIsTypedOnAnyKeyboard() throws {
+        for lang in [Syntax.Lang.value, .text] { #expect(try coloured("", lang).keyboardType == .default) }
+        #expect(try coloured("", .shell).keyboardType == .asciiCapable)
+    }
+
     private struct Holder: View {
         @State var text: String
         let lang: Syntax.Lang

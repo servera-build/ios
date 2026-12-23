@@ -147,7 +147,8 @@ private struct Reader {
 
     init(_ text: String) {
         // Counted in the text's own units from here on; a Swift string would count its way to each place.
-        ns = NSString(string: text)
+        // Not `NSString(string:)`: that leaves out a byte order mark, and each place would be one too early.
+        ns = text as NSString
         self.text = ns as String
     }
 

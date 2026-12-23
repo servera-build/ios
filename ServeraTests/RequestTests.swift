@@ -126,6 +126,20 @@ struct RequestTests {
         #expect(try said("Start command", deployment("active", config: #"{"deploy": {"startCommand": "\#(command)"}}"#).settings(nil))?.value == command)
     }
 
+    // MARK: Its runs
+
+    /// Only the end of a long answer is kept: from a line's beginning, or from within a long one.
+    @Test func printed() throws {
+        func run(_ output: String?) throws -> CronRuns.Run {
+            let text = try String(data: JSONEncoder().encode(output), encoding: .utf8)!
+            return try APIClient.jsonDecoder.decode(CronRuns.Run.self, from: Data(#"{"id": "\#(UUID().uuidString)", "trigger": "schedule", "status": "succeeded", "output": \#(text), "startedAt": "2026-12-20T10:00:00Z"}"#.utf8))
+        }
+        #expect(try run("ok\n\nHTTP 200 in 0.1 s").printed == ("ok\n\nHTTP 200 in 0.1 s", false))
+        #expect(try run("…\nlast line\n").printed == ("last line\n", true))
+        #expect(try run("…end of it\n\nHTTP 200 in 0.1 s").printed == ("…end of it\n\nHTTP 200 in 0.1 s", true))
+        #expect(try run(nil).printed == ("", false))
+    }
+
     // MARK: Its changes
 
     @Test func words() {

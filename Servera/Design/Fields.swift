@@ -51,7 +51,7 @@ struct Field: View {
     var body: some View {
         Group {
             if secure {
-                SecureField(label, text: $text, prompt: Text(prompt).foregroundStyle(.fgSubtle))
+                SecureField(label, text: secret, prompt: Text(prompt).foregroundStyle(.fgSubtle))
             } else {
                 TextField(label, text: $text, prompt: Text(prompt).foregroundStyle(.fgSubtle))
             }
@@ -69,6 +69,9 @@ struct Field: View {
         .modifier(TakesAsked(text: text, focused: $focused))
         .onAppear { if focusesFirst { focused = true } }
     }
+
+    /// The Mac keeps the end of a line that was copied with a secret; no secret ends with one.
+    private var secret: Binding<String> { Binding { text } set: { text = $0.trimmingCharacters(in: .newlines) } }
 }
 
 /// Return in a field: its own to use, or else the dialog's main button's.

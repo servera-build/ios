@@ -21,6 +21,7 @@ struct SyntaxTests {
         "postgres://user:p@ss@host:5432/db?sslmode=disable&x=1#y",
         "-----BEGIN KEY-----\nabc==\n-----END KEY-----\n\\",
         "emoji 👩‍👩‍👧 = \"ü ${A} 👋\" # 🎉",
+        "\u{FEFF}echo 🎉\"x\" ${{A}}",
     ]
 
     /// The coloured parts, as kind:text.
@@ -100,6 +101,12 @@ struct SyntaxTests {
         #expect(read("A= # note\nB=  x", .env) == ["key:A", "punct:=", "comment: # note", "key:B", "punct:=  "])
         // A dollar in a password is a dollar: only ${{…}} leads elsewhere.
         #expect(read("PASS=pa$$word", .env) == ["key:PASS", "punct:="])
+    }
+
+    /// What Windows writes may begin with a byte order mark, which counts as a letter.
+    @Test func countsAByteOrderMark() {
+        #expect(Syntax.parts("\u{FEFF}A=1", .env).map(\.range) == [NSRange(location: 0, length: 2), NSRange(location: 2, length: 1), NSRange(location: 3, length: 1)])
+        #expect(String(Syntax.coloured("\u{FEFF}echo 🎉\"x\"", .shell, on: .page).characters) == "\u{FEFF}echo 🎉\"x\"")
     }
 
     @Test func tellsWhatOneValueIs() {

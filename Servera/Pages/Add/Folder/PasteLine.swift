@@ -65,7 +65,10 @@ extension PasteLine: NSViewRepresentable {
             // The editor of a secret does not ask first: what came in is what differs.
             let start = field.stringValue.commonPrefix(with: of.text), rest = field.stringValue.dropFirst(start.count)
             let end = String(rest.reversed()).commonPrefix(with: String(of.text.dropFirst(start.count).reversed()))
-            if takes(String(rest.dropLast(end.count))) { of.text = field.stringValue }
+            guard takes(String(rest.dropLast(end.count))) else { return }
+            // The end of its line, copied with it, is no part of a value.
+            if field.stringValue.contains(where: \.isNewline) { field.stringValue.removeAll(where: \.isNewline) }
+            of.text = field.stringValue
         }
 
         func controlTextDidEndEditing(_ note: Notification) { of.focus(false) }

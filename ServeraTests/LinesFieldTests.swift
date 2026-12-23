@@ -15,9 +15,10 @@ struct LinesFieldTests {
     private struct Holder: View {
         @Bindable var typed: Typed
         let breaks: Bool
+        let keeps: CodeField.Breaks
         @State private var focused = false
         var body: some View {
-            CodeInput(label: "Headers", text: $typed.text, lang: .headers, breaks: breaks, focused: $focused, onSubmit: { typed.sent += 1 }).frame(width: 320)
+            CodeInput(label: "Headers", text: $typed.text, lang: .headers, breaks: breaks, keeps: keeps, focused: $focused, onSubmit: { typed.sent += 1 }).frame(width: 320)
         }
     }
 
@@ -48,6 +49,43 @@ struct LinesFieldTests {
         #expect(typed.text == "X-Team: shop")
     }
 
+    /// What a terminal gives with its line's end is one value.
+    @Test func whatIsPastedKeepsOnlyTheBreaksOfItsField() throws {
+        func pasted(_ text: String, _ keeps: CodeField.Breaks, into: String = "") throws -> String {
+            let typed = Typed(into), view = try field(typed, breaks: false, keeps: keeps)
+            paste(text, into: view)
+            #expect(view.words == typed.text)
+            return typed.text
+        }
+        #expect(try pasted("token\n", .none) == "token" && pasted("token\r\n", .within) == "token")
+        #expect(try pasted("a\n  b\n", .none, into: "x=") == "x=a b")
+        // A key of several lines stays one.
+        #expect(try pasted("BEGIN\nabc\nEND\n", .within) == "BEGIN\nabc\nEND")
+        #expect(try pasted("npm ci\nnpm start\n", .all) == "npm ci\nnpm start\n")
+        #expect(try pasted(" b ", .none, into: "a") == "a b ")
+    }
+
+    /// Esc puts back what was there, a saved text comes back trimmed: ⌘Z then has nothing of the text before.
+    @Test func undoLeavesATextAloneThatWasPutThere() async throws {
+        for next in ["npm run start", ""] {
+            let typed = Typed(""), view = try field(typed, breaks: false)
+            write("npm run start ", in: view)
+            #expect(typed.text == "npm run start ")
+            try await Task.sleep(for: .milliseconds(50))
+            typed.text = next
+            for _ in 0..<100 where view.words != next { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(view.words == next)
+            view.undoManager?.undo()
+            #expect(view.words == next && typed.text == next)
+            // What is typed from here on can be undone.
+            write("x", in: view)
+            #expect(view.words == next + "x")
+            try await Task.sleep(for: .milliseconds(50))
+            view.undoManager?.undo()
+            #expect(view.words == next && typed.text == next)
+        }
+    }
+
     private func look(_ view: CodeView, _ part: String) -> String? {
         view.code?.storage.attribute(CodePaint.mark, at: (view.words as NSString).range(of: part).location, effectiveRange: nil) as? String
     }
@@ -56,11 +94,39 @@ struct LinesFieldTests {
     private static var windows: [AnyObject] = []
 
     #if os(macOS)
-    /// In a window that is never shown.
-    private func field(_ typed: Typed, breaks: Bool) throws -> CodeView {
+    /// A secret's field is the system's own, which keeps the end of a line that was copied with it.
+    @Test func aSecretEndsWithItsLine() throws {
+        let typed = Typed(""), (view, editor) = try secret(PasteLine(label: "KEY", text: Bindable(typed).text, secure: true, focus: { _ in }, paste: { typed.text = "pasted " + $0 }, enter: {}))
+        editor.insertText("token\n", replacementRange: editor.selectedRange())
+        #expect(typed.text == "token" && view.stringValue == "token")
+        editor.insertText("s", replacementRange: NSRange(location: 5, length: 0))
+        #expect(typed.text == "tokens")
+        editor.insertText("BEGIN\nabc\n", replacementRange: NSRange(location: 0, length: 6))
+        #expect(typed.text == "pasted BEGIN\nabc\n")
+
+        let other = Typed(""), (_, plain) = try secret(Field("KEY", text: Bindable(other).text, secure: true))
+        plain.insertText("token\n", replacementRange: plain.selectedRange())
+        #expect(other.text == "token")
+    }
+
+    private func secret(_ field: some View) throws -> (NSTextField, NSTextView) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: Holder(typed: typed, breaks: breaks))
+        let host = NSHostingView(rootView: field)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        Self.windows.append(window)
+        func find(_ view: NSView) -> NSTextField? { view as? NSTextField ?? view.subviews.lazy.compactMap(find).first }
+        let view = try #require(find(host))
+        window.makeFirstResponder(view)
+        return (view, try #require(view.currentEditor() as? NSTextView))
+    }
+
+    /// In a window that is never shown.
+    private func field(_ typed: Typed, breaks: Bool, keeps: CodeField.Breaks = .all) throws -> CodeView {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: Holder(typed: typed, breaks: breaks, keeps: keeps))
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         Self.windows.append(window)
@@ -72,6 +138,8 @@ struct LinesFieldTests {
     }
 
     private func write(_ text: String, in view: CodeView) { view.insertText(text, replacementRange: view.selectedRange()) }
+    /// The clipboard is the person's own; its text comes in the same way.
+    private func paste(_ text: String, into view: CodeView) { write(text, in: view) }
     private func pressReturn(_ view: CodeView) { view.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
 
     private func pressReturn(_ view: CodeView, with modifier: NSEvent.ModifierFlags) throws {
@@ -79,8 +147,8 @@ struct LinesFieldTests {
                                                          characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)))
     }
     #else
-    private func field(_ typed: Typed, breaks: Bool) throws -> CodeView {
-        let host = UIHostingController(rootView: Holder(typed: typed, breaks: breaks))
+    private func field(_ typed: Typed, breaks: Bool, keeps: CodeField.Breaks = .all) throws -> CodeView {
+        let host = UIHostingController(rootView: Holder(typed: typed, breaks: breaks, keeps: keeps))
         let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
         window.rootViewController = host
         window.makeKeyAndVisible()
@@ -94,6 +162,11 @@ struct LinesFieldTests {
     }
 
     private func write(_ text: String, in view: CodeView) { view.insertText(text) }
+
+    /// The clipboard is the person's own; the field is asked about its text in the same way.
+    private func paste(_ text: String, into view: CodeView) {
+        if view.delegate?.textView?(view, shouldChangeTextIn: view.selectedRange, replacementText: text) == true { view.insertText(text) }
+    }
 
     private func pressReturn(_ view: CodeView) {
         if view.delegate?.textView?(view, shouldChangeTextIn: view.selectedRange, replacementText: "\n") == true { view.insertText("\n") }

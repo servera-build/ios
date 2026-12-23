@@ -155,6 +155,8 @@ final class CodeHandle {
 /// limit where it scrolls. Nothing is corrected, and a new line keeps the indent of the one before.
 struct CodeField: View {
     enum Key { case run, leave, enter, tab }
+    /// What stays of the line breaks that come with a paste or a drop: all, those between its lines, or none.
+    enum Breaks { case all, within, none }
 
     @Binding var text: String
     var kind = CodeKind.plain
@@ -179,6 +181,7 @@ struct CodeField: View {
     /// In a form, whether Return begins a line, and whether Esc is the field's and not the dialog's.
     var breaks = true
     var escapes = true
+    var keeps = Breaks.all
     /// In a form, whether ⌘ or Control with Return is the field's.
     var runs = false
     var onFocus: (Bool) -> Void = { _ in }
@@ -196,6 +199,13 @@ struct CodeField: View {
     fileprivate var font: CodeFont { step.map { CodeInk.font($0, size) } ?? CodeInk.font(small) }
     fileprivate var mistake: NSRange? { refusal?.at }
     fileprivate var start: Int { !fills || !text.contains("\n") ? (text as NSString).length : text.hasPrefix("{\n  ") ? 4 : 0 }
+
+    /// What goes in of a text with line breaks. A break alone was typed.
+    fileprivate func taken(_ text: String) -> String {
+        guard text.contains(where: \.isNewline) else { return text }
+        if line || keeps == .none { return text.inOneLine }
+        return keeps == .all || text.isBlank ? text : text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
         host
@@ -490,7 +500,8 @@ private struct CodeHost: UIViewRepresentable {
         view.smartInsertDeleteType = .no
         view.spellCheckingType = .no
         view.inlinePredictionType = .no
-        view.keyboardType = [.plain, .code(.value), .code(.text)].contains(field.kind) && field.step == nil || field.step != nil && field.breaks ? .default : .asciiCapable
+        // A value may be in any script; a command or a query is written in this one.
+        view.keyboardType = [.plain, .code(.value), .code(.text)].contains(field.kind) || field.step != nil && field.breaks ? .default : .asciiCapable
         view.inForm = field.step != nil
         view.escapes = field.escapes
         view.runs = field.runs
@@ -552,6 +563,9 @@ extension CodeHost {
             #endif
             if view.words != next.text {
                 #if os(macOS)
+                // What was typed cannot be undone in another text: its places are gone, and AppKit raises.
+                view.breakUndoCoalescing()
+                if let storage = view.textStorage { view.undoManager?.removeAllActions(withTarget: storage) }
                 view.string = next.text
                 #else
                 view.text = next.text
@@ -760,8 +774,8 @@ extension CodeHost.Coordinator: NSTextViewDelegate {
     }
 
     func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
-        guard field.line, let text, text.contains(where: \.isNewline) else { return true }
-        view.insertText(text.inOneLine, replacementRange: range)
+        guard let text, case let taken = field.taken(text), taken != text else { return true }
+        view.insertText(taken, replacementRange: range)
         return false
     }
 
@@ -789,9 +803,9 @@ extension CodeHost.Coordinator: UITextViewDelegate {
     }
 
     func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-        if field.line, text != "\n", text.contains(where: \.isNewline), let start = view.position(from: view.beginningOfDocument, offset: range.location),
+        if text != "\n", case let taken = field.taken(text), taken != text, let start = view.position(from: view.beginningOfDocument, offset: range.location),
            let end = view.position(from: start, offset: range.length), let at = view.textRange(from: start, to: end) {
-            view.replace(at, withText: text.inOneLine)
+            view.replace(at, withText: taken)
             return false
         }
         guard text == "\n" else { return true }

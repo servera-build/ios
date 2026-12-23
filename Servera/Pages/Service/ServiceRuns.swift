@@ -207,9 +207,7 @@ private struct RunRow: View {
     }
 
     private var printed: some View {
-        // Only the end of a long output is kept, after this mark.
-        let kept = (run.output ?? "").replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: ""), cut = kept.hasPrefix("…\n")
-        let text = cut ? String(kept.dropFirst(2)) : kept
+        let (text, cut) = run.printed
         let facts = [run.trigger == "manual" ? "Run by \(run.triggeredBy != nil && run.triggeredBy == session.user?.id ? "you" : run.triggeredByName.flatMap { $0.isEmpty ? nil : $0 } ?? "hand")" : nil, run.exitCode.flatMap { $0 == 0 ? nil : "Exit code \($0)" }, Format.dateTime(run.startedAt)]
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
@@ -234,6 +232,12 @@ private struct RunRow: View {
 }
 
 extension CronRuns.Run {
+    /// What it printed; `cut` when only the end of it was kept: from a line's beginning, or from within a long one.
+    var printed: (text: String, cut: Bool) {
+        let kept = (output ?? "").replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: "")
+        return kept.hasPrefix("…\n") ? (String(kept.dropFirst(2)), true) : (kept, kept.hasPrefix("…"))
+    }
+
     /// How it went, and when it failed or did not start, why.
     var words: (title: String, note: String?) {
         let took = Format.duration((finishedAt ?? startedAt).timeIntervalSince(startedAt))

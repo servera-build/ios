@@ -191,6 +191,8 @@ struct CodeInput: View {
     var line = false
     /// Return begins a line, as in every field of several; elsewhere it sends the form.
     var breaks = false
+    /// What stays of the line breaks in what is pasted.
+    var keeps = CodeField.Breaks.all
     @Binding var focused: Bool
     /// Return, where it is the field's own to use; in a field where that begins a line, with ⌘ or Control.
     var onSubmit: (() -> Void)?
@@ -207,7 +209,7 @@ struct CodeInput: View {
     var body: some View {
         CodeField(text: $text, kind: .code(lang), label: label, handle: handle, step: step, size: size, line: line,
                   heights: height(lines.lowerBound)...height(line ? lines.lowerBound : lines.upperBound),
-                  breaks: breaks, escapes: onEscape != nil, runs: breaks && onSubmit != nil, onFocus: { has = $0; focused = $0 }, onPaste: onPaste, onKey: { key in
+                  breaks: breaks, escapes: onEscape != nil, keeps: keeps, runs: breaks && onSubmit != nil, onFocus: { has = $0; focused = $0 }, onPaste: onPaste, onKey: { key in
             switch key {
             case .enter where !breaks:
                 if let onSubmit { onSubmit() } else { pressReturn() }
@@ -239,7 +241,8 @@ struct CodeInput: View {
     private func height(_ lines: Int) -> CGFloat { CodeInk.height(of: lines, step, size) }
 }
 
-/// The same with the ground of a field, where nothing else stands in it.
+/// The same with the ground of a field, where nothing else stands in it. What is copied from a terminal
+/// brings the end of its line, which is no part of a value.
 struct CodeLine: View {
     let label: String
     @Binding var text: String
@@ -251,7 +254,7 @@ struct CodeLine: View {
     @State private var focused = false
 
     var body: some View {
-        CodeInput(label: label, text: $text, lang: lang, prompt: prompt, example: true, step: .body, focused: $focused, onSubmit: onSubmit, onPaste: onPaste)
+        CodeInput(label: label, text: $text, lang: lang, prompt: prompt, example: true, step: .body, keeps: .within, focused: $focused, onSubmit: onSubmit, onPaste: onPaste)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .frame(minHeight: Size.field)
