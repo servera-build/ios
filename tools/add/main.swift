@@ -170,7 +170,7 @@ for url in ["https://api.example.com/jobs/daily", "http://localhost:3000", "http
 expect(AddRequest.read(" api.example.com/jobs "), "https://api.example.com/jobs", "without its scheme")
 expect(AddRequest.read("api.servera.internal:8080/jobs"), "http://api.servera.internal:8080/jobs", "in the private network")
 expect(AddRequest.read("internal.example.com/jobs"), "https://internal.example.com/jobs", "only called internal")
-for wrong in ["not a url", "shop", "", "https://", "https://a.dev:99999", "https://a.dev:port"] { expect(AddRequest.read(wrong), nil, wrong) }
+for wrong in ["ftp://a.dev", "not a url", "shop", "", "https://", "https://a.dev:99999", "https://a.dev:port"] { expect(AddRequest.read(wrong), nil, wrong) }
 expect(AddRequest.saysItself("HTTPS://a.dev") && !AddRequest.saysItself("a.dev"), true, "a scheme")
 let origin = "https://servera.example.com"
 expect(AddPrompt.text(" a page that counts days ", origin: origin).contains("deploy it on Servera (\(origin)): a page that counts days\n"), true, "the wish")

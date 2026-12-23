@@ -101,7 +101,7 @@ private enum Patterns {
     static let middle = made(#"^…([^"]*+"(?=\s*+(?:[,:}\]]|\z)))?+([\s\S]*+)\z"#)
     static let named = made(#""\s*+:"#)
 
-    static let env = made(#"(^[^\S\n]*+#.*$)|(^[^\S\n]*+)(export[^\S\n]++)?([^\s=#:]++)([^\S\n]*+(?:=|:(?=\s))(?:[^\S\n]*+(?!#))?+)("(?:[^"\\]++|\\[\s\S])*+"|'[^']*+'|`[^`]*+`|(?:(?![^\S\n]#).)*+)"#, .anchorsMatchLines)
+    static let env = made(#"(^[ \t]*+#.*$)|(^[ \t]*+)(export[^\S\n]++)?([^\s=#:]++)([^\S\n]*+(?:=|:(?=\s))(?:[^\S\n]*+(?!#))?+)("(?:[^"\\]++|\\[\s\S])*+"|'[^']*+'|`[^`]*+`|(?:(?![^\S\n]#).)*+)"#, .anchorsMatchLines)
     static let rest = made(#"([^\S\n]#.*+)"#)
 
     /// A line that goes on with a \ is only space.

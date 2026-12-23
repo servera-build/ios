@@ -133,7 +133,7 @@ struct SyntaxTests {
     @Test func readsLongTextQuickly() {
         let took = ContinuousClock().measure {
             for lang in Syntax.Lang.allCases {
-                for c in ["a", " ", "a ", "a\\\n", "\"", "1", "=", "&x", "<", "/*", "${"] { _ = Syntax.parts(String(repeating: c, count: 50_000 / c.count), lang) }
+                for c in ["a", " ", "a ", "a\\\n", "\"", "'", "\\", "1", "-", "- ", "=", "&x", "&x ", "! ", "<", "<!--", "/", "/*", ":", "[", "{", "#", "${", "$(", "\r", "\n", " \n"] { _ = Syntax.parts(String(repeating: c, count: 50_000 / c.count), lang) }
             }
         }
         #expect(took < .seconds(10))

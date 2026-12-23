@@ -119,6 +119,7 @@ enum AddRequest {
     private static let scheme = AddPattern("^https?://", .caseInsensitive)
     private static let whole = AddPattern(#"^https?://[^\s/]"#, .caseInsensitive)
     private static let named = AddPattern(#"^https?://[^\s/]+[.:][^\s]+$"#, .caseInsensitive)
+    private static let other = AddPattern(#"^(?!https?:)[^/?]*://"#, .caseInsensitive)
     private static let inside = AddPattern(#"^[\w.-]+\.internal(?:[:/]|$)"#, .caseInsensitive)
 
     /// Whether a text begins as an address does, so that nothing has to be guessed.
@@ -133,6 +134,7 @@ enum AddRequest {
     /// A whole address, or one whose https:// was left out. The private network has no certificates.
     static func read(_ text: String) -> String? {
         let typed = text.trimmed
+        if other.fits(typed) { return nil } // ftp:// and the like
         let url = scheme.fits(typed) ? typed : "\(inside.fits(typed) ? "http" : "https")://\(typed)"
         return named.fits(url) && isAddress(url) ? url : nil
     }
