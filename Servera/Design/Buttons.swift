@@ -224,7 +224,7 @@ extension EnvironmentValues {
 /// button's own shortcut does not hear it.
 struct ReturnPresses: ViewModifier {
     @State private var returns = 0
-    func body(content: Content) -> some View { content.onSubmit { returns += 1 }.environment(\.returns, returns) }
+    func body(content: Content) -> some View { content.onSubmit { returns += 1 }.environment(\.pressReturn) { returns += 1 }.environment(\.returns, returns) }
 }
 
 /// A round button with one mark.

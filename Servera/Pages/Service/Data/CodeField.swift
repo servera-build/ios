@@ -10,15 +10,26 @@ typealias CodeFont = UIFont
 /// What is written, for its colours and for what can be completed.
 enum CodeKind: Equatable, Sendable {
     case plain, sql, redis, shell
+    /// A value or a setting: read as the dashboard reads it outside of its query editor.
+    case code(Syntax.Lang)
 
     /// A comment, a string, a number, a word that is a value, a word of the language.
     private var pattern: String? {
         let string = #""(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?"#, number = #"(?<![\w$.])-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b"#
         return switch self {
-        case .plain: nil
+        case .plain, .code: nil
         case .sql: #"(--[^\n]*|/\*[\s\S]*?(?:\*/|$))|('(?:[^']|'')*'?)|"# + "(\(number))" + #"|\b(true|false|null)\b|(?<![\w."])\b(\#(Self.sqlWords.joined(separator: "|")))\b"#
         case .redis: "(^#[^\\n]*)|(\(string))|(\(number))|(?!)(x)|(^\\s*[A-Za-z]+(?:\\.[A-Za-z]+)?)"
         case .shell: #"(//[^\n]*|/\*[\s\S]*?(?:\*/|$))|"# + "(\(string))|(\(number))" + #"|\b(true|false|null|undefined)\b|\b(\#(Self.shellWords.joined(separator: "|")))\b"#
+        }
+    }
+
+    /// Whether Tab moves a line in, or is a Tab: in plain text it means something.
+    func indents(_ text: String) -> Bool {
+        switch self {
+        case .plain, .code(.text): false
+        case .code(.value): Syntax.looksJSON(text)
+        default: true
         }
     }
 
@@ -39,10 +50,14 @@ enum CodeKind: Equatable, Sendable {
     }()
 
     @MainActor
-    func paint(_ storage: NSTextStorage, font: CodeFont, mistake: NSRange?) {
+    func paint(_ storage: NSTextStorage, font: CodeFont, mistake: NSRange?, ground: Ground, afresh: Bool) {
+        if case .code(let lang) = self {
+            CodePaint(base: Self.base(font), ground: ground).paint(storage, Syntax.looks(storage.string, lang), afresh: afresh || mistake != nil)
+            return underline(storage, mistake)
+        }
         let all = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
-        storage.setAttributes([.font: font, .foregroundColor: GridInk.fg, .paragraphStyle: Self.lines(font)], range: all)
+        storage.setAttributes(Self.base(font), range: all)
         // Colours of a very long text would slow the typing.
         if storage.length < 60_000, let expression = Self.ready["\(self)"] {
             let inks = [GridInk.faint, CodeInk.string, CodeInk.number, CodeInk.literal, CodeInk.word]
@@ -52,11 +67,18 @@ enum CodeKind: Equatable, Sendable {
                 }
             }
         }
-        if let mistake, NSMaxRange(mistake) <= storage.length {
-            storage.addAttributes([.underlineStyle: NSUnderlineStyle.thick.rawValue | NSUnderlineStyle.patternDot.rawValue, .underlineColor: CodeInk.danger], range: mistake)
-        }
+        underline(storage, mistake)
         storage.endEditing()
     }
+
+    @MainActor
+    private func underline(_ storage: NSTextStorage, _ mistake: NSRange?) {
+        guard let mistake, NSMaxRange(mistake) <= storage.length else { return }
+        storage.addAttributes([.underlineStyle: NSUnderlineStyle.thick.rawValue | NSUnderlineStyle.patternDot.rawValue, .underlineColor: CodeInk.danger], range: mistake)
+    }
+
+    @MainActor
+    static func base(_ font: CodeFont) -> [NSAttributedString.Key: Any] { [.font: font, .foregroundColor: GridInk.fg, .paragraphStyle: lines(font)] }
 
     @MainActor
     static func lines(_ font: CodeFont) -> NSParagraphStyle {
@@ -79,6 +101,18 @@ enum CodeInk {
         .monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: small ? .footnote : .subheadline).pointSize, weight: .regular)
         #endif
     }
+
+    /// The letters of a field in a form: a step of the type scale.
+    static func font(_ step: TypeStep, _ size: DynamicTypeSize? = nil) -> CodeFont {
+        #if os(macOS)
+        .monospacedSystemFont(ofSize: step.points, weight: .regular)
+        #else
+        .monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: step == .caption ? .footnote : .callout, compatibleWith: size.map { UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory($0)) }).pointSize, weight: .regular)
+        #endif
+    }
+
+    /// How high so many lines are in one.
+    static func height(of lines: Int, _ step: TypeStep, _ size: DynamicTypeSize? = nil) -> CGFloat { ceil(font(step, size).lineHeightOfCode) * CGFloat(lines) + 4 * CGFloat(lines - 1) }
 }
 
 /// The way from a page to its editor.
@@ -96,11 +130,15 @@ final class CodeHandle {
         return range.length > 0 ? (view.words as NSString).substring(with: range) : nil
     }
 
-    func focus() {
+    func focus(atEnd: Bool = false) {
         #if os(macOS)
+        // A dialog that opens has no window yet.
+        if let view, view.window == nil { view.wantsKeyboard = true; return }
         view?.window?.makeFirstResponder(view)
+        if atEnd, let view { view.setSelectedRange(NSRange(location: (view.words as NSString).length, length: 0)) }
         #else
         view?.becomeFirstResponder()
+        if atEnd, let view { view.selectedRange = NSRange(location: (view.words as NSString).length, length: 0) }
         #endif
     }
 
@@ -116,7 +154,7 @@ final class CodeHandle {
 /// Text in the letters of a machine, coloured as it is typed and as tall as it is long, up to a
 /// limit where it scrolls. Nothing is corrected, and a new line keeps the indent of the one before.
 struct CodeField: View {
-    enum Key { case run, leave, enter }
+    enum Key { case run, leave, enter, tab }
 
     @Binding var text: String
     var kind = CodeKind.plain
@@ -127,26 +165,66 @@ struct CodeField: View {
     var refusal: Refusal?
     /// A value beside others has their size; an editor by itself is a step larger.
     var small = false
+    /// As a field of a form, in this step of the type scale: Tab goes on to the next one (`CodeInput`).
+    var step: TypeStep?
+    /// How large the reader wants it, where the place it stands in sets a limit.
+    var size: DynamicTypeSize?
+    /// One line, that moves sideways.
+    var line = false
     var heights: ClosedRange<CGFloat> = 20...400
     /// It takes all the room it is given, and scrolls in it.
     var fills = false
     /// It takes the keyboard when it appears, the caret at its end; in a text to read first, at the start of that.
     var focusesFirst = false
+    /// In a form, whether Return begins a line, and whether Esc is the field's and not the dialog's.
+    var breaks = true
+    var escapes = true
+    var onFocus: (Bool) -> Void = { _ in }
+    /// What was pasted; true: it was taken as something else than text.
+    var onPaste: ((String) -> Bool)?
     var completions: ((String, String) -> [String])?
     var onSelect: (Bool) -> Void = { _ in }
     var onLeave: () -> Void = {}
-    /// Answers whether a key was meant for the page: ⌘↩, Esc, ↩.
+    /// Answers whether a key was meant for the page: ⌘↩, Esc, ↩. Tab is told, and goes on.
     var onKey: (Key) -> Bool = { _ in false }
 
-    fileprivate var font: CodeFont { CodeInk.font(small) }
+    /// How much of the one line is in view.
+    fileprivate var room: CGFloat = 0
+
+    fileprivate var font: CodeFont { step.map { CodeInk.font($0, size) } ?? CodeInk.font(small) }
     fileprivate var mistake: NSRange? { refusal?.at }
     fileprivate var start: Int { !fills || !text.contains("\n") ? (text as NSString).length : text.hasPrefix("{\n  ") ? 4 : 0 }
 
     var body: some View {
-        CodeHost(field: self)
+        host
             .overlay(alignment: .topLeading) {
                 if text.isEmpty { Text(prompt).font(Font(font as CTFont)).foregroundStyle(.fgSubtle).allowsHitTesting(false).accessibilityHidden(true) }
             }
+    }
+
+    @ViewBuilder
+    private var host: some View {
+        #if os(iOS)
+        // A text view draws no further than it is wide, so it is as wide as its text in what scrolls.
+        if line {
+            GeometryReader { place in
+                ScrollView(.horizontal) { CodeHost(field: within(place.size.width)) }
+                    .scrollIndicators(.hidden)
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            }
+            .frame(height: heights.lowerBound)
+        } else {
+            CodeHost(field: self)
+        }
+        #else
+        CodeHost(field: self)
+        #endif
+    }
+
+    private func within(_ room: CGFloat) -> Self {
+        var field = self
+        field.room = room
+        return field
     }
 }
 
@@ -158,6 +236,25 @@ final class CodeView: NSTextView {
     let note = CodeNote()
     /// It takes the keyboard once it stands in a window, after whatever had it has let go.
     var wantsKeyboard = false
+    var onFocus: (Bool) -> Void = { _ in }
+    var onPaste: ((String) -> Bool)?
+
+    override func paste(_ sender: Any?) {
+        if let onPaste, let text = NSPasteboard.general.string(forType: .string), onPaste(text) { return }
+        pasteAsPlainText(sender)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        if took { onFocus(true) }
+        return took
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let gave = super.resignFirstResponder()
+        if gave { onFocus(false) }
+        return gave
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -189,15 +286,27 @@ final class CodeView: NSTextView {
         scroll.contentInsets.bottom = height
     }
 
-    override func cancelOperation(_ sender: Any?) { if !onKey(.leave) { super.cancelOperation(sender) } }
+    override func cancelOperation(_ sender: Any?) {
+        if onKey(.leave) { return }
+        // The button of a dialog that Esc presses does not hear it from a text view.
+        if let event = NSApp.currentEvent, event.type == .keyDown, window?.performKeyEquivalent(with: event) == true { return }
+        super.cancelOperation(sender)
+    }
 }
 
 /// What is written takes all the room there is, so that a click below the last line writes too.
 private final class CodeScroll: NSScrollView {
+    var inForm = false
+
+    /// The page scrolls under a field that has nothing to scroll itself.
+    override func scrollWheel(with event: NSEvent) {
+        if inForm, let documentView, documentView.frame.height <= contentView.bounds.height + 1, documentView.frame.width <= contentView.bounds.width + 1 { nextResponder?.scrollWheel(with: event) } else { super.scrollWheel(with: event) }
+    }
+
     override func tile() {
         super.tile()
         guard let view = documentView as? NSTextView else { return }
-        view.minSize = NSSize(width: 0, height: contentSize.height)
+        view.minSize = NSSize(width: view.isHorizontallyResizable ? contentSize.width : 0, height: contentSize.height)
         if view.frame.height < contentSize.height { view.setFrameSize(NSSize(width: contentSize.width, height: contentSize.height)) }
     }
 }
@@ -210,11 +319,13 @@ private struct CodeHost: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let storage = NSTextStorage(), layout = NSLayoutManager(), container = NSTextContainer(size: CGSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
         storage.addLayoutManager(layout)
-        container.widthTracksTextView = true
+        container.widthTracksTextView = !field.line
+        if field.line { container.size.width = 100_000 }
         container.lineFragmentPadding = 0
         layout.addTextContainer(container)
         let view = CodeView(frame: CGRect(x: 0, y: 0, width: 100, height: 20), textContainer: container)
-        view.isVerticallyResizable = true
+        view.isVerticallyResizable = !field.line
+        view.isHorizontallyResizable = field.line
         view.maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.autoresizingMask = [.width]
         view.textContainerInset = .zero
@@ -234,14 +345,16 @@ private struct CodeHost: NSViewRepresentable {
         view.delegate = context.coordinator
         view.string = field.text
         let scroll = CodeScroll()
+        scroll.inForm = field.step != nil
         scroll.documentView = view
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
+        scroll.hasVerticalScroller = !field.line
         scroll.autohidesScrollers = true
         scroll.verticalScrollElasticity = .none
         scroll.automaticallyAdjustsContentInsets = false
         context.coordinator.view = view
-        context.coordinator.paint()
+        context.coordinator.ground = context.environment.ground
+        context.coordinator.paint(afresh: true)
         if field.focusesFirst {
             view.setSelectedRange(NSRange(location: field.start, length: 0))
             view.wantsKeyboard = true
@@ -249,11 +362,12 @@ private struct CodeHost: NSViewRepresentable {
         return scroll
     }
 
-    func updateNSView(_ scroll: NSScrollView, context: Context) { context.coordinator.update(field) }
+    func updateNSView(_ scroll: NSScrollView, context: Context) { context.coordinator.update(field, on: context.environment.ground) }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
         guard let view = nsView.documentView as? CodeView, let width = proposal.width, width > 0, width < 10_000 else { return nil }
         if field.fills { return CGSize(width: width, height: proposal.height ?? field.heights.upperBound) }
+        if field.line { return CGSize(width: width, height: field.heights.lowerBound) }
         return CGSize(width: width, height: min(field.heights.upperBound, max(field.heights.lowerBound, context.coordinator.height(view, width))))
     }
 }
@@ -262,12 +376,36 @@ final class CodeView: UITextView {
     var onKey: (CodeField.Key) -> Bool = { _ in false }
     var words: String { text }
     var code: (storage: NSTextStorage, layout: NSLayoutManager)? { (textStorage, layoutManager) }
+    /// `init(usingTextLayoutManager:)` leaves what these start with out: the host says both.
+    var inForm = false
+    var escapes = true
+    /// One line: it is as wide as its text, and what it stands in scrolls.
+    var line = false
+    var onPaste: ((String) -> Bool)?
+
+    override func paste(_ sender: Any?) {
+        if let onPaste, let text = UIPasteboard.general.string, onPaste(text) { return }
+        super.paste(sender)
+    }
     /// Made when it is asked for: `init(usingTextLayoutManager:)` never runs what properties start with.
     private(set) lazy var note = CodeNote()
 
     override func layoutSubviews() {
         super.layoutSubviews()
         note.settle(in: self)
+    }
+
+    /// Moves the scroll view it stands in sideways, until the caret is in view.
+    func follow() {
+        guard line, isFirstResponder, let at = selectedTextRange?.end, let page = page(from: self) else { return }
+        page.layoutIfNeeded()
+        page.scrollRectToVisible(convert(caretRect(for: at), to: page), animated: false)
+    }
+
+    private func page(from view: UIView) -> UIScrollView? {
+        var page = view.superview
+        while page != nil, !(page is UIScrollView) { page = page?.superview }
+        return page as? UIScrollView
     }
 
     /// Room under the last line, which has no space after it.
@@ -277,7 +415,11 @@ final class CodeView: UITextView {
         let run = UIKeyCommand(input: "\r", modifierFlags: .command, action: #selector(runKey)), leave = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(leaveKey))
         run.wantsPriorityOverSystemBehavior = true
         leave.wantsPriorityOverSystemBehavior = true
-        return [run, leave]
+        guard inForm else { return [run, leave] }
+        let on = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(tabKey)), back = UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(backTabKey))
+        on.wantsPriorityOverSystemBehavior = true
+        back.wantsPriorityOverSystemBehavior = true
+        return [on, back] + (escapes ? [leave] : [])
     }
 
     override func didMoveToWindow() {
@@ -293,9 +435,8 @@ final class CodeView: UITextView {
     /// SwiftUI keeps only fields of its own clear of the keyboard, and of what floats over it.
     func showCaret() {
         guard isFirstResponder, !isScrollEnabled || contentSize.height <= bounds.height + 1, let at = selectedTextRange?.end else { return }
-        var page = superview
-        while page != nil, !(page is UIScrollView) { page = page?.superview }
-        guard let page = page as? UIScrollView else { return }
+        if line { return follow() }
+        guard let page = page(from: self) else { return }
         var rect = convert(caretRect(for: at), to: page).insetBy(dx: 0, dy: -20)
         rect.size.height += 64
         page.scrollRectToVisible(rect, animated: true)
@@ -303,6 +444,24 @@ final class CodeView: UITextView {
 
     @objc private func runKey() { _ = onKey(.run) }
     @objc private func leaveKey() { _ = onKey(.leave) }
+    @objc private func tabKey() { goOn(1) }
+    @objc private func backTabKey() { goOn(-1) }
+
+    /// SwiftUI does not count this field among its own: the one after it on the same page is looked for.
+    func goOn(_ by: Int) {
+        _ = onKey(.tab)
+        var above: UIResponder? = self
+        while let one = above, !(one is UIViewController) { above = one.next }
+        func fields(_ view: UIView) -> [UIView] {
+            if view.isHidden || view.alpha == 0 || !view.isUserInteractionEnabled { return [] }
+            if (view as? UITextField)?.isEnabled == true || (view as? UITextView)?.isEditable == true { return [view] }
+            return view.subviews.flatMap(fields)
+        }
+        func place(_ view: UIView) -> CGPoint { view.convert(.zero, to: nil) }
+        let all = ((above as? UIViewController)?.viewIfLoaded).map(fields)?.sorted { abs(place($0).y - place($1).y) > 4 ? place($0).y < place($1).y : place($0).x < place($1).x } ?? []
+        guard let at = all.firstIndex(of: self), all.count > 1 else { return }
+        all[(at + by + all.count) % all.count].becomeFirstResponder()
+    }
 }
 
 private struct CodeHost: UIViewRepresentable {
@@ -322,23 +481,37 @@ private struct CodeHost: UIViewRepresentable {
         view.smartInsertDeleteType = .no
         view.spellCheckingType = .no
         view.inlinePredictionType = .no
-        view.keyboardType = field.kind == .plain ? .default : .asciiCapable
+        view.keyboardType = [.plain, .code(.value), .code(.text)].contains(field.kind) && field.step == nil || field.step != nil && field.breaks ? .default : .asciiCapable
+        view.inForm = field.step != nil
+        view.escapes = field.escapes
+        view.line = field.line
+        if field.line {
+            view.isScrollEnabled = false
+            view.returnKeyType = .search
+        }
+        if field.step != nil, !field.breaks, !field.line { view.returnKeyType = .done }
         view.accessibilityLabel = field.label
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.delegate = context.coordinator
         view.text = field.text
         context.coordinator.view = view
-        context.coordinator.paint()
+        context.coordinator.ground = context.environment.ground
+        context.coordinator.paint(afresh: true)
         if field.focusesFirst { DispatchQueue.main.async { view.becomeFirstResponder(); view.selectedRange = NSRange(location: field.start, length: 0) } }
         return view
     }
 
-    func updateUIView(_ view: CodeView, context: Context) { context.coordinator.update(field) }
+    func updateUIView(_ view: CodeView, context: Context) { context.coordinator.update(field, on: context.environment.ground) }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: CodeView, context: Context) -> CGSize? {
+        // A letter that is typed has its room before the field grows with it.
+        if field.line { return CGSize(width: max(field.room, ceil(uiView.textStorage.size().width) + 24), height: field.heights.lowerBound) }
         guard let width = proposal.width, width > 0, width < 10_000 else { return nil }
         if field.fills { return CGSize(width: width, height: proposal.height ?? field.heights.upperBound) }
-        return CGSize(width: width, height: min(field.heights.upperBound, max(field.heights.lowerBound, context.coordinator.height(uiView, width))))
+        let height = context.coordinator.height(uiView, width)
+        // A field with nothing to scroll leaves the drag to the page.
+        if field.step != nil { uiView.isScrollEnabled = height > field.heights.upperBound + 1 }
+        return CGSize(width: width, height: min(field.heights.upperBound, max(field.heights.lowerBound, height)))
     }
 }
 #endif
@@ -348,54 +521,69 @@ extension CodeHost {
     final class Coordinator: NSObject {
         var field: CodeField
         weak var view: CodeView?
-        private var painted: (kind: CodeKind, refusal: Refusal?, size: CGFloat)?
+        var ground = Ground.page
+        private var painted: (kind: CodeKind, refusal: Refusal?, size: CGFloat, ground: Ground)?
         private var wasSelecting = false
 
         init(_ field: CodeField) { self.field = field }
 
-        func update(_ next: CodeField) {
+        func update(_ next: CodeField, on ground: Ground) {
             field = next
+            self.ground = ground
             guard let view else { return }
             next.handle.view = view
             view.onKey = next.onKey
+            view.onPaste = next.onPaste
+            #if os(macOS)
+            view.onFocus = next.onFocus
+            #else
+            view.escapes = next.escapes
+            #endif
             if view.words != next.text {
                 #if os(macOS)
                 view.string = next.text
                 #else
                 view.text = next.text
                 #endif
-                paint()
-            } else if painted?.kind != next.kind || painted?.refusal != next.refusal || painted?.size != next.font.pointSize {
-                paint()
+                paint(afresh: true)
+            } else if painted?.kind != next.kind || painted?.refusal != next.refusal || painted?.size != next.font.pointSize || painted?.ground != ground {
+                paint(afresh: true)
             }
         }
 
-        func paint() {
+        func paint(afresh: Bool) {
             guard let view else { return }
             field.handle.view = view
-            painted = (field.kind, field.refusal, field.font.pointSize)
+            // The letters an input method is still making are its own.
             #if os(macOS)
-            guard let storage = view.textStorage else { return }
+            guard let storage = view.textStorage, !view.hasMarkedText() else { return }
             #else
             let storage = view.textStorage
-            // The letters an input method is still making are its own.
             guard view.markedTextRange == nil else { return }
+            let caret = view.selectedRange
             #endif
-            field.kind.paint(storage, font: field.font, mistake: field.mistake)
-            view.typingAttributes = [.font: field.font, .foregroundColor: GridInk.fg, .paragraphStyle: CodeKind.lines(field.font)]
+            painted = (field.kind, field.refusal, field.font.pointSize, ground)
+            field.kind.paint(storage, font: field.font, mistake: field.mistake, ground: ground, afresh: afresh)
+            #if os(iOS)
+            if view.selectedRange != caret { view.selectedRange = caret }
+            #endif
+            view.typingAttributes = CodeKind.base(field.font)
             view.note.say(field.refusal, line: field.font.lineHeightOfCode, in: view)
         }
 
         func height(_ view: CodeView, _ width: CGFloat) -> CGFloat {
             let line = ceil(field.font.lineHeightOfCode) + 4
             let shown = view.words.isEmpty ? " " : view.words
+            // In a form its lines have no room to spare: the field is as high as the others.
+            let spare: CGFloat = field.step == nil ? 4 : 0
             let text = NSAttributedString(string: shown.hasSuffix("\n") ? shown + " " : shown, attributes: [.font: field.font, .paragraphStyle: CodeKind.lines(field.font)])
-            return max(line, ceil(text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height) + 4) + view.note.height(width)
+            return max(line - 4 + spare, ceil(text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height) + spare) + view.note.height(width)
         }
 
         fileprivate func typed() {
             guard let view else { return }
-            paint()
+            // What comes back with an undo wears what it wore then.
+            paint(afresh: view.undoManager?.isUndoing == true || view.undoManager?.isRedoing == true)
             field.text = view.words
         }
 
@@ -519,6 +707,11 @@ final class CodeNote {
     }
 }
 
+private extension String {
+    /// What is pasted or dropped into one line stays one.
+    var inOneLine: String { trimmingCharacters(in: .whitespacesAndNewlines).replacing(#/\s*\R\s*/#, with: " ") }
+}
+
 private extension CodeFont {
     var lineHeightOfCode: CGFloat {
         #if os(macOS)
@@ -543,10 +736,21 @@ extension CodeHost.Coordinator: NSTextViewDelegate {
             view.insertText("\n" + indent, replacementRange: view.selectedRange())
             return true
         }
-        if selector == #selector(NSResponder.insertTab(_:)), field.kind != .plain {
+        if field.step != nil, selector == #selector(NSResponder.insertTab(_:)) || selector == #selector(NSResponder.insertBacktab(_:)) {
+            _ = field.onKey(.tab)
+            if selector == #selector(NSResponder.insertTab(_:)) { view.window?.selectNextKeyView(nil) } else { view.window?.selectPreviousKeyView(nil) }
+            return true
+        }
+        if selector == #selector(NSResponder.insertTab(_:)), field.kind.indents(view.string) {
             view.insertText("  ", replacementRange: view.selectedRange())
             return true
         }
+        return false
+    }
+
+    func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
+        guard field.line, let text, text.contains(where: \.isNewline) else { return true }
+        view.insertText(text.inOneLine, replacementRange: range)
         return false
     }
 
@@ -562,10 +766,23 @@ extension CodeHost.Coordinator: UITextViewDelegate {
         // Once the page has made room for a line that was added.
         DispatchQueue.main.async { self.view?.showCaret() }
     }
-    func textViewDidChangeSelection(_ view: UITextView) { selected(view.selectedRange) }
-    func textViewDidEndEditing(_ view: UITextView) { field.onLeave() }
+    func textViewDidChangeSelection(_ view: UITextView) {
+        selected(view.selectedRange)
+        // Where the caret stands is known once the text is laid out.
+        if field.line { DispatchQueue.main.async { self.view?.follow() } }
+    }
+    func textViewDidBeginEditing(_ view: UITextView) { field.onFocus(true) }
+    func textViewDidEndEditing(_ view: UITextView) {
+        field.onFocus(false)
+        field.onLeave()
+    }
 
     func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        if field.line, text != "\n", text.contains(where: \.isNewline), let start = view.position(from: view.beginningOfDocument, offset: range.location),
+           let end = view.position(from: start, offset: range.length), let at = view.textRange(from: start, to: end) {
+            view.replace(at, withText: text.inOneLine)
+            return false
+        }
         guard text == "\n" else { return true }
         if field.onKey(.enter) { return false }
         let indent = indent(view.text, range.location)

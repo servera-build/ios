@@ -264,7 +264,7 @@ private struct EntryDialog: View {
             VStack(alignment: .leading, spacing: 20) {
                 FactList([("When", Format.dateTime(entry.at)), ("Who", by), (entry.actor.kind == "device" ? "In the app on" : "With", entry.actor.token ?? ""),
                           ("Agent", entry.actor.agent.flatMap { entry.actor.token?.contains($0) == true ? nil : $0 } ?? ""), ("Project", entry.project ?? "")] + facts)
-                if let more { CodeBlock(more, title: "As stored") }
+                if let more { CodeBlock(more, .json, title: "As stored") }
             }
         }
     }

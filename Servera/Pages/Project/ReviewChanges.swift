@@ -45,7 +45,7 @@ struct Review: Equatable {
         enum Say: Equatable {
             case word(String)
             /// What runs now, and what will. Nil is left alone, which comes to `unset`.
-            case values(now: String?, next: String?, unset: String = "Not set", code: Bool)
+            case values(now: String?, next: String?, unset: String = "Not set", code: Bool, lang: Syntax.Lang? = nil)
         }
         let id: String
         let name: String
@@ -85,7 +85,7 @@ struct Review: Equatable {
                 // A function's code is known here by its fingerprint only.
                 let (now, next) = ChangeWords.values(f.path, f.from, f.to)
                 return Change(id: "setting:\(f.path)", name: ChangeWords.label(f.path),
-                       say: f.path == "source.bundle" ? .word("Edited") : .values(now: now, next: next, unset: ChangeWords.unset(f.path), code: ChangeWords.code.contains(f.path)),
+                       say: f.path == "source.bundle" ? .word("Edited") : .values(now: now, next: next, unset: ChangeWords.unset(f.path), code: ChangeWords.code.contains(f.path), lang: ChangeWords.lang(f.path)),
                        by: f.by, at: f.at, undo: Undo(paths: [f.path]))
             }
             changes += c.parts.map { Change(id: "part:\($0)", name: ChangeWords.parts[$0] ?? $0, say: .word("Changed")) }
@@ -392,6 +392,7 @@ private struct ReviewRow: View {
     let signed: Bool
     let back: (() -> Void)?
     let column: Bool
+    @Environment(\.ground) private var ground
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -426,10 +427,10 @@ private struct ReviewRow: View {
     /// What runs now and what will, each on lines of its own.
     @ViewBuilder
     private var long: some View {
-        if case .values(let now, let next, let unset, let code) = change.say {
+        if case .values(let now, let next, let unset, let code, let lang) = change.say {
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(value(now, or: unset, code: code, .fgMuted))\(arrow)")
-                value(next, or: unset, code: code, .fg)
+                Text("\(value(now, or: unset, code: code, lang, .fgMuted))\(arrow)")
+                value(next, or: unset, code: code, lang, .fg)
             }
             .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .ignore)
@@ -444,16 +445,16 @@ private struct ReviewRow: View {
     private var says: some View {
         switch change.say {
         case .word(let word): Text(word).type(.body).foregroundStyle(.fgMuted)
-        case .values(let now, let next, let unset, let code):
-            Text("\(value(now, or: unset, code: code, .fgMuted))\(arrow)\(value(next, or: unset, code: code, .fg))")
+        case .values(let now, let next, let unset, let code, let lang):
+            Text("\(value(now, or: unset, code: code, lang, .fgMuted))\(arrow)\(value(next, or: unset, code: code, lang, .fg))")
                 .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(spoken(now ?? unset, next ?? unset))
         }
     }
 
-    private func value(_ value: String?, or unset: String, code: Bool, _ ink: Ink) -> Text {
+    private func value(_ value: String?, or unset: String, code: Bool, _ lang: Syntax.Lang?, _ ink: Ink) -> Text {
         guard let value else { return Text(unset).foregroundStyle(.fgMuted) }
-        return Text(value).font(.step(code ? .caption : .body, mono: code)).foregroundStyle(ink)
+        return Text(Syntax.coloured(value, lang ?? .text, on: ground)).font(.step(code ? .caption : .body, mono: code)).foregroundStyle(ink)
     }
 }
 
@@ -572,6 +573,16 @@ enum ChangeWords {
     static let code: Set = ["source.rootDir", "source.watchPaths", "source.image", "build.dockerfilePath", "build.buildCommand", "build.staticDir",
                             "deploy.startCommand", "deploy.workingDir", "deploy.preDeployCommand", "deploy.healthcheckPath", "deploy.healthcheckCommand", "deploy.cronSchedule",
                             "source.request.url", "source.request.headers", "source.request.body"]
+
+    /// The language a setting is coloured in, if it has one.
+    static func lang(_ path: String) -> Syntax.Lang? {
+        switch path {
+        case "build.buildCommand", "deploy.startCommand", "deploy.preDeployCommand", "deploy.healthcheckCommand": .shell
+        case "source.request.url", "source.request.body": .value
+        case "source.request.headers": .headerList
+        default: nil
+        }
+    }
 
     /// The server sends an unset one as null, which for them means off.
     private static let switches: Set = ["source.autoDeploy", "source.waitForCI", "build.spaFallback", "deploy.liveness"]

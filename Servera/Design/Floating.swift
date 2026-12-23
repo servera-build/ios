@@ -361,7 +361,7 @@ struct QuestionFrame<Content: View>: View {
 
     var body: some View {
         DialogFrame(title, text: text, warning: warning) {
-            if let details { CodeBlock(details, copies: details) }
+            if let details { CodeBlock(details, .text, copies: details) }
             if let typing {
                 FormField("Type \(typing) to confirm", wants: typed == typing ? nil : typed.isEmpty ? "Type the name" : "That is another name") { Field("Name", text: $typed, mono: true, focusesFirst: true) }.padding(.top, details == nil ? 0 : 16)
             }

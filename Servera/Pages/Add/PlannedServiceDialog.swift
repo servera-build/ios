@@ -54,7 +54,7 @@ struct PlannedServiceDialog: View {
                 }
             }
             if !s.managed, let port = s.port { Fact("Port", String(port)) }
-            if let command = s.startCommand { Fact("Start Command", Pattern.replace("^exec ", in: command, with: "")) }
+            if let command = s.startCommand { Fact("Start Command", Pattern.replace("^exec ", in: command, with: ""), lang: .shell) }
             if let path = s.healthcheckPath { Fact("Health Check", path) }
             if let replicas = s.replicas, replicas > 1 { Fact("Replicas", String(replicas)) }
             if !limits.isEmpty { Fact("Limits", limits) }
@@ -164,7 +164,7 @@ struct PlannedServiceDialog: View {
         }
 
         private func plain(_ text: String) -> some View {
-            Text(text).type(.caption, mono: true).foregroundStyle(.fgMuted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            CodeText(text, .value).type(.caption, mono: true).foregroundStyle(.fgMuted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
 
         private func path(_ r: Reference) -> some View {
@@ -208,12 +208,14 @@ private struct Fact: View {
     let value: String
     var note: AttributedString?
     var warns = false
+    var lang: Syntax.Lang?
 
-    init(_ label: String, _ value: String, note: AttributedString? = nil, warns: Bool = false) {
+    init(_ label: String, _ value: String, note: AttributedString? = nil, warns: Bool = false, lang: Syntax.Lang? = nil) {
         self.label = label
         self.value = value
         self.note = note
         self.warns = warns
+        self.lang = lang
     }
 
     var body: some View {
@@ -235,5 +237,5 @@ private struct Fact: View {
     }
 
     private var name: some View { Text(label).type(.body, .medium).foregroundStyle(.fg).fixedSize() }
-    private var said: some View { Text(value).type(.caption, mono: true).foregroundStyle(.fgMuted).textSelection(.enabled) }
+    private var said: some View { CodeText(value, lang ?? .text).type(.caption, mono: true).foregroundStyle(.fgMuted).textSelection(.enabled) }
 }

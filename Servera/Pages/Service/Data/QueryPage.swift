@@ -107,7 +107,7 @@ struct QueryPage: View {
         if wide { afterwards }
         if !query.history.isEmpty {
             IconButton(.history, "History") { before = true }
-                .modifier(HistoryCard(open: $before, wide: wide, history: query.history) { query.shown = $0; query.editor.focus() })
+                .modifier(HistoryCard(open: $before, wide: wide, history: query.history, lang: query.kind == .sql ? .sql : query.kind == .redis ? .shell : .mongo) { query.shown = $0; query.editor.focus() })
         }
         // It works whoever asked: Health runs a statement here too.
         Button {
@@ -152,22 +152,24 @@ private struct HistoryCard: ViewModifier {
     @Binding var open: Bool
     let wide: Bool
     let history: [String]
+    let lang: Syntax.Lang
     let choose: (String) -> Void
 
     func body(content: Content) -> some View {
         if wide {
             content.popover(isPresented: $open, arrowEdge: .bottom) {
-                HistoryList(history: history, height: 380) { open = false; choose($0) }.padding(8).frame(width: 460).environment(\.ground, .over)
+                HistoryList(history: history, lang: lang, height: 380) { open = false; choose($0) }.padding(8).frame(width: 460).environment(\.ground, .over)
                     .presentationBackground { Rectangle().fill(.surface).environment(\.ground, .over) }
             }
         } else {
-            content.dialog(isPresented: $open) { DialogFrame("History") { HistoryList(history: history, height: 420) { open = false; choose($0) }.padding(.horizontal, -12) } }
+            content.dialog(isPresented: $open) { DialogFrame("History") { HistoryList(history: history, lang: lang, height: 420) { open = false; choose($0) }.padding(.horizontal, -12) } }
         }
     }
 }
 
 private struct HistoryList: View {
     let history: [String]
+    let lang: Syntax.Lang
     let height: CGFloat
     let choose: (String) -> Void
     @State private var text = ""
@@ -181,7 +183,7 @@ private struct HistoryList: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(found, id: \.self) { query in
                         Button { choose(query) } label: {
-                            Text(verbatim: query.swapping(#"\s+"#, " ")).type(.caption, mono: true).foregroundStyle(.fg).lineLimit(1)
+                            CodeText(query.swapping(#"\s+"#, " "), lang).type(.caption, mono: true).foregroundStyle(.fg).lineLimit(1)
                                 .padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: Size.target > 40 ? 44 : 36)
                         }
                         .buttonStyle(NameStyle(on: false))
@@ -215,7 +217,7 @@ private struct QueryAnswer: View {
                 .sheet(item: wide ? .constant(nil) : Binding { query.reading.map(Reading.init) } set: { query.reading = $0?.index }) { _ in ResultRow(query: query).modifier(TallSheet()) }
                 #endif
         case .documents(let docs, _): DocumentAnswer(scene: scene, docs: docs)
-        case .plan(let text), .text(let text): reading { Text(verbatim: text).type(.caption, mono: true).lineSpacing(4).foregroundStyle(.fg).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+        case .plan(let text), .text(let text): reading { CodeText(text, .value).type(.caption, mono: true).lineSpacing(4).foregroundStyle(.fg).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
         case .value(let value): reading { JSONTree(value).padding(.leading, value.entries?.isEmpty == false ? -18 : 0) }
         case .done, nil: Color.clear
         }

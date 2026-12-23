@@ -565,6 +565,8 @@ struct DeploySetting: Identifiable, Equatable {
     let name: String
     let value: String
     var now: String?
+    /// The language it is written in, where it is code.
+    var lang: Syntax.Lang?
     var id: String { name }
 }
 
@@ -573,12 +575,12 @@ extension Deployment {
     func settings(_ now: JSONValue?) -> [DeploySetting] {
         let then = Self.named(config ?? .null), today = Self.named(now ?? config ?? .null)
         return zip(then, today).compactMap { then, today in
-            let name = ChangeWords.label(then.path)
-            if then.value == today.value { return then.value.isEmpty ? nil : DeploySetting(name: name, value: ChangeWords.brief(then.path, then.value)) }
+            let name = ChangeWords.label(then.path), lang = then.value.isEmpty ? nil : ChangeWords.lang(then.path)
+            if then.value == today.value { return then.value.isEmpty ? nil : DeploySetting(name: name, value: ChangeWords.brief(then.path, then.value), lang: lang) }
             let unset = ChangeWords.unset(then.path)
             // Whether they differ is asked of the whole text, and then what is shown of a long one is where they do.
             let (was, now) = (ChangeWords.brief(then.path, then.value, beside: today.value), ChangeWords.brief(then.path, today.value, beside: then.value))
-            return DeploySetting(name: name, value: was.isEmpty ? unset : was, now: now.isEmpty ? unset.prefix(1).lowercased() + unset.dropFirst() : now)
+            return DeploySetting(name: name, value: was.isEmpty ? unset : was, now: now.isEmpty ? unset.prefix(1).lowercased() + unset.dropFirst() : now, lang: lang)
         }
     }
 
