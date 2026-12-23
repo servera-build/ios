@@ -271,11 +271,11 @@ private struct KeyView: View {
     private var content: some View {
         if let detail = key.detail {
             if key.draft != nil {
-                CodeField(text: Binding { key.draft ?? "" } set: { key.draft = $0; wrong = nil }, kind: JSONText.parse(key.draft ?? "") == nil ? .plain : .shell, label: "Value", fills: true, focusesFirst: true, onKey: { press in
+                CodeField(text: Binding { key.draft ?? "" } set: { key.draft = $0; wrong = nil }, kind: .code(.value), label: "Value", fills: true, focusesFirst: true, onKey: { press in
                     switch press {
                     case .run: Task { await save() }
                     case .leave: if key.changed { discarding = true } else { stop() }
-                    case .enter: return false
+                    case .enter, .tab: return false
                     }
                     return true
                 })
@@ -294,7 +294,7 @@ private struct KeyView: View {
                 } else if let text = detail.value?.text {
                     if let json = JSONText.parse(text) { JSONTree(json).padding(.leading, json.entries?.isEmpty == false ? -18 : 0) }
                     else if text.isEmpty { word("empty") }
-                    else { Text(verbatim: text).type(.body, mono: true).lineSpacing(5).foregroundStyle(.fg).textSelection(.enabled) }
+                    else { CodeText(text, .value).type(.body, mono: true).lineSpacing(5).foregroundStyle(.fg).textSelection(.enabled) }
                 } else if let value = detail.value { word(value.words) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -391,7 +391,7 @@ private struct AddKey: View {
                 ForEach(parts, id: \.name) { part in
                     let text = Binding { first[part.name] ?? "" } set: { first[part.name] = $0 }
                     FormField(part.label, wants: part.name != "value" && text.wrappedValue.isEmpty ? "Enter a \(part.label.lowercased())" : nil) {
-                        if part.name == "value" { TextArea(part.label, text: text, mono: true, lines: (parts.count > 1 ? 3 : 4)...10) } else {
+                        if part.name == "value" { TextArea(part.label, text: text, mono: true, lines: (parts.count > 1 ? 3 : 4)...10, lang: .value) } else {
                             Field(part.label, text: text, mono: true)
                                 #if os(iOS)
                                 .keyboardType(part.name == "score" ? .numbersAndPunctuation : .default)

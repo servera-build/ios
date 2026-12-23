@@ -220,7 +220,7 @@ private struct RunRow: View {
             if text.isEmpty {
                 Text(run.status == "running" ? "Nothing printed yet" : "It printed nothing").type(.body).foregroundStyle(.fgMuted)
             } else {
-                Printed { Text(text).frame(maxWidth: .infinity, alignment: .leading) }
+                Printed { CodeText(text, .output).frame(maxWidth: .infinity, alignment: .leading) }
             }
         }
         .padding(.leading, wide ? 44 : 20)
@@ -414,7 +414,7 @@ private struct RequestRow: View {
             if let lines, !lines.isEmpty {
                 Printed {
                     ForEach(lines) { line in
-                        Text(line.message.replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: ""))
+                        CodeText(line.message.replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: ""), .output)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.leading, 12)
                             .overlay(alignment: .leading) { if line.level == "error" { Rectangle().fill(.danger).frame(width: 3) } }

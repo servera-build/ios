@@ -15,6 +15,8 @@ final class TypedText {
     @ObservationIgnored var start: Start?
     /// A name has one line, and only what a name can have.
     let isName: Bool
+    /// What it is coloured as: one value, or the lines of a .env file.
+    @ObservationIgnored let lang: Syntax.Lang
 
     // MARK: What it can lead to
 
@@ -56,10 +58,11 @@ final class TypedText {
     @ObservationIgnored fileprivate weak var editor: (any TypingView)?
     @ObservationIgnored private var telling = false
 
-    init(_ text: String = "", isName: Bool = false, start: Start? = nil, references: References? = nil, service: String? = nil, name: String = "") {
+    init(_ text: String = "", isName: Bool = false, lang: Syntax.Lang = .value, start: Start? = nil, references: References? = nil, service: String? = nil, name: String = "") {
         self.text = text
         caret = NSRange(location: text.utf16.count, length: 0)
         self.isName = isName
+        self.lang = lang
         self.start = start
         self.references = references
         self.service = service
@@ -181,22 +184,15 @@ final class TypedText {
         active = min(active, max(0, matches.count - 1))
     }
 
-    /// The braces of a reference step back, and one that leads nowhere is amber.
-    fileprivate func inks() -> [(NSRange, Ink)] {
-        guard !isName, text.contains("${{") else { return [] }
-        var out: [(NSRange, Ink)] = []
-        for part in Reference.split(text) {
-            guard let r = part.reference else { continue }
-            out.append((part.range, .fgSubtle))
-            let inside = part.text as NSString
-            let space = CharacterSet.whitespacesAndNewlines
-            var from = 3, to = inside.length - 2
-            while from < to, let c = UnicodeScalar(inside.character(at: from)), space.contains(c) { from += 1 }
-            while to > from, let c = UnicodeScalar(inside.character(at: to - 1)), space.contains(c) { to -= 1 }
-            let broken = references?.gap(r, in: service) != nil
-            out.append((NSRange(location: part.at + from, length: to - from), broken ? .warning : .fg))
-        }
-        return out
+    @ObservationIgnored private var seen: (text: String, references: References?, looks: [Syntax.Stretch])?
+
+    /// How its parts look. The caret moves far more often than the text changes, so they are kept.
+    fileprivate func looks() -> [Syntax.Stretch] {
+        guard !isName else { return [] }
+        if let seen, seen.text == text, seen.references == references { return seen.looks }
+        let next = Syntax.looks(text, lang) { [references, service] in references?.gap($0, in: service) != nil }
+        seen = (text, references, next)
+        return next
     }
 }
 
@@ -263,6 +259,13 @@ enum TypedMetrics {
     #endif
 }
 
+/// What every letter of a field was painted for.
+private struct Painted: Equatable {
+    let size: CGFloat
+    let weight: Font.Weight
+    let ground: Ground
+}
+
 @MainActor
 private enum Paint {
     static func base(_ weight: Font.Weight, _ ground: Ground) -> [NSAttributedString.Key: Any] {
@@ -277,15 +280,6 @@ private enum Paint {
     #else
     static func color(_ ink: Ink, _ ground: Ground) -> UIColor { UIColor(ink.color(on: ground)) }
     #endif
-
-    static func over(_ storage: NSTextStorage, _ typed: TypedText, _ base: [NSAttributedString.Key: Any], _ ground: Ground) {
-        storage.beginEditing()
-        storage.setAttributes(base, range: NSRange(location: 0, length: storage.length))
-        for (range, ink) in typed.inks() where range.upperBound <= storage.length {
-            storage.addAttribute(.foregroundColor, value: color(ink, ground), range: range)
-        }
-        storage.endEditing()
-    }
 
     static func height(_ text: String, _ base: [NSAttributedString.Key: Any], width: CGFloat) -> CGFloat {
         let shown = text.isEmpty || text.hasSuffix("\n") ? text + "x" : text
@@ -427,12 +421,16 @@ private struct TextEditorView: NSViewRepresentable {
         var ground: Ground = .page
         var weight: Font.Weight = .regular
         var many = false
+        private var painted: Painted?
         private(set) var writing = false
 
         func paint() {
             guard let textStorage, let typed, !hasMarkedText() else { return }
-            let base = Paint.base(weight, ground)
-            Paint.over(textStorage, typed, base, ground)
+            let base = Paint.base(weight, ground), now = Painted(size: TypedMetrics.font(weight).pointSize, weight: weight, ground: ground)
+            // What comes back with an undo wears what it wore then.
+            let back = undoManager?.isUndoing == true || undoManager?.isRedoing == true
+            CodePaint(base: base, ground: ground).paint(textStorage, typed.looks(), afresh: painted != now || back)
+            painted = now
             typingAttributes = base
         }
 
@@ -440,6 +438,7 @@ private struct TextEditorView: NSViewRepresentable {
             guard string != text else { return }
             writing = true
             string = text
+            painted = nil
             writing = false
             paint()
         }
@@ -614,6 +613,7 @@ private struct TextEditorView: UIViewRepresentable {
         var ground: Ground = .page
         var weight: Font.Weight = .regular
         var many = false
+        private var painted: Painted?
         /// Where the caret goes is said already.
         private(set) var placed = false
         private(set) var writing = false
@@ -621,8 +621,11 @@ private struct TextEditorView: UIViewRepresentable {
         func paint() {
             guard let typed, markedTextRange == nil else { return }
             let base = Paint.base(weight, ground), at = selectedRange, was = writing
+            let now = Painted(size: TypedMetrics.font(weight).pointSize, weight: weight, ground: ground)
+            let back = undoManager?.isUndoing == true || undoManager?.isRedoing == true
             writing = true
-            Paint.over(textStorage, typed, base, ground)
+            CodePaint(base: base, ground: ground).paint(textStorage, typed.looks(), afresh: painted != now || back)
+            painted = now
             typingAttributes = base
             if selectedRange != at { selectedRange = at }
             writing = was
@@ -632,6 +635,7 @@ private struct TextEditorView: UIViewRepresentable {
             guard text != next else { return }
             writing = true
             text = next
+            painted = nil
             writing = false
             paint()
         }

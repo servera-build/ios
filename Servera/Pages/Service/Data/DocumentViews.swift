@@ -224,7 +224,7 @@ struct DocumentPage: View {
                     switch key {
                     case .run: Task { try? await submit() }
                     case .leave: leave(closes: false)
-                    case .enter: return false
+                    case .enter, .tab: return false
                     }
                     return true
                 })

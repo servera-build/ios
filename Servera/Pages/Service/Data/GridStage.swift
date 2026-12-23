@@ -936,6 +936,7 @@ final class GridFieldEditor: NSView, NSTextViewDelegate {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         addSubview(scroll)
+        paint()
         shadow = NSShadow()
         layer?.shadowColor = NSColor.black.cgColor
         layer?.shadowOpacity = 0.16
@@ -985,7 +986,14 @@ final class GridFieldEditor: NSView, NSTextViewDelegate {
         done(keep && value != (was ?? "") ? .some(value) : nil, then)
     }
 
-    func textDidChange(_ notification: Notification) { needsDisplay = true; needsLayout = true; onResize() }
+    func textDidChange(_ notification: Notification) { paint(); needsDisplay = true; needsLayout = true; onResize() }
+
+    /// JSON has its colours while it is changed; any other value is text.
+    private func paint() {
+        guard let storage = text.textStorage, let font = text.font, !text.hasMarkedText() else { return }
+        let looks = Syntax.looksJSON(text.string) ? Syntax.looks(text.string, .json) : []
+        CodePaint(base: [.font: font, .foregroundColor: GridInk.fg], ground: .page).paint(storage, looks, afresh: false)
+    }
     func textDidEndEditing(_ notification: Notification) { end(keep: true, .left) }
 
     func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {

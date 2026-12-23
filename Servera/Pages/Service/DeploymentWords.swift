@@ -555,6 +555,8 @@ struct DeploySetting: Identifiable, Equatable {
     let name: String
     let value: String
     var now: String?
+    /// The language it is written in, where it is code.
+    var lang: Syntax.Lang?
     var id: String { name }
 }
 
@@ -563,10 +565,10 @@ extension Deployment {
     func settings(_ now: JSONValue?) -> [DeploySetting] {
         let then = Self.named(config ?? .null), today = Self.named(now ?? config ?? .null)
         return zip(then, today).compactMap { then, today in
-            let name = ChangeWords.label(then.path)
-            if then.value == today.value { return then.value.isEmpty ? nil : DeploySetting(name: name, value: then.value) }
+            let name = ChangeWords.label(then.path), lang = then.value.isEmpty ? nil : ChangeWords.lang(then.path)
+            if then.value == today.value { return then.value.isEmpty ? nil : DeploySetting(name: name, value: then.value, lang: lang) }
             let unset = ChangeWords.unset(then.path)
-            return DeploySetting(name: name, value: then.value.isEmpty ? unset : then.value, now: today.value.isEmpty ? unset.prefix(1).lowercased() + unset.dropFirst() : today.value)
+            return DeploySetting(name: name, value: then.value.isEmpty ? unset : then.value, now: today.value.isEmpty ? unset.prefix(1).lowercased() + unset.dropFirst() : today.value, lang: lang)
         }
     }
 

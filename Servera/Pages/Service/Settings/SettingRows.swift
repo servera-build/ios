@@ -220,6 +220,8 @@ struct SettingField: View {
     var mono = false
     /// A command: it wraps, and the field grows with it.
     var long = false
+    /// The language it is coloured in. A command is one of a shell where nothing else is said.
+    var lang: Syntax.Lang?
     /// − and + at its end.
     var steps: ClosedRange<Int>?
     /// What it can be filled with from a menu at its end, and a line under them.
@@ -245,7 +247,17 @@ struct SettingField: View {
     @State private var pause: Task<Void, Never>?
     /// Outlives the row: what fails once it is gone is said in a toast.
     @State private var presence = Presence()
-    @FocusState private var focused: Bool
+    @FocusState private var typing: Bool
+    /// The same of a coloured field, which is not SwiftUI's own.
+    @State private var coding = false
+
+    private var focused: Bool { typing || coding }
+    private var code: Syntax.Lang? { lang ?? (mono && long ? .shell : nil) }
+
+    private func leave() {
+        typing = false
+        coding = false
+    }
 
     private final class Presence { var here = true }
 
@@ -269,7 +281,7 @@ struct SettingField: View {
         return SettingRow(title, hint: hint, waiting: waiting, stacks: long, tall: long) {
             HStack(spacing: 8) {
                 if let mark { mark }
-                Text(text).type(mono && !value.isEmpty ? .caption : .body, mono: mono && !value.isEmpty).foregroundStyle(.fgMuted).monospacedDigit()
+                CodeText(text, value.isEmpty ? .text : code ?? .text).type(mono && !value.isEmpty ? .caption : .body, mono: mono && !value.isEmpty).foregroundStyle(.fgMuted).monospacedDigit()
                     .multilineTextAlignment(wide ? .trailing : .leading).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -283,13 +295,17 @@ struct SettingField: View {
             let before = draft ?? value
             // Return leaves a field that grows too; a command of several lines is pasted.
             if long, typed.count == before.count + 1, typed.contains("\n"), typed.replacing("\n", with: "") == before.replacing("\n", with: "") {
-                focused = false
+                leave()
                 return
             }
-            guard typed != before else { return }
-            draft = typed
-            problem = nil
+            take(typed)
         })
+    }
+
+    private func take(_ typed: String) {
+        guard typed != draft ?? value else { return }
+        draft = typed
+        problem = nil
     }
 
     private var field: some View {
@@ -297,30 +313,36 @@ struct SettingField: View {
         let machine = mono && (focused || !text.wrappedValue.isEmpty)
         return HStack(alignment: .center, spacing: 0) {
             if let mark { mark.padding(.trailing, 10) }
-            TextField(title, text: text, prompt: Text(prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: long ? .vertical : .horizontal)
-                .textFieldStyle(.plain)
-                .labelsHidden()
-                .lineLimit(long ? 1...18 : 1...1)
-                // An empty field is as high as the word that stands for it.
-                .type(machine ? .caption : .body, mono: machine)
-                .foregroundStyle(.fg)
-                .focused($focused)
-                .onSubmit { focused = false; commit() }
-                // Tab in a pane's only field comes back to it: it was never left.
-                .onKeyPress(.tab) { commit(); return .ignored }
-                .modifier(Typing(keys: keys))
-                .padding(.vertical, long ? 9 : 0)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                #if os(macOS)
-                .onExitCommand(perform: putBack)
-                #endif
+            if let code {
+                CodeInput(label: title, text: Binding(get: { draft ?? value }, set: take), lang: code, prompt: prompt, lines: 1...18, focused: $coding,
+                          onSubmit: { leave(); commit() }, onEscape: putBack, onTab: commit)
+                    .padding(.vertical, 9)
+            } else {
+                TextField(title, text: text, prompt: Text(prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: long ? .vertical : .horizontal)
+                    .textFieldStyle(.plain)
+                    .labelsHidden()
+                    .lineLimit(long ? 1...18 : 1...1)
+                    // An empty field is as high as the word that stands for it.
+                    .type(machine ? .caption : .body, mono: machine)
+                    .foregroundStyle(.fg)
+                    .focused($typing)
+                    .onSubmit { leave(); commit() }
+                    // Tab in a pane's only field comes back to it: it was never left.
+                    .onKeyPress(.tab) { commit(); return .ignored }
+                    .modifier(Typing(keys: keys))
+                    .padding(.vertical, long ? 9 : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    #if os(macOS)
+                    .onExitCommand(perform: putBack)
+                    #endif
+            }
             end
         }
         .padding(.leading, 14)
         .padding(.trailing, steps != nil || !offers.isEmpty || menu != nil ? 4 : 14)
         .frame(minHeight: Size.field)
         .contentShape(.rect)
-        .onTapGesture { focused = true }
+        .onTapGesture { if code == nil { typing = true } else { coding = true } }
         .modifier(FieldGround(focused: focused, wrong: problem != nil))
     }
 
@@ -384,7 +406,7 @@ struct SettingField: View {
     private func putBack() {
         draft = nil
         problem = nil
-        focused = false
+        leave()
     }
 
     private func commit() {
@@ -465,6 +487,8 @@ struct TextSetting: View {
     var check: SettingCheck.Check?
     var mono = false
     var long = false
+    /// The language it is coloured in; without one, what its path is read as in a list of changes.
+    var lang: Syntax.Lang?
     var offers: [String] = []
     var offersNote: String?
     var locked = false
@@ -474,7 +498,7 @@ struct TextSetting: View {
     var read: (String) -> String
     @Environment(ServiceSettings.self) private var settings
 
-    init(_ path: String, hint: String? = nil, prompt: String = "", check: SettingCheck.Check? = nil, mono: Bool = false, long: Bool = false,
+    init(_ path: String, hint: String? = nil, prompt: String = "", check: SettingCheck.Check? = nil, mono: Bool = false, long: Bool = false, lang: Syntax.Lang? = nil,
          offers: [String] = [], offersNote: String? = nil, locked: Bool = false, mark: AnyView? = nil, menu: AnyView? = nil, read: @escaping (String) -> String = { $0 }) {
         self.path = path
         self.hint = hint
@@ -482,6 +506,7 @@ struct TextSetting: View {
         self.check = check
         self.mono = mono
         self.long = long
+        self.lang = lang
         self.offers = offers
         self.offersNote = offersNote
         self.locked = locked
@@ -492,7 +517,7 @@ struct TextSetting: View {
 
     var body: some View {
         SettingField(title: SettingRules.labels[path] ?? path, hint: hint, waiting: settings.waiting(path), value: settings[path].string ?? "",
-                     prompt: prompt, check: check, mono: mono, long: long, offers: offers, offersNote: offersNote, locked: locked, mark: mark, menu: menu) {
+                     prompt: prompt, check: check, mono: mono, long: long, lang: lang ?? ChangeWords.lang(path), offers: offers, offersNote: offersNote, locked: locked, mark: mark, menu: menu) {
             try await settings.save(path, .text(read($0)))
         }
         .anchored(path)
@@ -788,6 +813,10 @@ struct FormInput: View {
     var unit: String?
     var mono = false
     var long = false
+    /// The language it is coloured in, as in a `SettingField`.
+    var lang: Syntax.Lang?
+    /// How many lines it has room for at first, and at most before it scrolls; from two on Return begins one.
+    var lines = 1...6
     var hint: String?
     var keys = SettingField.Keys.code
     var focusesFirst = false
@@ -797,9 +826,14 @@ struct FormInput: View {
     /// What is wrong is said once it was left, the dialog was sent or nobody types any more.
     var patient = false
     @State private var left = false
-    @FocusState private var focused: Bool
+    @FocusState private var typing: Bool
+    @State private var coding = false
     @Environment(\.returns) private var returns
     @Environment(ServiceSettings.self) private var settings
+
+    private var focused: Bool { typing || coding }
+    private var code: Syntax.Lang? { lang ?? (mono && long ? .shell : nil) }
+    private func focus() { if code == nil { typing = true } else { coding = true } }
 
     var body: some View {
         let wrong = isEmpty || patient && !left ? nil : problem
@@ -814,7 +848,7 @@ struct FormInput: View {
             try? await Task.sleep(for: .seconds(1.5))
             if !Task.isCancelled { withAnimation(.surface) { left = true } }
         }
-        .onAppear { if focusesFirst { focused = true } }
+        .onAppear { if focusesFirst { focus() } }
     }
 
     private var isEmpty: Bool { text.allSatisfy(\.isWhitespace) }
@@ -822,7 +856,7 @@ struct FormInput: View {
 
     private var read: some View {
         let set = !text.isEmpty, shown = set ? text : prompt
-        return Text(unit.flatMap { Double(shown) == nil ? nil : "\(shown) \($0)" } ?? shown)
+        return CodeText(unit.flatMap { Double(shown) == nil ? nil : "\(shown) \($0)" } ?? shown, set ? code ?? .text : .text)
             .type(mono && set ? .caption : .body, mono: mono && set).foregroundStyle(set ? .fg : .fgMuted).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)
@@ -835,23 +869,28 @@ struct FormInput: View {
 
     private func field(wrong: Bool) -> some View {
             HStack(spacing: 8) {
-                TextField(label, text: $text, prompt: Text(prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: long ? .vertical : .horizontal)
-                    .textFieldStyle(.plain)
-                    .labelsHidden()
-                    .lineLimit(long ? 1...6 : 1...1)
-                    .type(mono ? .caption : .body, mono: mono)
-                    .foregroundStyle(.fg)
-                    .focused($focused)
-                    .modifier(Typing(keys: keys))
-                    .padding(.vertical, long ? 9 : 0)
+                if let code {
+                    CodeInput(label: label, text: $text, lang: code, prompt: prompt, lines: lines, breaks: lines.lowerBound > 1, focused: $coding).padding(.vertical, 9)
+                } else {
+                    TextField(label, text: $text, prompt: Text(prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: long ? .vertical : .horizontal)
+                        .textFieldStyle(.plain)
+                        .labelsHidden()
+                        .lineLimit(long ? 1...6 : 1...1)
+                        .type(mono ? .caption : .body, mono: mono)
+                        .foregroundStyle(.fg)
+                        .focused($typing)
+                        .modifier(Typing(keys: keys))
+                        .padding(.vertical, long ? 9 : 0)
+                }
                 if let unit { Text(unit).type(.body).foregroundStyle(.fgSubtle) }
             }
             .padding(.horizontal, 14)
             .frame(minHeight: Size.field)
             .contentShape(.rect)
-            .onTapGesture { focused = true }
+            .onTapGesture(perform: focus)
             .modifier(AskedGround(focused: focused, wrong: wrong))
-            .modifier(TakesAsked(text: text, focused: $focused))
+            // A coloured field hears that itself.
+            .modifier(TakesAsked(text: text, focused: $typing))
     }
 
     /// It is red as well while it is asked for what it wants, which is known inside its `FormField`.

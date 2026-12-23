@@ -193,6 +193,7 @@ private struct SyncPartView: View {
     let chosen: Set<String>
     /// Without it the list can only be read.
     let choose: ((Set<String>) -> Void)?
+    @Environment(\.ground) private var ground
 
     var body: some View {
         let mine = part.rows.filter { !$0.sealed }, taken = part.taken(chosen).count
@@ -270,8 +271,9 @@ private struct SyncPartView: View {
     private func value(_ row: SyncRow) -> some View {
         if let word = row.word { Text(word).type(row.sealed ? .caption : .body).foregroundStyle(.fgMuted) } else {
             let mono = row.code
-            let unset = ChangeWords.unset(row.path ?? "")
-            Text("\(Text("\(row.now ?? unset) → ").foregroundStyle(.fgMuted))\(Text(row.next ?? unset).foregroundStyle(row.next == nil ? .fgMuted : .fg))")
+            let unset = ChangeWords.unset(row.path ?? ""), lang = row.path.flatMap(ChangeWords.lang) ?? .text
+            let now = row.now.map { Syntax.coloured($0, lang, on: ground) } ?? AttributedString(unset), next = row.next.map { Syntax.coloured($0, lang, on: ground) } ?? AttributedString(unset)
+            Text("\(Text(now + AttributedString(" → ")).foregroundStyle(.fgMuted))\(Text(next).foregroundStyle(row.next == nil ? .fgMuted : .fg))")
                 .type(mono ? .caption : .body, mono: mono)
         }
     }

@@ -182,6 +182,8 @@ struct Row<Trail: View, Lead: View>: View {
     var action: (() -> Void)?
     /// The colour of its value, where that says how something is.
     private var valueTone: Tone?
+    /// The language its value is written in, where that is code.
+    private var lang: Syntax.Lang?
     let trail: Trail
     let lead: Lead
     @Environment(\.isWide) private var wide
@@ -256,7 +258,7 @@ struct Row<Trail: View, Lead: View>: View {
     @ViewBuilder
     private var worth: some View {
         if let value, !valueUnder {
-            Text(value).type(.body).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
+            CodeText(value, lang ?? .text).type(lang == nil ? .body : .caption, mono: lang != nil).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
         }
     }
 
@@ -274,7 +276,7 @@ struct Row<Trail: View, Lead: View>: View {
                     }
                 }
                 if let value, valueUnder {
-                    Text(whole ? value.breaking(at: size) : value).type(size.isAccessibilitySize ? .body : .caption).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit()
+                    CodeText(whole && lang == nil ? value.breaking(at: size) : value, lang ?? .text, breaks: whole && lang != nil).type(size.isAccessibilitySize ? .body : .caption, mono: lang != nil).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit()
                         .lineLimit(whole ? nil : 3).fixedSize(horizontal: false, vertical: whole)
                 }
                 if let note {
@@ -304,6 +306,13 @@ extension Row {
     func valued(_ tone: Tone?) -> Self {
         var row = self
         row.valueTone = tone
+        return row
+    }
+
+    /// Its value is code: a command, in its letters and colours. None leaves it as it is.
+    func code(_ lang: Syntax.Lang?) -> Self {
+        var row = self
+        row.lang = lang
         return row
     }
 }

@@ -101,9 +101,11 @@ struct CodeBlock: View {
     var title: String?
     /// What Copy takes when it differs from what is shown (a masked secret).
     var copies: String?
+    let lang: Syntax.Lang
 
-    init(_ code: String, title: String? = nil, copies: String? = nil) {
+    init(_ code: String, _ lang: Syntax.Lang = .shell, title: String? = nil, copies: String? = nil) {
         self.code = code
+        self.lang = lang
         self.title = title
         self.copies = copies
     }
@@ -121,7 +123,7 @@ struct CodeBlock: View {
                 .frame(height: 40)
             }
             HStack(alignment: .top, spacing: 8) {
-                Text(code)
+                CodeText(code, lang)
                     .type(.caption, mono: true)
                     .lineSpacing(4)
                     .foregroundStyle(.fg)

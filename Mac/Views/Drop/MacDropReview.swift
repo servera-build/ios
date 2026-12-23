@@ -186,7 +186,9 @@ struct MacDropReview: View {
             }
             .lineLimit(1).truncationMode(.middle)
             .frame(width: 208, alignment: .leading)
-            Field(needed.key, text: text, prompt: secret ? "Later" : needed.hint ?? "Later", mono: true, secure: secret, submit: deploy)
+            if secret { Field(needed.key, text: text, prompt: "Later", mono: true, secure: true, submit: deploy) } else {
+                CodeLine(label: needed.key, text: text, lang: .value, prompt: needed.hint ?? "Later", onSubmit: deploy)
+            }
         }
         .padding(.leading, 20)
     }

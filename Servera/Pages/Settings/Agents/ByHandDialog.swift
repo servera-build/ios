@@ -24,8 +24,8 @@ struct ByHandDialog: View {
             VStack(alignment: .leading, spacing: 16) {
                 marks
                 Segmented("How", selection: $way, options: [(.terminal, "Terminal"), (.token, "Token"), (.file, "AGENTS.md")])
-                CodeBlock(code)
-                if way != .file, agent == nil { CodeBlock(AgentWords.settings, title: "Its MCP settings") }
+                CodeBlock(code, way == .file ? .markdown : .shell)
+                if way != .file, agent == nil { CodeBlock(AgentWords.settings, .json, title: "Its MCP settings") }
             }
             .animation(.panel, value: id)
             .animation(.panel, value: way)

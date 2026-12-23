@@ -31,7 +31,7 @@ private struct ComposeImportView: View {
     @State private var returned = 0
     @State private var hand = ComposeEditorHand()
     @State private var over = false
-    @FocusState private var value: String?
+    @State private var value: String?
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(InstallationModel.self) private var model
@@ -174,6 +174,7 @@ private struct ComposeImportView: View {
         if !work.variables.isEmpty {
             ComposeValuesPane(variables: work.variables, typed: $work.typed, asked: work.asked, focus: $value, tallest: max(height * (wide ? 0.6 : 0.45), 120))
                 .onSubmit(press)
+                .environment(\.pressReturn, press)
                 .transition(.opacity)
         }
     }

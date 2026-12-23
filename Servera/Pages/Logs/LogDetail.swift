@@ -44,7 +44,7 @@ struct LogMessage: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+        CodeText(text, .output).type(.caption, mono: true).lineSpacing(3).foregroundStyle(.fg).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -423,7 +423,7 @@ struct ProvidedVariables: View {
         } value: {
             Group {
                 if sealed { SealedWord() } else if value.isEmpty { Text("Empty").type(.caption).foregroundStyle(.fgSubtle) } else if secret, !seen.contains(name) { MaskedValue() } else {
-                    Text(value.followed).type(.caption, mono: true).foregroundStyle(.fgMuted).lineLimit(4).accessibilityLabel(value)
+                    CodeText(value, .value, breaks: true).type(.caption, mono: true).foregroundStyle(.fgMuted).lineLimit(4)
                 }
             }
             .modifier(InColumn())

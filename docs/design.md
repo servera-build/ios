@@ -119,6 +119,12 @@ on the window's ground it is one grey, on a pane the next, in a dialog another. 
 are the dashboard's: `scripts/sync-design-tokens.py ../servera` reads its stylesheet and writes
 `Shared/DesignTokens.generated.swift`. Never write a colour, a corner or a shadow by hand.
 
+Code has the dashboard's colours wherever it is read or written. `Syntax` (`Servera/Design/Syntax.swift`)
+is its `web/src/lib/syntax.ts`, rule by rule, with the same tests: change both together. `CodeText` shows
+it, `CodeInput` and `CodeLine` are fields for it, and `TextArea`, `SettingField`, `TextSetting`,
+`FormInput` and `Row.code` take its language. Only attributes change, never the text. A value behind dots
+is not read at all.
+
 Glass is for what floats over moving things: menus, the pill of places. Everything else is opaque.
 
 ## Text
