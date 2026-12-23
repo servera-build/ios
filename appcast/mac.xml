@@ -5,6 +5,18 @@
     <link>https://github.com/servera-build/ios/releases</link>
     <language>en</language>
     <item>
+      <title>Servera 1.8 (13)</title>
+      <pubDate>Wed, 23 Dec 2026 17:39:52 GMT</pubDate>
+      <sparkle:version>13</sparkle:version>
+      <sparkle:shortVersionString>1.8</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.8-13</sparkle:fullReleaseNotesLink>
+      <description sparkle:descriptionFormat="markdown"><![CDATA[- **From your Mac to a server.** Add a server, then choose **Move Servera Here…**: the dashboard, accounts and secrets go there, your projects follow, and your `servera.run` address stays the same. Your Mac can then be switched off.
+- **Empty a server in one go.** Services with data move too, one after the other, and you see how far it is.
+- **What still leads to the old server.** Its page lists the names to change, and offers to remove it once nothing needs it.]]></description>
+      <enclosure url="https://github.com/servera-build/ios/releases/download/mac-v1.8-13/Servera.dmg" length="76206103" type="application/octet-stream" sparkle:edSignature="d2vGXt5jRxd3TX8Tv8JQRBqRFSoLPRuzFHjPSWXBwxNNkKURxRD4je5/DUEjlK7dDkxRWs0gRaudb74Lc7mkDA=="/>
+    </item>
+    <item>
       <title>Servera 1.7 (12)</title>
       <pubDate>Wed, 23 Dec 2026 12:08:37 GMT</pubDate>
       <sparkle:version>12</sparkle:version>
