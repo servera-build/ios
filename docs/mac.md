@@ -128,6 +128,10 @@ the main repository). A Mac is either this or a server of another installation, 
   and a disk of 100 GB that is taken as it fills (`HostClient.share`). A change stops the VM, writes
   the new size with `limactl edit` and starts it again; the disk only grows. A change Lima refuses is
   said on the page (`HostStatus.sizeProblem`), and the VM runs on as before.
+- The end of it is one movement: the finished mark goes from the last step to the middle, says "This
+  Mac is a server." with the free `servera.run` name and "Not published" under it, and from there to
+  its place in the bar. `MacFirstRun.landed` keeps every other page away meanwhile. The first folder's
+  "is live" shows the app's `servera.run` address in the same way, and leads to Settings → Domains.
 - `Installation.local` marks this installation in the app: its addresses open under `.localhost`, and
   the app shows those, never the names it would have outside.
 - **Publish…** (Settings → Domains, and the Networking of a service) opens it to everyone through a
@@ -175,7 +179,7 @@ release read the same Keychain items. A development installation answers on
 A Debug build takes launch arguments to open a place without a pointer, for screenshots and checks:
 the shared ones are in [design.md](design.md#looking-at-it), the Mac's own at the top of
 `Mac/App/MacDebug.swift`. `-macStore <name>` keeps the run's installations apart from other development
-builds.
+builds, and does not follow the helper: with it, Use This Mac stays at "Downloading Linux".
 
 ### UI tests
 
@@ -191,7 +195,9 @@ xcodebuild -project Servera.xcodeproj -scheme ServeraMac -derivedDataPath build/
 
 The tests run in the `DebugHost` build, under names of its own, never as the installed app.
 `ServeraMacTests` (words, numbers, addresses, and a walk through every page of the demo inside the
-app) needs neither the pointer nor a window in front: add `-only-testing:ServeraMacTests`. `-macMenu YES` shows the menu bar's menu in place
+app) needs neither the pointer nor a window in front: add `-only-testing:ServeraMacTests`. With a repository under
+`~/Documents`, give `-derivedDataPath` a folder outside it: macOS asks before the test app may read there, and
+the run waits for the answer. `-macMenu YES` shows the menu bar's menu in place
 of the pages.
 
 `-macDrive "<steps>"` drives the window with events without XCUITest: `wait:2`, `click:x,y` and `drag:x1,y1,x2,y2` (in the

@@ -46,7 +46,7 @@ struct MacStagePlan: Equatable {
         mark = CGFloat(m)
         peak = hollow(w / 2, h * 0.385, m / 0.865)
         let pw = (min(w * 0.70, (h - bar) * 0.605 * 1.6, 860) / (pp * 2)).rounded() * pp * 2, ph = (pw / 1.6 / (pp * 2)).rounded() * pp * 2
-        let line = Ease.mix(66, 78, k), gap = Ease.mix(24, 30, k)
+        let line = Ease.mix(88, 102, k), gap = Ease.mix(24, 30, k)
         let y = (bar + (h - bar - ph - gap - line) * 0.5 + ph / 2).rounded()
         plate = CGRect(x: drop.x - pw / 2, y: y - ph / 2, width: pw, height: ph)
         live = CGRect(x: drop.x - pw / 2, y: y + ph / 2 + gap, width: pw, height: line)

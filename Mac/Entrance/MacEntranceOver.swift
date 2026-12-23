@@ -151,7 +151,14 @@ struct MacRunOver: View {
             if run.stage.scene == .ready {
                 VStack(spacing: 10) {
                     StageTitle("This Mac is a server.", size: plan.words).fixedSize().accessibilityAddTraits(.isHeader).rise(0, after: 1.3)
-                    if let address = run.address { Text(address).type(.title).foregroundStyle(.fgMuted).rise(1, after: 1.35) }
+                    if let address = run.address {
+                        VStack(spacing: 4) {
+                            Text("Its address is \(Text(address.name).foregroundStyle(.fg))").type(.title)
+                            if address.waits { Text("Not published").type(.subtitle).foregroundStyle(.fgSubtle) }
+                        }
+                        .foregroundStyle(.fgMuted)
+                        .rise(1, after: 1.6)
+                    }
                 }
                 .position(x: plan.size.width / 2, y: plan.size.height * 0.80)
                 .transition(.opacity.animation(.easeOut(duration: 0.25)))
@@ -162,6 +169,8 @@ struct MacRunOver: View {
                 Mark()
                     .foregroundStyle(.fg)
                     .background { Circle().fill(.bg).padding(side * 0.03) }
+                    // One picture: faded apart, the ground under it greyed the mark for a moment.
+                    .compositingGroup()
                     .frame(width: side, height: side)
                     .position(peak ? CGPoint(x: plan.peak.x, y: plan.peak.y) : plan.logo)
                     .transition(.opacity)
@@ -315,7 +324,8 @@ private struct MacDropLayer: View {
                 .offset(x: plan.plate.minX, y: plan.plate.minY)
                 .modifier(FadeIn(after: reduced ? 0.2 : 1.05, over: 0.3))
             }
-            ZStack(alignment: .leading) {
+            // The name stands where it stood while the folder was built.
+            ZStack(alignment: .topLeading) {
                 switch drop.state {
                 case .building(let since):
                     HStack(alignment: .firstTextBaseline, spacing: plan.liveTitle * 0.32) {
@@ -328,14 +338,18 @@ private struct MacDropLayer: View {
                     .rise(0, after: 0.9)
                     .transition(.opacity.animation(.easeOut(duration: 0.25)))
                 case .live(let url):
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            StageTitle(named("", " is live"), size: plan.liveTitle).accessibilityAddTraits(.isHeader)
-                            if let url { Text(url.absoluteString).type(.subtitle).foregroundStyle(.fgMuted).textSelection(.enabled) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                StageTitle(named("", " is live"), size: plan.liveTitle).accessibilityAddTraits(.isHeader)
+                                if let url { Text(url.absoluteString).type(.subtitle).foregroundStyle(.fgMuted).textSelection(.enabled) }
+                            }
+                            Spacer(minLength: 16)
+                            Button("Show Project", action: show).buttonStyle(.pill(url == nil ? .primary : .secondary, .tall))
+                            if let url { Button("Open") { openURL(url) }.buttonStyle(.pill(.primary, .tall)).keyboardShortcut(.defaultAction) }
                         }
-                        Spacer(minLength: 16)
-                        Button("Show Project", action: show).buttonStyle(.pill(url == nil ? .primary : .secondary, .tall))
-                        if let url { Button("Open") { openURL(url) }.buttonStyle(.pill(.primary, .tall)).keyboardShortcut(.defaultAction) }
+                        // Under the buttons, where a long name has the whole width.
+                        if let name = drop.waiting { NotPublished(name: name) { run.publish() }.padding(.leading, -6) }
                     }
                     .rise(0, after: 0.3)
                 case .failed(let why):
@@ -354,7 +368,7 @@ private struct MacDropLayer: View {
                 }
             }
             .lineLimit(1)
-            .frame(width: plan.live.width, height: plan.live.height)
+            .frame(width: plan.live.width, height: plan.live.height, alignment: .topLeading)
             .offset(x: plan.live.minX, y: plan.live.minY)
         }
     }
@@ -382,6 +396,26 @@ private struct MacDropLayer: View {
                     withAnimation(reduced ? .linear(duration: 0.2) : .timingCurve(0.65, 0, 0.35, 1, duration: 0.6)) { sunk = true }
                 }
         }
+    }
+}
+
+/// The address an app has for everyone, before it is one; it leads to where that is changed.
+private struct NotPublished: View {
+    let name: String
+    let publish: () -> Void
+
+    var body: some View {
+        Button(action: publish) {
+            HStack(spacing: 4) {
+                Text(name).truncationMode(.middle)
+                Text("· Not published").layoutPriority(1)
+                Icon(.chevronRight, size: 14)
+            }
+            .type(.subtitle)
+        }
+        .buttonStyle(QuietWord())
+        .accessibilityLabel("\(name), not published")
+        .accessibilityHint("Opens where you publish")
     }
 }
 

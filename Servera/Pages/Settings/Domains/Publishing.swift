@@ -91,9 +91,10 @@ struct Publishing: Decodable, Sendable, Equatable {
 
     /// The free name it was given leads nowhere until then; one of its own is not promised.
     static func waiting(_ name: String?) -> String? {
-        guard let name, name.hasSuffix(".servera.run") else { return nil }
+        guard let name, isFree(name) else { return nil }
         return "\(name.breaking) opens when you publish"
     }
+    static func isFree(_ name: String) -> Bool { name.hasSuffix(".servera.run") }
 
     /// Cloudflare's form for a token with what publishing needs chosen.
     static let newToken: String = {

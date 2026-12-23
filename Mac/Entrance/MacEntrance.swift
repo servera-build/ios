@@ -65,6 +65,8 @@ struct WelcomeView: View {
         .onChange(of: reduced, initial: true) { run.stage.reduced = reduced }
         .onChange(of: page, initial: true) { old, now in turn(from: old, to: now) }
         .onAppear { if given == nil { run.follow(nil) } }
+        // Closed over someone's page while this Mac is set up: they stay where they are.
+        .onDisappear { if onDone != nil { run.unwatch() } }
         .task {
             try? await Task.sleep(for: .seconds(0.4))
             withAnimation(.surface) { up = true }
@@ -89,7 +91,7 @@ struct WelcomeView: View {
         #if DEBUG
         if run.staged != nil { return }
         #endif
-        guard run.mark == nil, run.drop == nil else { return }
+        guard !run.landed, run.mark == nil, run.drop == nil else { return }
         switch now {
         case .settingUp: run.watch(home, done: landed)
         case .stopped: run.stopped(home)

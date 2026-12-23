@@ -38,8 +38,10 @@ final class MacFirstRun {
     enum Page: Equatable { case choose, signIn, code, recovery, lockedOut, account, accountOnThisMac, waiting, taken, approve, settingUp, stopped, removing }
 
     let stage = MacStage()
-    /// Setting up is in view, until the person is let in (`watch`).
-    var watching: Bool { following != nil }
+    /// Setting up is in view (`watch`), and stays the page under the mark until the entrance is gone.
+    var watching: Bool { following != nil || landed }
+    /// It is done: from here on only `land` moves the picture.
+    private(set) var landed = false
     /// The entrance is over the window, and the window's own page is under it.
     private(set) var shows = false
     private(set) var through = false
@@ -51,8 +53,9 @@ final class MacFirstRun {
     enum MarkPlace { case peak, bar }
     private(set) var mark: MarkPlace?
     private(set) var drop: MacFirstDrop?
-    /// Where this Mac's Servera opens in a browser: here, until it is published.
-    private(set) var address: String?
+    /// What this Mac's Servera is called: the free name it was given, which opens once it is published,
+    /// or else where it is on this Mac.
+    private(set) var address: (name: String, waits: Bool)?
     #if DEBUG
     /// The page a picture is taken of, and what it says (-macSetup).
     private(set) var staged: (page: Page, reason: String)?
@@ -79,33 +82,44 @@ final class MacFirstRun {
         if stagedRun(installation) { return }
         #endif
         guard let installation else {
-            guard !shows else { return }
-            (shows, through, mark, drop, route, greeted) = (true, false, nil, nil, nil, false)
+            guard !shows || landed else { return }
+            landing?.cancel()
+            drop?.cancel()
+            // The picture starts over too, without the plate or the mark of the last time.
+            if landed { stage.enter(.gone) }
+            (shows, through, mark, drop, route, greeted, landed) = (true, false, nil, nil, nil, false, false)
             return
         }
+        // Another one came into view: the first folder's page belongs to this Mac's.
+        if shows, through, let drop, drop.installation.id != installation.id { return leave() }
         guard shows, !through else {
             through = true
             return
         }
-        if following != nil, installation.local != nil { return }  // `settle` goes on from here
+        if watching, installation.local != nil { return }  // `land` goes on from here
         open()
     }
 
     /// Through to the page: the hollow opens over everything.
     private func open() {
+        unwatch()
         stage.enter(.gone)
+        landing?.cancel()
         landing = Task {
-            try? await Task.sleep(for: .seconds(stage.reduced ? 0.25 : 0.5))
+            guard await rest(stage.reduced ? 0.25 : 0.5) else { return }
             through = true
             withAnimation(.panel) { shows = false }
         }
     }
 
+    /// False when what waits was called off meanwhile.
+    private func rest(_ seconds: Double) async -> Bool { (try? await Task.sleep(for: .seconds(seconds))) != nil }
+
     // MARK: Setting up
 
     /// Follows the helper's steps for as long as they are in view.
     func watch(_ home: MacHome, done: @escaping (Installation) -> Void) {
-        guard following == nil else { return }
+        guard !watching else { return }
         let first = MacSetupStep.current(home)
         step = first
         began = home.status?.stepBegan ?? .now
@@ -116,13 +130,18 @@ final class MacFirstRun {
             while !Task.isCancelled {
                 advance(home)
                 if let installation = home.paired, step == .account, CACurrentMediaTime() - shownAt > 1.5 {
-                    following = nil
-                    done(installation)
-                    return
+                    return end(installation, done)
                 }
                 try? await Task.sleep(for: .milliseconds(150))
             }
         }
+    }
+
+    /// Said before anything else changes: between the last step and the mark there is no other page.
+    func end(_ installation: Installation, _ done: (Installation) -> Void) {
+        landed = true
+        following = nil
+        done(installation)
     }
 
     func unwatch() {
@@ -162,34 +181,47 @@ final class MacFirstRun {
     /// This Mac is a server: the mark is whole, says so, and steps to its place in the bar while the
     /// window's page comes up under it. The empty mould stays for the first folder.
     func land(_ installation: Installation) {
-        address = installation.dashboardURL.place
+        address = Self.address(of: installation)
         stage.enter(.ready)
         AccessibilityNotification.Announcement("This Mac is a server.").post()
         let slow = stage.reduced ? 0.0 : 1.0
         landing = Task {
-            try? await Task.sleep(for: .seconds(1.0 * slow))
+            guard await rest(1.0 * slow) else { return }
             withAnimation(.linear(duration: 0.08)) { mark = .peak }
-            try? await Task.sleep(for: .seconds(0.2))
+            guard await rest(0.2) else { return }
             stage.takenOver()
-            try? await Task.sleep(for: .seconds(3.2))
+            guard await rest(3.6) else { return }
             drop = MacFirstDrop(installation)
             stage.enter(.drop)
             withAnimation(slow > 0 ? .timingCurve(0.65, 0, 0.35, 1, duration: 0.9) : nil) { mark = .bar }
-            try? await Task.sleep(for: .seconds(0.95 * slow + 0.25 * (1 - slow)))
+            guard await rest(0.95 * slow + 0.25 * (1 - slow)) else { return }
             through = true
-            try? await Task.sleep(for: .seconds(0.4))
+            guard await rest(0.4) else { return }
             withAnimation(.surface) { mark = nil }
         }
+    }
+
+    static func address(of installation: Installation) -> (name: String, waits: Bool) {
+        if installation.publishedURL == nil, let name = installation.local?.publicURL.host(), Publishing.isFree(name) { return (name, true) }
+        return (installation.dashboardURL.place, false)
     }
 
     /// The window's page is there, under the entrance.
     func under(_ route: Route, workspace: UUID?) { (self.route, self.workspace) = (route, workspace) }
 
     func take(_ url: URL, at point: CGPoint) {
-        drop?.take(url, at: point, workspace: workspace, on: stage) { [weak self] url in
-            self?.handed = url
-            self?.leave()
+        guard let drop else { return }
+        drop.take(url, at: point, workspace: workspace, on: stage) { [weak self] url in
+            guard let self, self.drop === drop else { return }
+            handed = url
+            leave()
         }
+    }
+
+    /// Where it is opened to everyone.
+    func publish() {
+        route?.open(settings: .domains)
+        leave()
     }
 
     func somethingElse() {
@@ -271,7 +303,7 @@ extension MacFirstRun {
             began = Date.now.addingTimeInterval(-seconds)
             if at > .download { for s in MacSetupStep.allCases where s > .download && s <= at { stage.begin(s) } }
         }
-        address = "k7f3q.servera.run.localhost:4080"
+        address = ("k7f3q.servera.run", true)
         switch what {
         case "account": words(.account)
         case "signin": words(.signIn)

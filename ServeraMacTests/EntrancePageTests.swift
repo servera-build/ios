@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Servera
 
@@ -32,6 +33,28 @@ struct EntrancePageTests {
             #expect(page(asked: asked, watched: true) { ($0.made, $0.running, $0.connected, $0.needsOwner) = (true, true, true, false) } == .settingUp)
             #expect(page(asked: asked) { ($0.made, $0.running, $0.connected, $0.needsOwner) = (true, true, true, false) } == .choose)
         }
+    }
+
+    /// Between the last step and the mark the welcome came up once, for a second and more.
+    @Test func nothingComesBetweenTheAccountAndTheMark() async throws {
+        let run = MacFirstRun(), url = try #require(URL(string: "http://k7f3q.servera.run"))
+        let mac = Installation(id: UUID(), server: url, deviceID: UUID(), userName: "", userEmail: "", version: "", local: .init(publicURL: url, appsPort: 4080))
+        run.follow(nil)
+        func now() -> MacFirstRun.Page { page(watched: run.watching) { ($0.made, $0.running, $0.connected, $0.needsOwner) = (true, true, true, false) } }
+        run.end(mac) {
+            #expect(now() == .settingUp)
+            run.follow($0) // the app went in
+            run.land($0)
+        }
+        #expect(now() == .settingUp)
+        #expect(run.stage.scene == .ready)
+        #expect(run.address?.name == "k7f3q.servera.run" && run.address?.waits == true)
+        // Signed out again: from the beginning.
+        run.follow(nil)
+        #expect(!run.watching && now() == .choose && run.stage.scene == .gone)
+        // And what was still to come stays away.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(run.mark == nil && run.drop == nil && run.shows && !run.through)
     }
 
     @Test func whatStoppedOrWaitsSaysSo() {

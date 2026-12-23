@@ -28,6 +28,8 @@ final class MacFirstDrop {
     private(set) var icon: NSImage?
     private(set) var from: CGPoint = .zero
     private(set) var made: HomeCreated?
+    /// Its address for everyone, while only this Mac opens it.
+    private(set) var waiting: String?
 
     @ObservationIgnored private var left = false
     @ObservationIgnored private var shot: MacPageShot?
@@ -74,7 +76,7 @@ final class MacFirstDrop {
                         return unusual(url)
                     }
                     state = .building(since: .now)
-                    stage.take(from: point)
+                    if !left { stage.take(from: point) }
                     return await build(planned, packed, workspace: workspace, on: stage)
                 }
                 let (tree, plan) = try await Task.detached(priority: .userInitiated) { () throws -> (any DropTree, DropPlan) in
@@ -91,12 +93,12 @@ final class MacFirstDrop {
                     return unusual(url)
                 }
                 state = .building(since: .now)
-                stage.take(from: point)
+                if !left { stage.take(from: point) }
                 await build(tree, plan, workspace: workspace, on: stage)
             } catch {
                 (state, icon) = (.waiting, nil)
                 trouble = FolderWork.sentence(error)
-                stage.carry(nil, in: .zero)
+                if !left { stage.carry(nil, in: .zero) }
             }
         }
     }
@@ -182,6 +184,7 @@ final class MacFirstDrop {
         guard !left else { return }
         stage.page = page ?? Self.blank(name)
         stage.enter(.live)
+        waiting = domain.flatMap { $0.localHostname != nil && Publishing.isFree($0.hostname) ? $0.hostname : nil }
         withAnimation(.surface) { state = .live(url) }
     }
 
@@ -230,6 +233,7 @@ final class MacFirstDrop {
             if what == "live" {
                 stage.page = Self.blank(name)
                 stage.enter(.live)
+                waiting = "shop.k7f3q.servera.run"
                 state = .live(URL(string: "http://shop.localhost:4080"))
             }
         default: break

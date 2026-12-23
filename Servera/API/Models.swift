@@ -21,6 +21,8 @@ struct Me: Decodable, Sendable {
         let email: String
     }
     let user: User
+    /// How it is open to everyone; "none" while it is not.
+    var door: String?
 }
 
 extension Installation {
