@@ -41,8 +41,8 @@ struct CronRuns: View {
             if let answer {
                 let ids = Set(answer.runs.map(\.id))
                 let runs = older.map { answer.runs + $0.filter { !ids.contains($0.id) } } ?? Array(answer.runs.prefix(Self.first))
-                // The schedule goes on without the service, but nothing runs then.
-                let next = item.condition.serves ? answer.nextRunAt : nil
+                // The schedule goes on without the service, but nothing runs then, and no request is sent from a preview.
+                let next = item.condition.serves && !item.onlyByHand(preview: project.environment?.preview != nil) ? answer.nextRunAt : nil
                 if next != nil || !runs.isEmpty {
                     Ticking(every: runs.contains { $0.status == "running" } ? 1 : 10) { now in
                         Pane {
@@ -50,7 +50,7 @@ struct CronRuns: View {
                                 Row(runs.isEmpty ? "First run" : "Next run", lead: NoDot(), value: next.timeIntervalSince(now) > 30 ? Format.ago(next, now: now) : "any moment") { Color.clear.frame(width: 12, height: 1) }
                             }
                             ForEach(runs) { run in
-                                RunRow(project: project, run: run, now: now, open: open.contains(run.id)) {
+                                RunRow(project: project, run: run, now: now, request: item.sendsRequest, open: open.contains(run.id)) {
                                     withAnimation(.surface) { open.formSymmetricDifference([run.id]) }
                                 }
                             }
@@ -182,6 +182,8 @@ private struct RunRow: View {
     let project: ProjectModel
     let run: CronRuns.Run
     let now: Date
+    /// What it printed is an answer; the log of its deployment has the rest.
+    let request: Bool
     let open: Bool
     let press: () -> Void
     @Environment(\.isWide) private var wide
@@ -213,7 +215,7 @@ private struct RunRow: View {
             HStack(spacing: 4) {
                 Text(facts.compactMap { $0 }.joined(separator: " · ")).type(.caption).foregroundStyle(.fgMuted)
                 Spacer(minLength: 0)
-                if cut, let deployment = run.deploymentId { Button("Show All") { route.open(deployment: deployment) }.buttonStyle(.pill(.ghost, .small)) }
+                if cut, let deployment = run.deploymentId { Button(request ? "View Log" : "Show All") { route.open(deployment: deployment) }.buttonStyle(.pill(.ghost, .small)) }
                 if !text.isEmpty { CopyButton(text, label: "Copy Output") }
             }
             .frame(minHeight: 32)

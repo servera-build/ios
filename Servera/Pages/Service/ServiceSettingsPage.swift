@@ -63,6 +63,12 @@ private struct SettingsOfService: View {
 
 /// An app's: its name, its parts, its end.
 private struct AppSettings: View {
+    @Environment(ServiceSettings.self) private var settings
+    @State private var ports: [ServicePort]?
+
+    /// Nothing listens where only a request is sent, so it has no address, unless one was left from before.
+    private var listens: Bool { !settings.onlySends || settings.item.domains?.isEmpty == false || ports?.isEmpty == false || settings.isSet("networking.port") }
+
     var body: some View {
         Groups {
             Pane {
@@ -70,9 +76,13 @@ private struct AppSettings: View {
                 IconSetting().anchored("icon")
             }
             SettingsColumn {
-                Groups { ForEach(SettingPart.allCases) { PartOfSettings(part: $0) } }
+                Groups { ForEach(SettingPart.allCases.filter { $0 != .networking || listens }) { PartOfSettings(part: $0) } }
             }
             DeleteSetting()
+        }
+        .task(id: settings.onlySends) {
+            guard settings.onlySends else { return }
+            ports = try? await settings.client.get("\(settings.path)/tcp-proxies", query: settings.query)
         }
     }
 }

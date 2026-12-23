@@ -326,9 +326,10 @@ private struct SyncPart: Identifiable {
         let services = c.services.map { s in
             let id = s.serviceId.uuidString
             return SyncPart(service: s.serviceId, name: s.name, rows: s.settings.map { d in
+                let (now, next) = ChangeWords.values(d.path, d.to, d.from)
                 // A function's code is known here by its fingerprint only.
-                d.path == "source.bundle" ? SyncRow(id: "\(id)/path/\(d.path)", name: ChangeWords.label(d.path), path: d.path, word: "Edited", suggested: d.suggested)
-                    : SyncRow(id: "\(id)/path/\(d.path)", name: ChangeWords.label(d.path), path: d.path, now: ChangeWords.value(d.path, d.to), next: ChangeWords.value(d.path, d.from),
+                return d.path == "source.bundle" ? SyncRow(id: "\(id)/path/\(d.path)", name: ChangeWords.label(d.path), path: d.path, word: "Edited", suggested: d.suggested)
+                    : SyncRow(id: "\(id)/path/\(d.path)", name: ChangeWords.label(d.path), path: d.path, now: now, next: next,
                               code: ChangeWords.code.contains(d.path), suggested: d.suggested)
             } + variables(id, s.variables))
         }

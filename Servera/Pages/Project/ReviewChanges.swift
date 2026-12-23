@@ -83,8 +83,9 @@ struct Review: Equatable {
             let c = entry.changes
             var changes = (c.fields ?? []).map { f in
                 // A function's code is known here by its fingerprint only.
-                Change(id: "setting:\(f.path)", name: ChangeWords.label(f.path),
-                       say: f.path == "source.bundle" ? .word("Edited") : .values(now: ChangeWords.value(f.path, f.from), next: ChangeWords.value(f.path, f.to), unset: ChangeWords.unset(f.path), code: ChangeWords.code.contains(f.path)),
+                let (now, next) = ChangeWords.values(f.path, f.from, f.to)
+                return Change(id: "setting:\(f.path)", name: ChangeWords.label(f.path),
+                       say: f.path == "source.bundle" ? .word("Edited") : .values(now: now, next: next, unset: ChangeWords.unset(f.path), code: ChangeWords.code.contains(f.path)),
                        by: f.by, at: f.at, undo: Undo(paths: [f.path]))
             }
             changes += c.parts.map { Change(id: "part:\($0)", name: ChangeWords.parts[$0] ?? $0, say: .word("Changed")) }
@@ -546,6 +547,8 @@ enum ChangeWords {
     private static let labels = [
         "volume": "Volume", "source.type": "Source", "source.repo": "Repository", "source.branch": "Branch", "source.rootDir": "Root directory",
         "source.watchPaths": "Watch paths", "source.autoDeploy": "Deploy on push", "source.waitForCI": "Wait for checks", "source.image": "Image",
+        "source.request.url": "URL", "source.request.method": "Method", "source.request.headers": "Headers", "source.request.body": "Body",
+        "source.request.retries": "Retries", "source.request.timeoutSeconds": "Timeout",
         "source.runtime": "Runtime", "source.runtimeVersion": "Runtime version", "source.mode": "Runs", "source.bundle": "Code",
         "build.builder": "Builder", "build.dockerfilePath": "Dockerfile path", "build.buildCommand": "Build command",
         "build.staticDir": "Directory to serve", "build.spaFallback": "Single-page app",
@@ -562,19 +565,20 @@ enum ChangeWords {
     private static let units = [
         "deploy.shmSizeMB": " MB", "deploy.resources.memoryMB": " MB", "deploy.resources.cpus": " vCPU", "deploy.healthcheckTimeout": " s",
         "deploy.drainSeconds": " s", "deploy.overlapSeconds": " s", "deploy.scale.pauseAfterSeconds": " s", "deploy.scale.stopAfterSeconds": " s",
-        "deploy.scale.timeoutSeconds": " s",
+        "deploy.scale.timeoutSeconds": " s", "source.request.timeoutSeconds": " s",
     ]
 
-    /// Commands, paths and images: read character by character.
+    /// Commands, paths, images and what a request sends: read character by character.
     static let code: Set = ["source.rootDir", "source.watchPaths", "source.image", "build.dockerfilePath", "build.buildCommand", "build.staticDir",
-                            "deploy.startCommand", "deploy.workingDir", "deploy.preDeployCommand", "deploy.healthcheckPath", "deploy.healthcheckCommand", "deploy.cronSchedule"]
+                            "deploy.startCommand", "deploy.workingDir", "deploy.preDeployCommand", "deploy.healthcheckPath", "deploy.healthcheckCommand", "deploy.cronSchedule",
+                            "source.request.url", "source.request.headers", "source.request.body"]
 
     /// The server sends an unset one as null, which for them means off.
     private static let switches: Set = ["source.autoDeploy", "source.waitForCI", "build.spaFallback", "deploy.liveness"]
 
     /// What a choice is called where it is set. Where leaving it alone is a choice too, that has a name.
     private static let choices = [
-        "source.type": ["repo": "Repository", "image": "Image", "code": "Code"],
+        "source.type": ["repo": "Repository", "image": "Image", "code": "Code", "http": "Request"],
         "source.mode": ["": "On requests", "http": "On requests", "worker": "Always"],
         "build.builder": ["": "Automatic", "railpack": "Railpack", "dockerfile": "Dockerfile", "static": "Static files"],
         "deploy.restartPolicy": ["on-failure": "On failure", "always": "Always", "never": "Never"],
@@ -587,7 +591,8 @@ enum ChangeWords {
         "deploy.workingDir": "Automatic", "deploy.shmSizeMB": "64 MB", "deploy.preDeployCommand": "None", "deploy.healthcheckPath": "None",
         "deploy.healthcheckCommand": "None", "deploy.restartPolicy": "On failure", "deploy.maxRestarts": "10", "deploy.replicas": "1",
         "deploy.cronSchedule": "None", "deploy.resources.cpus": "No limit", "deploy.resources.memoryMB": "No limit", "deploy.drainSeconds": "10 s",
-        "networking.port": "Automatic",
+        "networking.port": "Automatic", "source.request.method": "GET", "source.request.headers": "None", "source.request.body": "None",
+        "source.request.retries": "0", "source.request.timeoutSeconds": "30 s",
     ]
 
     /// What a setting without a value comes to: "No limit", "1", or "Not set" where that is all there is to say.
@@ -596,8 +601,29 @@ enum ChangeWords {
     /// A setting's name; one Servera does not know yet reads as its path.
     static func label(_ path: String) -> String { labels[path] ?? path }
 
+    /// The most that is said of what a request sends: a body can be as long as a file.
+    private static let most = 300
+    /// What is said before the first difference.
+    private static let lead = 20
+
+    /// A request's value as long as it can be read among others. Beside another one it begins shortly before they differ.
+    static func brief(_ path: String, _ value: String, beside other: String = "") -> String {
+        guard path.hasPrefix("source.request."), max(value.count, other.count) > most else { return value }
+        let differs = value.isEmpty || other.isEmpty || value == other ? 0 : zip(value, other).prefix { $0 == $1 }.count
+        let from = differs < most / 2 ? 0 : differs - lead
+        return "\(from > 0 ? "…" : "")\(value.dropFirst(from).prefix(most))\(from + most < value.count ? "…" : "")"
+    }
+
     /// A setting's value in words; nil when it is not set.
-    static func value(_ path: String, _ value: JSONValue?) -> String? {
+    static func value(_ path: String, _ value: JSONValue?) -> String? { inWords(path, value).map { brief(path, $0) } }
+
+    /// What it was and what it is, where one stands beside the other.
+    static func values(_ path: String, _ from: JSONValue?, _ to: JSONValue?) -> (was: String?, now: String?) {
+        let (was, now) = (inWords(path, from), inWords(path, to))
+        return (was.map { brief(path, $0, beside: now ?? "") }, now.map { brief(path, $0, beside: was ?? "") })
+    }
+
+    private static func inWords(_ path: String, _ value: JSONValue?) -> String? {
         // On when it is not set (ADR 0105).
         if path == "deploy.pageCheck" { return value == .bool(false) ? "off" : "on" }
         if let choice = choices[path]?[value?.string ?? ""] { return choice }

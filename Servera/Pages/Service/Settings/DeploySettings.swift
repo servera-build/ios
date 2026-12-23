@@ -14,21 +14,22 @@ struct DeploySettings: View {
     var body: some View {
         let first = scheduled ?? settings.isSet("deploy.cronSchedule"), cron = settings.isSet("deploy.cronSchedule")
         let function = settings["source.type"].string == "code", serverless = function && !settings["deploy.scale"].isNull && !cron
+        // A function has a launcher of its own, which runs its code as its own user, and a request has nothing to start.
+        let request = settings["source.type"].string == "http", own = !function && !request
         Pane {
             if first { ScheduleSetting() }
             ForEach(shown([
-                // A function has a launcher of its own, which runs its code as its own user.
-                Entry(id: "deploy.startCommand", works: !function),
-                Entry(id: "deploy.preDeployCommand", works: !function),
+                Entry(id: "deploy.startCommand", works: own),
+                Entry(id: "deploy.preDeployCommand", works: own),
                 Entry(id: "deploy.healthcheckPath", works: !cron, also: "deploy.healthcheckCommand"),
             ]), id: \.id) { row($0.id) }
             Advanced(shown((first ? [] : [Entry(id: "deploy.cronSchedule")]) + [
                 // Two versions never share a volume, so there is nothing to compare with.
                 Entry(id: "deploy.pageCheck", works: opensPages && !cron && !function && (settings.item.volumes ?? []).isEmpty),
                 Entry(id: "deploy.restartPolicy", works: !cron && !serverless, also: "deploy.maxRestarts"),
-                Entry(id: "deploy.user", works: !function),
-                Entry(id: "deploy.workingDir", works: !function),
-                Entry(id: "deploy.shmSizeMB"),
+                Entry(id: "deploy.user", works: own),
+                Entry(id: "deploy.workingDir", works: own),
+                Entry(id: "deploy.shmSizeMB", works: !request),
                 Entry(id: "deploy.overlapSeconds", works: !cron),
                 Entry(id: "deploy.drainSeconds", works: !cron),
             ])) { row($0) }
@@ -170,9 +171,9 @@ private struct ScheduleSetting: View {
     @State private var open = false
 
     var body: some View {
-        let schedule = (settings["deploy.cronSchedule"].string ?? "").trimmingCharacters(in: .whitespaces), said = Schedule.said(schedule)
+        let schedule = (settings["deploy.cronSchedule"].string ?? "").trimmingCharacters(in: .whitespaces), said = Schedule.said(schedule), byHand = settings.onlyByHand
         SettingRow("Cron schedule", waiting: settings.waiting("deploy.cronSchedule"),
-                   note: said == nil || Schedule.preset(schedule) != nil ? nil : schedule, monoNote: true,
+                   note: byHand ? CanvasService.onlyByHand : said == nil || Schedule.preset(schedule) != nil ? nil : schedule, monoNote: !byHand,
                    value: schedule.isEmpty ? "None" : said ?? schedule, mono: !schedule.isEmpty && said == nil, action: settings.canEdit ? { open = true } : nil)
             .anchored("deploy.cronSchedule")
             .dialog(isPresented: $open) { CronDialog(stored: schedule).environment(settings) }
@@ -194,13 +195,15 @@ private struct CronDialog: View {
     }
 
     var body: some View {
-        let text = schedule.trimmingCharacters(in: .whitespaces), next = Schedule.nextRuns(text, now: opened)
+        let text = schedule.trimmingCharacters(in: .whitespaces), byHand = settings.onlyByHand
+        let next = byHand ? "\(CanvasService.onlyByHand)." : Schedule.nextRuns(text, now: opened)
         let form = "Use five fields for minute, hour, day, month and weekday, like 30 6 * * 1-5."
         SettingForm("Cron Schedule", text: "It starts at these times and exits when its work is done, instead of staying up.",
-                    removal: stored.isEmpty ? nil : ("Remove Schedule", { try await save("") })) {
+                    // A request without a schedule would never be sent.
+                    removal: stored.isEmpty || settings["source.type"].string == "http" ? nil : ("Remove Schedule", { try await save("") })) {
             try await save(text)
         } fields: {
-            FormField("Runs", hint: custom ? nil : next) {
+            FormField("Runs", hint: custom ? nil : byHand ? CanvasService.onlyByHand : next) {
                 PickerButton("Runs", selection: Binding(get: { custom ? "" : text }, set: { picked in
                     withAnimation(.panel) { custom = picked.isEmpty }
                     if !picked.isEmpty { schedule = picked }
@@ -217,6 +220,11 @@ private struct CronDialog: View {
         try await settings.save("deploy.cronSchedule", .text(schedule))
         dismiss()
     }
+}
+
+private extension ServiceSettings {
+    /// These times start nothing here: a preview sends no request by itself.
+    var onlyByHand: Bool { item.onlyByHand(preview: project.environment?.preview != nil) }
 }
 
 /// A cron schedule, read as the server reads it (robfig/cron), in UTC.

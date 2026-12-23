@@ -141,6 +141,8 @@ final class ServiceSettings {
 
     // MARK: What is set, and what waits
 
+    var onlySends: Bool { config.map { SettingRules.onlySends($0, item.deployment) } ?? false }
+
     /// Whether a setting has a value of its own: a default someone wrote down is not one.
     func isSet(_ path: String) -> Bool { config.map { SettingRules.isSet($0, path) } ?? false }
 
@@ -150,7 +152,7 @@ final class ServiceSettings {
         guard let config, let deployed else { return nil }
         let waiting = paths.filter { !SettingRules.same(config, deployed, $0) }
         guard let first = waiting.first else { return nil }
-        return Self.notDeployed(waiting.count == 1 ? ChangeWords.value(first, deployed[first]) : nil)
+        return Self.notDeployed(waiting.count == 1 ? ChangeWords.values(first, deployed[first], config[first]).was : nil)
     }
 
     /// What the mark of a change says, with what runs now where that is one value.
@@ -164,11 +166,14 @@ enum SettingRules {
         "deploy.replicas": .number(1), "deploy.restartPolicy": .string("on-failure"), "deploy.maxRestarts": .number(10),
         "deploy.healthcheckTimeout": .number(300), "deploy.drainSeconds": .number(10), "deploy.shmSizeMB": .number(64),
         "backup.retentionDays": .number(14), "source.mode": .string("http"), "deploy.pageCheck": .bool(true),
+        "source.request.method": .string("GET"), "source.request.timeoutSeconds": .number(30),
     ]
 
     static let labels: [String: String] = [
         "source.repo": "Repository", "source.branch": "Branch", "source.rootDir": "Root directory", "source.watchPaths": "Watch paths",
         "source.autoDeploy": "Deploy on push", "source.waitForCI": "Wait for checks", "source.image": "Image",
+        "source.request.url": "URL", "source.request.method": "Method", "source.request.headers": "Headers", "source.request.body": "Body",
+        "source.request.retries": "Retries", "source.request.timeoutSeconds": "Timeout",
         "build.builder": "Builder", "build.dockerfilePath": "Dockerfile path", "build.buildCommand": "Build command",
         "build.staticDir": "Directory to serve", "build.spaFallback": "Single-page app",
         "deploy.startCommand": "Start command", "deploy.preDeployCommand": "Pre-deploy command", "deploy.user": "User",
@@ -210,7 +215,14 @@ enum SettingRules {
     /// silence for "leave it as it is".
     static func putBack(_ config: inout JSONValue, deployed: JSONValue?) {
         guard let deployed else { return }
-        for path in defaults.keys where same(config, deployed, path) && (defaults[path] != .bool(true) || config[path].isNull) { config[path] = deployed[path] }
+        // One that is the same already is left alone: writing none into a request there is not would make one.
+        for path in defaults.keys where same(config, deployed, path) && config[path] != deployed[path] && (defaults[path] != .bool(true) || config[path].isNull) { config[path] = deployed[path] }
+    }
+
+    /// Whether it only sends a request (ADR 0118): nothing of it listens or takes memory. A directory deployed
+    /// over it runs like any other.
+    static func onlySends(_ config: JSONValue, _ deployment: Deployment?) -> Bool {
+        config["source.type"].string == "http" && (deployment?.source?.upload ?? "").isEmpty
     }
 
     /// Drops what is empty or has no meaning for the source, and keeps the rest.
@@ -227,6 +239,7 @@ enum SettingRules {
         drop("source.rootDir", unless: fromRepo || built)
         // What keeps an image up to date goes with the image: the next one was not asked about.
         drop("source.image", "source.autoUpdate", unless: type == "image")
+        drop("source.request", unless: type == "http")
         let pushes = fromRepo && c["source.autoDeploy"].bool == true
         c["source.autoDeploy"] = .bool(pushes)
         drop("source.waitForCI", unless: pushes)

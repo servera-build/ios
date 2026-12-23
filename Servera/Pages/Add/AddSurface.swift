@@ -158,6 +158,7 @@ private struct AddQuestions: View {
             #if os(iOS)
             if add.isEmpty { AddPaste(step: add.frame.step) { add.paste($0, into: "", "") } }
             #endif
+            if view.call { MethodMenu(method: $add.method) { if !AddModel.touches { add.focuses += 1 } } }
         }
         .padding(.leading, 20)
         .padding(.trailing, 16)
@@ -186,6 +187,40 @@ private struct AddQuestions: View {
         case .eraseNothing: return !add.isFirst && add.isEmpty && add.back()
         }
         return true
+    }
+}
+
+/// How the URL in the field is called, at the field's end.
+private struct MethodMenu: View {
+    @Binding var method: String
+    /// The keyboard goes on from here.
+    let closed: () -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(AddRequest.methods, id: \.self) { one in
+                Toggle(one, isOn: chosen(one == method) {
+                    method = one
+                    closed()
+                })
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(method).type(.body, .medium).foregroundStyle(.fgMuted)
+                Icon(.chevronDown, size: 16).foregroundStyle(.fgSubtle)
+            }
+            .padding(.horizontal, 12)
+            #if os(macOS)
+            .frame(height: 36)
+            #else
+            .frame(height: 44)
+            #endif
+            .contentShape(.capsule)
+        }
+        .menuIndicator(.hidden).menuStyle(.button).toggleStyle(.automatic).buttonStyle(QuietRound()).fixedSize()
+        .padding(.trailing, -8)
+        .transition(.opacity)
+        .accessibilityLabel("Method: \(method)")
     }
 }
 
@@ -290,7 +325,7 @@ private struct AddPaste: View {
 
     private var addresses: Bool {
         switch step {
-        case .start, .git, .unread, .cron, .image: true
+        case .start, .git, .unread, .cron, .url, .image: true
         default: false
         }
     }

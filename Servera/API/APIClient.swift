@@ -205,7 +205,7 @@ struct APIClient: Sendable {
             #if DEBUG
             print("\(method) \(path): \(error)")
             #endif
-            throw APIError(status: answer?.statusCode ?? 0, message: "This app and the installation are too far apart in version. Update the older one.")
+            throw APIError(status: answer?.statusCode ?? 0, message: APIError.apart)
         }
     }
 }
@@ -234,6 +234,9 @@ private struct ErrorBody: Decodable { let error: String; let code: String? }
 
 /// A failed request, in the installation's own words when it gave any.
 struct APIError: Error, LocalizedError, Equatable {
+    /// One of the two does not know what the other says.
+    static let apart = "This app and the installation are too far apart in version. Update the older one."
+
     let status: Int
     let message: String?
     var code: String?

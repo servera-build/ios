@@ -126,7 +126,7 @@ enum SearchSettings {
     struct Kind: Hashable, Sendable {
         var kind: String
         var template = ""
-        /// repo, image, code, or nothing yet.
+        /// repo, image, code, http, or nothing yet.
         var source = ""
         var standby = false
         /// It runs on a schedule.
@@ -158,8 +158,8 @@ enum SearchSettings {
     @Sendable private static func running(_ s: Kind) -> Bool { s.kind != "bucket" }
     @Sendable private static func database(_ s: Kind) -> Bool { s.kind == "database" && !s.standby }
     @Sendable private static func bucket(_ s: Kind) -> Bool { s.kind == "bucket" }
-    /// A function starts its code itself.
-    @Sendable private static func started(_ s: Kind) -> Bool { app(s) && s.source != "code" }
+    /// A function starts its code itself, and a request has none.
+    @Sendable private static func started(_ s: Kind) -> Bool { app(s) && s.source != "code" && s.source != "http" }
     @Sendable private static func lasting(_ s: Kind) -> Bool { !s.cron && !s.serverless }
     private static func from(_ source: String) -> @Sendable (Kind) -> Bool { { app($0) && $0.source == source } }
     private static func engine(_ of: String...) -> @Sendable (Kind) -> Bool { { database($0) && of.contains($0.template) } }
@@ -185,6 +185,12 @@ enum SearchSettings {
         .init("source", "Runtime", "bun node python deno go php version", row: "source.runtimeVersion", from("code")),
         .init("source", "Runs", "on request schedule worker mode", row: "source.mode", from("code")),
         .init("source", "Update automatically", "auto update newest image maintenance window patch", row: "source.autoUpdate", from("image")),
+        .init("source", "URL", "http request address call ping webhook endpoint", row: "source.request.url", from("http")),
+        .init("source", "Method", "http request get post put patch delete", row: "source.request.method", from("http")),
+        .init("source", "Headers", "http request authorization token", row: "source.request.headers", from("http")),
+        .init("source", "Body", "http request payload data json", row: "source.request.body", from("http")),
+        .init("source", "Retries", "http request try again attempts", row: "source.request.retries", from("http")),
+        .init("source", "Timeout", "http request seconds", row: "source.request.timeoutSeconds", from("http")),
         .init("database", "Update automatically", "auto update newest image maintenance window patch", row: "source.autoUpdate", database),
         .init("networking", "Domains", "public network custom domain address url hostname https tls ssl certificate dns protect team only rate limit cloudflare proxy expose publish", app),
         .init("networking", "Port", "listen http target port expose", row: "networking.port", app),
@@ -199,7 +205,7 @@ enum SearchSettings {
         .init("deploy", "Restart policy", "crash always on failure retries", row: "deploy.restartPolicy", { (app($0) || database($0)) && lasting($0) }),
         .init("deploy", "Working directory", "workdir cwd", row: "deploy.workingDir", started),
         .init("deploy", "User", "uid gid run as group", row: "deploy.user", started),
-        .init("deploy", "Shared memory", "shm chrome chromium playwright puppeteer", row: "deploy.shmSizeMB", app),
+        .init("deploy", "Shared memory", "shm chrome chromium playwright puppeteer", row: "deploy.shmSizeMB", { app($0) && $0.source != "http" }),
         .init("deploy", "Overlap", "zero downtime teardown", row: "deploy.overlapSeconds", { app($0) && !$0.cron }),
         .init("deploy", "Draining", "graceful shutdown sigterm teardown", row: "deploy.drainSeconds", { app($0) && !$0.cron }),
         .init("scale", "Server", "move to another server node host machine", row: "server", running),

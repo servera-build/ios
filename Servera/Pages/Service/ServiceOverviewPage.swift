@@ -146,7 +146,9 @@ struct ServiceHead: View {
                  session.isAdmin ? { route.open(server: server.id) } : nil)
             }
         }
-        if let schedule = item.schedule, state.serves { return (Schedule.words(schedule), nil, nil) }
+        if let schedule = item.schedule, state.serves {
+            return (item.onlyByHand(preview: project.environment?.preview != nil) ? CanvasService.onlyByHand : Schedule.words(schedule), nil, nil)
+        }
         // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
         if item.serverless, state.serves { return activity.flatMap { $0.running > 1 ? (Format.plural($0.running, "instance"), nil, nil) : nil } }
         return switch state.is {

@@ -213,6 +213,8 @@ struct SettingField: View {
     let value: String
     /// Stands for an empty field, and can be typed for one too: "Automatic", "No limit".
     var prompt = ""
+    /// What can be typed, in the empty field in place of that word.
+    var example: String?
     var check: SettingCheck.Check?
     /// What the number is in, inside the field at its end.
     var unit: String?
@@ -220,6 +222,8 @@ struct SettingField: View {
     var mono = false
     /// A command: it wraps, and the field grows with it.
     var long = false
+    /// A text of several lines: Return begins one, and it saves when it is left or with ⌘ or Control and Return.
+    var lines = false
     /// − and + at its end.
     var steps: ClosedRange<Int>?
     /// What it can be filled with from a menu at its end, and a line under them.
@@ -249,11 +253,13 @@ struct SettingField: View {
 
     private final class Presence { var here = true }
 
+    private var grows: Bool { long || lines }
+
     var body: some View {
         if !settings.canEdit || locked {
             shown
         } else {
-            SettingRow(title, hint: hint, waiting: waiting, problem: problem, stacks: true, tall: long) { field }
+            SettingRow(title, hint: hint, waiting: waiting, problem: problem, stacks: true, tall: grows) { field }
                 .onChange(of: focused) { _, now in if !now { commit() } }
                 .onAppear { presence.here = true }
                 .onDisappear {
@@ -265,13 +271,19 @@ struct SettingField: View {
 
     /// Only to be read: a long one is there whole, on a phone under its name.
     private var shown: some View {
-        let long = value.count > 18, text = value.isEmpty ? prompt : unit.map { "\(value) \($0)" } ?? value
+        let long = value.count > 18 || value.contains("\n"), said = value.isEmpty ? prompt : value
+        // "30 s", also where nobody set it; "No limit" is no number.
+        let text = unit.map { value.isEmpty && Int(prompt) == nil ? said : "\(said) \($0)" } ?? said
         return SettingRow(title, hint: hint, waiting: waiting, stacks: long, tall: long) {
             HStack(spacing: 8) {
                 if let mark { mark }
-                Text(text).type(mono && !value.isEmpty ? .caption : .body, mono: mono && !value.isEmpty).foregroundStyle(.fgMuted).monospacedDigit()
-                    .multilineTextAlignment(wide ? .trailing : .leading).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                if lines, long {
+                    LinesToRead(text: text)
+                } else {
+                    Text(text).type(mono && !value.isEmpty ? .caption : .body, mono: mono && !value.isEmpty).foregroundStyle(.fgMuted).monospacedDigit()
+                        .multilineTextAlignment(wide ? .trailing : .leading).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .frame(minHeight: wide && long ? Size.field : nil)
             .frame(maxWidth: long ? .infinity : nil, alignment: wide ? .trailing : .leading)
@@ -282,7 +294,7 @@ struct SettingField: View {
         Binding(get: { draft ?? value }, set: { typed in
             let before = draft ?? value
             // Return leaves a field that grows too; a command of several lines is pasted.
-            if long, typed.count == before.count + 1, typed.contains("\n"), typed.replacing("\n", with: "") == before.replacing("\n", with: "") {
+            if long, !lines, typed.count == before.count + 1, typed.contains("\n"), typed.replacing("\n", with: "") == before.replacing("\n", with: "") {
                 focused = false
                 return
             }
@@ -297,10 +309,10 @@ struct SettingField: View {
         let machine = mono && (focused || !text.wrappedValue.isEmpty)
         return HStack(alignment: .center, spacing: 0) {
             if let mark { mark.padding(.trailing, 10) }
-            TextField(title, text: text, prompt: Text(prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: long ? .vertical : .horizontal)
+            TextField(title, text: text, prompt: Text(example ?? prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: grows ? .vertical : .horizontal)
                 .textFieldStyle(.plain)
                 .labelsHidden()
-                .lineLimit(long ? 1...18 : 1...1)
+                .lineLimit(grows ? 1...18 : 1...1)
                 // An empty field is as high as the word that stands for it.
                 .type(machine ? .caption : .body, mono: machine)
                 .foregroundStyle(.fg)
@@ -308,8 +320,9 @@ struct SettingField: View {
                 .onSubmit { focused = false; commit() }
                 // Tab in a pane's only field comes back to it: it was never left.
                 .onKeyPress(.tab) { commit(); return .ignored }
-                .modifier(Typing(keys: keys))
-                .padding(.vertical, long ? 9 : 0)
+                .modifier(Typing(keys: keys, lines: lines))
+                .modifier(SeveralLines(on: lines && focused) { focused = false })
+                .padding(.vertical, grows ? 9 : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 #if os(macOS)
                 .onExitCommand(perform: putBack)
@@ -424,6 +437,24 @@ struct SettingField: View {
     }
 }
 
+/// Several lines only to be read: whole, and from a height on they move.
+private struct LinesToRead: View {
+    let text: String
+    @State private var height: CGFloat = 20
+
+    var body: some View {
+        ScrollView {
+            Text(text).type(.caption, mono: true).foregroundStyle(.fgMuted)
+                .multilineTextAlignment(.leading).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(height, 380))
+    }
+}
+
 /// A mark that can be pressed at the end of a field.
 struct FieldEnd: View {
     let icon: Icons
@@ -442,6 +473,8 @@ struct FieldEnd: View {
 /// How a phone's keyboard takes what is typed.
 struct Typing: ViewModifier {
     let keys: SettingField.Keys
+    /// Return begins a line here.
+    var lines = false
 
     func body(content: Content) -> some View {
         #if os(iOS)
@@ -450,7 +483,7 @@ struct Typing: ViewModifier {
             .textInputAutocapitalization(keys == .name ? .sentences : .never)
             // This keyboard leaves two hyphens and straight quotes as they are typed: a command needs them.
             .keyboardType(keys == .number ? .numbersAndPunctuation : keys == .name ? .default : .asciiCapable)
-            .submitLabel(.done)
+            .submitLabel(lines ? .return : .done)
         #else
         content.autocorrectionDisabled()
         #endif
@@ -462,9 +495,11 @@ struct TextSetting: View {
     let path: String
     var hint: String?
     var prompt = ""
+    var example: String?
     var check: SettingCheck.Check?
     var mono = false
     var long = false
+    var lines = false
     var offers: [String] = []
     var offersNote: String?
     var locked = false
@@ -474,14 +509,16 @@ struct TextSetting: View {
     var read: (String) -> String
     @Environment(ServiceSettings.self) private var settings
 
-    init(_ path: String, hint: String? = nil, prompt: String = "", check: SettingCheck.Check? = nil, mono: Bool = false, long: Bool = false,
+    init(_ path: String, hint: String? = nil, prompt: String = "", example: String? = nil, check: SettingCheck.Check? = nil, mono: Bool = false, long: Bool = false, lines: Bool = false,
          offers: [String] = [], offersNote: String? = nil, locked: Bool = false, mark: AnyView? = nil, menu: AnyView? = nil, read: @escaping (String) -> String = { $0 }) {
         self.path = path
         self.hint = hint
         self.prompt = prompt
+        self.example = example
         self.check = check
         self.mono = mono
         self.long = long
+        self.lines = lines
         self.offers = offers
         self.offersNote = offersNote
         self.locked = locked
@@ -492,7 +529,7 @@ struct TextSetting: View {
 
     var body: some View {
         SettingField(title: SettingRules.labels[path] ?? path, hint: hint, waiting: settings.waiting(path), value: settings[path].string ?? "",
-                     prompt: prompt, check: check, mono: mono, long: long, offers: offers, offersNote: offersNote, locked: locked, mark: mark, menu: menu) {
+                     prompt: prompt, example: example, check: check, mono: mono, long: long, lines: lines, offers: offers, offersNote: offersNote, locked: locked, mark: mark, menu: menu) {
             try await settings.save(path, .text(read($0)))
         }
         .anchored(path)

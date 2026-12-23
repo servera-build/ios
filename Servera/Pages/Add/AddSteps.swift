@@ -4,7 +4,7 @@ import Foundation
 enum AddUse: Hashable, Sendable { case app, cron, function(AddRuntime) }
 
 /// What a schedule is asked for.
-enum AddJob: Hashable, Sendable { case repo(AddRepoRef), image(String, command: String?), function(AddRuntime) }
+enum AddJob: Hashable, Sendable { case repo(AddRepoRef), image(String, command: String?), function(AddRuntime), request(url: String, method: String) }
 
 enum AddGitServer: Hashable, Sendable { case gitlab, gitea }
 
@@ -21,7 +21,7 @@ enum AddStep: Hashable, Sendable {
     case database, template, image
     case language(schedule: Bool)
     case starter(AddRuntime)
-    case cron
+    case cron, url
     case command(String)
     case when(AddJob)
     case compose, prompt
@@ -29,7 +29,7 @@ enum AddStep: Hashable, Sendable {
     /// It begins with writing: on a phone the keyboard comes with it.
     var isWritten: Bool {
         switch self {
-        case .token, .command, .prompt: true
+        case .token, .command, .url, .prompt: true
         default: false
         }
     }
@@ -88,6 +88,8 @@ struct AddView {
     var secret = false
     /// The templates of the rows: on a wide surface the one in view stands beside the list.
     var templates: [AddTemplate]?
+    /// What is typed is a URL to call: how is chosen beside it.
+    var call = false
     /// Work for an agent.
     var agent = false
 }

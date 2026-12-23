@@ -40,6 +40,8 @@ final class AddModel {
     /// The first moments, when what is typed waits for the repositories instead of changing under the finger.
     private(set) var patient = true
     private(set) var compose: (file: AddComposeFile, reading: AddReading<AddComposePreview>)?
+    /// How the URL in the field is called. Most are only requested, and nobody is asked.
+    var method = "GET"
     /// Asks for a file.
     var choosingFile = false
     var choosingFolder = false

@@ -451,6 +451,15 @@ expect(section("entrypoint", code), [])
 expect(section("entrypoint", postgres), ["deploy"])
 expect(section("crash", .init(kind: "app", source: "image", cron: true)), [])
 expect(section("sigterm", .init(kind: "app", source: "image", cron: true)), [])
+// What sends a request starts nothing, and has its request to set.
+let request = SearchSettings.Kind(kind: "app", source: "http", cron: true)
+expect(section("entrypoint", request), [])
+expect(section("chromium", request), [])
+expect(section("bearer", request), [])
+for word in ["webhook", "authorization", "payload", "retries", "post"] { expect(section(word, request), ["source"]) }
+expect(section("payload", image), [])
+expect(SearchSettings.service.filter { $0.fits(request) }.compactMap(\.row).filter { $0.hasPrefix("source.") },
+       ["url", "method", "headers", "body", "retries", "timeoutSeconds"].map { "source.request.\($0)" })
 
 // MARK: What was opened (visits.test.ts)
 
