@@ -27,8 +27,8 @@ settings:
     MARKETING_VERSION: "1.1"
     CURRENT_PROJECT_VERSION: "13"
     # The Mac app's version, for the app and its extension alike (docs/mac.md).
-    MAC_MARKETING_VERSION: "1.6.1"
-    MAC_PROJECT_VERSION: "11"
+    MAC_MARKETING_VERSION: "1.7"
+    MAC_PROJECT_VERSION: "12"
     # The notification relay's address (servera-build/push); empty, notifications cannot be
     # turned on.
     SERVERA_PUSH_RELAY: https://relay.servera.build
@@ -190,6 +190,9 @@ targets:
         SUPublicEDKey: bglbfRTmNSQ+l3cfNIPLYD1GlT0igomcWx1bByIiO24=
         SUEnableInstallerLauncherService: true
         SUEnableAutomaticChecks: true
+        # Every six hours. Nothing is downloaded before someone says so.
+        SUScheduledCheckInterval: 21600
+        SUAllowsAutomaticUpdates: false
         # The relay the app was built with (ADR 0077, 0082): empty, notifications cannot be turned on.
         ServeraPushRelay: $(SERVERA_PUSH_RELAY)
         # The group the notification keys share with the extension (PushBox).
