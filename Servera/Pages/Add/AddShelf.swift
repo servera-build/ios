@@ -20,7 +20,7 @@ final class AddShelf {
     @ObservationIgnored private static var shelves: [UUID: AddShelf] = [:]
 
     static func of(_ installation: Installation) -> AddShelf {
-        if let found = shelves[installation.id] { return found }
+        if let found = shelves[installation.id], found.installation.server == installation.server { return found }
         let made = AddShelf(installation)
         shelves[installation.id] = made
         return made

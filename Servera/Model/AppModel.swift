@@ -182,6 +182,18 @@ final class AppModel {
         save()
     }
 
+    /// The installation this Mac made runs on another server now (ADR 0115): this app goes on at its address
+    /// there, and it is one like any other. One save, so that it is never half of both. The token stays.
+    func leaveHome(_ id: UUID, for server: URL) {
+        guard let i = installations.firstIndex(where: { $0.id == id }), installations[i].local != nil else { return }
+        // Whether it is published is no longer this Mac's to remember.
+        Installation.forgetOpen()
+        DataDesk.drop(id)
+        installations[i].server = server
+        installations[i].local = nil
+        save()
+    }
+
     /// An installation answers at another address now: this device goes on there.
     func follow(_ id: UUID, to server: URL) {
         guard let i = installations.firstIndex(where: { $0.id == id }), installations[i].server != server else { return }

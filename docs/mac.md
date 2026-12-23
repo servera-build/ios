@@ -111,7 +111,8 @@ Servers → This Mac → **Use This Mac** makes the Mac a server of the installa
 ## A whole installation on this Mac
 
 **Use This Mac** on the first screen makes a private installation in the helper's VM (ADR 0099 in
-the main repository). A Mac is either this or a server of another installation, never both.
+the main repository). A Mac is either this or a server of another installation, never both. It goes from one
+to the other when [Servera moves to another server](#when-servera-moves-to-another-server).
 
 - `Host/HostInstallation.swift` does the steps: Linux downloaded, the VM made and started, the
   installer run inside with `--private`, the dashboard answering. Each step looks whether it is done
@@ -122,8 +123,8 @@ the main repository). A Mac is either this or a server of another installation, 
   **Use This Mac** in the entrance says whose server it is and removes it (typed, since its data goes),
   the page of servers shows it as "Not a server here any more", and removing this Mac on that page
   deletes the VM as well.
-- A mark beside the VM's disk says that it holds an installation. Only **Remove** deletes such a VM;
-  losing `state.json` does not.
+- A mark beside the VM's disk (`servera.json`) says that it holds an installation. Only **Remove** deletes such
+  a VM; losing `state.json` does not.
 - The dashboard and the apps are forwarded to two free ports of the Mac's loopback, from 4081 and
   4080 up. They can change at a start; the app takes them from the helper's status.
 - `Mac/Model/MacHome.swift` is the app's side: it follows the helper, creates the owner's account with
@@ -154,6 +155,47 @@ the main repository). A Mac is either this or a server of another installation, 
   internet, with Cloudflare disconnected, while Servera is off, or with nobody signed in here (what is open
   is remembered over a sign-out). **Cancel** during the wait gives the removal up. A server from before
   `closing` is given a minute, then asked whether Cloudflare answers it.
+
+### When Servera moves to another server
+
+The home of an installation can move from this Mac to a server that has joined it (ADR 0115 in the main
+repository). The installation's own programs do that in the VM; the helper follows. What it decides is in
+`HostShared/HostRole.swift`, as functions without a VM, which `ServeraMacTests/HomeMovedTests.swift` goes through.
+
+- **The VM's own `/opt/servera/.env` says what the VM is**, and nothing else does. The helper reads it with
+  one command (`VMLook`) at every start, before it waits for the dashboard, every minute, and before Stop, a
+  change of size and Remove. With `SERVERA_SERVER_URL` in it the VM is a server of the installation, and
+  `SERVERA_NODE_ID` and `SERVERA_INSTALLATION_URL` say which one and of which. The helper then goes from
+  `installation` to `node`: it writes its state first and deletes the mark beside the disk last, so whatever
+  cuts it off, the next look ends it. A copy that someone made the home again by hand goes the other way.
+- **The same command leaves `/opt/servera/mac-helper`** in a VM that holds an installation. The server starts
+  no move from a Mac without it: a helper of before would wait for a dashboard that is gone.
+- **While the move runs** (`/var/lib/servera/home/mover.json` in the VM) the Mac does not sleep by itself, whatever
+  *Keep awake* says, and Stop, a change of size and Remove are refused (`HostStatus.moving`). That ends by
+  itself: with the VM off, ten minutes after the VM last answered, and a quarter of an hour after a program of
+  the move that is not there any more wrote last. Only a VM that Lima calls *Stopped* is not asked: *Broken* may be
+  one whose host agent was slow to answer.
+- **Afterwards the VM keeps its size and its two ports** (`HostStatus.passesOn`): a small program in it passes
+  what asks at the dashboard's port on to the new home, so the app, the CLI and MCP go on at the address
+  they have. The VM running is all that *running* means then; whether the new home answers is not part of it.
+- **The app goes on at 127.0.0.1** until `GET /system/home` says that the installation's own address leads to the
+  new home. It asks that address for the installation's id (`GET /api/home`), then for the person with its
+  token, and only then takes the new address and drops `Installation.local`, in one save
+  (`Mac/Model/HomeMoved.swift`, `AppModel.leaveHome`). It waits while something is typed or open in the window in
+  front. Where the VM passes nothing on any more, it tries the address the helper has.
+- **Remove** then takes away a server and no installation: through the installation's list of servers, which
+  keeps one that still runs or holds something. Nothing is unpublished and the recovery keys stay in the
+  Keychain. The helper refuses to delete such a VM as an installation, and one that went off in the middle of a
+  move is started first to see what it is.
+- **A VM that was moving when it was last asked and says nothing since** (`HostStatus.unsettled`) is not removed as
+  an installation: the helper refuses with `HostAsk.unread`, and the app asks a second time, typed
+  (`removeUnread`). Nothing is then closed at Cloudflare, and the recovery keys stay.
+- **A Mac brought back from a backup made before the move** has the `.env` of a home, but its control plane has found
+  the newer one and passes everything on to it (`retired.json` in its data, `HostStatus.isCopy`). Remove deletes that
+  copy, unpublishes nothing and keeps the recovery keys.
+- **The app does not give up its only way.** While the installation answers through this Mac and its own address does
+  not, Remove is refused. Where nobody answers, or this person does not administer it, a second, typed question
+  removes the VM all the same; the app forgets the pairing and keeps the recovery keys (`LastWay`).
 
 ### Trying it without touching the real helper
 

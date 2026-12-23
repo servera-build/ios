@@ -8,7 +8,8 @@ final class ServersModel {
     @ObservationIgnored private static var known: [UUID: ServersModel] = [:]
 
     static func of(_ installation: Installation) -> ServersModel {
-        if let model = known[installation.id] { return model }
+        // One that answers at another address by now is asked there.
+        if let model = known[installation.id], model.installation.server == installation.server { return model }
         let model = ServersModel(installation)
         known[installation.id] = model
         return model

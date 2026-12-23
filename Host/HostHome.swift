@@ -92,6 +92,8 @@ extension HostService {
           grep -oE '"(url|fallback)": *"[^"]+"' /var/lib/servera/server-url.json 2>/dev/null || true
         }
         for url in $(\(joins ? "dialled" : "true") | grep -oE '(http|ws)s?://[A-Za-z0-9.-]+(:[0-9]+)?'); do
+          # A home that moved is on the mesh, which never was the Mac's network.
+          case $url in *://10.127.*) continue ;; esac
           end=${url#*://}
           case $url in *://*:*) ;; http:*|ws:*) end=$end:80 ;; *) end=$end:443 ;; esac
           ends="$ends $end"

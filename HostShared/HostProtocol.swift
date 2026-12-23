@@ -39,6 +39,12 @@ enum HostLink {
     func recoveryFile(reply: @escaping (Data?, String?) -> Void)
     /// Stops and deletes the VM with the whole installation in it. `remove` refuses to.
     func removeInstallation(reply: @escaping (String?) -> Void)
+    /// The same for a VM that was in the middle of a move and does not say what became of it, which
+    /// `removeInstallation` refuses with `HostAsk.unread`. Only after the person was told.
+    func removeUnread(reply: @escaping (String?) -> Void)
+    /// Looks at once, not within the minute, whether the VM still holds the installation and whether that is
+    /// on its way to another server (ADR 0115). `status` then says so; replies with why it is not known.
+    func look(reply: @escaping (String?) -> Void)
     /// Starts or stops the VM of a Mac that is set up.
     func setRunning(_ running: Bool, reply: @escaping (String?) -> Void)
     /// Changes what the VM may use of the Mac (a `HostSize`, JSON). One that runs starts again for it.
@@ -99,7 +105,8 @@ struct HostInstall: Codable, Sendable {
 
 struct HostStatus: Codable, Sendable, Equatable {
     enum Mode: String, Codable, Sendable {
-        /// A server of an installation elsewhere (ADR 0088).
+        /// A server of an installation elsewhere (ADR 0088), also of one that was made here and has moved
+        /// (`passesOn`, ADR 0115).
         case node
         /// A whole installation (ADR 0099): its control plane and data are in the VM.
         case installation
@@ -151,6 +158,13 @@ struct HostStatus: Codable, Sendable, Equatable {
     /// Why it still can, though it should not.
     var homeProblem: String?
     var mode: Mode = .node
+    /// Servera is on its way from this Mac to another server: until it is there, the VM is not stopped,
+    /// changed or removed, and the Mac does not sleep by itself (ADR 0115).
+    var moving: Bool?
+    /// A move was seen, and the VM has not said since how it ended.
+    var unsettled: Bool?
+    /// What the VM holds is an old copy of an installation that runs elsewhere (`VMLook.retired`).
+    var isCopy: Bool?
     /// A whole installation: the step under way or failed, when it began, and how much of Linux is
     /// downloaded (0…1, when known).
     var step: Step?
@@ -201,6 +215,9 @@ struct HostStatus: Codable, Sendable, Equatable {
         reachesHome = try c.decodeIfPresent(Bool.self, forKey: .reachesHome)
         homeProblem = try c.decodeIfPresent(String.self, forKey: .homeProblem)
         mode = (try? c.decodeIfPresent(Mode.self, forKey: .mode)) ?? .node
+        moving = try c.decodeIfPresent(Bool.self, forKey: .moving)
+        unsettled = try c.decodeIfPresent(Bool.self, forKey: .unsettled)
+        isCopy = try c.decodeIfPresent(Bool.self, forKey: .isCopy)
         step = try? c.decodeIfPresent(Step.self, forKey: .step)
         stepBegan = try c.decodeIfPresent(Date.self, forKey: .stepBegan)
         progress = try c.decodeIfPresent(Double.self, forKey: .progress)

@@ -20,16 +20,30 @@ final class HostXPC: NSObject, HostProtocol {
 
     func setupToken(reply: @escaping (String?, String?) -> Void) { HostService.shared.setupToken(reply) }
     func recoveryFile(reply: @escaping (Data?, String?) -> Void) { HostService.shared.recoveryFile(reply) }
-    func removeInstallation(reply: @escaping (String?) -> Void) { reply(HostService.shared.remove(.installation)) }
-    func setRunning(_ running: Bool, reply: @escaping (String?) -> Void) { reply(HostService.shared.setRunning(running)) }
+    func removeInstallation(reply: @escaping (String?) -> Void) {
+        HostService.shared.unlessRefused(.remove(.installation), reply) { HostService.shared.remove(.installation) }
+    }
+
+    func removeUnread(reply: @escaping (String?) -> Void) {
+        HostService.shared.unlessRefused(.removeUnread, reply) { HostService.shared.remove(.installation, unread: true) }
+    }
+
+    func look(reply: @escaping (String?) -> Void) { HostService.shared.look(reply) }
+    func setRunning(_ running: Bool, reply: @escaping (String?) -> Void) {
+        if running { return reply(HostService.shared.setRunning(true)) }
+        HostService.shared.unlessRefused(.stop, reply) { HostService.shared.setRunning(false) }
+    }
+
     func resize(_ size: Data, reply: @escaping (String?) -> Void) {
         guard let s = try? JSONDecoder().decode(HostSize.self, from: size) else { return reply("The size could not be read") }
-        reply(HostService.shared.resize(s))
+        HostService.shared.unlessRefused(.resize, reply) { HostService.shared.resize(s) }
     }
 
     func setKeepAwake(_ on: Bool, reply: @escaping (String?) -> Void) { reply(HostService.shared.setKeepAwake(on)) }
     func setReachesHome(_ on: Bool, reply: @escaping (String?) -> Void) { HostService.shared.setReachesHome(on, reply) }
-    func remove(reply: @escaping (String?) -> Void) { reply(HostService.shared.remove(.node)) }
+    func remove(reply: @escaping (String?) -> Void) {
+        HostService.shared.unlessRefused(.remove(.node), reply) { HostService.shared.remove(.node) }
+    }
 }
 
 final class Listener: NSObject, NSXPCListenerDelegate {

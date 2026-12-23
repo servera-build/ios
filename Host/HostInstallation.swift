@@ -5,17 +5,6 @@ import Foundation
 /// Mac's loopback. Its data exists nowhere else, so nothing here deletes a VM: only `remove` does,
 /// asked for by name.
 extension HostService {
-    /// Kept beside the VM's disk, gone with it: what the VM holds, whatever happens to state.json.
-    struct Mark: Codable {
-        var nodeName: String?
-        var cpus: Int?
-        var memoryGB: Int?
-        var diskGB: Int?
-        var panelPort: Int?
-        var appsPort: Int?
-        var installed = false
-    }
-
     private var vmDir: URL { home.appendingPathComponent(vm) }
     /// There while the VM is being made, and gone before it is started.
     private var makingPath: URL { home.appendingPathComponent("making") }
@@ -23,18 +12,107 @@ extension HostService {
     private var orphanPath: URL { home.appendingPathComponent("making.pid") }
     private var markPath: URL { vmDir.appendingPathComponent("servera.json") }
 
-    func readMark() -> Mark? {
+    func readMark() -> HostMark? {
         guard let data = try? Data(contentsOf: markPath) else { return nil }
         // A mark that cannot be read is a mark all the same.
-        return (try? JSONDecoder().decode(Mark.self, from: data)) ?? Mark(installed: true)
+        return (try? JSONDecoder().decode(HostMark.self, from: data)) ?? HostMark(installed: true)
     }
 
+    /// Only an installation has one.
     func writeMark() -> Bool {
         let st = currentStatus()
-        let mark = Mark(nodeName: st.nodeName, cpus: st.cpus, memoryGB: st.memoryGB, diskGB: st.diskGB,
-                        panelPort: st.panelPort, appsPort: st.appsPort, installed: st.installed)
+        return st.mode != .installation || write(HostMark(st))
+    }
+
+    private func write(_ mark: HostMark) -> Bool {
         guard let data = try? JSONEncoder().encode(mark) else { return false }
         return (try? data.write(to: markPath, options: .atomic)) != nil
+    }
+
+    // MARK: - The home may move (ADR 0115)
+
+    /// What the VM is and whether Servera moves out of it, asked now; nil when it does not say. One that
+    /// hangs is given up after a while, and asked no more until it lets go.
+    private func lookInside() -> VMLook? {
+        final class Answer: @unchecked Sendable {
+            var text = "", late = false
+        }
+        let answer = Answer(), done = DispatchSemaphore(value: 0)
+        looks.async {
+            if self.locked({ answer.late }) { return }
+            let text = self.limaOutput(["shell", self.vm, "--", "sudo", "sh", "-c", VMLook.command()])
+            self.locked { answer.text = text }
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + 30) == .success else {
+            locked { answer.late = true }
+            return nil
+        }
+        return VMLook(locked { answer.text })
+    }
+
+    /// Whether a move is under way by the last look; the caller holds `lock`.
+    var movingLocked: Bool { HostMove.holds(seen: moveSeen, phase: status.phase) }
+
+    /// Looks into the VM, which runs, and becomes what it says: once Servera has moved, a server of the
+    /// installation. The state is written first and the mark goes last, so whatever cuts this off, the next
+    /// look ends it. The other way round for a VM that was made the home again.
+    @discardableResult
+    func settle() -> VMLook? {
+        let look = lookInside()
+        locked {
+            guard let look else {
+                if !movingLocked { status.moving = nil }
+                return
+            }
+            let known = moveSeen != nil
+            moveSeen = look.moving ? .now : nil
+            status.moving = look.moving ? true : nil
+            status.isCopy = look.retired ? true : nil
+            let marked = FileManager.default.fileExists(atPath: markPath.path)
+            guard let next = status.settled(by: look, marked: marked) else {
+                if known != look.moving { saveLocked() }
+                return
+            }
+            if next.mode == .installation, !write(HostMark(next)) { return }
+            status = next
+            homeKept = false // a server dials out where an installation does not
+            startTries = 0
+            if saveLocked(), next.mode == .node { try? FileManager.default.removeItem(at: markPath) }
+        }
+        return look
+    }
+
+    /// The app asks for a look: before it removes an installation, say, which may be another server's by now.
+    func look(_ done: @escaping (String?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard self.vmRunning() else { return done("Servera is not running on this Mac") }
+            done(self.settle() == nil ? "Servera on this Mac did not say where it is" : nil)
+            self.queue.async { self.applyAssertion() }
+        }
+    }
+
+    /// Asks the VM, before something takes it away, whether that may be: the last look may be a minute old.
+    func unlessRefused(_ ask: HostAsk, _ done: @escaping (String?) -> Void, _ go: @escaping () -> String?) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            // It would be refused for that anyway, and may be free by the time it is asked for.
+            guard !self.locked({ self.busy }) else { return done("Servera Host is busy with another step") }
+            guard HostAsk.asksFirst(lima: self.vmState(), there: FileManager.default.fileExists(atPath: self.vmDir.path)) else { return done(go()) }
+            let look = self.settle()
+            // It is not off, whatever the last step made of it.
+            let (moving, joined, unsettled) = self.locked { (HostMove.holds(seen: self.moveSeen, phase: .running), self.status.joined, self.moveSeen != nil) }
+            done(ask.refusal(look, moving: moving, joined: joined, unsettled: unsettled) ?? go())
+        }
+    }
+
+    /// A VM that was last seen in the middle of a move is asked whose it is, and started for that when it is
+    /// off: it may be a server by now, and hold what is nowhere else. Why it is kept, or nil.
+    func becameOfMove() -> String? {
+        guard locked({ moveSeen != nil }), vmExists() else { return nil }
+        if steadyState() != "Running", startVM() != nil { return HostAsk.unread }
+        let look = settle()
+        let (joined, unsettled) = locked { (status.joined, moveSeen != nil) }
+        return HostAsk.remove(.installation).refusal(look, moving: look?.moving == true, joined: joined, unsettled: unsettled)
     }
 
     // MARK: - An earlier VM
@@ -49,12 +127,10 @@ extension HostService {
         return lima(["delete", "--force", vm]) == 0 ? nil : "An earlier VM could not be deleted"
     }
 
-    static let holdsInstallation = "This Mac has a Servera of its own, with its projects and data"
-
     /// Why the VM must be kept, or nil when it holds no installation. A stopped VM is started to look:
     /// macOS cannot read its disk.
     func keepReason() -> String? {
-        if readMark() != nil { return Self.holdsInstallation }
+        if readMark() != nil { return HostAsk.holdsInstallation }
         // Without a disk there is nothing to look into.
         let disks = ["disk", "diffdisk"].map { vmDir.appendingPathComponent($0).path }
         guard vmExists(), disks.contains(where: FileManager.default.fileExists(atPath:)) else { return nil }
@@ -65,7 +141,7 @@ extension HostService {
                                  "if [ ! -e /opt/servera/.env ]; then echo empty; elif grep -q '^SERVERA_SERVER_URL=.' /opt/servera/.env; then echo node; else echo whole; fi"])
         switch answer.trimmingCharacters(in: .whitespacesAndNewlines) {
         case "empty", "node": return nil
-        case "whole": return Self.holdsInstallation
+        case "whole": return HostAsk.holdsInstallation
         default: return blind
         }
     }
@@ -109,12 +185,15 @@ extension HostService {
         if currentStatus().step != .start || currentStatus().phase != .installing { begin(.start, "Starting Linux") }
         if let why = startVM() { return fail(why) }
         dropDownloads()
+        if currentStatus().mode == .node { return serve() }
 
         begin(.install, "Installing Servera")
         if !answers() {
             guard lima(["shell", vm, "--", "sudo", "bash", "-c", installScript()]) == 0 else { return fail("Servera could not be installed") }
         }
         if let why = waitUntilUp() { return fail(why) }
+        settle() // the first look at what was just installed leaves the mark in it
+        if currentStatus().mode == .node { return serve() }
 
         locked {
             status.installed = true
@@ -123,12 +202,20 @@ extension HostService {
             startTries = 0
         }
         _ = writeMark()
+        serve()
+    }
+
+    private func serve() {
         set(.running, "Serving")
         applyAssertion()
     }
 
-    /// Starts the VM of an installation that was made, and waits for its control plane.
-    func startInstallation() -> String? { startVM() ?? waitUntilUp() }
+    /// Starts the VM of an installation that was made, and waits for its control plane. Where that has moved,
+    /// the VM runs and that is all: whether the new home can be reached is not this Mac's to say.
+    func startInstallation() -> String? {
+        if let why = startVM() { return why }
+        return currentStatus().mode == .installation ? waitUntilUp() : nil
+    }
 
     /// Ends the `limactl create` an earlier run of this helper left behind, before it writes to the
     /// same disk as the next one.
@@ -252,6 +339,7 @@ extension HostService {
     /// Before the installer runs, or its apps are asked for. One that could not be kept from the Mac runs
     /// all the same, says so, and is tried again every minute.
     private func homeSettled() -> String? {
+        settle() // what may be reached at home depends on what the VM is
         keepHome()
         return nil
     }
@@ -268,11 +356,20 @@ extension HostService {
 
     /// The control plane answers through the Mac's port, and the port is the VM's.
     private func waitUntilUp() -> String? {
-        for _ in 0..<150 {
+        for turn in 1...150 {
             if answers() { return nil }
+            // It may end a move meanwhile, that a restart had cut off, and be gone from here.
+            if turn % 10 == 0 {
+                settle()
+                if currentStatus().mode == .node {
+                    keepHome()
+                    return nil
+                }
+            }
             Thread.sleep(forTimeInterval: 2)
         }
-        return "Servera did not answer"
+        // A move past its last step goes on until the new home answers, and the VM must run for that.
+        return locked { movingLocked } ? nil : "Servera did not answer"
     }
 
     private func answers() -> Bool {

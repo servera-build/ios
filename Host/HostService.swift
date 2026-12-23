@@ -38,6 +38,11 @@ final class HostService: @unchecked Sendable {
     var homeKept = false
     /// This helper made the VM for a server that joins: no need to look inside before deleting it.
     private var madeNode = false
+    /// When the VM last said that Servera is on its way to another server; nil once it says it is not.
+    /// Kept: a VM that was cut off in the middle has to be asked what became of it.
+    var moveSeen: Date?
+    /// One look into the VM at a time.
+    let looks = DispatchQueue(label: "build.servera.vm.looks")
 
     /// limactl, in the app bundle next to this helper: Contents/MacOS/ServeraHost → Contents/Resources/lima,
     /// with Lima's templates and guest agents in its share/lima (data, which Contents/Helpers may not hold).
@@ -51,6 +56,7 @@ final class HostService: @unchecked Sendable {
         var wanted: Bool
         var dev: HostInstall.Dev?
         var madeNode: Bool?
+        var moveSeen: Date?
     }
 
     private init() {
@@ -59,22 +65,19 @@ final class HostService: @unchecked Sendable {
         // A check that the VM is recognised without it (docs/mac.md).
         if ProcessInfo.processInfo.environment["SERVERA_FORGET_STATE"] != nil { try? FileManager.default.removeItem(at: statePath) }
         #endif
-        if let data = try? Data(contentsOf: statePath), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
-            status = saved.status
+        let saved = (try? Data(contentsOf: statePath)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
+        if let saved {
             wanted = saved.wanted
             dev = saved.dev
             madeNode = saved.madeNode ?? false
+            moveSeen = saved.moveSeen
         }
         // The state may be lost or of a version this one cannot read; the VM says itself that it holds
         // an installation, and is never taken for a leftover.
-        if status.mode != .installation, let mark = readMark() {
-            status = HostStatus()
-            status.mode = .installation
-            (status.nodeName, status.cpus, status.memoryGB, status.diskGB) = (mark.nodeName, mark.cpus, mark.memoryGB, mark.diskGB)
-            (status.panelPort, status.appsPort, status.installed) = (mark.panelPort, mark.appsPort, mark.installed)
-            status.phase = mark.installed ? .stopped : .installing
-            wanted = true
-        }
+        let start = HostStatus.takenUp(saved?.status, mark: readMark())
+        status = start.status
+        if start.byMark { wanted = true }
+        status.moving = nil // the first look says
         status.version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         status.log = []
         status.reachesHome = status.reachesHome ?? false
@@ -117,7 +120,13 @@ final class HostService: @unchecked Sendable {
 
     // MARK: - Requests (from XPC)
 
-    func currentStatus() -> HostStatus { locked { status } }
+    func currentStatus() -> HostStatus {
+        locked {
+            var now = status
+            now.unsettled = moveSeen == nil ? nil : true
+            return now
+        }
+    }
 
     func locked<T>(_ body: () -> T) -> T {
         lock.lock()
@@ -129,7 +138,7 @@ final class HostService: @unchecked Sendable {
         locked {
             if busy { return "Servera Host is busy with another step" }
             if status.mode == .installation && status.phase != .none { return "This Mac runs a Servera of its own" }
-            if status.phase != .none && status.phase != .failed { return "This Mac is already a server of \(status.installationURL ?? "an installation")" }
+            if status.phase != .none && status.phase != .failed || status.passesOn { return "This Mac is already a server of \(status.installationURL ?? "an installation")" }
             status.installationURL = setup.installationURL
             status.nodeID = setup.nodeID
             status.nodeName = setup.nodeName
@@ -175,7 +184,7 @@ final class HostService: @unchecked Sendable {
     }
 
     /// Whether there is a server here to start and stop; the caller holds `lock`.
-    private var madeLocked: Bool { status.mode == .installation ? status.installed : status.nodeID != nil }
+    private var madeLocked: Bool { status.mode == .installation ? status.installed : status.nodeID != nil || status.joined }
 
     func setRunning(_ running: Bool) -> String? {
         locked {
@@ -222,25 +231,32 @@ final class HostService: @unchecked Sendable {
     }
 
     /// Deletes the VM. The caller names what it believes is in it: Remove This Mac on an installation
-    /// elsewhere must never delete an installation that lives here.
-    func remove(_ mode: HostStatus.Mode) -> String? {
+    /// elsewhere must never delete an installation that lives here. `unread`: the person knows that the VM does
+    /// not say what became of a move.
+    func remove(_ mode: HostStatus.Mode, unread: Bool = false) -> String? {
         locked {
             if busy { return "Servera Host is busy with another step" }
             guard status.mode == mode, mode == .node || status.phase != .none else {
                 return mode == .node ? "This Mac runs a Servera of its own: remove that one from its own page" : "There is no Servera of its own on this Mac"
             }
             busy = true
+            let before = wanted
             wanted = false
             // Already removing when the call returns: the app waits for it to be done.
             beginLocked(.removing, "Removing the VM")
             queue.async {
                 defer { self.locked { self.busy = false } }
+                if mode == .installation, !unread, let why = self.becameOfMove() {
+                    self.locked { self.wanted = before }
+                    self.set(self.vmRunning() ? .running : .stopped, why)
+                    return self.applyAssertion()
+                }
                 guard self.powerOff() else { return self.fail("The VM did not stop") }
                 if self.vmExists() {
                     // A server that joined, or that this helper made, is known without starting it,
                     // which it may not do any more. The mark counts whatever is known.
                     let known = self.locked { self.status.joined || self.madeNode }
-                    if mode == .node, let why = known ? (self.readMark() == nil ? nil : Self.holdsInstallation) : self.keepReason() { return self.fail(why) }
+                    if mode == .node, let why = known ? (self.readMark() == nil ? nil : HostAsk.holdsInstallation) : self.keepReason() { return self.fail(why) }
                     _ = self.lima(["unprotect", self.vm])
                     guard self.lima(["delete", "--force", self.vm]) == 0 else { return self.fail("The VM could not be deleted") }
                 }
@@ -248,6 +264,7 @@ final class HostService: @unchecked Sendable {
                 _ = self.lima(["prune"])
                 self.locked {
                     self.madeNode = false
+                    self.moveSeen = nil
                     self.status = self.fresh()
                     self.saveLocked()
                 }
@@ -293,16 +310,17 @@ final class HostService: @unchecked Sendable {
             case (true, true):
                 // Up, but not known to serve: an installation says so only when it answers.
                 if phase != .running { return self.start() }
+                free() // what a person asks for meanwhile waits its turn, and is not refused
+                // Servera may be on its way to another server, or there by now.
+                self.settle()
                 // The installation it is a server of may have another address by now.
                 let (kept, moves) = self.locked { (self.homeKept, self.status.mode == .node && self.status.reachesHome != true) }
-                if !kept || moves {
-                    free() // what a person asks for meanwhile waits its turn, and is not refused
-                    self.keepHome(again: kept)
-                }
+                if !kept || moves { self.keepHome(again: kept) }
             case (true, false):
                 self.start()
             case (false, true):
-                self.stop()
+                self.settle()
+                if self.locked({ self.movingLocked }) { self.set(.running, HostAsk.moving) } else { self.stop() }
             case (false, false):
                 if phase != .stopped { self.set(.stopped, "Stopped: its services are down until it starts again") }
             }
@@ -314,7 +332,7 @@ final class HostService: @unchecked Sendable {
 
     private func runSetUp(joinCommand: String, fresh: Bool) {
         defer { locked { busy = false } }
-        if readMark() != nil { return fail(Self.holdsInstallation) }
+        if readMark() != nil { return fail(HostAsk.holdsInstallation) }
         if fresh, let why = clearEarlier(as: .removing) { return fail(why) }
         if !vmExists() {
             set(.creating, "Creating the VM (the first time, Ubuntu is downloaded)")
@@ -358,7 +376,9 @@ final class HostService: @unchecked Sendable {
 
     private func start() {
         set(.starting, "Starting the VM")
-        if currentStatus().mode == .installation {
+        let st = currentStatus()
+        // One whose installation moved keeps its ports: this Mac's programs still ask for it there.
+        if st.mode == .installation || st.passesOn {
             if let why = startInstallation() { return fail(why) }
         } else {
             guard startNode() else { return fail("The VM did not start") }
@@ -380,6 +400,7 @@ final class HostService: @unchecked Sendable {
     private func stop() {
         set(.stopping, "Stopping the VM")
         guard powerOff() else { return fail("The VM did not stop") }
+        locked { status.moving = nil }
         set(.stopped, "Stopped: its services are down until it starts again")
         applyAssertion()
     }
@@ -410,12 +431,9 @@ final class HostService: @unchecked Sendable {
     func powerOff() -> Bool {
         var state = vmState()
         if state == "Stopped" || (state != "Running" && !vmExists()) { return true }
-        // Broken may be a host agent that was slow to answer: forcing it would be a power cut.
-        for _ in 0..<15 where state != "Running" {
-            Thread.sleep(forTimeInterval: 2)
-            state = vmState()
-            if state == "Stopped" { return true }
-        }
+        // Forcing one that is only slow would be a power cut.
+        state = steadyState()
+        if state == "Stopped" { return true }
         let agents = agentPIDs()
         _ = lima(["shell", vm, "--", "sudo", "bash", "-c", """
             f=/etc/docker/daemon.json
@@ -473,8 +491,18 @@ final class HostService: @unchecked Sendable {
     func vmExists() -> Bool { limaOutput(["list", "--quiet"]).split(separator: "\n").contains { $0 == vm } }
 
     /// Running, Stopped, or Broken: a VM whose host agent does not answer, which is not stopped.
-    private func vmState() -> String {
+    func vmState() -> String {
         limaOutput(["list", "--format", "{{.Status}}", vm]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The same once it is one or the other: Broken may be a host agent that was slow to answer.
+    func steadyState() -> String {
+        var state = vmState()
+        for _ in 0..<15 where state != "Running" && state != "Stopped" {
+            Thread.sleep(forTimeInterval: 2)
+            state = vmState()
+        }
+        return state
     }
 
     func vmRunning() -> Bool { vmState() == "Running" }
@@ -508,16 +536,18 @@ final class HostService: @unchecked Sendable {
     }
 
     /// Writes the setup to disk; the caller holds `lock`.
-    func saveLocked() {
-        var saved = Saved(status: status, wanted: wanted, dev: dev, madeNode: madeNode)
+    @discardableResult
+    func saveLocked() -> Bool {
+        var saved = Saved(status: status, wanted: wanted, dev: dev, madeNode: madeNode, moveSeen: moveSeen)
         saved.status.log = []
-        if let data = try? JSONEncoder().encode(saved) { try? data.write(to: statePath, options: .atomic) }
+        guard let data = try? JSONEncoder().encode(saved) else { return false }
+        return (try? data.write(to: statePath, options: .atomic)) != nil
     }
 
-    /// Holds a power assertion against idle sleep while the VM serves and the person wants it (ADR 0088).
+    /// Holds a power assertion against idle sleep while the VM serves and the person wants it (ADR 0088),
+    /// and while Servera moves from here (ADR 0115). On `queue`.
     func applyAssertion() {
-        let st = currentStatus()
-        let want = st.phase == .running && st.keepAwake
+        let want = locked { HostMove.keepsAwake(status, seen: moveSeen) }
         if want && assertion == 0 {
             IOPMAssertionCreateWithName(kIOPMAssertPreventUserIdleSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
                                         "This Mac is a Servera server" as CFString, &assertion)

@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Shows an installation when it can answer. One elsewhere is always shown; this Mac's own (ADR 0099)
 /// only while the helper says it runs: until then its port may be nobody's, or another program's,
-/// and the app's token must not go there.
+/// and the app's token must not go there. One that was made here and has moved (ADR 0115) is reached at the
+/// same port, until the app can go on at its new address.
 struct MacHomeGate<Content: View>: View {
     let installation: Installation
     @ViewBuilder var content: Content
@@ -73,7 +74,7 @@ private struct MacHomeClosed: View {
 
     private var phase: HostStatus.Phase? { host.agent == .enabled ? host.status?.phase : nil }
     private var allowed: Bool { host.agent == .enabled }
-    private var gone: Bool { allowed && host.status != nil && !home.exists }
+    private var gone: Bool { allowed && host.status != nil && !home.exists && !home.passesOn }
 
     private var title: String {
         if !allowed { return "Allow Servera to run" }
@@ -91,6 +92,8 @@ private struct MacHomeClosed: View {
         if !allowed { return "It is turned off in Login Items, and your projects with it." }
         return switch phase {
         case .failed: host.status?.detail
+        case .stopped where home.passesOn: "Servera is on another server now. What runs on this Mac is off until it starts."
+        case .stopped where home.unread: HostAsk.unread
         case .stopped where !gone: "Your projects are off until it starts."
         default: nil
         }
@@ -145,6 +148,8 @@ private struct RemoveThisMacDialog: View {
     @State private var home = MacHome.shared
     /// Why something is still at Cloudflare: removing it all the same is a second question.
     @State private var left: String?
+    /// This app may not find its Servera again without this Mac: a second question too.
+    @State private var lastWay = false
     @Environment(\.dismiss) private var dismiss
     @Environment(Session.self) private var session: Session?
 
@@ -158,27 +163,51 @@ private struct RemoveThisMacDialog: View {
     }
 
     @ViewBuilder private var question: some View {
-        if let left {
+        if home.unread {
+            QuestionFrame("This Mac Does Not Answer", warning: true,
+                          text: "Servera was moving to another server when it last did. Projects and data may be on this Mac and nowhere else. Remove it now, and they are deleted. The recovery keys stay in your keychain.",
+                          action: "Remove Anyway", typing: "This Mac") {
+                try await remove { try await home.removeAnyway() }
+            }
+        } else if lastWay {
+            QuestionFrame("Servera Does Not Answer", warning: true,
+                          text: "It moved to another server, and this Mac may be this app’s only way there. Remove it now, and what is on this Mac is deleted and the app forgets this Servera. The recovery keys stay in your keychain.",
+                          action: "Remove Anyway", typing: "This Mac") {
+                try await remove { try await home.removeAnyway() }
+            }
+        } else if let left {
             QuestionFrame("Not Everything Is Closed", warning: true,
                           text: "What Servera made in your Cloudflare account could not be removed. Remove Servera now, and you delete what is named servera-… there yourself.",
                           details: left, action: "Remove Anyway") {
-                try await home.remove(leaving: true)
-                dismiss()
+                try await remove { try await home.remove(leaving: true) }
+            }
+        } else if home.passesOn {
+            // Only a server of it now: its list says what still needs this Mac.
+            QuestionFrame("Stop Serving From This Mac?", text: "Its VM and everything in it is deleted, and it leaves this Servera.", action: "Remove") {
+                try await remove { try await home.remove() }
             }
         } else {
             QuestionFrame("Remove Servera from this Mac?", text: text, action: "Remove", typing: lost == nil ? nil : "This Mac") {
-                do {
-                    try await home.remove()
-                    dismiss()
-                } catch let error as StillPublished {
-                    withAnimation(.panel) { left = error.why }
-                }
+                try await remove { try await home.remove() }
             }
         }
     }
 
+    /// What needs a second question is asked in the place of the first.
+    private func remove(_ work: () async throws -> Void) async throws {
+        do {
+            try await work()
+            dismiss()
+        } catch let error as StillPublished {
+            withAnimation(.panel) { left = error.why }
+        } catch is LastWay {
+            withAnimation(.panel) { lastWay = true }
+        } catch is UnreadVM {} // `home.unread` asks it
+    }
+
     private var text: String {
         guard let lost else { return "What was set up so far is deleted." }
+        if home.status?.isCopy == true { return "\(lost) deleted. Servera runs on another server and goes on there. This cannot be undone." }
         return "\(lost) deleted. \(home.isPublished ? "Its addresses close, and what it made at Cloudflare goes too. " : "")This cannot be undone."
     }
 }

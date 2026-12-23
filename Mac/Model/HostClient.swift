@@ -81,7 +81,11 @@ final class HostClient {
         return await reply { proxy, done in proxy.install(data) { done($0) } }
     }
 
+    /// Has the helper look into the VM now; `refresh` then reads what it found. Why it could not, or nil.
+    func look() async -> String? { await reply { proxy, done in proxy.look { done($0) } } }
+
     func removeInstallation() async -> String? { await reply { proxy, done in proxy.removeInstallation { done($0) } } }
+    func removeUnread() async -> String? { await reply { proxy, done in proxy.removeUnread { done($0) } } }
 
     /// The one-time token this Mac's own installation makes its owner with.
     func setupToken() async throws -> String {
@@ -102,7 +106,12 @@ final class HostClient {
     }
     func setKeepAwake(_ on: Bool) async -> String? { await reply { proxy, done in proxy.setKeepAwake(on) { done($0) } } }
     func setReachesHome(_ on: Bool) async -> String? { await reply { proxy, done in proxy.setReachesHome(on) { done($0) } } }
-    func remove() async -> String? { await reply { proxy, done in proxy.remove { done($0) } } }
+    /// `anyway`: the person knows that this app may lose its way to the installation with it.
+    func remove(anyway: Bool = false) async -> String? {
+        // The way this app itself takes to an installation that moved may lead through this VM.
+        if !anyway { do { try await MacHome.shared.letGo() } catch { return error.localizedDescription } }
+        return await reply { proxy, done in proxy.remove { done($0) } }
+    }
 
     // MARK: - XPC
 
