@@ -123,27 +123,9 @@ struct TextArea: View {
             .padding(.vertical, 11)
             .modifier(FieldGround(focused: focused, wrong: asked > 0))
             #if os(macOS)
-            .modifier(ReturnBeginsLine(on: focused, leave: nil))
+            .modifier(ReturnBeginsLine(on: focused))
             #endif
             .modifier(TakesAsked(text: text, focused: $focused))
-    }
-}
-
-/// A field of several lines that saves when it is left: Return begins a line, and with ⌘ or Control it leaves the field.
-struct SeveralLines: ViewModifier {
-    let on: Bool
-    let leave: () -> Void
-
-    func body(content: Content) -> some View {
-        #if os(macOS)
-        content.modifier(ReturnBeginsLine(on: on, leave: leave))
-        #else
-        content.onKeyPress(keys: [.return], phases: .down) { press in
-            guard on, !press.modifiers.isDisjoint(with: [.command, .control]) else { return .ignored }
-            leave()
-            return .handled
-        }
-        #endif
     }
 }
 
@@ -151,8 +133,6 @@ struct SeveralLines: ViewModifier {
 /// Return begins a line, as in every field of several; the Mac would send the form.
 private struct ReturnBeginsLine: ViewModifier {
     let on: Bool
-    /// What Return does with ⌘ or Control, where that is something.
-    let leave: (() -> Void)?
     @State private var monitor: Any?
 
     func body(content: Content) -> some View {
@@ -163,12 +143,8 @@ private struct ReturnBeginsLine: ViewModifier {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = !on ? nil : NSEvent.addLocalMonitorForEvents(matching: .keyDown) { press in
             // What is being composed takes its own Return.
-            guard press.keyCode == 36, let text = (press.window?.attachedSheet ?? press.window)?.firstResponder as? NSTextView, !text.hasMarkedText() else { return press }
-            if let leave, !press.modifierFlags.isDisjoint(with: [.command, .control]) {
-                leave()
-                return nil
-            }
-            guard press.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return press }
+            guard press.keyCode == 36, press.modifierFlags.isDisjoint(with: [.command, .option, .control]),
+                  let text = (press.window?.attachedSheet ?? press.window)?.firstResponder as? NSTextView, !text.hasMarkedText() else { return press }
             text.insertNewlineIgnoringFieldEditor(nil)
             return nil
         }

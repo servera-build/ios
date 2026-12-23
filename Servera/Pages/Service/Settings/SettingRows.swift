@@ -224,7 +224,7 @@ struct SettingField: View {
     var long = false
     /// A text of several lines: Return begins one, and it saves when it is left or with ⌘ or Control and Return.
     var lines = false
-    /// The language it is coloured in. A command is one of a shell where nothing else is said.
+    /// The language it is coloured in. Where nothing else is said a command is one of a shell, and several lines are only text.
     var lang: Syntax.Lang?
     /// − and + at its end.
     var steps: ClosedRange<Int>?
@@ -256,7 +256,7 @@ struct SettingField: View {
     @State private var coding = false
 
     private var focused: Bool { typing || coding }
-    private var code: Syntax.Lang? { lang ?? (mono && long ? .shell : nil) }
+    private var code: Syntax.Lang? { lang ?? (lines ? .text : mono && long ? .shell : nil) }
 
     private func leave() {
         typing = false
@@ -265,13 +265,11 @@ struct SettingField: View {
 
     private final class Presence { var here = true }
 
-    private var grows: Bool { long || lines }
-
     var body: some View {
         if !settings.canEdit || locked {
             shown
         } else {
-            SettingRow(title, hint: hint, waiting: waiting, problem: problem, stacks: true, tall: grows) { field }
+            SettingRow(title, hint: hint, waiting: waiting, problem: problem, stacks: true, tall: long || lines) { field }
                 .onChange(of: focused) { _, now in if !now { commit() } }
                 .onAppear { presence.here = true }
                 .onDisappear {
@@ -290,7 +288,7 @@ struct SettingField: View {
             HStack(spacing: 8) {
                 if let mark { mark }
                 if lines, long {
-                    LinesToRead(text: text)
+                    LinesToRead(text: text, lang: code ?? .text)
                 } else {
                     CodeText(text, value.isEmpty ? .text : code ?? .text).type(mono && !value.isEmpty ? .caption : .body, mono: mono && !value.isEmpty).foregroundStyle(.fgMuted).monospacedDigit()
                         .multilineTextAlignment(wide ? .trailing : .leading).textSelection(.enabled)
@@ -306,7 +304,7 @@ struct SettingField: View {
         Binding(get: { draft ?? value }, set: { typed in
             let before = draft ?? value
             // Return leaves a field that grows too; a command of several lines is pasted.
-            if long, !lines, typed.count == before.count + 1, typed.contains("\n"), typed.replacing("\n", with: "") == before.replacing("\n", with: "") {
+            if long, typed.count == before.count + 1, typed.contains("\n"), typed.replacing("\n", with: "") == before.replacing("\n", with: "") {
                 leave()
                 return
             }
@@ -330,10 +328,10 @@ struct SettingField: View {
                           onSubmit: { leave(); commit() }, onEscape: putBack, onTab: commit)
                     .padding(.vertical, 9)
             } else {
-                TextField(title, text: text, prompt: Text(example ?? prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: grows ? .vertical : .horizontal)
+                TextField(title, text: text, prompt: Text(example ?? prompt).font(.step(.body)).foregroundStyle(.fgSubtle), axis: long ? .vertical : .horizontal)
                     .textFieldStyle(.plain)
                     .labelsHidden()
-                    .lineLimit(grows ? 1...18 : 1...1)
+                    .lineLimit(long ? 1...18 : 1...1)
                     // An empty field is as high as the word that stands for it.
                     .type(machine ? .caption : .body, mono: machine)
                     .foregroundStyle(.fg)
@@ -341,9 +339,8 @@ struct SettingField: View {
                     .onSubmit { leave(); commit() }
                     // Tab in a pane's only field comes back to it: it was never left.
                     .onKeyPress(.tab) { commit(); return .ignored }
-                    .modifier(Typing(keys: keys, lines: lines))
-                    .modifier(SeveralLines(on: lines && focused) { leave() })
-                    .padding(.vertical, grows ? 9 : 0)
+                    .modifier(Typing(keys: keys))
+                    .padding(.vertical, long ? 9 : 0)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     #if os(macOS)
                     .onExitCommand(perform: putBack)
@@ -462,11 +459,12 @@ struct SettingField: View {
 /// Several lines only to be read: whole, and from a height on they move.
 private struct LinesToRead: View {
     let text: String
+    let lang: Syntax.Lang
     @State private var height: CGFloat = 20
 
     var body: some View {
         ScrollView {
-            Text(text).type(.caption, mono: true).foregroundStyle(.fgMuted)
+            CodeText(text, lang).type(.caption, mono: true).foregroundStyle(.fgMuted)
                 .multilineTextAlignment(.leading).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -495,8 +493,6 @@ struct FieldEnd: View {
 /// How a phone's keyboard takes what is typed.
 struct Typing: ViewModifier {
     let keys: SettingField.Keys
-    /// Return begins a line here.
-    var lines = false
 
     func body(content: Content) -> some View {
         #if os(iOS)
@@ -505,7 +501,7 @@ struct Typing: ViewModifier {
             .textInputAutocapitalization(keys == .name ? .sentences : .never)
             // This keyboard leaves two hyphens and straight quotes as they are typed: a command needs them.
             .keyboardType(keys == .number ? .numbersAndPunctuation : keys == .name ? .default : .asciiCapable)
-            .submitLabel(lines ? .return : .done)
+            .submitLabel(.done)
         #else
         content.autocorrectionDisabled()
         #endif

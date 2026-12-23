@@ -158,7 +158,7 @@ struct SyntaxTests {
 
     @Test func tellsTheLanguageOfASetting() {
         #expect(ChangeWords.lang("deploy.startCommand") == .shell)
-        #expect(ChangeWords.lang("source.request.headers") == .headerList)
+        #expect(["url", "method", "headers", "body", "retries", "timeoutSeconds"].map { ChangeWords.lang("source.request.\($0)") } == [.value, nil, .headerList, .value, nil, nil])
         #expect(ChangeWords.lang("source.image") == nil)
     }
 

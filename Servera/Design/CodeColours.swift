@@ -192,7 +192,7 @@ struct CodeInput: View {
     /// Return begins a line, as in every field of several; elsewhere it sends the form.
     var breaks = false
     @Binding var focused: Bool
-    /// Return, where it is the field's own to use.
+    /// Return, where it is the field's own to use; in a field where that begins a line, with ⌘ or Control.
     var onSubmit: (() -> Void)?
     var onEscape: (() -> Void)?
     var onTab: () -> Void = {}
@@ -207,11 +207,14 @@ struct CodeInput: View {
     var body: some View {
         CodeField(text: $text, kind: .code(lang), label: label, handle: handle, step: step, size: size, line: line,
                   heights: height(lines.lowerBound)...height(line ? lines.lowerBound : lines.upperBound),
-                  breaks: breaks, escapes: onEscape != nil, onFocus: { has = $0; focused = $0 }, onPaste: onPaste, onKey: { key in
+                  breaks: breaks, escapes: onEscape != nil, runs: breaks && onSubmit != nil, onFocus: { has = $0; focused = $0 }, onPaste: onPaste, onKey: { key in
             switch key {
             case .enter where !breaks:
                 if let onSubmit { onSubmit() } else { pressReturn() }
                 return true
+            case .run where breaks:
+                onSubmit?()
+                return onSubmit != nil
             case .leave:
                 onEscape?()
                 return onEscape != nil

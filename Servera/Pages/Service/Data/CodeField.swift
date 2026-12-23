@@ -179,6 +179,8 @@ struct CodeField: View {
     /// In a form, whether Return begins a line, and whether Esc is the field's and not the dialog's.
     var breaks = true
     var escapes = true
+    /// In a form, whether ⌘ or Control with Return is the field's.
+    var runs = false
     var onFocus: (Bool) -> Void = { _ in }
     /// What was pasted; true: it was taken as something else than text.
     var onPaste: ((String) -> Bool)?
@@ -234,6 +236,8 @@ final class CodeView: NSTextView {
     var words: String { string }
     var code: (storage: NSTextStorage, layout: NSLayoutManager)? { textStorage.flatMap { s in layoutManager.map { (s, $0) } } }
     let note = CodeNote()
+    /// Control and Return do what ⌘ and Return do.
+    var runs = false
     /// It takes the keyboard once it stands in a window, after whatever had it has let go.
     var wantsKeyboard = false
     var onFocus: (Bool) -> Void = { _ in }
@@ -264,14 +268,16 @@ final class CodeView: NSTextView {
     }
 
     override func keyDown(with event: NSEvent) {
-        if event.specialKey == .carriageReturn || event.specialKey == .enter, event.modifierFlags.contains(.command), onKey(.run) { return }
+        if event.specialKey == .carriageReturn || event.specialKey == .enter, runsWith(event), onKey(.run) { return }
         // ⌃Space offers what could stand here, as editors do.
         if event.keyCode == 49, event.modifierFlags.contains(.control) { return complete(nil) }
         super.keyDown(with: event)
     }
 
+    private func runsWith(_ event: NSEvent) -> Bool { !event.modifierFlags.isDisjoint(with: runs ? [.command, .control] : .command) }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if window?.firstResponder === self, event.specialKey == .carriageReturn, event.modifierFlags.contains(.command), onKey(.run) { return true }
+        if window?.firstResponder === self, event.specialKey == .carriageReturn, runsWith(event), onKey(.run) { return true }
         return super.performKeyEquivalent(with: event)
     }
 
@@ -379,6 +385,7 @@ final class CodeView: UITextView {
     /// `init(usingTextLayoutManager:)` leaves what these start with out: the host says both.
     var inForm = false
     var escapes = true
+    var runs = false
     /// One line: it is as wide as its text, and what it stands in scrolls.
     var line = false
     var onPaste: ((String) -> Bool)?
@@ -419,7 +426,9 @@ final class CodeView: UITextView {
         let on = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(tabKey)), back = UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(backTabKey))
         on.wantsPriorityOverSystemBehavior = true
         back.wantsPriorityOverSystemBehavior = true
-        return [on, back] + (escapes ? [leave] : [])
+        let also = UIKeyCommand(input: "\r", modifierFlags: .control, action: #selector(runKey))
+        also.wantsPriorityOverSystemBehavior = true
+        return [on, back] + (escapes ? [leave] : []) + (runs ? [run, also] : [])
     }
 
     override func didMoveToWindow() {
@@ -484,6 +493,7 @@ private struct CodeHost: UIViewRepresentable {
         view.keyboardType = [.plain, .code(.value), .code(.text)].contains(field.kind) && field.step == nil || field.step != nil && field.breaks ? .default : .asciiCapable
         view.inForm = field.step != nil
         view.escapes = field.escapes
+        view.runs = field.runs
         view.line = field.line
         if field.line {
             view.isScrollEnabled = false
@@ -534,6 +544,7 @@ extension CodeHost {
             next.handle.view = view
             view.onKey = next.onKey
             view.onPaste = next.onPaste
+            view.runs = next.runs
             #if os(macOS)
             view.onFocus = next.onFocus
             #else

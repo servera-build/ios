@@ -119,8 +119,9 @@ struct RequestTests {
         let body = try ran(x(5000)), longer = try ran(x(5000) + "y")
         func said(_ name: String, _ list: [DeploySetting]) -> DeploySetting? { list.first { $0.name == name } }
         #expect(said("Body", body.settings(nil))?.value.count == 301)
-        #expect(said("Body", longer.settings(body.config)) == DeploySetting(name: "Body", value: "…\(x(20))y", now: "…\(x(20))"))
-        #expect(said("Headers", body.settings(nil))?.value == "A: 1, B: 2" && said("Timeout", body.settings(nil))?.value == "60 s")
+        #expect(said("Body", longer.settings(body.config)) == DeploySetting(name: "Body", value: "…\(x(20))y", now: "…\(x(20))", lang: .value))
+        #expect(said("Headers", body.settings(nil)) == DeploySetting(name: "Headers", value: "A: 1, B: 2", lang: .headerList))
+        #expect(said("URL", body.settings(nil))?.lang == .value && said("Timeout", body.settings(nil))?.value == "60 s")
         let command = String(repeating: "echo a && ", count: 50)
         #expect(try said("Start command", deployment("active", config: #"{"deploy": {"startCommand": "\#(command)"}}"#).settings(nil))?.value == command)
     }

@@ -31,7 +31,7 @@ struct RequestSource: View {
             var request = request
             request["headers"] = Self.list(text)
             return SettingCheck.headers(Self.lines(text)) ?? SettingCheck.requestSize(request)
-        }, mono: true, lines: true) { text in
+        }, mono: true, lines: true, lang: .headers) { text in
             try await settings.save(path, Self.list(text))
         }
         .anchored(path)
