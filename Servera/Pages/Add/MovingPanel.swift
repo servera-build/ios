@@ -488,7 +488,8 @@ private struct MoveBackQuestion: View {
         let there = (co?.domains ?? []).filter(\.switched).compactMap(\.hostname), hand = (co?.domains ?? []).filter { $0.mode == "manual" }.compactMap(\.hostname)
         let first = there.isEmpty ? "Starts the apps on \(from) again." : "Points \(ImportWords.names(there)) back to \(from)\(paused ? " and starts the apps there again" : "")."
         let last = hand.isEmpty ? "" : " The \(hand.count > 1 ? "records" : "record") of \(ImportWords.names(hand)) \(hand.count > 1 ? "are" : "is") yours to change back."
-        TokenQuestionFrame(title: "Move Back to \(from)?", text: "\(first) What was written here since the switch stays here.\(last)",
+        let saved = paused && move.from == .dokploy ? " Apps with several replicas or Swarm settings start with the settings saved there, also those never deployed." : ""
+        TokenQuestionFrame(title: "Move Back to \(from)?", text: "\(first)\(saved) What was written here since the switch stays here.\(last)",
                            action: "Move Back", from: move.from, asks: paused && !hasToken, token: $token) {
             try await follow.moveBack(token: token.said)
             dismiss()

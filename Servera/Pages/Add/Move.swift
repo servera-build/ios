@@ -381,6 +381,9 @@ struct SwitchPlan: Decodable, Sendable {
     let hasToken: Bool
     /// All the data from Dokploy is here already.
     let copied: Bool?
+    /// Apps that ran in the Swarm mode Global, which Dokploy cannot stop: until that is changed there, a switch that
+    /// pauses the apps is refused.
+    let global: [String]?
 
     var from: MoveSource { source ?? .railway }
 
@@ -416,7 +419,9 @@ struct SwitchPlan: Decodable, Sendable {
             // As long as the copy takes, and a minute for the records and their certificates.
             let down = !hand.isEmpty ? "Down until you have changed the records below" : unknown ? "Down for as long as the copy takes"
                 : "Down for \(Self.about((data ? copyTook ?? 60 : 0) + (ours.isEmpty ? 0 : 60)))"
-            let note = pause ? (!hand.isEmpty || !data ? down : "\(down), so that nothing written there is lost")
+            let swarm = global ?? [], more = swarm.count > 1
+            let note = pause && !swarm.isEmpty ? "\(ImportWords.names(swarm)) ran in the Swarm mode Global, which \(from.name) cannot stop. Set \(more ? "them" : "it") to Replicated there, remove \(more ? "their services" : "its service") with docker service rm and deploy again first"
+                : pause ? (!hand.isEmpty || !data ? down : "\(down), so that nothing written there is lost")
                 : data ? "No downtime, but what is written there meanwhile is left behind" : "No downtime"
             out.append(Step(id: .pause, title: "Pause the apps on \(from.name)", note: note))
         }

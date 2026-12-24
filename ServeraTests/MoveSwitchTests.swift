@@ -231,6 +231,8 @@ struct MoveSwitchTests {
         #expect(try first(["source": "dokploy"]) == "Down for as long as the copy takes, so that nothing written there is lost")
         #expect(try first(["databases": [String]()], pause: false) == "No downtime")
         #expect(try first(["domains": [domain("c", "manual")]], 1) == "Down until you have changed the records below")
+        #expect(try first(["source": "dokploy", "global": ["agent"]]) == "agent ran in the Swarm mode Global, which Dokploy cannot stop. Set it to Replicated there, remove its service with docker service rm and deploy again first")
+        #expect(try first(["source": "dokploy", "global": ["agent"]], pause: false) == "No downtime, but what is written there meanwhile is left behind")
         #expect([1, 90, 89 * 60, 170 * 60].map(SwitchPlan.about) == ["about a minute", "about 2 minutes", "about 89 minutes", "about 3 hours"])
     }
 
