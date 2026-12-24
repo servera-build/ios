@@ -39,10 +39,15 @@ struct ServerNode: Decodable, Sendable, Identifiable, Equatable {
     let `public`: Bool?
     /// The installation is reached through a Cloudflare Tunnel (ADR 0086).
     let tunnel: Bool?
+    /// It builds for the others and takes no new services (ADR 0120). An older installation says neither of these.
+    var buildServer: Bool?
+    /// It can be made one; where it is one, another server runs what it builds.
+    let canBuild: Bool?
 
     var joining: Bool { status == "pending" }
     /// It runs Servera itself.
     var leads: Bool { controlPlane == true }
+    var builds: Bool { buildServer == true }
 
     /// Nothing on the internet reaches it (ADR 0085).
     var behindRouter: Bool { `public` == false }
@@ -149,7 +154,7 @@ struct ServerStorage: Decodable, Sendable, Equatable {
 // MARK: - What is wrong
 
 struct ServerTrouble: Identifiable, Equatable {
-    enum Kind { case mesh, disk, diskSoon, memory, failingDisk, raid, version }
+    enum Kind { case mesh, disk, diskSoon, memory, failingDisk, raid, builds, version }
     let kind: Kind
     let tone: Tone
     let title: String
@@ -213,6 +218,9 @@ extension ServerNode {
             found.append(.init(kind: .memory, tone: .warning, title: "Short of memory", detail: "Apps are stopped when it runs out.", metered: true))
         }
         func need(_ kind: String) -> NeedsList.Need? { told.needs.first { $0.id.lowercased() == "server-\(kind):\(id.uuidString.lowercased())" } }
+        if builds, canBuild == false {
+            found.append(.init(kind: .builds, tone: .warning, title: "No other server runs what it builds", detail: capacity?.arch.flatMap { $0.isEmpty ? nil : "It is \($0)." }))
+        }
         if let soon = need("disk-soon") {
             found.append(.init(kind: .diskSoon, tone: .warning, title: soon.title.replacing("The disk of \(name)", with: "The disk"), detail: soon.detail))
         }
@@ -233,14 +241,21 @@ extension ServerNode {
         }
         let wrong = troubles(told)
         if let worst = wrong.first { return .init(tone: worst.tone, word: wrong.first { !$0.metered }?.title, answers: true) }
-        return .init(tone: .success, word: schedulable ? nil : "Takes no new services", answers: true)
+        return .init(tone: .success, word: builds ? "Build server" : schedulable ? nil : "Takes no new services", answers: true)
     }
 
     /// What becomes of what runs on a server that is away (docs/guides/servers.md, "When a server is
     /// lost"): what keeps no data starts on the others, except off a server behind a router.
-    func meanwhile(_ contents: ServerContents?, canMove: Bool) -> String? {
+    func meanwhile(_ contents: ServerContents?, canMove: Bool, servers: [ServerNode] = []) -> String? {
+        // Known also when Servera restarted since: no other build server is there to build instead.
+        let stuck = builds && contents?.buildsFor?.isEmpty == false && !servers.contains { $0.id != id && $0.builds && $0.online }
+        let said = [runsMeanwhile(contents, canMove: canMove, stuck: stuck), stuck ? "What is built on it cannot be deployed until it is back." : nil].compactMap(\.self)
+        return said.isEmpty ? nil : said.joined(separator: " ")
+    }
+
+    private func runsMeanwhile(_ contents: ServerContents?, canMove: Bool, stuck: Bool) -> String? {
         guard let contents, contents.reported else { return nil }
-        guard !contents.services.isEmpty else { return contents.volumes.isEmpty ? "Nothing waits for it." : nil }
+        guard !contents.services.isEmpty else { return contents.volumes.isEmpty && !stuck ? "Nothing waits for it." : nil }
         if behindRouter || !canMove { return "Its services start again when it is back." }
         let keep = contents.services.count { s in contents.volumes.contains { $0.serviceId == s.serviceId && $0.environmentId == s.environmentId } }
         if keep == 0 { return "Its services start on your other servers." }
@@ -266,13 +281,52 @@ extension [ServerNode] {
             case .neutral: 2
             case .success: 3
             }
-            return tone * 2 + (now.busy || now.tone == .success && now.word == nil ? 1 : 0)
+            return tone * 2 + (now.busy || now.tone == .success && (now.word == nil || node.builds) ? 1 : 0)
         }
         let ranks = Dictionary(uniqueKeysWithValues: map { ($0.id, rank($0)) })
         return sorted { a, b in
             let one = ranks[a.id] ?? 0, other = ranks[b.id] ?? 0
             return one == other ? a.name.localizedStandardCompare(b.name) == .orderedAscending : one < other
         }
+    }
+}
+
+// MARK: - What it is there for
+
+/// What a server's menu offers of that: whether it takes new services, or builds for the others.
+enum ServerUse: Hashable {
+    case open, close, build
+    /// `asks`: something could not be deployed without it.
+    case endBuilds(asks: Bool)
+
+    var label: String {
+        switch self {
+        case .open: "Take New Services"
+        case .close: "Stop Taking New Services"
+        case .build: "Use as Build Server"
+        case .endBuilds(let asks): "Stop Using as Build Server\(asks ? "…" : "")"
+        }
+    }
+}
+
+extension ServerNode {
+    /// `several`: there are servers besides this one. `lost`: what ends with it as a build server.
+    func uses(several: Bool, lost: String?) -> [ServerUse] {
+        if builds { return [.endBuilds(asks: lost != nil)] }
+        guard several || !schedulable else { return [] }
+        return [schedulable ? .close : .open] + (several && canBuild == true ? [.build] : [])
+    }
+
+    /// What stops deploying when this build server is one no longer, as it is the last: the services that are set
+    /// to use one, without their names while they are not known.
+    func buildsLost(_ servers: [ServerNode], _ contents: ServerContents?) -> String? {
+        guard builds, !servers.contains(where: { $0.builds && $0.id != id }) else { return nil }
+        guard let contents else { return "What is built on it cannot be deployed until there is another build server." }
+        let names = contents.buildsFor ?? []
+        guard !names.isEmpty else { return nil }
+        let who = listed(names.count > 4 ? names.prefix(3) + ["\(names.count - 3) others"] : names)
+        return names.count == 1 ? "\(who) is built on it. It cannot be deployed until there is another build server."
+            : "\(who) are built on it. They cannot be deployed until there is another build server."
     }
 }
 
@@ -325,6 +379,32 @@ struct ServerContents: Decodable, Sendable, Equatable {
         let cpuPercent: Double?
         let memoryBytes: Double?
     }
+    /// What a build server builds now, for a service that runs on another.
+    struct Build: Decodable, Sendable, Equatable {
+        let deploymentId: UUID
+        let startedAt: Date
+        let projectId: UUID
+        let projectName: String
+        let environmentId: UUID
+        let environmentName: String
+        let serviceId: UUID
+        let serviceName: String
+        let serviceKind: String
+        let serviceTemplate: String?
+        let serviceIcon: String?
+        let sourceType: String?
+        let repo: String?
+        let image: String?
+
+        var of: String { ServerTaker.belongs(projectName, environmentName) }
+        /// Where it leads: its deployment.
+        func open(_ place: inout Place) {
+            place.enter(project: projectId, environment: environmentId)
+            place.service = serviceId
+            place.servicePlace = .deployments
+            place.deployment = deploymentId
+        }
+    }
     let reported: Bool
     let services: [Service]
     let volumes: [Volume]
@@ -335,6 +415,13 @@ struct ServerContents: Decodable, Sendable, Equatable {
     let onlyBackups: Int?
     /// Everything on it is being moved to another server, or was.
     var emptying: ServerEmptying?
+    /// What a build server builds now, the oldest first, and the names of the services that are set to use one. An
+    /// older installation has neither.
+    let building: [Build]?
+    let buildsFor: [String]?
+
+    /// What stands under Building while nothing is.
+    var buildsNothing: String { buildsFor?.isEmpty == false ? "Nothing is building" : "Turn on “Build on a build server” in a service’s Source settings" }
 
     /// What goes for good when a server that nothing uses any more is removed.
     var lost: String? {
@@ -379,7 +466,7 @@ struct ServerTaker: Identifiable {
         v.serviceKind.flatMap { $0.isEmpty ? nil : Look(kind: $0, template: v.serviceTemplate, icon: v.serviceIcon, sourceType: v.sourceType, repo: v.repo, image: v.image) }
     }
 
-    private static func belongs(_ project: String, _ environment: String) -> String {
+    fileprivate static func belongs(_ project: String, _ environment: String) -> String {
         environment == "production" ? project : "\(project) · \(environment)"
     }
 

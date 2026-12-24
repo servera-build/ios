@@ -175,7 +175,7 @@ enum SettingRules {
         "source.request.url": "URL", "source.request.method": "Method", "source.request.headers": "Headers", "source.request.body": "Body",
         "source.request.retries": "Retries", "source.request.timeoutSeconds": "Timeout",
         "build.builder": "Builder", "build.dockerfilePath": "Dockerfile path", "build.buildCommand": "Build command",
-        "build.staticDir": "Directory to serve", "build.spaFallback": "Single-page app",
+        "build.staticDir": "Directory to serve", "build.spaFallback": "Single-page app", "build.buildServer": "Build on a build server",
         "deploy.startCommand": "Start command", "deploy.preDeployCommand": "Pre-deploy command", "deploy.user": "User",
         "deploy.workingDir": "Working directory", "deploy.shmSizeMB": "Shared memory", "deploy.maxRestarts": "Maximum restarts",
         "deploy.replicas": "Replicas", "deploy.resources.cpus": "CPU limit", "deploy.resources.memoryMB": "Memory limit",
@@ -196,6 +196,14 @@ enum SettingRules {
         case .object(let fields): fields.isEmpty && path != "deploy.scale"
         default: false
         }
+    }
+
+    /// How it is built: rows that stand together, open as soon as one of these is set.
+    static let build = ["build.builder", "build.buildCommand", "build.dockerfilePath", "build.staticDir", "build.spaFallback", "build.buildServer"]
+
+    /// Whether building on a build server is offered: there is one, or it is set.
+    static func offersBuildServer(_ config: JSONValue, _ servers: [ServerChoice]) -> Bool {
+        isOn("build.buildServer", config["build.buildServer"]) || servers.contains { $0.buildServer == true }
     }
 
     /// Whether a switch is on; one that is on by itself needs nobody to say so.
@@ -243,7 +251,7 @@ enum SettingRules {
         let pushes = fromRepo && c["source.autoDeploy"].bool == true
         c["source.autoDeploy"] = .bool(pushes)
         drop("source.waitForCI", unless: pushes)
-        drop("build.builder", "build.dockerfilePath", "build.buildCommand", unless: built)
+        drop("build.builder", "build.dockerfilePath", "build.buildCommand", "build.buildServer", unless: built)
         drop("build.staticDir", "build.spaFallback", unless: built && c["build.builder"].string == "static")
         drop("deploy.startCommand", "deploy.preDeployCommand", "deploy.user", "deploy.workingDir", "deploy.shmSizeMB", "deploy.cronSchedule",
              "deploy.healthcheckPath", "deploy.healthcheckCommand", "deploy.healthcheckTimeout", "deploy.restartPolicy", "deploy.maxRestarts", "deploy.drainSeconds",

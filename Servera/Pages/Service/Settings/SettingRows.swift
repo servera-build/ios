@@ -752,13 +752,16 @@ struct FieldFace<Content: View>: View {
 /// fold, where it is seen; which ones do is decided when the pane opens, so none moves while it is used.
 struct Advanced<Content: View>: View {
     let rows: [(id: String, set: Bool)]
+    /// Settings with a row of their own that stands with one of these.
+    let brings: [String: String]
     let content: (String) -> Content
     @Environment(ServiceSettings.self) private var settings
     @State private var shown: Set<String>
     @State private var open = false
 
-    init(_ rows: [(id: String, set: Bool)], @ViewBuilder content: @escaping (String) -> Content) {
+    init(_ rows: [(id: String, set: Bool)], brings: [String: String] = [:], @ViewBuilder content: @escaping (String) -> Content) {
         self.rows = rows
+        self.brings = brings
         self.content = content
         _shown = State(initialValue: Set(rows.filter(\.set).map(\.id)))
     }
@@ -782,7 +785,7 @@ struct Advanced<Content: View>: View {
             }
             .buttonStyle(RowPressStyle())
             .accessibilityValue(open ? "Open" : "Closed")
-            .onChange(of: settings.target, initial: true) { _, target in if target.map(folded.contains) == true { open = true } }
+            .onChange(of: settings.target, initial: true) { _, target in if let target, folded.contains(brings[target] ?? target) { open = true } }
         }
         if open { ForEach(folded, id: \.self) { content($0) } }
     }

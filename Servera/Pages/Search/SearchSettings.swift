@@ -137,6 +137,8 @@ enum SearchSettings {
         var serverless = false
         /// Two versions of it never run side by side.
         var volume = false
+        /// There is a build server, or it is set to use one.
+        var buildServer = false
     }
 
     struct ServiceEntry: Sendable {
@@ -181,6 +183,7 @@ enum SearchSettings {
         .init("source", "Builder", "dockerfile railpack nixpacks buildpack static site", row: "build.builder", from("repo")),
         .init("source", "Dockerfile path", "docker build file", row: "build.builder", from("repo")),
         .init("source", "Build command", "npm run build compile", row: "build.builder", from("repo")),
+        .init("source", "Build on a build server", "builder build node remote builds elsewhere", row: "build.buildServer", { from("repo")($0) && $0.buildServer }),
         .init("source", "Directory to serve", "static site public dist spa single page app index static directory", row: "build.builder", from("repo")),
         .init("source", "Runtime", "bun node python deno go php version", row: "source.runtimeVersion", from("code")),
         .init("source", "Runs", "on request schedule worker mode", row: "source.mode", from("code")),

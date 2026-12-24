@@ -303,7 +303,11 @@ enum LogWords {
         case "approval.refuse": return "did not allow \(d.text("asker")) to \(d.text("what"))"
         case "approval.revoke": return "took back the yes for \(d.text("asker")) to \(d.text("what"))"
         case "approval.expire": return "did not allow \(d.text("asker")) to \(d.text("what")), because nobody answered"
-        case "node.update": return d.values["schedulable"] == .bool(false) ? "closed {t} to new services" : "opened {t} to new services"
+        case "node.update":
+            if d.values["schedulable"] == .bool(false) { return "closed {t} to new services" }
+            // One that takes new services again is no build server any more: that needs no words of its own.
+            guard d.values["schedulable"] != .bool(true), let builds = d.values["buildServer"]?.bool else { return "opened {t} to new services" }
+            return builds ? "made {t} a build server" : "made {t} an ordinary server"
         case "notification_channel.create": return "turned on notifications by \(channels[d.text("kind")] ?? d.text("kind"))"
         case "system.upgrade": return "updated Servera to \(d.text("to"))"
         case "system.upgrade_nodes": return "updated the servers to \(d.text("to"))"
@@ -382,7 +386,7 @@ enum LogWords {
     /// What a token may do, by its role, in the words it was made with.
     private static let access = ["viewer": "Read only", "member": "Deploy", "admin": "Full"]
     /// Yes or no of these is what the sentence says.
-    private static let said: Set = ["approval.ask asker", "approval.ask token", "token.update asks", "automatic", "dismissed", "install", "new", "on", "protected", "providersOnly", "proxied", "schedulable"]
+    private static let said: Set = ["approval.ask asker", "approval.ask token", "token.update asks", "automatic", "buildServer", "dismissed", "install", "new", "on", "protected", "providersOnly", "proxied", "schedulable"]
 
     /// What else an entry recorded: a line for each fact its sentence does not say, and what is no
     /// line (a service's settings) as it is stored.

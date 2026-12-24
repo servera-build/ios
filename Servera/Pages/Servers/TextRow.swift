@@ -56,8 +56,9 @@ struct TextRow<Lead: View, Trail: View>: View {
 }
 
 extension TextRow where Trail == EmptyView {
-    init(title: Text, note: String? = nil, tone: Tone? = nil, value: String? = nil, inLine: Bool = false, action: (() -> Void)? = nil, @ViewBuilder lead: () -> Lead) {
-        self.init(title: title, note: note, tone: tone, value: value, inLine: inLine, action: action, lead: lead, trail: { EmptyView() })
+    init(title: Text, note: String? = nil, tone: Tone? = nil, value: String? = nil, inLine: Bool = false, lines: Int = 1, action: (() -> Void)? = nil,
+         @ViewBuilder lead: () -> Lead) {
+        self.init(title: title, note: note, tone: tone, value: value, inLine: inLine, lines: lines, action: action, lead: lead, trail: { EmptyView() })
     }
 }
 

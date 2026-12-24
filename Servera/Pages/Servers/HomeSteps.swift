@@ -231,12 +231,12 @@ extension ServerNode {
     /// Servera itself can move here: it runs on another server, and is not on its way already.
     func canBeHome(_ home: SystemHome?) -> Bool {
         guard let home else { return false }
-        return !leads && !joining && online && !behindRouter && home.nodeId != id && !home.moving
+        return !leads && !builds && !joining && online && !behindRouter && home.nodeId != id && !home.moving
     }
 
     /// Everything on it was moved away: what is left to do is to remove it.
     func emptied(_ contents: ServerContents?) -> ServerEmptying? {
-        guard let contents, let emptying = contents.emptying, emptying.state == "done", !leads, !schedulable,
+        guard let contents, let emptying = contents.emptying, emptying.state == "done", !leads, !schedulable, !builds,
               contents.services.isEmpty, contents.volumes.isEmpty else { return nil }
         return emptying
     }

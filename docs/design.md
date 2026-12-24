@@ -301,6 +301,21 @@ decides them without a view, as `home.ts` does, `HomeMove.swift` and `Emptying.s
 An installation from before answers 404 to `GET /system/home`: none of this shows, Move Services deploys what
 keeps no data elsewhere, and a private installation takes no servers, as before. No version number is read for it.
 
+## Build servers
+
+A server can build for the others and take no new services (ADR 0120 in the main repository). The words are the
+dashboard's; `ServerNode` decides them without a view.
+
+- **One item in a server's menu** (`ServerNode.uses`): **Use as Build Server** where the server says it can be one
+  and there are others, and **Stop Using as Build Server** on one that is, in place of taking new services. That
+  asks first only where services could not be deployed afterwards, and names them, or while it is not known
+  whether there are any; **Remove** names them too.
+- **Its page** lists what it is building, each leading to its deployment. In the list it stands among the ordinary
+  servers under "Build server", amber only when no other server runs what it builds.
+- **Build on a build server** is one of a service's Advanced rows, and in Search, once there is a build server or
+  while it is on.
+- **An installation without build servers** sends none of this, and nothing of it is shown.
+
 ## A question of an agent
 
 An agent that asks first (ADR 0108 in the main repository) waits on `/approve/<id>`, one page with the

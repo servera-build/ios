@@ -128,6 +128,11 @@ final class ServersModel {
             let asked = changes
             let fresh: [ServerNode] = try await InstallationModel.patiently(20) { [client] in try await client.get("/nodes") }
             guard asked == changes else { return }
+            // For whom a server builds is said only of a build server: it is read again before its page shows it.
+            for node in fresh where node.builds && contents[node.id] != nil && list?.contains(where: { $0.id == node.id && !$0.builds }) == true {
+                await loadContents(node.id)
+            }
+            guard asked == changes, !Task.isCancelled else { return }
             if fresh != list { withAnimation(list == nil ? nil : .panel) { list = fresh } }
             failure = nil
             UserDefaults.standard.set(fresh.count, forKey: countKey)
@@ -169,6 +174,12 @@ final class ServersModel {
 
     func take(_ node: ServerNode, new: Bool) async throws {
         try await client.patch("/nodes/\(node.id.uuidString)", body: ["schedulable": new])
+        await load()
+    }
+
+    /// Makes it a build server, or an ordinary one again.
+    func build(_ node: ServerNode, on: Bool) async throws {
+        try await client.patch("/nodes/\(node.id.uuidString)", body: ["buildServer": on])
         await load()
     }
 

@@ -201,7 +201,12 @@ extension Deployment {
     /// An image is not built, nor what sends a request; what was sent from a computer is, whatever the service has as its source.
     private var isFetched: Bool { ["image", "http"].contains(sourceType) && (source?.upload ?? "").isEmpty }
 
-    var phase: String { status == .building && (pulled != nil && (source?.upload ?? "").isEmpty || isFetched && commit == nil) ? "deploying" : status.rawValue }
+    var phase: String {
+        guard status == .building else { return status.rawValue }
+        // It has no place on a build server yet, so nothing is built.
+        if detail.hasPrefix("Waiting for ") { return "queued" }
+        return pulled != nil && (source?.upload ?? "").isEmpty || isFetched && commit == nil ? "deploying" : status.rawValue
+    }
 
     /// What its clock counts from: the build's start, or the wait before it.
     var runningSince: Date { buildStartedAt ?? createdAt }
@@ -264,6 +269,8 @@ struct DeployProblem: Equatable {
         case latest
         /// The port it listens on: a press sets it and deploys.
         case port(Int)
+        /// Not on a build server: a press turns that off and deploys.
+        case ownServer
         case checks
 
         var label: String {
@@ -272,6 +279,7 @@ struct DeployProblem: Equatable {
             case .servers: "Servers"
             case .latest: "Deploy Latest Commit"
             case .port(let port): "Use Port \(port)"
+            case .ownServer: "Build on Its Own Server"
             case .checks: "View Checks"
             }
         }
@@ -359,7 +367,9 @@ extension Deployment {
             problem.fix = nil
             return problem
         }
-        guard case .place(_, _, "build", _) = problem.fix, sourceType != "repo" else { return problem }
+        guard case .place(_, _, let section, let target) = problem.fix, sourceType != "repo" else { return problem }
+        // Files deployed from a computer have this one of the build's settings too.
+        guard target == "build.buildServer" ? !sourceType.isEmpty : section == "build" else { return problem }
         var problem = problem
         problem.fix = sourceType == "code" ? .place("Edit Code", .code) : nil
         return problem
@@ -393,6 +403,14 @@ extension Deployment {
     /// The sentences a deployment ends with (the server's internal/server/deployer.go and internal/agent), and what each means to a person.
     private static let rules: [Rule] = [
         (#"^the server's disk is full"#, { _ in DeployProblem(title: "The server's disk is full", detail: "Make room on it, then deploy again.", fix: .servers) }),
+        (#"^the disk of (\S+) is full"#, { DeployProblem(title: "The disk of \($0[1] ?? "") is full", detail: "Make room on it, then deploy again.", fix: .servers) }),
+        (#"^there is no build server"#, { _ in DeployProblem(title: "There is no build server", fix: .ownServer) }),
+        (#"^no build server is online"#, { _ in DeployProblem(title: "No build server is online", detail: "Deploy again when one is back.", fix: settings("Build Settings", "source", "build.buildServer")) }),
+        (#"^no build server has the processor of (\S+) \((\w+)\)"#, { DeployProblem(title: "No build server fits \($0[1] ?? "")", detail: "\($0[1] ?? "") is \($0[2] ?? "").", fix: .ownServer) }),
+        (#"^\S+ needs an update before it can build"#, { _ in DeployProblem(title: "The build server needs an update first", fix: .pane("Updates", .updates)) }),
+        (#"^(\S+) does not reach (\S+): ([\s\S]*)$"#, { DeployProblem(title: "\($0[1] ?? "") does not reach \($0[2] ?? "")", detail: sentence($0[3])) }),
+        (#"^copy the image from (\S+): ([\s\S]*)$"#, { DeployProblem(title: "The image could not be copied from \($0[1] ?? "")", detail: sentence($0[2])) }),
+        (#"^(\S+): (?:the server is offline|the agent restarted|agent disconnected)"#, { DeployProblem(title: "\($0[1] ?? "") does not answer") }),
         (#"^build failed: .*process "(?:/bin/(?:ba)?sh (?:-o pipefail )?-c )?([\s\S]+?)" did not complete successfully: exit code: (\d+)"#, { m in
             let run = m[1] ?? "", code = m[2] ?? ""
             return DeployProblem(title: "The build failed", detail: code == "137" ? "“\(run)” was killed, usually for lack of memory." : "“\(run)” ended with exit code \(code).", fix: build)
@@ -604,6 +622,7 @@ extension Deployment {
             ("build.dockerfilePath", text("build.dockerfilePath")),
             ("build.staticDir", text("build.staticDir")),
             ("build.buildCommand", text("build.buildCommand")),
+            ("build.buildServer", c["build.buildServer"].bool == true ? "On" : ""),
             ("deploy.preDeployCommand", text("deploy.preDeployCommand")),
             ("deploy.startCommand", text("deploy.startCommand")),
             ("networking.port", count("networking.port")),

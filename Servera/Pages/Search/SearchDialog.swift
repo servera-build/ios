@@ -95,6 +95,7 @@ struct SearchDialog: View {
         w.twoStep = session.user?.twoStep == true
         w.projects = model.projects ?? []
         w.servers = session.isAdmin ? servers.map { ($0.id, $0.name) } : []
+        w.buildServer = servers.contains { $0.buildServer == true }
         w.workspaces = session.workspaces
         w.workspace = session.workspace?.id
         w.installations = app.installations.filter { $0.id != model.installation.id }.map { ($0.id, $0.title) }
@@ -144,7 +145,7 @@ struct SearchDialog: View {
     }
 
     private func readServers() async {
-        guard session.isAdmin, let fresh: [SearchServer] = try? await model.installation.client().get("/nodes") else { return }
+        guard let fresh: [SearchServer] = try? await model.installation.client().get("/nodes") else { return }
         SearchServer.known = fresh
         if fresh != servers { servers = fresh }
     }
@@ -178,6 +179,7 @@ struct SearchDialog: View {
 private struct SearchServer: Decodable, Sendable, Equatable {
     let id: UUID
     let name: String
+    let buildServer: Bool?
     /// Those of the last time, so that the list does not move once they are read again.
     @MainActor static var known: [SearchServer] = []
 }
