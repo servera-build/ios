@@ -24,7 +24,7 @@ configs:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "1.1"
+    MARKETING_VERSION: "1.2"
     CURRENT_PROJECT_VERSION: "19"
     # The Mac app's version, for the app and its extension alike (docs/mac.md).
     MAC_MARKETING_VERSION: "1.13"
