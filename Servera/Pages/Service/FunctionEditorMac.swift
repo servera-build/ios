@@ -158,7 +158,7 @@ struct FnEditor: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.parent = self
         view.isEditable = !readOnly
-        if coordinator.path != path || view.string != text {
+        if coordinator.path != path || coordinator.echo.isNews(text, to: view.string) {
             coordinator.show(path: path, text: text, in: view)
         }
     }
@@ -166,6 +166,7 @@ struct FnEditor: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: FnEditor
+        var echo = Echo()
         var path = ""
 
         init(_ parent: FnEditor) { self.parent = parent }
@@ -201,6 +202,7 @@ struct FnEditor: NSViewRepresentable {
             view.setSelectedRange(selection)
             view.typingAttributes = FnSyntax.base
             (view as? FnMacTextView)?.gutter.fit()
+            echo.say(view.string)
             parent.text = view.string
             parent.bridge.look()
             complete(view)

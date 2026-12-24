@@ -41,7 +41,7 @@ extension AddField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.of = self
-        if field.stringValue != text {
+        if context.coordinator.echo.isNews(text, to: field.stringValue) {
             field.stringValue = text
             field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
         }
@@ -58,12 +58,15 @@ extension AddField: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var of: AddField
+        var echo = Echo()
         var focused: Int?
 
         init(_ of: AddField) { self.of = of }
 
         func controlTextDidChange(_ note: Notification) {
-            if let field = note.object as? NSTextField { of.write(field.stringValue) }
+            guard let field = note.object as? NSTextField else { return }
+            echo.say(field.stringValue)
+            of.write(field.stringValue)
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -149,7 +152,7 @@ extension AddField: UIViewRepresentable {
     func updateUIView(_ field: Line, context: Context) {
         context.coordinator.of = self
         field.of = self
-        if field.text != text { field.text = text }
+        if context.coordinator.echo.isNews(text, to: field.text ?? "") { field.text = text }
         if field.isSecureTextEntry != secret { field.isSecureTextEntry = secret }
         field.accessibilityLabel = label
         guard field.asked != focuses else { return }
@@ -160,9 +163,13 @@ extension AddField: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UITextFieldDelegate {
         var of: AddField
+        var echo = Echo()
         init(_ of: AddField) { self.of = of }
 
-        @objc func changed(_ field: UITextField) { of.write(field.text ?? "") }
+        @objc func changed(_ field: UITextField) {
+            echo.say(field.text ?? "")
+            of.write(field.text ?? "")
+        }
 
         func textFieldShouldReturn(_ field: UITextField) -> Bool {
             _ = of.key(.enter)
