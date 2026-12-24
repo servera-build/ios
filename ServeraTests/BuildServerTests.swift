@@ -81,7 +81,10 @@ struct BuildServerTests {
         #expect(try lost(["api", "web", "worker", "site"]) == "api, web, worker and site are built on it. They cannot be deployed until there is another build server.")
         #expect(try lost(["api", "web", "worker", "site", "docs"]) == "api, web, worker and 2 others are built on it. They cannot be deployed until there is another build server.")
         #expect(try lost([]) == nil && lost(["api"], [one, builder("b")]) == nil)
-        #expect(try other.buildsLost([one, other], contents(0, #""buildsFor":["api"]"#)) == nil && one.buildsLost([one], nil) == nil)
+        #expect(try other.buildsLost([one, other], contents(0, #""buildsFor":["api"]"#)) == nil)
+        // Which they are could not be read: it asks all the same.
+        #expect(try one.buildsLost([one, other], nil) == "What is built on it cannot be deployed until there is another build server.")
+        #expect(try one.buildsLost([one, builder("b")], nil) == nil && other.buildsLost([one, other], nil) == nil)
     }
 
     @Test func isNoHomeAndNotEmptied() throws {
@@ -108,6 +111,47 @@ struct BuildServerTests {
         #expect(place.project == project && place.environment == environment && place.service == service && place.servicePlace == .deployments && place.deployment == deployment)
         #expect(try contents(0, #""buildsFor":["api"]"#).buildsNothing == "Nothing is building")
         #expect(try contents(0, #""buildsFor":[]"#).buildsNothing == "Turn on “Build on a build server” in a service’s Source settings")
+    }
+
+    /// An installation whose server is made a build server, and what it is asked in turn.
+    private final class Answers: URLProtocol {
+        nonisolated(unsafe) static var asked: [String] = []
+        nonisolated(unsafe) static var builds = false
+        static let id = UUID()
+        override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "builds.test" }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() {}
+        override func startLoading() {
+            let path = request.url!.path()
+            Self.asked.append("\(request.httpMethod ?? "") \(path.split(separator: "/").last ?? "")")
+            if request.httpMethod == "PATCH" { Self.builds.toggle() }
+            let body = path.hasSuffix("/services") ? #"{"reported":true,"services":[],"volumes":[],"others":[],"building":[],"buildsFor":[\#(Self.builds ? #""api""# : "")]}"#
+                : path.hasSuffix("/nodes") ? #"[{"id":"\#(Self.id)","name":"a","status":"online","schedulable":\#(!Self.builds),"online":true,"buildServer":\#(Self.builds)}]"# : "{}"
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: [:])!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(body.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    /// What it builds and for whom is known before the list says that it builds.
+    @Test func isKnownBeforeItShows() async throws {
+        URLProtocol.registerClass(Answers.self)
+        defer { URLProtocol.unregisterClass(Answers.self) }
+        let servers = ServersModel.of(Installation(id: UUID(), server: URL(string: "https://builds.test")!, deviceID: UUID(), userName: "", userEmail: "", version: ""))
+        await servers.load()
+        let one = try #require(servers.list?.first)
+        await servers.loadContents(one.id)
+        #expect(!one.builds && servers.contents[one.id]?.buildsFor == [])
+        Answers.asked = []
+        try await servers.build(one, on: true)
+        #expect(Answers.asked == ["PATCH \(one.id)", "GET nodes", "GET services"])
+        #expect(servers.list?.first?.builds == true && servers.contents[one.id]?.buildsFor == ["api"])
+        // Only when it becomes one, and not to end it: the question closes with the list.
+        Answers.asked = []
+        await servers.load()
+        try await servers.build(one, on: false)
+        #expect(Answers.asked == ["GET nodes", "PATCH \(one.id)", "GET nodes"])
+        #expect(servers.list?.first?.builds == false)
     }
 
     // MARK: An older installation

@@ -308,7 +308,8 @@ dashboard's; `ServerNode` decides them without a view.
 
 - **One item in a server's menu** (`ServerNode.uses`): **Use as Build Server** where the server says it can be one
   and there are others, and **Stop Using as Build Server** on one that is, in place of taking new services. That
-  asks first only where services could not be deployed afterwards, and names them; **Remove** names them too.
+  asks first only where services could not be deployed afterwards, and names them, or while it is not known
+  whether there are any; **Remove** names them too.
 - **Its page** lists what it is building, each leading to its deployment. In the list it stands among the ordinary
   servers under "Build server", amber only when no other server runs what it builds.
 - **Build on a build server** is one of a service's Advanced rows, and in Search, once there is a build server or

@@ -107,14 +107,22 @@ struct ServerDetails: View {
 
 // MARK: - Builds, move, remove
 
-/// It is the last build server, and services are set to use one.
+/// It is the last build server, and services are set to use one, as far as is known.
 struct ServerEndBuilds: View {
     let node: ServerNode
     let servers: ServersModel
+    /// What it asked with stands until it has closed: by then the server builds no longer.
+    @State private var lost: String?
     @Environment(\.dismiss) private var dismiss
 
+    init(node: ServerNode, servers: ServersModel) {
+        self.node = node
+        self.servers = servers
+        _lost = State(initialValue: node.buildsLost(servers.list ?? [], servers.contents[node.id]))
+    }
+
     var body: some View {
-        QuestionFrame("Stop Using \(node.name) as Build Server?", text: node.buildsLost(servers.list ?? [], servers.contents[node.id]), action: "Stop", danger: false) {
+        QuestionFrame("Stop Using \(node.name) as Build Server?", text: lost, action: "Stop", danger: false) {
             try await servers.build(node, on: false)
             dismiss()
         }
@@ -224,7 +232,7 @@ struct ServerRemove: View {
                     }
                 }
             } content: {
-                if let lost = node.buildsLost(servers.list ?? [], contents) {
+                if let contents, let lost = node.buildsLost(servers.list ?? [], contents) {
                     Text(lost).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
                 }
                 // A name that leads to a server stops with it.

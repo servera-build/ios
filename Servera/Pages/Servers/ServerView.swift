@@ -382,13 +382,20 @@ private struct ServerBuilding: View {
         Ticking(every: building.isEmpty ? 60 : 1) { now in
             Pane("Building") {
                 ForEach(building, id: \.deploymentId) { b in
-                    TextRow(title: Text(b.serviceName, of: b.of), value: Format.stopwatch(now.timeIntervalSince(b.startedAt)), action: { route.go(b.open) }) {
-                        ServiceIcon(kind: b.serviceKind, template: b.serviceTemplate, icon: b.serviceIcon, sourceType: b.sourceType, repo: b.repo, image: b.image, size: 24)
+                    let time = Format.stopwatch(now.timeIntervalSince(b.startedAt))
+                    // Two builds of one service differ only in where it belongs: that is never cut.
+                    ViewThatFits(in: .horizontal) {
+                        TextRow(title: Text(b.serviceName, of: b.of), value: time, action: { route.go(b.open) }) { mark(b) }
+                        TextRow(title: Text(b.serviceName, of: nil), note: b.of, value: time, lines: 2, action: { route.go(b.open) }) { mark(b) }
                     }
                 }
                 if building.isEmpty { EmptyRow(contents.buildsNothing) }
             }
         }
+    }
+
+    private func mark(_ b: ServerContents.Build) -> some View {
+        ServiceIcon(kind: b.serviceKind, template: b.serviceTemplate, icon: b.serviceIcon, sourceType: b.sourceType, repo: b.repo, image: b.image, size: 24)
     }
 }
 

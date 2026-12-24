@@ -22,7 +22,12 @@ private struct BuiltSource<Content: View>: View {
     @State private var servers: [ServerChoice] = []
 
     var body: some View {
-        content(servers).task { servers = (try? await settings.client.get("/nodes")) ?? servers }
+        content(servers).task {
+            while !Task.isCancelled {
+                servers = (try? await settings.client.get("/nodes")) ?? servers
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
     }
 }
 

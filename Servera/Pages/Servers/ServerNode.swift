@@ -318,10 +318,12 @@ extension ServerNode {
     }
 
     /// What stops deploying when this build server is one no longer, as it is the last: the services that are set
-    /// to use one.
+    /// to use one, without their names while they are not known.
     func buildsLost(_ servers: [ServerNode], _ contents: ServerContents?) -> String? {
-        let names = contents?.buildsFor ?? []
-        guard builds, !names.isEmpty, !servers.contains(where: { $0.builds && $0.id != id }) else { return nil }
+        guard builds, !servers.contains(where: { $0.builds && $0.id != id }) else { return nil }
+        guard let contents else { return "What is built on it cannot be deployed until there is another build server." }
+        let names = contents.buildsFor ?? []
+        guard !names.isEmpty else { return nil }
         let who = listed(names.count > 4 ? names.prefix(3) + ["\(names.count - 3) others"] : names)
         return names.count == 1 ? "\(who) is built on it. It cannot be deployed until there is another build server."
             : "\(who) are built on it. They cannot be deployed until there is another build server."
