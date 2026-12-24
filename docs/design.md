@@ -242,6 +242,13 @@ with its token. For Dokploy's data a person runs a command on its server (`MoveC
 token that works once, so it is in the dialog and nowhere else, and the steps wait for what it sends. An
 installation from before that copies nothing from Dokploy, and the last step says to do it by hand.
 
+`SwitchDialog` switches a move over. One from Dokploy needs a command too when it copies: it takes the place
+of the steps in the same dialog, and `MoveFollow` keeps one for each environment for as long as its switch
+waits, so it can be shown again until then. A newer command is told by when it was made: the server lets one
+last longer once it runs. Whether an installation switches from Dokploy is read from `GET /api/move/switch`
+without a token: 410 where it does, 404 before (v0.1.0-rc.52 and older), for every role. Until that is known,
+and where it does not, the domains stay with the person, as before.
+
 ## Changes
 
 What was saved and not deployed is one pill at the foot, on the map and in a service: "2 changes",
@@ -397,7 +404,7 @@ A development build opens any page without a person:
 | `-show search`, `add`, `state`, `shortcuts`, `deleted`, `connect`, `new-workspace` or `sign-out` | Opens that |
 | `-show save-template` | On `-at "/projects/storefront/settings/general"`: Save as Template |
 | `-show templates` | On `-at "/settings/people"`: the workspace's saved templates |
-| `-show moving`, `-show move-command` | On a project that is being moved: its steps, and over them the command for Dokploy's server |
+| `-show moving`, `-show move-switch`, `-show move-command` | On a project that is being moved: its steps, and over them its switch or the command for Dokploy's server |
 | `-addStep template`, `-addText "shop"`, `-addEnter YES` | In Add: opens on a step, has that typed, presses Return on the first row |
 | `-cookie "needs=many"` | Sent with every request, for a server of made-up data |
 | `-folder '{"shop":{"index.html":"<h1>Hello</h1>"}}'` | Puts that folder online, as if it had been dropped where `-at` stands |

@@ -1,17 +1,33 @@
 import SwiftUI
 
 /// The switch of one environment before it happens (ADR 0025): what will be done, in order, with every
-/// record it changes. It runs on the server; the panel follows it.
+/// record it changes. It runs on the server; the panel follows it. One from Dokploy then waits for a command, which
+/// takes the place of the steps here.
 struct SwitchDialog: View {
     let follow: MoveFollow
     /// Its name, when the move has other environments, each with a switch of its own.
     let environment: String?
-    let copyTook: TimeInterval?
+    @State private var waits = false
+
+    var body: some View {
+        if waits { SwitchCommandDialog(follow: follow).dialogStep() } else {
+            SwitchReview(follow: follow, environment: environment) { withAnimation(.panel) { waits = true } }.dialogStep()
+        }
+    }
+}
+
+private struct SwitchReview: View {
+    let follow: MoveFollow
+    let environment: String?
+    /// It runs, and waits for the command of the copy.
+    let waits: () -> Void
     @State private var plan: SwitchPlan?
     @State private var failure: String?
     /// What went wrong when it was pressed.
     @State private var refused: String?
     @State private var chosen: Bool?
+    /// Off leaves out the last copy from Dokploy, where all of it is here already.
+    @State private var copy = true
     @State private var token = ""
     /// Nil until it is known, and where nobody needs to know.
     @State private var cloudflare: Bool?
@@ -22,22 +38,24 @@ struct SwitchDialog: View {
         // Without a domain there is nobody to lead here: it brings the data once more.
         let leads = plan?.domains.isEmpty != true
         let where_ = environment.map { " \($0)" } ?? ""
-        let pause = plan.map { !$0.apps.isEmpty && (chosen ?? $0.pausesAtFirst) } ?? false
-        let needsToken = plan.map { !$0.hasToken && (pause || !$0.databases.isEmpty) } ?? false
-        let steps = plan.map { $0.steps(pause: pause, copyTook: copyTook) } ?? []
+        let env = follow.move?.env, from = plan?.from ?? .railway
+        let pause = plan.map { !$0.apps.isEmpty && (chosen ?? $0.pausesAtFirst(copy: copy)) } ?? false
+        let needsToken = plan?.needsToken(pause: pause, owes: env?.cutover?.stopped?.isEmpty == false) == true
+        let steps = plan.map { $0.steps(pause: pause, copyTook: env?.lastCopyTook(from), copy: copy) } ?? []
         DialogFrame(leads ? "Switch\(where_) to Servera" : "Copy\(environment.map { " \($0)’s" } ?? " the") Data a Last Time") {
             DialogScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     if let blocker = plan?.blocker {
                         HStack(spacing: 10) {
-                            Dot(.warning, busy: true)
+                            // For Dokploy it can also be something that only a person ends.
+                            if from == .railway { Dot(.warning, busy: true) }
                             Text(blocker).type(.body).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                         }
                     } else if plan != nil {
-                        if needsToken { RailwayTokenField(token: $token, note: "Used for this, and not kept").padding(.bottom, 24) }
+                        if needsToken { MoveTokenField(from: from, token: $token, note: from.tokenNote).padding(.bottom, 24) }
                         Pane {
                             ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
-                                SwitchStep(n: i + 1, step: step, on: step.id != .pause || pause, choice: step.id == .pause ? Binding(get: { pause }, set: { chosen = $0 }) : nil, cloudflare: cloudflare) {
+                                SwitchStep(n: i + 1, step: step, on: step.id == .pause ? pause : step.id != .copy || copy, choice: choice(of: step.id, pause), cloudflare: cloudflare) {
                                     dismiss()
                                     route.open(settings: .domains)
                                 }
@@ -54,18 +72,20 @@ struct SwitchDialog: View {
             }
         } footer: {
             if !steps.isEmpty, plan?.blocker == nil {
-                Text("If it fails, Railway goes on as before").type(.caption).foregroundStyle(.fgMuted).frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
+                Text("If it fails, \(from.name) goes on as before").type(.caption).foregroundStyle(.fgMuted).frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
             }
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
-            WorkButton(leads ? "Switch" : pause ? "Pause and Copy" : "Copy", .primary) { await begin(pause) }
+            WorkButton(leads ? "Switch" : pause ? "Pause and Copy" : "Copy", .primary) { await begin(pause, asks: steps.contains { $0.id == .command }) }
                 .dialogButton()
                 .keyboardShortcut(.defaultAction)
-                .disabled(plan == nil || plan?.blocker != nil || (needsToken && token.isBlank))
+                .disabled(plan == nil || plan?.blocker != nil || (needsToken && from == .railway && token.isBlank))
         }
         .animation(.surface, value: pause)
-        .task {
-            await read()
-            // What stands in the way ends by itself.
+        .animation(.surface, value: copy)
+        .task { await read() }
+        // What stands in the way ends by itself, also what came up only when it was pressed.
+        .task(id: plan?.blocker != nil) {
+            if plan?.blocker != nil { refused = nil }
             while !Task.isCancelled, plan?.blocker != nil {
                 try? await Task.sleep(for: .seconds(3))
                 await read()
@@ -83,12 +103,26 @@ struct SwitchDialog: View {
         } catch { if plan == nil { failure = error.localizedDescription } }
     }
 
-    private func begin(_ pause: Bool) async {
+    private func choice(of step: SwitchPlan.Step.Kind, _ pause: Bool) -> Binding<Bool>? {
+        switch step {
+        case .pause: Binding { pause } set: { chosen = $0 }
+        case .copy where plan?.from == .dokploy && plan?.copied == true:
+            Binding { copy } set: {
+                copy = $0
+                // Without a copy a pause saves nothing, so it goes off too; it can still be turned on.
+                if chosen == true { chosen = nil }
+            }
+        default: nil
+        }
+    }
+
+    /// `asks`: its copy is a command that a person runs.
+    private func begin(_ pause: Bool, asks: Bool) async {
         guard let plan else { return }
         refused = nil
         do {
-            try await follow.begin(plan, pause: pause, token: token.said)
-            dismiss()
+            try await follow.begin(plan, pause: pause, copy: copy, token: token.said)
+            if asks { waits() } else { dismiss() }
         } catch {
             withAnimation(.surface) { refused = error.localizedDescription }
             // The records are others by now: they are read again.

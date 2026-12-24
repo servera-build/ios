@@ -268,8 +268,9 @@ struct ImportHead<Middle: View>: View {
     }
 }
 
-/// The token that reads a Railway account, with the place to make one, and what becomes of it.
-struct RailwayTokenField: View {
+/// The token that reads a Railway account, with the place to make one, or the key of a Dokploy, and what becomes of it.
+struct MoveTokenField: View {
+    var from = MoveSource.railway
     @Binding var token: String
     let note: String
     var error: String?
@@ -277,18 +278,24 @@ struct RailwayTokenField: View {
     var submit: (() -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text("Railway token").type(.body, .medium).foregroundStyle(.fg)
-                Spacer(minLength: 0)
-                Link(destination: URL(string: "https://railway.com/account/tokens")!) {
-                    Text("Create One").type(.body, .medium).underline(color: Ink.borderStrong.color()).foregroundStyle(.fg)
+        let label = from == .dokploy ? "API key" : "Railway token"
+        Wanting(field: label, words: from == .dokploy && token.isBlank ? "Paste the key" : nil) { said in
+            let error = error ?? said
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(label).type(.body, .medium).foregroundStyle(.fg)
+                    Spacer(minLength: 0)
+                    if from == .railway {
+                        Link(destination: URL(string: "https://railway.com/account/tokens")!) {
+                            Text("Create One").type(.body, .medium).underline(color: Ink.borderStrong.color()).foregroundStyle(.fg)
+                        }
+                    }
                 }
+                Field(label, text: $token, secure: true, wrong: error != nil, focusesFirst: focusesFirst, submit: submit)
+                Text(error ?? note).type(.caption).foregroundStyle(error == nil ? .fgMuted : .danger).fixedSize(horizontal: false, vertical: true)
             }
-            Field("Railway token", text: $token, secure: true, wrong: error != nil, focusesFirst: focusesFirst, submit: submit)
-            Text(error ?? note).type(.caption).foregroundStyle(error == nil ? .fgMuted : .danger).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
