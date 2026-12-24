@@ -164,12 +164,12 @@ enum LogWords {
         "dashboard.update": "changed the charts of {t}",
         "previews.update": "changed the previews of {t}",
         "previews.seed": "changed the data that previews of {t} start with",
-        "migration.copy": "copied data from Railway into {t}",
+        "migration.copy": "copied data into {t}",
         "migration.cutover.start": "started switching {t} over from Railway",
         "migration.cutover.done": "switched {t} over from Railway",
         "migration.cutover.fail": "could not switch {t} over from Railway",
         "migration.move-back": "moved {t} back to Railway",
-        "migration.finish": "finished moving {t} from Railway",
+        "migration.finish": "finished moving {t} here",
         "migration.token.forget": "removed the Railway token of {t}",
         "monitor.create": "added {alert}",
         "monitor.update": "changed {alert}",
@@ -229,6 +229,9 @@ enum LogWords {
         let pull = "pull request #\(d.number("number"))"
         let person = e.person.flatMap { $0.isEmpty ? nil : $0 }
         switch e.action {
+        case "template.save": return "saved the project as the template \(or(d.text("name"), "of an unknown name"))"
+        case "template.use": return "added the template \(or(d.text("name"), "of an unknown name"))"
+        case "template.delete": return "deleted the template \(or(d.text("name"), "of an unknown name"))"
         case "changes.deploy": return "deployed the changes of \(services(d)) in {t}"
         case "service.update": return "renamed a service to \(or(d.text("name"), "{t}"))"
         case "service.delete": return d.text("with").isEmpty ? "deleted {service}" : "deleted {service} with \(d.text("with"))"

@@ -125,6 +125,7 @@ struct InstallationSettingsTests {
         func entry(_ action: String, _ data: String) throws -> LogEntry {
             try read(#"{"id":"\#(UUID())","at":"2026-01-02T03:04:05Z","actor":{"kind":"user","name":"Ada"},"action":"\#(action)","targetKind":"user","data":\#(data)}"#)
         }
+        #expect(LogWords.sentence(try entry("template.save", #"{"name":"Shop"}"#)) == "saved the project as the template Shop")
         #expect(LogWords.sentence(try entry("auth.login", #"{"passkey":"iPhone"}"#)) == "signed in with a passkey")
         #expect(LogWords.sentence(try entry("database.tables_gone", #"{"title":"The table users disappeared from postgres"}"#)) == "noticed that the table users disappeared from postgres")
         #expect(LogWords.sentence(try entry("database.tables_gone", #"{"title":"4 tables disappeared from postgres"}"#)) == "noticed that 4 tables disappeared from postgres")

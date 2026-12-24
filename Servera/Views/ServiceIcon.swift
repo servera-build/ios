@@ -32,7 +32,8 @@ struct ServiceIcon: View {
                 .foregroundStyle(Theme.fg)
                 .frame(width: size, height: size)
         case .gitlab:
-            Image("set-gitlab")
+            Image("brand-gitlab")
+                .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
                 .frame(width: size * 0.82, height: size * 0.82)
