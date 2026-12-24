@@ -24,10 +24,7 @@ struct AskedValuesDialog: View {
             WorkButton("Create", .primary) {
                 // The Return that opened this may still be held down: it must not answer it too.
                 if Self.held { return }
-                do {
-                    try await add.makeSaved(template, values)
-                    dismiss()
-                } catch { withAnimation(.surface) { problem = error.said } }
+                do { try await add.makeSaved(template, values) } catch { withAnimation(.surface) { problem = error.said } }
             }
             .keyboardShortcut(.defaultAction)
             .environment(\.returns, returns)

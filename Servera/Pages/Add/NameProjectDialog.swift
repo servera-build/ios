@@ -16,10 +16,7 @@ struct NameProjectDialog: View {
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Create", .primary) {
-                do {
-                    try await add.makeEmpty(String(name.trimmed.prefix(80)))
-                    dismiss()
-                } catch { withAnimation(.surface) { problem = error.said } }
+                do { try await add.makeEmpty(String(name.trimmed.prefix(80))) } catch { withAnimation(.surface) { problem = error.said } }
             }
             .keyboardShortcut(.defaultAction)
         }

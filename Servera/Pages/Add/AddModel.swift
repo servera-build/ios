@@ -45,10 +45,10 @@ final class AddModel {
     /// Asks for a file.
     var choosingFile = false
     var choosingFolder = false
-    /// Asks what an empty project is called.
-    var naming = false
+    /// Asks what an empty project is called. Once it is closed nobody waits any more for one that is being made.
+    var naming = false { didSet { if oldValue, !naming { turn() } } }
     /// The saved template whose missing values are asked for, and the one that would be deleted.
-    var asking: SavedTemplate?
+    var asking: SavedTemplate? { didSet { if oldValue != nil, asking == nil { turn() } } }
     var deleting: SavedTemplate?
     /// Counts the times the field should take the keyboard, and the times the list should show the row in view.
     var focuses = 0

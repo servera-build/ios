@@ -79,6 +79,9 @@ struct SavedTemplateTests {
         nonisolated(unsafe) static var role = "admin"
         nonisolated(unsafe) static var asked: [String] = []
         nonisolated(unsafe) static var sent: Data?
+        /// What a person does while a change is on its way, and whether the change is refused then.
+        nonisolated(unsafe) static var meanwhile: (@MainActor () -> Void)?
+        nonisolated(unsafe) static var refuses = false
         override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "templates.test" }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
         override func stopLoading() {}
@@ -94,7 +97,9 @@ struct SavedTemplateTests {
                     return all
                 }
             }
+            if method == "POST", let meanwhile = Self.meanwhile { DispatchQueue.main.sync { MainActor.assumeIsolated(meanwhile) } }
             let answer: (status: Int, body: String) = switch path {
+            case _ where method == "POST" && Self.refuses: (500, #"{"error":"the database is away"}"#)
             case "/me": (200, #"{"user":{"id":"\#(UUID())","email":"a@b.c","name":"A","createdAt":"2026-12-20T14:05:00Z","admin":false},"workspaces":[{"id":"\#(workspace)","name":"Acme","slug":"acme","role":"\#(Self.role)"}],"invitations":[]}"#)
             case "/workspaces/\(workspace)/templates": Self.templates
             case "/stacks": (200, #"[{"key":"shopware","name":"Shopware","description":"A shop","category":"Business"},{"key":"ghost","name":"Ghost","description":"A blog","category":"Publishing"}]"#)
@@ -110,6 +115,7 @@ struct SavedTemplateTests {
 
     private func add(_ status: Int, _ body: String, role: String = "admin", known: Bool = true) async -> AddModel {
         (Answers.templates, Answers.role, Answers.asked, Answers.sent) = ((status, body), role, [], nil)
+        (Answers.meanwhile, Answers.refuses) = (nil, false)
         let installation = Installation(id: UUID(), server: URL(string: "https://templates.test")!, deviceID: UUID(), userName: "", userEmail: "", version: "")
         let session = Session(installation: installation)
         if known { await session.load() }
@@ -157,15 +163,23 @@ struct SavedTemplateTests {
         await serving {
             let add = await add(404, #"{"error":"not found"}"#)
             #expect(add.view.items.map(\.name) == ["Ghost", "Shopware"] && add.view.note == nil)
-            #expect(add.problem == nil && add.shelf.savesTemplates == false)
+            #expect(add.problem == nil && add.shelf.savesTemplates == false && !add.shelf.offersTemplates(Self.workspace))
         }
     }
 
-    /// Any other trouble is said, as it is of the other lists.
+    /// Any other trouble is said beside what could be read, and Return still takes what was looked for.
     @Test func troubleIsSaid() async throws {
         await serving {
             let add = await add(500, #"{"error":"The database is away"}"#)
-            #expect(add.problem == "The database is away" && add.shelf.savesTemplates == nil)
+            #expect(add.view.note?.text == "The database is away" && add.view.note?.bad == true)
+            #expect(add.view.items.map(\.name) == ["Try Again", "Ghost", "Shopware"] && add.view.items.map(\.heading) == [nil, "Publishing", "Business"])
+            add.write("shop")
+            #expect(add.view.items.map(\.name) == ["Shopware", "Try Again"] && add.view.note?.bad == true)
+            // Nothing says that projects cannot be saved here, so that stays on offer.
+            #expect(add.shelf.savesTemplates == nil && add.shelf.offersTemplates(Self.workspace) && !add.shelf.offersTemplates(UUID()))
+            Answers.templates = (200, "[\(Self.saved())]")
+            await add.readAll()
+            #expect(add.view.items.map(\.name) == ["Shop", "Shopware"] && add.view.note == nil)
         }
     }
 
@@ -179,6 +193,26 @@ struct SavedTemplateTests {
             let sent = try JSONDecoder().decode([String: [String: String]].self, from: #require(Answers.sent))
             #expect(sent == ["answers": ["1": "", "2": "Corner"]])
             #expect(add.asking == nil)
+        }
+    }
+
+    /// Who closed the dialog meanwhile stays where they are, and is told how it went.
+    @Test(arguments: [false, true]) func whoCancelsIsOnlyTold(_ refused: Bool) async throws {
+        try await serving {
+            let add = await add(200, "[\(Self.saved(asks: Self.asks))]")
+            var closed = 0
+            add.done = { closed += 1 }
+            add.choose(try #require(add.view.items.first))
+            let template = try #require(add.asking)
+            Answers.refuses = refused
+            // Whoever waits reads in the dialog why not.
+            if refused { await #expect(throws: APIError.self) { try await add.makeSaved(template) } }
+            Answers.meanwhile = { add.asking = nil }
+            try await add.makeSaved(template)
+            for _ in 0..<100 where add.toasts.notes.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(closed == 0 && add.frame.step == .template)
+            let note = try #require(add.toasts.notes.first)
+            #expect(refused ? note.text == "Shop could not be created: The database is away" : note.actionTitle == "Open")
         }
     }
 

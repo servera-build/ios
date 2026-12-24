@@ -284,11 +284,17 @@ extension AddModel {
             if a.category != b.category { return a.category < b.category }
             return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
-        return listed("Which app?", found.enumerated().map { i, t in
+        let items = found.enumerated().map { i, t in
             var item = self.item(t)
             if !named, i == 0 || found[i - 1].category != t.category { item.heading = t.category }
             return item
-        }, templates: found)
+        }
+        // Some of them may have been read, and the workspace's own not. Return still takes what was looked for.
+        if let problem, !items.isEmpty {
+            let again = again { await self.readAll() }
+            return AddView(ask: "Which app?", items: named ? items + [again] : [again] + items, note: .init(text: problem, bad: true), templates: found)
+        }
+        return listed("Which app?", items, templates: found)
     }
 
     private func item(_ t: AddTemplate) -> AddItem {

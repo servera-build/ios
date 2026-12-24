@@ -86,6 +86,57 @@ struct LinesFieldTests {
         }
     }
 
+    @Observable
+    final class Asked {
+        var next = (at: 0, count: 0)
+        var has: Int?
+        func ask(_ at: Int) { next = (at, next.count + 1) }
+    }
+
+    private struct Secrets: View {
+        let asked: Asked
+        var body: some View {
+            VStack {
+                ForEach(0..<3, id: \.self) { at in
+                    PasteLine(label: "KEY", text: .constant(""), secure: true, asked: asked.next.at == at ? asked.next.count : 0,
+                              focus: { if $0 { asked.has = at } }, paste: { _ in }, enter: {})
+                }
+            }
+        }
+    }
+
+    /// Back at an earlier secret, Return goes to the one after it, not on to the one that was asked before.
+    @Test func onlyTheSecretThatIsAskedTakesTheKeyboard() async throws {
+        let asked = Asked()
+        try show(Secrets(asked: asked))
+        for at in [0, 1, 2, 1] {
+            asked.ask(at)
+            for _ in 0..<100 where asked.has != at { try await Task.sleep(for: .milliseconds(10)) }
+            // The others had their turn too.
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(asked.has == at)
+        }
+    }
+
+    /// In a window of the tests' own; on a Mac it never comes on the screen.
+    private func show(_ view: some View) throws {
+        #if os(macOS)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        window.contentView?.layoutSubtreeIfNeeded()
+        #else
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        window.rootViewController = UIHostingController(rootView: view)
+        window.makeKeyAndVisible()
+        window.rootViewController?.view.layoutIfNeeded()
+        // The keyboard on the screen would move the app's own page behind it.
+        func fields(_ view: UIView) -> [UITextField] { (view as? UITextField).map { [$0] } ?? view.subviews.flatMap(fields) }
+        for field in fields(try #require(window.rootViewController?.view)) { field.inputView = UIView() }
+        #endif
+        Self.windows.append(window)
+    }
+
     private func look(_ view: CodeView, _ part: String) -> String? {
         view.code?.storage.attribute(CodePaint.mark, at: (view.words as NSString).range(of: part).location, effectiveRange: nil) as? String
     }

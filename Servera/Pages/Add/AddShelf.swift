@@ -87,6 +87,9 @@ final class AddShelf {
         }
     }
 
+    /// Whether to offer that a project of this workspace is saved as one. When asking failed too: the dialog says what is wrong.
+    func offersTemplates(_ workspace: UUID) -> Bool { savesTemplates ?? (saved[workspace]?.error != nil) }
+
     func delete(_ template: SavedTemplate, from workspace: UUID) async throws {
         // Somebody else may have deleted it a moment ago.
         do { try await client.delete("/workspaces/\(workspace.uuidString)/templates/\(template.id.uuidString)") } catch let error as APIError where error.status == 404 {}

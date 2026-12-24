@@ -54,7 +54,7 @@ extension AddModel {
     }
 
     func makeBucket() async throws {
-        try await put("storage") { at in Filled(services: try await self.add([AddNewService(name: "Bucket", template: "bucket")], at)) }
+        try await put("storage", called: "Bucket") { at in Filled(services: try await self.add([AddNewService(name: "Bucket", template: "bucket")], at)) }
     }
 
     func makeTemplate(_ template: AddTemplate) async throws {
@@ -74,7 +74,7 @@ extension AddModel {
 
     /// An empty service in a project; at home, an empty project.
     func makeEmpty(_ name: String = "") async throws {
-        try await put(name) { at in self.home ? Filled() : Filled(services: try await self.add([AddNewService(name: "service")], at)) }
+        try await put(name, called: home ? nil : "service") { at in self.home ? Filled() : Filled(services: try await self.add([AddNewService(name: "service")], at)) }
     }
 
     // MARK: How
@@ -99,21 +99,30 @@ extension AddModel {
     }
 
     /// Makes the project first, at home. When filling it fails it is there and empty: it opens, and the
-    /// same choice can be made in it.
-    private func put(_ name: String, _ fill: (At) async throws -> Filled) async throws {
+    /// same choice can be made in it. `called`: what is made, where the project would have another name.
+    private func put(_ name: String, called: String? = nil, _ fill: (At) async throws -> Filled) async throws {
         let here = still()
-        if let project {
-            guard let environment = project.environmentID else { throw APIError(status: 0, message: nil) }
-            let filled = try await fill(At(project: project.id, environment: environment))
-            return await open(project.id, filled, here: here)
-        }
-        struct Body: Encodable, Sendable { let name: String; let workspaceId: UUID? }
-        let made: HomeCreatedProject = try await client.call("POST", "/projects", body: Body(name: name, workspaceId: workspace?.id))
+        let id: UUID
         var filled = Filled()
-        do { filled = try await fill(At(project: made.project.id, environment: made.environment.id)) } catch {
-            toasts.fail("The project was created, but adding to it failed: \(error.localizedDescription)")
+        do {
+            if let project {
+                guard let environment = project.environmentID else { throw APIError(status: 0, message: nil) }
+                id = project.id
+                filled = try await fill(At(project: id, environment: environment))
+            } else {
+                struct Body: Encodable, Sendable { let name: String; let workspaceId: UUID? }
+                let made: HomeCreatedProject = try await client.call("POST", "/projects", body: Body(name: name, workspaceId: workspace?.id))
+                id = made.project.id
+                do { filled = try await fill(At(project: id, environment: made.environment.id)) } catch {
+                    toasts.fail("The project was created, but adding to it failed: \(error.localizedDescription)")
+                }
+            }
+        } catch {
+            // Where it would be said, nobody is any more.
+            if here() || error is CancellationError { throw error }
+            return toasts.fail("\(called ?? name) could not be created: \(error.localizedDescription)")
         }
-        await open(made.project.id, filled, here: here)
+        await open(id, filled, here: here)
     }
 
     /// The map has the new service before it is shown, so its page opens at once. Someone who went on to
@@ -130,6 +139,7 @@ extension AddModel {
         }
         if here() {
             asking = nil
+            naming = false
             done()
             go()
         } else {
@@ -196,7 +206,7 @@ extension AddModel {
 
     /// Makes them and deploys them; a deployment that cannot begin is said, and the service opens.
     private func run(_ name: String, _ things: [AddNewService], opens place: ServicePlace = .deployments) async throws {
-        try await put(name) { at in
+        try await put(name, called: things.count == 1 ? things[0].name : nil) { at in
             var filled = Filled(services: try await self.add(things, at), place: place)
             var failure: Error?
             for (i, service) in filled.services.enumerated() {

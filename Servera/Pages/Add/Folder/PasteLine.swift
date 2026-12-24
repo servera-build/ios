@@ -7,7 +7,7 @@ struct PasteLine {
     @Binding var text: String
     var prompt = ""
     var secure = false
-    /// It takes the keyboard whenever this changes.
+    /// It takes the keyboard whenever this changes, but for none.
     var asked = 0
     let focus: (Bool) -> Void
     let paste: (String) -> Void
@@ -46,6 +46,7 @@ extension PasteLine: NSViewRepresentable {
         field.setAccessibilityLabel(label)
         guard one.asked != asked else { return }
         one.asked = asked
+        guard asked > 0 else { return } // another field is asked now
         // A dialog that opens has no window yet.
         Task { @MainActor in
             for _ in 0..<20 where field.window == nil { try? await Task.sleep(for: .milliseconds(30)) }
@@ -151,6 +152,7 @@ extension PasteLine: UIViewRepresentable {
         field.accessibilityLabel = label
         guard one.asked != asked else { return }
         one.asked = asked
+        guard asked > 0 else { return } // another field is asked now
         DispatchQueue.main.async { field.becomeFirstResponder() }
     }
 

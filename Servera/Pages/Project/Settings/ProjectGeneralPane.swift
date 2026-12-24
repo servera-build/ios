@@ -27,7 +27,7 @@ struct ProjectGeneralPane<Content: View>: View {
                     if admin || details.logo != nil { PictureRow(project: project, logo: details.logo, admin: admin) }
                     if !elsewhere.isEmpty { Row("Workspace", value: here?.name) { moving = true } }
                     // An older installation cannot save one.
-                    if admin, shelf.savesTemplates == true { ActionRow("Save as Template…") { saving = true } }
+                    if admin, shelf.offersTemplates(details.workspaceId) { ActionRow("Save as Template…") { saving = true } }
                 }
                 content
                 // Whole or not at all: nothing in it moves when the count arrives.

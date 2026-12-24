@@ -6,7 +6,7 @@ struct ValueField: View {
     @Binding var text: String
     let secret: Bool
     var prompt = ""
-    /// It takes the keyboard whenever this changes.
+    /// It takes the keyboard whenever this changes, but for none.
     var asked = 0
     /// Several lines were pasted, which a line cannot hold.
     let paste: (String) -> Void

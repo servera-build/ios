@@ -174,7 +174,8 @@ first question to the last. It stands in four places, on what its host gives it:
   before. Values it was saved without are asked for (`AskedValuesDialog`): a secret is not shown, also
   not when it has several lines, and an empty one is an answer too. An admin deletes it with a long press
   or a right click, or in People under Templates. An installation from before them answers 404: then there
-  are none, and no Save as Template….
+  are none, and no Save as Template…. When they cannot be read for another reason, that and Try Again stand
+  beside the other templates.
 - **By keys** without leaving the field: arrows, ⌘ with an arrow, Page Up and Down, Return, Delete in
   an empty field and Escape go back.
 - **What was begun stays** when a phone is folded or turned, or a window becomes narrow: the page and
