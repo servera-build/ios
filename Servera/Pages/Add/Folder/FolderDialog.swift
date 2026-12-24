@@ -137,7 +137,12 @@ private struct FolderReview: View {
             ForEach(asks.starts, id: \.name) { app in
                 let wrong = pressed && (start[app.name] ?? "").isBlank, label = asks.starts.count > 1 ? "Start command of \(app.name)" : "Start command"
                 FormField(label, hint: "Nothing in the folder says how it starts", error: wrong ? "Type the command that starts it" : nil) {
-                    FolderLine(label: label, text: Binding { start[app.name] ?? "" } set: { start[app.name] = $0 }, wrong: wrong, asked: asked("start:\(app.name)"), enter: enter)
+                    CodeLine(label: label, text: Binding { start[app.name] ?? "" } set: { start[app.name] = $0 }, lang: .shell, wrong: wrong, onSubmit: enter) { pasted in
+                        guard pasted.trimmingCharacters(in: .whitespacesAndNewlines).contains(where: \.isNewline) else { return false }
+                        start[app.name] = FolderQuestions.oneLine(pasted)
+                        return true
+                    }
+                        .environment(\.asked, asked("start:\(app.name)"))
                 }
             }
             ForEach(asks.needed, id: \.name) { value($0) }
@@ -249,9 +254,16 @@ private struct FolderValue: View {
             }
             .accessibilityHidden(true)
             if text.contains(where: \.isNewline) {
-                TextArea(variable.name, text: $text, mono: true, lines: 5...5)
+                TextArea(variable.name, text: $text, mono: true, lines: 5...5, lang: .value)
+            } else if variable.secret == true {
+                FolderLine(label: variable.name, text: $text, prompt: variable.value ?? "", asked: asked, paste: paste, enter: enter)
             } else {
-                FolderLine(label: variable.name, text: $text, prompt: variable.value ?? "", secure: variable.secret == true, asked: asked, paste: paste, enter: enter)
+                CodeLine(label: variable.name, text: $text, lang: .value, prompt: variable.value ?? "", onSubmit: enter) { pasted in
+                    guard pasted.trimmingCharacters(in: .whitespacesAndNewlines).contains(where: \.isNewline) else { return false }
+                    paste(pasted)
+                    return true
+                }
+                .environment(\.asked, asked)
             }
             if let hint = variable.hint { Text(Self.linked(FolderQuestions.hint(hint))).type(.caption).foregroundStyle(.fgSubtle).tint(Ink.fg.color(on: .over)).fixedSize(horizontal: false, vertical: true) }
         }
@@ -268,23 +280,20 @@ private struct FolderValue: View {
     }
 }
 
-/// The field of a value or a command.
+/// The field of a secret.
 private struct FolderLine: View {
     let label: String
     @Binding var text: String
     var prompt = ""
-    var secure = false
-    var wrong = false
     var asked = 0
-    var paste: ((String) -> Void)?
+    let paste: (String) -> Void
     let enter: () -> Void
     @State private var focused = false
 
     var body: some View {
-        PasteLine(label: label, text: $text, prompt: prompt, secure: secure, asked: asked, focus: { focused = $0 },
-                  paste: paste ?? { text = FolderQuestions.oneLine($0) }, enter: enter)
+        PasteLine(label: label, text: $text, prompt: prompt, secure: true, asked: asked, focus: { focused = $0 }, paste: paste, enter: enter)
             .padding(.horizontal, 14)
             .frame(minHeight: Size.field)
-            .modifier(FieldGround(focused: focused, wrong: wrong))
+            .modifier(FieldGround(focused: focused))
     }
 }

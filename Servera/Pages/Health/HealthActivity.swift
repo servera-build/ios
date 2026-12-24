@@ -137,7 +137,7 @@ final class HealthActivity {
         let changes = touched.map { id in
             let s = set.summary.first { $0.serviceId == id }
             let rows = (s?.settings ?? []).map { c in
-                let (a, b) = (ChangeWords.value(c.path, c.from), ChangeWords.value(c.path, c.to))
+                let (was, now) = ChangeWords.values(c.path, c.from, c.to), a = was?.inOneLine, b = now?.inOneLine
                 let next = b ?? ChangeWords.unset(c.path)
                 return Happening.Row(name: ChangeWords.label(c.path), value: a.map { "\($0) → \(next)" } ?? next)
             } + (s?.variables ?? []).map { Happening.Row(name: $0.key, value: did[$0.change] ?? $0.change) }
@@ -194,7 +194,7 @@ final class HealthActivity {
         let settings = summary.flatMap(\.settings), variables = summary.flatMap { $0.variables + $0.shared }
         if let only = settings.first, settings.count == 1, variables.isEmpty {
             let name = lower(ChangeWords.label(only.path))
-            let (was, now) = (ChangeWords.value(only.path, only.from), ChangeWords.value(only.path, only.to))
+            let (was, now) = (ChangeWords.value(only.path, only.from)?.inOneLine, ChangeWords.value(only.path, only.to)?.inOneLine)
             if now == "on" || now == "off" { return ("Turned \(name) \(now ?? "")", true) }
             guard let now else { return ("Removed the \(name)", false) }
             // A command or a list of paths is read in what opens under it.
@@ -319,7 +319,7 @@ private struct HappeningRow: View {
                     // Who and when share a line, and the time is the part that stays whole.
                     HStack(spacing: 0) {
                         about
-                        Text(" · ").foregroundStyle(.fgMuted)
+                        Text(" · ").foregroundStyle(.fgMuted).accessibilityHidden(true)
                         when.fixedSize()
                     }
                     .type(.caption)

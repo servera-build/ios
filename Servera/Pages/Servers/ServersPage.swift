@@ -51,6 +51,7 @@ struct ServerPage: View {
                     EmptyState("This server is not here", text: "It may have been removed.") {
                         Button("Show Servers") { route.home(.servers) }.buttonStyle(.pill())
                     }
+                    .notHere { $0.server = nil }
                 }
             }
         }

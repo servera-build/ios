@@ -182,7 +182,7 @@ struct ProjectPlaces: View {
     }
 }
 
-private struct GoneProject: View {
+struct GoneProject: View {
     @Environment(Route.self) private var route
 
     var body: some View {
@@ -190,6 +190,7 @@ private struct GoneProject: View {
             Button("All Projects") { route.home() }.buttonStyle(.pill())
         }
         .frame(maxHeight: .infinity)
+        .notHere { $0.leaveProject() }
     }
 }
 
@@ -230,7 +231,9 @@ struct NearStage: View {
 
     @ViewBuilder
     private func missing(_ what: String) -> some View {
-        if project.services == nil {
+        if project.gone {
+            GoneProject()
+        } else if project.services == nil {
             if let failure = project.failure {
                 PageError(failure) { await project.load() }.frame(maxHeight: .infinity)
             } else {
@@ -240,6 +243,7 @@ struct NearStage: View {
             EmptyState("This \(what) is not here", text: "It was deleted, or it runs in another environment.") {
                 Button("Back to the Project") { route.farther() }.buttonStyle(.pill())
             }
+            .notHere { $0.leaveService() }
         }
     }
 }

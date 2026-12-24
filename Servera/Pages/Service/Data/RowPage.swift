@@ -175,11 +175,12 @@ private struct RowField: View {
     @ViewBuilder
     private var content: some View {
         if editing {
-            CodeField(text: $draft, kind: column.kind == .json ? .shell : .plain, label: column.name, small: true, heights: 20...420, focusesFirst: true, onLeave: { end(keep: true) }, onKey: { key in
+            CodeField(text: $draft, kind: column.kind == .json ? .code(.json) : .plain, label: column.name, small: true, heights: 20...420, focusesFirst: true, onLeave: { end(keep: true) }, onKey: { key in
                 switch key {
                 case .leave: end(keep: false)
                 case .run: end(keep: true)
                 case .enter: if lines { return false }; end(keep: true)
+                case .tab: return false
                 }
                 return true
             })

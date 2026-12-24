@@ -80,6 +80,7 @@ struct ServiceIcon: View {
             return repo.contains("gitlab") ? .gitlab : repo.contains("://") && !repo.contains("github") ? .glyph(.gitBranch) : .github
         case "image": return .logo("logo-docker", lift: false)
         case "code": return .glyph(.braces)
+        case "http": return .glyph(.globe)
         default: return .glyph(.box)
         }
     }

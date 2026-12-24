@@ -65,7 +65,10 @@ extension PasteLine: NSViewRepresentable {
             // The editor of a secret does not ask first: what came in is what differs.
             let start = field.stringValue.commonPrefix(with: of.text), rest = field.stringValue.dropFirst(start.count)
             let end = String(rest.reversed()).commonPrefix(with: String(of.text.dropFirst(start.count).reversed()))
-            if takes(String(rest.dropLast(end.count))) { of.text = field.stringValue }
+            guard takes(String(rest.dropLast(end.count))) else { return }
+            // The end of its line, copied with it, is no part of a value.
+            if field.stringValue.contains(where: \.isNewline) { field.stringValue.removeAll(where: \.isNewline) }
+            of.text = field.stringValue
         }
 
         func controlTextDidEndEditing(_ note: Notification) { of.focus(false) }
@@ -94,13 +97,14 @@ extension PasteLine: NSViewRepresentable {
         }
     }
 
-    /// The field's editor asks it before anything changes, a paste with its lines still in it.
+    /// The field's editor asks it before anything changes, a paste with its lines still in it. By the
+    /// name AppKit calls: the one Swift would give it is never asked.
     private final class Line: NSTextField {
         override func becomeFirstResponder() -> Bool {
             defer { PasteLine.began(self) }
             return super.becomeFirstResponder()
         }
-        @objc func textView(_ editor: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { (delegate as? Coordinator)?.takes(text) ?? true }
+        @objc(textView:shouldChangeTextInRange:replacementString:) func textView(_ editor: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { (delegate as? Coordinator)?.takes(text) ?? true }
     }
 
     private final class Dots: NSSecureTextField {
@@ -108,7 +112,7 @@ extension PasteLine: NSViewRepresentable {
             defer { PasteLine.began(self) }
             return super.becomeFirstResponder()
         }
-        @objc func textView(_ editor: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { (delegate as? Coordinator)?.takes(text) ?? true }
+        @objc(textView:shouldChangeTextInRange:replacementString:) func textView(_ editor: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { (delegate as? Coordinator)?.takes(text) ?? true }
     }
 }
 #else

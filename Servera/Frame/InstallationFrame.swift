@@ -11,8 +11,12 @@ struct InstallationFrame: View {
     @State private var terminals = TermSessions()
     @State private var toasts = Toasts()
     @State private var width: CGFloat = 0
+    /// The room as the system last gave it, which is not always the room someone looks at (`resize`).
+    @State private var given: CGFloat = 0
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
+    /// Keeps where the window is, for its next start.
+    private let keep: (WindowPlace) -> Void
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
@@ -20,12 +24,15 @@ struct InstallationFrame: View {
     private let asks: Bool
     #endif
 
-    init(_ installation: Installation, place: Place = Place()) {
+    /// `kept`: where the window was when the app ended; it goes on there, or at `place` without it.
+    init(_ installation: Installation, place: Place = Place(), kept: WindowPlace?, keep: @escaping (WindowPlace) -> Void) {
         self.installation = installation
+        self.keep = keep
+        let back = installation.comesBack ? WindowPlace.start(kept, on: installation.id) : nil
         #if os(macOS)
         asks = place.question != nil
         #endif
-        _route = State(initialValue: Route(place))
+        _route = State(initialValue: Route(back ?? place, cameBack: back != nil))
         _session = State(initialValue: Session(installation: installation))
         _model = State(initialValue: InstallationModel(installation))
         _live = State(initialValue: LiveChanges(installation: installation))
@@ -52,6 +59,10 @@ struct InstallationFrame: View {
         .task(id: phase == .background) { if phase != .background { await live.run() } }
         .task(id: phase == .background) { if phase != .background { await model.run(live) } }
         .onChange(of: app.errand, initial: true) { follow() }
+        .onChange(of: route.place) { keepPlace() }
+        .onChange(of: phase) { if phase == .background { keepPlace() } }
+        // A page that ends the app as it opens is not come back to again (WindowPlaces).
+        .task { if (try? await Task.sleep(for: .seconds(3))) != nil { keepPlace() } }
         .onChange(of: route.place.project) { if route.place.project == nil { terminals.closeAll() } }
         #if os(macOS)
         .onChange(of: live.revision) { LiveNotifier.shared.poke() }
@@ -88,12 +99,22 @@ struct InstallationFrame: View {
             pages
         }
             .background { Rectangle().fill(.bg).ignoresSafeArea() }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { given = $0; resize() }
+            .onChange(of: phase) { resize() }
             .modifier(FrameDialogs(wide: wide))
             .modifier(ToastLayer(corner: wide, page: true))
             #if os(macOS)
             .modifier(MacWindowParts())
             #endif
+    }
+
+    /// In the background the system lays the window out in other sizes to take its pictures: on an iPhone
+    /// Duo for the screen that is off. The frame does not follow there. Going from a phone's pages to a wide
+    /// window's takes the pages apart, and those of the stack are then read once more without what they
+    /// share, which ends the app. It takes the size it is given when it comes back.
+    private func resize() {
+        guard phase != .background || width == 0, width != given else { return }
+        width = given
     }
 
     @ViewBuilder
@@ -103,6 +124,19 @@ struct InstallationFrame: View {
         #else
         if wide { WideFrame() } else if width > 0 { PhoneFrame() }
         #endif
+    }
+
+    private func keepPlace() {
+        guard installation.comesBack else { return }
+        let place = route.place
+        #if os(macOS)
+        // A window opened for a question is that question, for as long as it is asked.
+        if asks, place.question != nil { return }
+        #endif
+        // Until its services are read it is not known what the thing open in it is.
+        let template = place.project.flatMap { model.open($0).item(place.service) }?.service.template
+        let engine = template.flatMap(DataDesk.engine(of:))
+        keep(WindowPlace(installation: installation.id, place: place.kept(names: engine != nil && engine != "redis")))
     }
 
     /// A notification or a link names a place: the window goes there.
@@ -122,7 +156,7 @@ struct InstallationFrame: View {
     private func askAlone(_ question: UUID) -> Bool {
         #if os(macOS)
         guard route.isBusy || MacWindows.shared.hasSheet(route) else { return false }
-        openWindow(id: "place", value: MacPlace(installation: installation.id, place: Place(page: .question(question))))
+        openWindow(id: "place", value: WindowPlace(installation: installation.id, place: Place(page: .question(question))))
         return true
         #else
         guard route.place.question == nil else { return false }

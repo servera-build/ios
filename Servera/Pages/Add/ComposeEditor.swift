@@ -97,8 +97,8 @@ private enum ComposeKeys {
 
 // MARK: - Colours
 
-/// How the text looks: keys, strings, numbers, literals, comments, and the ${VARIABLES} the import asks
-/// for. It reads YAML closely enough for a Compose file.
+/// How the text looks: its letters and lines, and the colours of YAML (`Syntax`).
+@MainActor
 private enum ComposeInk {
     static let inset = CGSize(width: 20, height: 16)
     #if os(macOS)
@@ -111,8 +111,6 @@ private enum ComposeInk {
 
     private static func native(_ ink: Ink) -> NativeColor { NativeColor(ink.color(on: .pane)) }
     static let fg = native(.fg), problem = native(.dangerSoft)
-    private static let key = native(.syntaxType), string = native(.syntaxString), number = native(.syntaxNumber), literal = native(.syntaxLiteral),
-                       quiet = native(.fgSubtle), variable = native(.warning)
 
     static func base() -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
@@ -128,73 +126,38 @@ private enum ComposeInk {
         return [.font: font, .foregroundColor: fg, .paragraphStyle: paragraph, .baselineOffset: rise]
     }
 
-    private static func italic() -> NativeFont {
-        let regular = NativeFont.monospacedSystemFont(ofSize: size, weight: .regular)
-        #if os(macOS)
-        return NSFontManager.shared.convert(regular, toHaveTrait: .italicFontMask)
-        #else
-        return regular.fontDescriptor.withSymbolicTraits([.traitItalic, .traitMonoSpace]).map { UIFont(descriptor: $0, size: size) } ?? regular
-        #endif
-    }
-
-    private static let keyed = #"^((?:"[^"]*"|'[^']*'|[^\s#'"\-\[\]{},][^:#]*?|-(?=\S)[^:#]*?))(\s*)(:)(?=\s|$)"#
-    private static let token = #"(\s#.*$)|("(?:[^"\\]|\\.)*"?)|('(?:[^']|'')*'?)|(\$\{[^}]*\}?)|([&*][\w.-]+)|(<<)|(?:^|(?<=[\s,\[{]))(-?\d+(?:\.\d+)?(?=[\s,\]}]|$))|(?:^|(?<=[\s,\[{]))(true|false|null|yes|no|on|off|~)(?=[\s,\]}]|$)|([\[\]{},])"#
-
     /// Colours the lines a range touches.
     static func paint(_ storage: NSTextStorage, _ range: NSRange) {
         let whole = storage.string as NSString
         let lines = whole.lineRange(for: NSIntersectionRange(range, NSRange(location: 0, length: whole.length)))
-        let base = base(), italic = italic()
+        let base = base(), paint = CodePaint(base: base, ground: .pane)
         storage.beginEditing()
         storage.setAttributes(base, range: lines)
         var at = lines.location
+        // Line by line, so that a file of any length has its colours.
         while at < NSMaxRange(lines) {
-            let line = whole.lineRange(for: NSRange(location: at, length: 0))
-            paint(storage, whole.substring(with: line).trimmingCharacters(in: .newlines), at: line, base: base, italic: italic)
+            let line = whole.lineRange(for: NSRange(location: at, length: 0)), text = whole.substring(with: line)
+            #if os(iOS)
+            storage.addAttribute(.paragraphStyle, value: hanging(text, base), range: line)
+            #endif
+            for stretch in Syntax.looks(text, .yaml) {
+                storage.addAttributes(paint.colours(stretch.look), range: NSRange(location: at + stretch.range.location, length: stretch.range.length))
+            }
             at = NSMaxRange(line)
         }
         storage.endEditing()
     }
 
-    private static func paint(_ storage: NSTextStorage, _ line: String, at whole: NSRange, base: [NSAttributedString.Key: Any], italic: NativeFont) {
-        let text = line as NSString
-        func ink(_ range: NSRange, _ color: NativeColor, _ font: NativeFont? = nil) {
-            guard range.location != NSNotFound, range.length > 0 else { return }
-            var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: color]
-            if let font { attributes[.font] = font }
-            storage.addAttributes(attributes, range: NSRange(location: whole.location + range.location, length: range.length))
-        }
-        var at = 0
-        while at < text.length, text.character(at: at) == 32 { at += 1 }
-        #if os(iOS)
-        if let paragraph = (base[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle, let font = base[.font] as? UIFont {
-            paragraph.headIndent = CGFloat(min(at, 12) + 2) * ("0" as NSString).size(withAttributes: [.font: font]).width
-            paragraph.lineBreakMode = .byWordWrapping
-            storage.addAttribute(.paragraphStyle, value: paragraph, range: whole)
-        }
-        #endif
-        if at < text.length, text.character(at: at) == 35 { return ink(NSRange(location: at, length: text.length - at), quiet, italic) }
-        // The dashes of a list, one in another too.
-        while at < text.length, text.character(at: at) == 45, at + 1 >= text.length || text.character(at: at + 1) == 32 {
-            ink(NSRange(location: at, length: 1), quiet)
-            at += 1
-            while at < text.length, text.character(at: at) == 32 { at += 1 }
-        }
-        var rest = NSRange(location: at, length: text.length - at)
-        if let m = Pattern.regex(keyed).firstMatch(in: line, range: rest) {
-            ink(m.range(at: 1), key)
-            ink(m.range(at: 3), quiet)
-            rest = NSRange(location: NSMaxRange(m.range), length: text.length - NSMaxRange(m.range))
-        }
-        let inks: [NativeColor?] = [nil, quiet, string, string, variable, literal, literal, number, literal, quiet]
-        for m in Pattern.regex(token, caseless: true).matches(in: line, options: [.withTransparentBounds], range: rest) {
-            guard let group = (1..<inks.count).first(where: { m.range(at: $0).location != NSNotFound }), let color = inks[group] else { continue }
-            ink(m.range(at: group), color, group == 1 ? italic : nil)
-            if group == 2 || group == 3 {
-                for v in Pattern.regex(#"\$\{[^}]*\}?"#).matches(in: line, range: m.range(at: group)) { ink(v.range, variable) }
-            }
-        }
+    #if os(iOS)
+    /// What wraps goes on a step in from where its line began.
+    private static func hanging(_ line: String, _ base: [NSAttributedString.Key: Any]) -> NSParagraphStyle {
+        let paragraph = (base[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+        let letter = ("0" as NSString).size(withAttributes: [.font: base[.font] as Any]).width
+        paragraph.headIndent = CGFloat(min(line.prefix { $0 == " " }.count, 12) + 2) * letter
+        paragraph.lineBreakMode = .byWordWrapping
+        return paragraph
     }
+    #endif
 }
 
 // MARK: - The Mac's text view
@@ -217,6 +180,9 @@ private struct ComposeTextView: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
         let view = ComposeTextField()
+        // The first text system from the start, whose lines are as high as the mark behind one: the other
+        // makes them a point lower, and gives way to it the first time it is asked where a line is.
+        _ = view.layoutManager
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = true
@@ -230,6 +196,7 @@ private struct ComposeTextView: NSViewRepresentable {
         view.isRichText = false
         view.allowsUndo = true
         view.isAutomaticQuoteSubstitutionEnabled = false
+        view.writingToolsBehavior = .none
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticTextReplacementEnabled = false
         view.isAutomaticSpellingCorrectionEnabled = false
@@ -265,11 +232,12 @@ private final class ComposeTyping: NSObject, NSTextViewDelegate {
     private var edited: NSRange?
     private var putting = false
     private var typed = false
+    private var echo = Echo()
 
     @MainActor func take(_ from: ComposeTextView) { change = from.change; leave = from.leave }
 
     @MainActor func update(_ view: ComposeTextField, text: String, problemLine: Int?) {
-        if view.string != text {
+        if echo.isNews(text, to: view.string) {
             putting = true
             view.put(text)
             putting = false
@@ -296,6 +264,7 @@ private final class ComposeTyping: NSObject, NSTextViewDelegate {
             view.typingAttributes = ComposeInk.base()
             guard !putting else { return }
             typed = !view.pasting
+            echo.say(view.string)
             change(view.string, view.pasting)
         }
     }
@@ -419,11 +388,12 @@ private final class ComposeTyping: NSObject, UITextViewDelegate, NSLayoutManager
     private var change: (String, Bool) -> Void = { _, _ in }
     private var edited: NSRange?
     private var typed = false
+    private var echo = Echo()
 
     @MainActor func take(_ from: ComposeTextView) { change = from.change }
 
     @MainActor func update(_ view: ComposeTextField, text: String, problemLine: Int?) {
-        if view.text != text { view.put(text); typed = false }
+        if echo.isNews(text, to: view.text) { view.put(text); typed = false }
         guard view.problemLine != problemLine else { return }
         view.problemLine = problemLine
         view.setNeedsLayout()
@@ -457,6 +427,7 @@ private final class ComposeTyping: NSObject, UITextViewDelegate, NSLayoutManager
         view.typingAttributes = ComposeInk.base()
         view.setNeedsLayout()
         typed = !view.pasting
+        echo.say(view.text)
         change(view.text, view.pasting)
     }
 }

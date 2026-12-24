@@ -7,7 +7,7 @@ struct ComposeValuesPane: View {
     @Binding var typed: [String: String]
     /// The import was pressed: what is still empty says so.
     let asked: Bool
-    var focus: FocusState<String?>.Binding
+    @Binding var focus: String?
     /// More than this scrolls.
     let tallest: CGFloat
     @State private var all = false
@@ -48,7 +48,7 @@ struct ComposeValuesPane: View {
                 .help((v.usedBy ?? []).isEmpty ? "" : "Used by \((v.usedBy ?? []).joined(separator: ", "))")
                 .accessibilityHidden(true)
             ValueField(name: v.name, text: text, prompt: made ? "Generated" : v.required ? "Required" : (v.default ?? "").isEmpty ? "Empty" : v.default!,
-                       wrong: asked && v.required && !made && value.isBlank, offers: v.secret == true && v.required && !made && value.isEmpty, focus: focus)
+                       wrong: asked && v.required && !made && value.isBlank, offers: v.secret == true && v.required && !made && value.isEmpty, focus: $focus)
         }
         .padding(.leading, 20)
         .padding(.trailing, 12)
@@ -63,20 +63,16 @@ struct ComposeValuesPane: View {
         let wrong: Bool
         /// A secret that may be somebody else's: one made here is offered, not assumed.
         let offers: Bool
-        var focus: FocusState<String?>.Binding
+        @Binding var focus: String?
 
         var body: some View {
             HStack(spacing: 0) {
-                TextField(name, text: $text, prompt: Text(prompt).font(.step(.body)).foregroundStyle(.fgSubtle))
-                    .textFieldStyle(.plain)
-                    .type(text.isEmpty ? .body : .caption, mono: !text.isEmpty)
-                    .foregroundStyle(.fg)
-                    .focused(focus, equals: name)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .padding(.leading, 14)
+                CodeInput(label: name, text: $text, lang: .value, prompt: prompt, keeps: .none, focused: Binding { focus == name } set: { on in
+                    // The next field may have taken it already.
+                    if on { focus = name } else if focus == name { focus = nil }
+                })
+                .padding(.leading, 14)
+                .padding(.vertical, 9)
                 if offers {
                     Button("Generate") { text = ComposeValues.randomSecret() }
                         .buttonStyle(.plain).type(.caption, .medium).foregroundStyle(.fg)
@@ -86,11 +82,11 @@ struct ComposeValuesPane: View {
                 }
             }
             .padding(.trailing, offers ? 0 : 14)
-            .frame(height: 40)
+            .frame(minHeight: 40)
             .frame(maxWidth: 224)
             .contentShape(.rect)
-            .onTapGesture { focus.wrappedValue = name }
-            .modifier(FieldGround(focused: focus.wrappedValue == name, wrong: wrong))
+            .onTapGesture { focus = name }
+            .modifier(FieldGround(focused: focus == name, wrong: wrong))
         }
     }
 }

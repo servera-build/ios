@@ -41,7 +41,7 @@ extension AddField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.of = self
-        if field.stringValue != text {
+        if context.coordinator.echo.isNews(text, to: field.stringValue) {
             field.stringValue = text
             field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
         }
@@ -58,12 +58,15 @@ extension AddField: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var of: AddField
+        var echo = Echo()
         var focused: Int?
 
         init(_ of: AddField) { self.of = of }
 
         func controlTextDidChange(_ note: Notification) {
-            if let field = note.object as? NSTextField { of.write(field.stringValue) }
+            guard let field = note.object as? NSTextField else { return }
+            echo.say(field.stringValue)
+            of.write(field.stringValue)
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -83,7 +86,7 @@ extension AddField: NSViewRepresentable {
     }
 
     @MainActor private static func takes(_ text: String?, in editor: NSTextView, _ range: NSRange, _ field: NSTextField) -> Bool {
-        guard let text, text.trimmed.contains(where: \.isNewline), let of = (field.delegate as? Coordinator)?.of else { return true }
+        guard let text, text.contains(where: \.isNewline), let of = (field.delegate as? Coordinator)?.of else { return true }
         let whole = editor.string as NSString
         of.paste(text, whole.substring(to: range.location), whole.substring(from: range.upperBound))
         return false
@@ -92,7 +95,8 @@ extension AddField: NSViewRepresentable {
     /// The caret in the text's colour, as the rest of the design is.
     private static func tint(_ field: NSTextField) { (field.currentEditor() as? NSTextView)?.insertionPointColor = NSColor(Ink.fg.color()) }
 
-    /// The field's editor asks it before anything changes, a paste with its lines still in it.
+    /// The field's editor asks it before anything changes, a paste with its lines still in it. By the
+    /// name AppKit calls: the one Swift would give it is never asked.
     private final class Line: NSTextField {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -102,7 +106,7 @@ extension AddField: NSViewRepresentable {
             defer { AddField.tint(self) }
             return super.becomeFirstResponder()
         }
-        @objc func textView(_ editor: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { AddField.takes(text, in: editor, range, self) }
+        @objc(textView:shouldChangeTextInRange:replacementString:) func textView(_ editor: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { AddField.takes(text, in: editor, range, self) }
     }
 
     private final class SecretLine: NSSecureTextField {
@@ -148,7 +152,7 @@ extension AddField: UIViewRepresentable {
     func updateUIView(_ field: Line, context: Context) {
         context.coordinator.of = self
         field.of = self
-        if field.text != text { field.text = text }
+        if context.coordinator.echo.isNews(text, to: field.text ?? "") { field.text = text }
         if field.isSecureTextEntry != secret { field.isSecureTextEntry = secret }
         field.accessibilityLabel = label
         guard field.asked != focuses else { return }
@@ -159,9 +163,13 @@ extension AddField: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UITextFieldDelegate {
         var of: AddField
+        var echo = Echo()
         init(_ of: AddField) { self.of = of }
 
-        @objc func changed(_ field: UITextField) { of.write(field.text ?? "") }
+        @objc func changed(_ field: UITextField) {
+            echo.say(field.text ?? "")
+            of.write(field.text ?? "")
+        }
 
         func textFieldShouldReturn(_ field: UITextField) -> Bool {
             _ = of.key(.enter)

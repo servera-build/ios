@@ -254,7 +254,8 @@ private struct SyncPartView: View {
                 Spacer(minLength: 0)
                 value(row).fixedSize()
             }
-            VStack(alignment: .leading, spacing: 2) { title(row); value(row).lineLimit(4).fixedSize(horizontal: false, vertical: true) }
+            VStack(alignment: .leading, spacing: 3) { title(row); value(row).lineLimit(1) }
+            VStack(alignment: .leading, spacing: 3) { title(row); value(row, stacks: true).lineLimit(nil) }
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: Size.target, alignment: .leading)
@@ -265,14 +266,11 @@ private struct SyncPartView: View {
         Text(row.name).type(row.key == nil ? .body : .caption, mono: row.key != nil).foregroundStyle(row.sealed ? .fgMuted : .fg)
     }
 
-    /// "1 → 3": what this environment has, then what it would get.
     @ViewBuilder
-    private func value(_ row: SyncRow) -> some View {
+    private func value(_ row: SyncRow, stacks: Bool = false) -> some View {
         if let word = row.word { Text(word).type(row.sealed ? .caption : .body).foregroundStyle(.fgMuted) } else {
-            let mono = row.code
-            let unset = ChangeWords.unset(row.path ?? "")
-            Text("\(Text("\(row.now ?? unset) → ").foregroundStyle(.fgMuted))\(Text(row.next ?? unset).foregroundStyle(row.next == nil ? .fgMuted : .fg))")
-                .type(mono ? .caption : .body, mono: mono)
+            ChangeValues(now: row.now, next: row.next, unset: ChangeWords.unset(row.path ?? ""), code: row.code, lang: row.path.flatMap(ChangeWords.lang),
+                         stacks: stacks, taken: choose == nil || chosen.contains(row.id))
         }
     }
 }
@@ -326,9 +324,10 @@ private struct SyncPart: Identifiable {
         let services = c.services.map { s in
             let id = s.serviceId.uuidString
             return SyncPart(service: s.serviceId, name: s.name, rows: s.settings.map { d in
+                let (now, next) = ChangeWords.values(d.path, d.to, d.from)
                 // A function's code is known here by its fingerprint only.
-                d.path == "source.bundle" ? SyncRow(id: "\(id)/path/\(d.path)", name: ChangeWords.label(d.path), path: d.path, word: "Edited", suggested: d.suggested)
-                    : SyncRow(id: "\(id)/path/\(d.path)", name: ChangeWords.label(d.path), path: d.path, now: ChangeWords.value(d.path, d.to), next: ChangeWords.value(d.path, d.from),
+                return d.path == "source.bundle" ? SyncRow(id: "\(id)/path/\(d.path)", name: ChangeWords.label(d.path), path: d.path, word: "Edited", suggested: d.suggested)
+                    : SyncRow(id: "\(id)/path/\(d.path)", name: ChangeWords.label(d.path), path: d.path, now: now, next: next,
                               code: ChangeWords.code.contains(d.path), suggested: d.suggested)
             } + variables(id, s.variables))
         }

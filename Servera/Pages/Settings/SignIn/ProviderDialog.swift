@@ -168,7 +168,7 @@ private struct ProviderSheet: View {
                 if form.pasted {
                     FormField(provider == nil ? "XML" : "Metadata XML", hint: provider?.hasSamlMetadata == true ? "Empty keeps what it has" : nil,
                               wants: form.metadata.trimmed.isEmpty && provider?.hasSamlMetadata != true ? "Paste the XML" : nil) {
-                        TextArea("Metadata XML", text: $form.metadata, prompt: "<EntityDescriptor …>", mono: true, lines: 4...8)
+                        TextArea("Metadata XML", text: $form.metadata, prompt: "<EntityDescriptor …>", mono: true, lines: 4...8, lang: .xml)
                     }
                 } else {
                     plain(provider == nil ? "URL" : "Metadata URL", $form.metadataUrl, prompt: "https://idp.example.com/metadata", hint: provider == nil ? nil : "Read again on every save, for a renewed certificate", wants: "Enter the URL")

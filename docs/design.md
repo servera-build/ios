@@ -35,7 +35,16 @@ step back when you are done.
 - **On a phone** it is the system's zoom from the card, with the system's way back: a swipe from the
   edge, or the arrow.
 - What is open is a `Place`, and a `Place` has an address, the dashboard's own. A link to the
-  dashboard opens the same page here, and a window comes back where it was.
+  dashboard opens the same page here.
+- **A window comes back where it was**, whatever ended the app (`Frame/ComingBack.swift`). A question, a
+  shell, a search and the name of an open key are over with it. A page that ends the app as it opens is
+  not come back to twice, a link or a notification goes first, and a window closed in the app switcher
+  starts anew. What was deleted meanwhile gives way to the nearest place that still is.
+- What a page learns once at a start tells of its change a second time when the new value is there
+  (`didSet { … withMutation }` in `Route`, `Session` and the models): on iOS 27 a view can be drawn just before
+  that, with the old value, and hears of nothing after it.
+- In the background the frame keeps the width it had: there the system lays the window out for its
+  pictures, on an iPhone Duo also for the screen that is off.
 
 With less motion asked for, pages change over without growing.
 
@@ -119,6 +128,19 @@ on the window's ground it is one grey, on a pane the next, in a dialog another. 
 are the dashboard's: `scripts/sync-design-tokens.py ../servera` reads its stylesheet and writes
 `Shared/DesignTokens.generated.swift`. Never write a colour, a corner or a shadow by hand.
 
+Code has the dashboard's colours wherever it is read or written. `Syntax` (`Servera/Design/Syntax.swift`)
+is its `web/src/lib/syntax.ts`, rule by rule, with the same tests: change both together. `CodeText` shows
+it, `CodeInput` and `CodeLine` are fields for it, and `TextArea`, `SettingField`, `TextSetting`,
+`FormInput` and `Row.code` take its language. Only attributes change, never the text. A value behind dots
+is not read at all. A line ends without a hyphen, which would read as part of the value: join two coloured
+texts with `inked` and `+`, not inside the words of another text. A value of several lines among others reads
+on in one (`inOneLine`), and is coloured before that: a comment ends with its line. A command gets the
+keyboard without emoji, an address too (`ascii`). On the Mac each field of code has its own undo: text views
+share their window's, and ⌘Z would change a field that was left and saved.
+
+A text view or field of the system's own that is given its text by the page asks `Echo` before it puts it in:
+while someone types fast, an update can come with the text of a letter ago.
+
 Glass is for what floats over moving things: menus, the pill of places. Everything else is opaque.
 
 ## Text
@@ -173,6 +195,9 @@ card comes closer to it.
 | Move a card | Hold it, then drag | Drag it |
 | Go from card to card | | Arrows by where they stand, Tab as they are read |
 
+Two fingers on the map are the map's. The system closes a page that grew out of its card when they are
+drawn together; over the map it waits for the map's own pinch, which takes them (`MapTouches`).
+
 The eye (`MapEye`) and the cards (`MapCards`) are moved frame by frame, so a hand can take over at any
 moment. Cards are laid out at the size they are seen and stretched only while the zoom changes: their
 text is sharp at every zoom. From afar a card says less: first its last line goes, and
@@ -213,6 +238,9 @@ What was saved and not deployed is one pill at the foot, on the map and in a ser
 service: what runs now and what will, who made it, and a way to put it back. A service can be left out
 of the deploy, and the deploy given a note. Where the same changes have just failed there is no Deploy
 until one of them is edited: Review has it still.
+
+While something is typed on the screen's keyboard, the pill waits behind it: over it, it would lie on the
+field. A note stands above the pill, by the height the pill says it has.
 
 There is one pill at a time. A page with changes of its own at the foot (rows of a table) says so with
 `OwnFoot`, and the deploy waits until they are saved. Services that Sync copied and that never ran are a

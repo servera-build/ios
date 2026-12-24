@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         Demo.register()
+        WindowPlaces.shared.start()
         UNUserNotificationCenter.current().delegate = self
         model.push.refresh(installations: model.installations.filter { !$0.isDemo })
         #if DEBUG
@@ -82,12 +83,15 @@ private struct UncheckedSendable<T>: @unchecked Sendable {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var offered: PairingLink?
+    @State private var window = WindowPlaces.shared.newest
 
     var body: some View {
         ZStack {
             if let installation = model.current {
                 // Everything below keeps the address it was made with.
-                InstallationFrame(installation).id(installation.server).id(installation.id)
+                InstallationFrame(installation, kept: WindowPlaces.shared.place(of: window)) { WindowPlaces.shared.keep($0, of: window) }
+                    .id(installation.server)
+                    .id(installation.id)
             } else {
                 WelcomeView(onLink: { offered = $0 }, onDemo: { model.startDemo() }).transition(.opacity)
             }

@@ -33,6 +33,10 @@ extension AddModel {
         case .function(let runtime): try await run(AddNames.random(), [from(runtime, .cron, schedule)], opens: .code)
         case .repo(let code): try await run(AddNames.code(code.repo, in: code.rootDir), [from(code, schedule)])
         case .image(let image, let command): try await run(AddNames.image(image), [from(image, schedule, command)])
+        // It opens where its headers and its body are written.
+        case .request(let url, let method):
+            let source = AddNewService.Source(type: "http", request: .init(url: url, method: method), autoDeploy: false)
+            try await run(AddNames.random(), [AddNewService(name: AddNames.host(url), source: source, cronSchedule: schedule)], opens: .settings)
         }
     }
 
@@ -166,6 +170,8 @@ extension AddModel {
     private func post(_ service: AddNewService, _ at: At) async throws -> Made {
         do { return try await client.call("POST", "/projects/\(at.project)/services", body: service) } catch let error as APIError
             where error.status == 400 && error.localizedDescription.contains("unknown field") && service.cronSchedule != nil {
+            // One from before ADR 0118 has no other way to send a request.
+            if service.source?.request != nil { throw APIError(status: 400, message: APIError.apart) }
             var bare = service
             bare.startCommand = nil
             bare.cronSchedule = nil

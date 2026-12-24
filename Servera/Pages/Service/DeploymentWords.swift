@@ -60,7 +60,7 @@ extension Deployment {
     private static func words(_ changes: DeploymentChanges) -> String {
         let all = changes.settings.map { setting in
             let name = ChangeWords.label(setting.path)
-            guard let value = ChangeWords.value(setting.path, setting.to) else {
+            guard let value = ChangeWords.value(setting.path, setting.to)?.inOneLine else {
                 // "Replicas 1", where what it falls back to is a figure.
                 let unset = ChangeWords.unset(setting.path)
                 return unset.first?.isNumber == true ? "\(name) \(unset)" : "\(name) removed"
@@ -198,8 +198,10 @@ extension Deployment {
         isStopped(item) ? Words.service("stopped") : Words.deployment(phase)
     }
 
-    /// An image is not built; what was sent from a computer is, whatever the service has as its source.
-    var phase: String { status == .building && pulled != nil && (source?.upload ?? "").isEmpty ? "deploying" : status.rawValue }
+    /// An image is not built, nor what sends a request; what was sent from a computer is, whatever the service has as its source.
+    private var isFetched: Bool { ["image", "http"].contains(sourceType) && (source?.upload ?? "").isEmpty }
+
+    var phase: String { status == .building && (pulled != nil && (source?.upload ?? "").isEmpty || isFetched && commit == nil) ? "deploying" : status.rawValue }
 
     /// What its clock counts from: the build's start, or the wait before it.
     var runningSince: Date { buildStartedAt ?? createdAt }
@@ -351,6 +353,12 @@ extension Deployment {
             else if sourceType == "image" { problem.detail = "Nothing in this image keeps running." }
             return problem
         }
+        // The image a request is sent with is Servera's own choice, not the service's.
+        if sourceType == "http", problem.fix == Self.from {
+            var problem = problem
+            problem.fix = nil
+            return problem
+        }
         guard case .place(_, _, "build", _) = problem.fix, sourceType != "repo" else { return problem }
         var problem = problem
         problem.fix = sourceType == "code" ? .place("Edit Code", .code) : nil
@@ -416,6 +424,8 @@ extension Deployment {
             DeployProblem(title: "The pre-deploy command failed", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: fix(of: m[2]) ?? prepare)
         }),
         (#"^resolve variables: ([\s\S]*)$"#, { DeployProblem(title: "A variable cannot be resolved", detail: sentence($0[1]), fix: variables) }),
+        // What the server says of a cron job's request (internal/server/cronrequest.go).
+        (#"^(the (?:request|header \S+) [\s\S]*)$"#, { DeployProblem(title: "The request cannot be sent", detail: sentence($0[1]), fix: variables) }),
         (#"^the service has no source"#, { _ in DeployProblem(title: "There is nothing to deploy yet", detail: "Connect a repository or an image.", fix: from) }),
         (#"^the function has no files yet"#, { _ in DeployProblem(title: "The function has no code yet", fix: .place("Write It", .code)) }),
         (#"^preparing the function failed \(exit code (\d+)\)(?:; it last printed: ([\s\S]+))?"#, { m in
@@ -508,7 +518,7 @@ extension Deployment {
         struct Part { let id: DeployStep.Kind, label: String, from: Date?, to: Date?, seq: Int? }
         var all: [Part] = []
         if trigger == "move", status == .moving { all.append(Part(id: .move, label: "Move", from: createdAt, to: nil, seq: lines.first?.seq)) }
-        all.append(Part(id: .build, label: sourceType == "image" ? "Pull" : "Build", from: buildStartedAt, to: built, seq: buildStartedAt == nil ? nil : lines.first?.seq))
+        all.append(Part(id: .build, label: isFetched ? "Pull" : "Build", from: buildStartedAt, to: built, seq: buildStartedAt == nil ? nil : lines.first?.seq))
         if set("deploy.preDeployCommand") != nil, over == nil || prepare != nil {
             all.append(Part(id: .prepare, label: "Pre-Deploy", from: prepare?.ts, to: start?.ts ?? startedAt, seq: prepare?.seq))
         }
@@ -555,6 +565,8 @@ struct DeploySetting: Identifiable, Equatable {
     let name: String
     let value: String
     var now: String?
+    /// The language it is written in, where it is code.
+    var lang: Syntax.Lang?
     var id: String { name }
 }
 
@@ -563,10 +575,12 @@ extension Deployment {
     func settings(_ now: JSONValue?) -> [DeploySetting] {
         let then = Self.named(config ?? .null), today = Self.named(now ?? config ?? .null)
         return zip(then, today).compactMap { then, today in
-            let name = ChangeWords.label(then.path)
-            if then.value == today.value { return then.value.isEmpty ? nil : DeploySetting(name: name, value: then.value) }
+            let name = ChangeWords.label(then.path), lang = then.value.isEmpty ? nil : ChangeWords.lang(then.path)
+            if then.value == today.value { return then.value.isEmpty ? nil : DeploySetting(name: name, value: ChangeWords.brief(then.path, then.value), lang: lang) }
             let unset = ChangeWords.unset(then.path)
-            return DeploySetting(name: name, value: then.value.isEmpty ? unset : then.value, now: today.value.isEmpty ? unset.prefix(1).lowercased() + unset.dropFirst() : today.value)
+            // Whether they differ is asked of the whole text, and then what is shown of a long one is where they do.
+            let (was, now) = (ChangeWords.brief(then.path, then.value, beside: today.value), ChangeWords.brief(then.path, today.value, beside: then.value))
+            return DeploySetting(name: name, value: was.isEmpty ? unset : was, now: now.isEmpty ? unset.prefix(1).lowercased() + unset.dropFirst() : now, lang: lang)
         }
     }
 
@@ -576,6 +590,12 @@ extension Deployment {
         let type = text("source.type")
         return [
             ("source.image", type == "image" ? text("source.image") : ""),
+            ("source.request.url", text("source.request.url")),
+            ("source.request.method", text("source.request.method")),
+            ("source.request.headers", (c["source.request.headers"].array ?? []).compactMap(\.string).joined(separator: ", ")),
+            ("source.request.body", text("source.request.body")),
+            ("source.request.retries", count("source.request.retries")),
+            ("source.request.timeoutSeconds", count("source.request.timeoutSeconds", " s")),
             ("source.branch", type == "repo" ? text("source.branch") : ""),
             ("source.rootDir", text("source.rootDir")),
             ("source.watchPaths", (c["source.watchPaths"].array ?? []).compactMap(\.string).joined(separator: ", ")),

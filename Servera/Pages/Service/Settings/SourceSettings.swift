@@ -9,6 +9,7 @@ struct SourceSettings: View {
         case "code": FunctionSource()
         case "repo": RepositorySource()
         case "image": ImageSource()
+        case "http": RequestSource()
         default: NoSource()
         }
     }

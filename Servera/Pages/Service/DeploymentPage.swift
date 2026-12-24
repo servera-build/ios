@@ -45,6 +45,7 @@ struct DeploymentPage: View {
                             Button("All Deployments") { route.settle { $0.deployment = nil } }.buttonStyle(.pill())
                         }
                         .frame(maxHeight: .infinity)
+                        .notHere { $0.deployment = nil }
                     } else if let failure = stream.failure {
                         PageError(failure, title: "This deployment could not be read") { await stream.open(deployment, on: project.client) }.frame(maxHeight: .infinity)
                     }
@@ -632,7 +633,7 @@ private struct DeploymentSettings: View {
         DialogFrame("Settings Used") {
             Pane {
                 if rows.isEmpty { EmptyRow("Everything is automatic") }
-                ForEach(rows) { Row($0.name, note: $0.now.map { "Now \($0)" }, value: $0.value) }
+                ForEach(rows) { Row($0.name, note: $0.now.map { "Now \($0.inOneLine)" }, value: $0.value).code($0.lang) }
             }
         } footer: {
             WorkButton("Copy as JSON", done: "Copied") { Clipboard.copy(config.prettyPrinted) }

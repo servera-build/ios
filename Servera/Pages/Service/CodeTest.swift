@@ -169,11 +169,7 @@ struct CodeTest: View {
             .frame(height: wide ? 40 : 48)
             .modifier(FieldGround(focused: typing))
             if desk.request.method != "GET" {
-                TextArea("Body", text: $desk.request.body, prompt: "{\"hello\": \"world\"}", mono: true, lines: 3...12)
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .autocorrectionDisabled()
+                TextArea("Body", text: $desk.request.body, prompt: "{\"hello\": \"world\"}", mono: true, lines: 3...12, lang: .value)
             }
         }
         #if os(macOS)
@@ -274,7 +270,7 @@ struct CodeTest: View {
                     .transition(.opacity)
                 }
                 if !a.body.isEmpty {
-                    Text(FnPretty.body(a.body)).type(.caption, mono: true).lineSpacing(4).foregroundStyle(.fg).textSelection(.enabled)
+                    CodeText(FnPretty.body(a.body), .output).type(.caption, mono: true).lineSpacing(4).foregroundStyle(.fg).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 10)
                 }

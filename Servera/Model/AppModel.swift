@@ -88,8 +88,8 @@ extension Installation {
 @MainActor
 @Observable
 final class AppModel {
-    private(set) var installations: [Installation] = []
-    var currentID: UUID?
+    private(set) var installations: [Installation] = [] { didSet { if installations != oldValue { withMutation(keyPath: \.installations) {} } } }
+    var currentID: UUID? { didSet { if currentID != oldValue { withMutation(keyPath: \.currentID) {} } } }
     /// Notifications on this phone, per installation.
     let push = PushRegistry()
 
@@ -128,7 +128,7 @@ final class AppModel {
         /// With the list of what needs someone open over it.
         var showsState = false
     }
-    var errand: Errand?
+    var errand: Errand? { didSet { if errand != oldValue { withMutation(keyPath: \.errand) {} } } }
 
     /// Opens a place: switches to its installation, when this device is paired with it.
     func open(_ place: Place, on installation: UUID, showsState: Bool = false) {
@@ -226,6 +226,9 @@ final class AppModel {
         DataDesk.drop(id)
         // Its notifications stop: the installation dropped the grant when it revoked the phone.
         Task { await push.dropGrant(id) }
+        #if os(iOS)
+        WindowPlaces.shared.forget(id)
+        #endif
         installations.removeAll { $0.id == id }
         if currentID == id { currentID = installations.first?.id }
         save()

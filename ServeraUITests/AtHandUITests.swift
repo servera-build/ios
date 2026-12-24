@@ -43,7 +43,8 @@ final class AtHandUITests: XCTestCase {
         shot(app, "search-dark-done")
         app.buttons["bar-search"].tap()
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText("sign out\n")
+        // The demo is left; there is nobody to sign out.
+        field.typeText(env["AT"] == nil ? "leave demo\n" : "sign out\n")
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5), "what opens a dialog must open it once Search is gone")
         shot(app, "search-sign-out")
         app.buttons["Cancel"].tap()
@@ -117,8 +118,10 @@ final class AtHandUITests: XCTestCase {
         let later = app.buttons["Not Now"]
         if later.exists, env["AT"] == nil {
             later.tap()
-            XCTAssertTrue(later.waitForNonExistence(timeout: 5))
-            shot(app, "state-put-aside")
+            // Nothing in the demo changes, and it says so.
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'This is a demo'")).firstMatch.waitForExistence(timeout: 5))
+            XCTAssertTrue(later.exists, "the demo put it aside all the same")
+            shot(app, "state-in-demo")
         }
     }
 

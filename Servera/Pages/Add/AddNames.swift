@@ -21,13 +21,33 @@ enum AddNames {
         return name.map(String.init) ?? image
     }
 
+    /// The host a request goes to, without the dot that can end it.
+    static func host(_ url: String) -> String {
+        let host = (URLComponents(string: url)?.encodedHost ?? url).lowercased()
+        return host.hasSuffix(".") ? String(host.dropLast()) : host
+    }
+
+    /// The most letters the server takes. A host's name can be longer.
+    private static let longest = 64
+    private static let ends = AddPattern(#"[\s._-]+$"#)
+
+    /// Its first letters, without the dot or the hyphen a cut can leave at the end.
+    private static func cut(_ name: String, to room: Int) -> String {
+        let letters = name.unicodeScalars
+        return letters.count <= room ? name : ends.replacing(in: String(String.UnicodeScalarView(letters.prefix(room))), with: "")
+    }
+
     /// The name, or the first one after it that is free: "api", "api-2"; "MySQL", "MySQL 2".
     static func free(_ name: String, among taken: some Sequence<String>) -> String {
         let used = Set(taken.map { $0.lowercased() })
         let join = plain.fits(name) ? "-" : " "
-        var free = name
+        var free = cut(name, to: longest)
         var n = 2
-        while used.contains(free.lowercased()) { free = "\(name)\(join)\(n)"; n += 1 }
+        while used.contains(free.lowercased()) {
+            let end = "\(join)\(n)"
+            free = cut(name, to: longest - end.count) + end
+            n += 1
+        }
         return free
     }
 }

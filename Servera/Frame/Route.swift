@@ -5,7 +5,10 @@ import SwiftUI
 @MainActor
 @Observable
 final class Route {
-    private(set) var place = Place()
+    /// SwiftUI may draw just before a new value is stored, when it still has something else to draw. What is drawn
+    /// then reads the old place and hears of no change after it: at a start the page was open and the bar stood
+    /// at every project. So the change is told once more when it is there; nobody else is listening by then.
+    private(set) var place = Place() { didSet { if place != oldValue { withMutation(keyPath: \.place) {} } } }
     private var before: [Place] = []
     private var after: [Place] = []
     /// Where the window last was at each distance.
@@ -48,13 +51,17 @@ final class Route {
         var start: String?
     }
 
-    init(_ place: Place = Place()) { self.place = place }
+    /// The window came back to this place at a start, and nobody has gone anywhere in it since.
+    private(set) var cameBack: Bool
+
+    init(_ place: Place = Place(), cameBack: Bool = false) { (self.place, self.cameBack) = (place, cameBack) }
 
     /// The place as a page at a distance has it: where the window is or, for a page on its way out,
     /// where it was, so that nothing in it changes under the eye while it leaves.
     func seen(at distance: Int) -> Place { place.distance >= distance ? place : last[distance] ?? place }
 
     private func arrive(at next: Place) {
+        cameBack = false
         for distance in 0..<3 where place.distance >= distance { last[distance] = place }
         if next.page != place.page { work = nil }
         if next.page != place.page || next.project != place.project || next.home != place.home { begun = [:] }
@@ -177,6 +184,7 @@ final class Route {
     /// Goes where a link, a row or a notification leads. A question is asked over the place one is at,
     /// and answering it leads back there.
     func follow(_ next: Place) {
+        cameBack = false
         guard let page = next.page, next.question != nil else { return go(to: next) }
         (searching, showingState, showingAccount) = (false, false, false)
         show(page)

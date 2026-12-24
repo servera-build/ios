@@ -354,7 +354,7 @@ enum MacDriver {
                                           "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27, "8": 28,
                                           "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45,
                                           "m": 46, ".": 47, " ": 49, "/": 44, ",": 43, "+": 24]
-        let (characters, code) = special[name] ?? (name, name.first.flatMap { codes[Character($0.lowercased())] } ?? 0)
+        let (characters, code) = name == "tab" && flags.contains(.shift) ? ("\u{19}", 48) : special[name] ?? (name, name.first.flatMap { codes[Character($0.lowercased())] } ?? 0)
         // A shortcut comes as the keyboard would send it: menus tell ⌘N and ⇧⌘N apart by the layout.
         if flags.contains(.command), let press = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) {
             press.flags = CGEventFlags(rawValue: UInt64(flags.rawValue))

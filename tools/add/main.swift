@@ -150,6 +150,28 @@ for (image, name) in [("nginx", "nginx"), ("ghcr.io/acme/web:1.2", "web"), ("loc
 expect(AddNames.free("api", among: ["web"]), "api", "a free name")
 expect(AddNames.free("api", among: ["Api", "api-2"]), "api-3", "a third")
 expect(AddNames.free("MySQL", among: ["MySQL"]), "MySQL 2", "a second")
+
+// A name is cut to what the server takes.
+let long = AddNames.host("http://internal-my-load-balancer-1234567890.eu-central-1.elb.amazonaws.com/jobs")
+expect(long.count, 67, "a load balancer's host")
+// The 64th letter is a dot. Neither that nor a hyphen is left at the cut, also before a number.
+let first = AddNames.free(long, among: [])
+expect(first, String(long.prefix(63)), "without the dot at the cut")
+expect(AddNames.free(long, among: [first]), "\(long.prefix(62))-2", "a second, as long")
+func letters(_ letter: String, _ n: Int) -> String { String(repeating: letter, count: n) }
+expect(AddNames.free("\(letters("a", 62)).-example.com", among: []), letters("a", 62), "without what joins at the cut")
+expect(AddNames.free("\(letters("a", 61)).example.com", among: ["\(letters("a", 61)).ex"]), "\(letters("a", 61))-2", "without a dot before the number")
+expect(AddNames.free(letters("b", 64), among: [letters("b", 64)] + (2...9).map { "\(letters("b", 62))-\($0)" }), "\(letters("b", 61))-10", "a tenth")
+expect(AddNames.host("https://example.com./jobs"), "example.com", "a host that ends with a dot")
+
+// MARK: A request
+
+for url in ["https://api.example.com/jobs/daily", "http://localhost:3000", "https://a.dev/ü?q=1#top"] { expect(AddRequest.read(url), url, url) }
+expect(AddRequest.read(" api.example.com/jobs "), "https://api.example.com/jobs", "without its scheme")
+expect(AddRequest.read("api.servera.internal:8080/jobs"), "http://api.servera.internal:8080/jobs", "in the private network")
+expect(AddRequest.read("internal.example.com/jobs"), "https://internal.example.com/jobs", "only called internal")
+for wrong in ["ftp://a.dev", "not a url", "shop", "", "https://", "https://a.dev:99999", "https://a.dev:port"] { expect(AddRequest.read(wrong), nil, wrong) }
+expect(AddRequest.saysItself("HTTPS://a.dev") && !AddRequest.saysItself("a.dev"), true, "a scheme")
 let origin = "https://servera.example.com"
 expect(AddPrompt.text(" a page that counts days ", origin: origin).contains("deploy it on Servera (\(origin)): a page that counts days\n"), true, "the wish")
 expect(AddPrompt.text("", origin: origin, project: "Storefront").contains("open the project \"Storefront\""), true, "the project")

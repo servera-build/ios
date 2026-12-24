@@ -698,7 +698,7 @@ final class ListAsText: Identifiable {
     init(_ from: VariableList, refs: References?, service: String?, text: String? = nil) {
         self.from = from
         self.service = service
-        typed = TypedText(text ?? from.asText, start: .end, references: refs, service: service)
+        typed = TypedText(text ?? from.asText, lang: .env, start: .end, references: refs, service: service)
         typed.onChange = { [weak self] in self?.error = nil }
     }
 

@@ -45,7 +45,7 @@ struct Review: Equatable {
         enum Say: Equatable {
             case word(String)
             /// What runs now, and what will. Nil is left alone, which comes to `unset`.
-            case values(now: String?, next: String?, unset: String = "Not set", code: Bool)
+            case values(now: String?, next: String?, unset: String = "Not set", code: Bool, lang: Syntax.Lang? = nil)
         }
         let id: String
         let name: String
@@ -83,8 +83,9 @@ struct Review: Equatable {
             let c = entry.changes
             var changes = (c.fields ?? []).map { f in
                 // A function's code is known here by its fingerprint only.
-                Change(id: "setting:\(f.path)", name: ChangeWords.label(f.path),
-                       say: f.path == "source.bundle" ? .word("Edited") : .values(now: ChangeWords.value(f.path, f.from), next: ChangeWords.value(f.path, f.to), unset: ChangeWords.unset(f.path), code: ChangeWords.code.contains(f.path)),
+                let (now, next) = ChangeWords.values(f.path, f.from, f.to)
+                return Change(id: "setting:\(f.path)", name: ChangeWords.label(f.path),
+                       say: f.path == "source.bundle" ? .word("Edited") : .values(now: now, next: next, unset: ChangeWords.unset(f.path), code: ChangeWords.code.contains(f.path), lang: ChangeWords.lang(f.path)),
                        by: f.by, at: f.at, undo: Undo(paths: [f.path]))
             }
             changes += c.parts.map { Change(id: "part:\($0)", name: ChangeWords.parts[$0] ?? $0, say: .word("Changed")) }
@@ -162,9 +163,10 @@ struct ReviewChanges: View {
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var size
 
     private var mayDeploy: Bool { session.reads(project) }
-    private var title: String { only.flatMap { id in project.item(id)?.service.name }.map { "Changes to \($0)" } ?? "Review Changes" }
+    private var title: String { only.flatMap { id in project.item(id)?.service.name }.map { "Changes to \(size.isAccessibilitySize ? $0.breaking : $0)" } ?? "Review Changes" }
 
     var body: some View {
         if let review {
@@ -422,37 +424,50 @@ private struct ReviewRow: View {
         Text(change.name).type(change.variable ? .caption : .body, mono: change.variable).foregroundStyle(.fg).multilineTextAlignment(.leading)
     }
 
-    /// What runs now and what will, each on lines of its own.
     @ViewBuilder
     private var long: some View {
-        if case .values(let now, let next, let unset, let code) = change.say {
-            VStack(alignment: .leading, spacing: 1) {
-                Text("\(value(now, or: unset, code: code, .fgMuted))\(arrow)")
-                value(next, or: unset, code: code, .fg)
-            }
-            .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken(now ?? unset, next ?? unset))
+        if case .values(let now, let next, let unset, let code, let lang) = change.say {
+            ChangeValues(now: now, next: next, unset: unset, code: code, lang: lang, stacks: true)
         } else { says }
     }
-
-    private var arrow: Text { Text(verbatim: "\u{a0}→ ").foregroundStyle(.fgSubtle) }
-    private func spoken(_ now: String, _ next: String) -> String { "\(now) to \(next)" }
 
     @ViewBuilder
     private var says: some View {
         switch change.say {
         case .word(let word): Text(word).type(.body).foregroundStyle(.fgMuted)
-        case .values(let now, let next, let unset, let code):
-            Text("\(value(now, or: unset, code: code, .fgMuted))\(arrow)\(value(next, or: unset, code: code, .fg))")
-                .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(spoken(now ?? unset, next ?? unset))
+        case .values(let now, let next, let unset, let code, let lang): ChangeValues(now: now, next: next, unset: unset, code: code, lang: lang)
         }
     }
+}
 
-    private func value(_ value: String?, or unset: String, code: Bool, _ ink: Ink) -> Text {
-        guard let value else { return Text(unset).foregroundStyle(.fgMuted) }
-        return Text(value).font(.step(code ? .caption : .body, mono: code)).foregroundStyle(ink)
+/// "1 → 3": what is there now, then what will be, each on lines of its own where it `stacks`.
+struct ChangeValues: View {
+    let now, next: String?
+    /// What stands for one that is not set.
+    let unset: String
+    let code: Bool
+    let lang: Syntax.Lang?
+    var stacks = false
+    /// Whether it is going to be so: what is not chosen stays quiet.
+    var taken = true
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        // The arrow stays with what it comes from.
+        let was = value(now, .fgMuted) + AttributedString("\u{a0}→ ").inked(.fgSubtle, on: ground), will = value(next, taken ? .fg : .fgMuted)
+        Group {
+            if stacks { VStack(alignment: .leading, spacing: 1) { Text(was); Text(will) } } else { Text(was + will) }
+        }
+        .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).unhyphenated()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(now ?? unset) to \(next ?? unset)")
+    }
+
+    private func value(_ value: String?, _ ink: Ink) -> AttributedString {
+        guard let value else { return AttributedString(unset).inked(.fgMuted, on: ground) }
+        var text = Syntax.coloured(value, lang ?? .text, on: ground, breaks: code).inOneLine.inked(ink, on: ground)
+        text.font = .step(code ? .caption : .body, mono: code)
+        return text
     }
 }
 
@@ -546,6 +561,8 @@ enum ChangeWords {
     private static let labels = [
         "volume": "Volume", "source.type": "Source", "source.repo": "Repository", "source.branch": "Branch", "source.rootDir": "Root directory",
         "source.watchPaths": "Watch paths", "source.autoDeploy": "Deploy on push", "source.waitForCI": "Wait for checks", "source.image": "Image",
+        "source.request.url": "URL", "source.request.method": "Method", "source.request.headers": "Headers", "source.request.body": "Body",
+        "source.request.retries": "Retries", "source.request.timeoutSeconds": "Timeout",
         "source.runtime": "Runtime", "source.runtimeVersion": "Runtime version", "source.mode": "Runs", "source.bundle": "Code",
         "build.builder": "Builder", "build.dockerfilePath": "Dockerfile path", "build.buildCommand": "Build command",
         "build.staticDir": "Directory to serve", "build.spaFallback": "Single-page app",
@@ -562,19 +579,30 @@ enum ChangeWords {
     private static let units = [
         "deploy.shmSizeMB": " MB", "deploy.resources.memoryMB": " MB", "deploy.resources.cpus": " vCPU", "deploy.healthcheckTimeout": " s",
         "deploy.drainSeconds": " s", "deploy.overlapSeconds": " s", "deploy.scale.pauseAfterSeconds": " s", "deploy.scale.stopAfterSeconds": " s",
-        "deploy.scale.timeoutSeconds": " s",
+        "deploy.scale.timeoutSeconds": " s", "source.request.timeoutSeconds": " s",
     ]
 
-    /// Commands, paths and images: read character by character.
+    /// Commands, paths, images and what a request sends: read character by character.
     static let code: Set = ["source.rootDir", "source.watchPaths", "source.image", "build.dockerfilePath", "build.buildCommand", "build.staticDir",
-                            "deploy.startCommand", "deploy.workingDir", "deploy.preDeployCommand", "deploy.healthcheckPath", "deploy.healthcheckCommand", "deploy.cronSchedule"]
+                            "deploy.startCommand", "deploy.workingDir", "deploy.preDeployCommand", "deploy.healthcheckPath", "deploy.healthcheckCommand", "deploy.cronSchedule",
+                            "source.request.url", "source.request.headers", "source.request.body"]
+
+    /// The language a setting is coloured in, if it has one.
+    static func lang(_ path: String) -> Syntax.Lang? {
+        switch path {
+        case "build.buildCommand", "deploy.startCommand", "deploy.preDeployCommand", "deploy.healthcheckCommand": .shell
+        case "source.request.url", "source.request.body": .value
+        case "source.request.headers": .headerList
+        default: nil
+        }
+    }
 
     /// The server sends an unset one as null, which for them means off.
     private static let switches: Set = ["source.autoDeploy", "source.waitForCI", "build.spaFallback", "deploy.liveness"]
 
     /// What a choice is called where it is set. Where leaving it alone is a choice too, that has a name.
     private static let choices = [
-        "source.type": ["repo": "Repository", "image": "Image", "code": "Code"],
+        "source.type": ["repo": "Repository", "image": "Image", "code": "Code", "http": "Request"],
         "source.mode": ["": "On requests", "http": "On requests", "worker": "Always"],
         "build.builder": ["": "Automatic", "railpack": "Railpack", "dockerfile": "Dockerfile", "static": "Static files"],
         "deploy.restartPolicy": ["on-failure": "On failure", "always": "Always", "never": "Never"],
@@ -587,7 +615,8 @@ enum ChangeWords {
         "deploy.workingDir": "Automatic", "deploy.shmSizeMB": "64 MB", "deploy.preDeployCommand": "None", "deploy.healthcheckPath": "None",
         "deploy.healthcheckCommand": "None", "deploy.restartPolicy": "On failure", "deploy.maxRestarts": "10", "deploy.replicas": "1",
         "deploy.cronSchedule": "None", "deploy.resources.cpus": "No limit", "deploy.resources.memoryMB": "No limit", "deploy.drainSeconds": "10 s",
-        "networking.port": "Automatic",
+        "networking.port": "Automatic", "source.request.method": "GET", "source.request.headers": "None", "source.request.body": "None",
+        "source.request.retries": "0", "source.request.timeoutSeconds": "30 s",
     ]
 
     /// What a setting without a value comes to: "No limit", "1", or "Not set" where that is all there is to say.
@@ -596,8 +625,29 @@ enum ChangeWords {
     /// A setting's name; one Servera does not know yet reads as its path.
     static func label(_ path: String) -> String { labels[path] ?? path }
 
+    /// The most that is said of what a request sends: a body can be as long as a file.
+    private static let most = 300
+    /// What is said before the first difference.
+    private static let lead = 20
+
+    /// A request's value as long as it can be read among others. Beside another one it begins shortly before they differ.
+    static func brief(_ path: String, _ value: String, beside other: String = "") -> String {
+        guard path.hasPrefix("source.request."), max(value.count, other.count) > most else { return value }
+        let differs = value.isEmpty || other.isEmpty || value == other ? 0 : zip(value, other).prefix { $0 == $1 }.count
+        let from = differs < most / 2 ? 0 : differs - lead
+        return "\(from > 0 ? "…" : "")\(value.dropFirst(from).prefix(most))\(from + most < value.count ? "…" : "")"
+    }
+
     /// A setting's value in words; nil when it is not set.
-    static func value(_ path: String, _ value: JSONValue?) -> String? {
+    static func value(_ path: String, _ value: JSONValue?) -> String? { inWords(path, value).map { brief(path, $0) } }
+
+    /// What it was and what it is, where one stands beside the other.
+    static func values(_ path: String, _ from: JSONValue?, _ to: JSONValue?) -> (was: String?, now: String?) {
+        let (was, now) = (inWords(path, from), inWords(path, to))
+        return (was.map { brief(path, $0, beside: now ?? "") }, now.map { brief(path, $0, beside: was ?? "") })
+    }
+
+    private static func inWords(_ path: String, _ value: JSONValue?) -> String? {
         // On when it is not set (ADR 0105).
         if path == "deploy.pageCheck" { return value == .bool(false) ? "off" : "on" }
         if let choice = choices[path]?[value?.string ?? ""] { return choice }

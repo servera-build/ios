@@ -357,8 +357,7 @@ struct WelcomeView: View {
             Text("Run this on the server, or ask\nsomeone who can. \(codes ? "It turns two-step sign-in off." : "It prints a new one.")")
                 .type(.lead).lineSpacing(3).foregroundStyle(.fgMuted).multilineTextAlignment(.center).fixedSize().padding(.top, 10).rise(1)
             // Broken between its words, not at the hyphens in them.
-            Text(form.command.replacingOccurrences(of: "-", with: "\u{2011}")).type(.caption, mono: true).lineSpacing(4).foregroundStyle(.fg)
-                .accessibilityLabel(form.command)
+            CodeText(form.command, .shell, holds: true).type(.caption, mono: true).lineSpacing(4).foregroundStyle(.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)

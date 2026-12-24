@@ -96,7 +96,7 @@ struct FnEditor: UIViewRepresentable {
         view.isEditable = !readOnly
         coordinator.keyBar?.rootView = FnKeyBar(bridge: bridge, indent: indent)
         // Another file, or this one changed from outside (saved, then shown again): show it.
-        if coordinator.path != path || view.text != text {
+        if coordinator.path != path || coordinator.echo.isNews(text, to: view.text) {
             coordinator.show(path: path, text: text, in: view)
         }
     }
@@ -104,6 +104,7 @@ struct FnEditor: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: FnEditor
+        var echo = Echo()
         var path = ""
         var keyBar: UIHostingController<FnKeyBar>?
 
@@ -158,6 +159,7 @@ struct FnEditor: UIViewRepresentable {
             view.selectedRange = selection
             view.typingAttributes = FnSyntax.base
             view.linesChanged()
+            echo.say(view.text)
             parent.text = view.text
             complete(view)
         }

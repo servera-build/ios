@@ -51,7 +51,7 @@ struct Field: View {
     var body: some View {
         Group {
             if secure {
-                SecureField(label, text: $text, prompt: Text(prompt).foregroundStyle(.fgSubtle))
+                SecureField(label, text: secret, prompt: Text(prompt).foregroundStyle(.fgSubtle))
             } else {
                 TextField(label, text: $text, prompt: Text(prompt).foregroundStyle(.fgSubtle))
             }
@@ -69,6 +69,9 @@ struct Field: View {
         .modifier(TakesAsked(text: text, focused: $focused))
         .onAppear { if focusesFirst { focused = true } }
     }
+
+    /// The Mac keeps the end of a line that was copied with a secret; no secret ends with one.
+    private var secret: Binding<String> { Binding { text } set: { text = $0.trimmingCharacters(in: .newlines) } }
 }
 
 /// Return in a field: its own to use, or else the dialog's main button's.
@@ -86,18 +89,33 @@ struct TextArea: View {
     var prompt = ""
     var mono = false
     var lines: ClosedRange<Int> = 3...12
+    /// The language it is coloured in as it is typed.
+    var lang: Syntax.Lang?
     @FocusState private var focused: Bool
+    @State private var coding = false
     @Environment(\.asked) private var asked
 
-    init(_ label: String, text: Binding<String>, prompt: String = "", mono: Bool = false, lines: ClosedRange<Int> = 3...12) {
+    init(_ label: String, text: Binding<String>, prompt: String = "", mono: Bool = false, lines: ClosedRange<Int> = 3...12, lang: Syntax.Lang? = nil) {
         self.label = label
         _text = text
         self.prompt = prompt
         self.mono = mono
         self.lines = lines
+        self.lang = lang
     }
 
     var body: some View {
+        if let lang {
+            CodeInput(label: label, text: $text, lang: lang, prompt: prompt, example: true, step: .body, lines: lines, breaks: true, focused: $coding)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .contentShape(.rect)
+                .onTapGesture { coding = true }
+                .modifier(FieldGround(focused: coding, wrong: asked > 0))
+        } else { plain }
+    }
+
+    private var plain: some View {
         TextField(label, text: $text, prompt: Text(prompt).foregroundStyle(.fgSubtle), axis: .vertical)
             .textFieldStyle(.plain)
             .lineLimit(lines)

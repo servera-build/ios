@@ -129,7 +129,7 @@ private struct FindingRow<Action: View>: View {
             Dot(tone, label: word)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).type(.body, .medium).foregroundStyle(.fg)
-                if let detail { Text(detail).type(.caption, mono: mono).foregroundStyle(waits ? .change : .fgMuted).lineLimit(mono ? 5 : nil).textSelection(.enabled) }
+                if let detail { CodeText(detail, mono ? .sql : .text).type(.caption, mono: mono).foregroundStyle(waits ? .change : .fgMuted).lineLimit(mono ? 5 : nil).textSelection(.enabled) }
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -204,7 +204,7 @@ struct HealthList: View {
                     if index > 0 { Hairline().padding(.leading, 20) }
                     Button { desk.reading = index } label: {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(line.id).type(.caption, mono: true).foregroundStyle(.fg).lineLimit(2)
+                            CodeText(line.id, .sql).type(.caption, mono: true).foregroundStyle(.fg).lineLimit(2)
                             Text("\(line.cells[3]) in total · \(line.cells[1]) on average · \(line.cells[2]) \(line.cells[2] == "1" ? "call" : "calls")")
                                 .type(.caption).foregroundStyle(.fgMuted).monospacedDigit()
                         }

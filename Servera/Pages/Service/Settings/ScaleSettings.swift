@@ -44,8 +44,9 @@ struct ScaleSettings: View {
                     NumberSetting(path: "deploy.replicas", prompt: "1", check: SettingCheck.whole(1...50), steps: 1...50)
                 }
             }
-            limits
-            VolumeSetting()
+            // A request takes next to nothing and keeps nothing: what is set is only there to be taken away.
+            if !settings.onlySends || settings.isSet("deploy.resources.memoryMB") || settings.isSet("deploy.resources.cpus") { limits }
+            if !settings.onlySends || settings.item.volumes?.isEmpty == false { VolumeSetting() }
         }
         .task(id: settings.item.deployment?.nodeId) { await load() }
     }

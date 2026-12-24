@@ -6,6 +6,7 @@ import SwiftUI
 struct MacRootView: View {
     @Environment(AppModel.self) private var app
     @State private var links = MacLinks.shared
+    @SceneStorage("place") private var kept: Data?
 
     /// The way in, for as long as it is over the window (docs/design.md, "The entrance").
     @State private var run = MacFirstRun()
@@ -15,7 +16,7 @@ struct MacRootView: View {
             if let installation = app.current, run.through || !run.shows {
                 MacHomeGate(installation: installation) {
                     // Everything below keeps the address it was made with.
-                    InstallationFrame(installation).id(installation.server)
+                    InstallationFrame(installation, kept: WindowPlace(stored: kept)) { kept = $0.stored }.id(installation.server)
                 }
                 .id(installation.id)
             }
@@ -41,13 +42,14 @@ struct MacRootView: View {
 
 /// A window of its own for one place, a project most of all.
 struct MacPlaceWindow: View {
-    let at: MacPlace
+    let at: WindowPlace
+    @SceneStorage("place") private var kept: Data?
     @Environment(AppModel.self) private var app
 
     var body: some View {
         if let installation = app.installations.first(where: { $0.id == at.installation }) {
             MacHomeGate(installation: installation) {
-                InstallationFrame(installation, place: at.place).id(installation.server)
+                InstallationFrame(installation, place: at.place, kept: WindowPlace(stored: kept)) { kept = $0.stored }.id(installation.server)
             }
             .frame(minWidth: 800, minHeight: 520)
         } else {
@@ -57,10 +59,14 @@ struct MacPlaceWindow: View {
     }
 }
 
-/// A place of an installation, as a window remembers it.
-struct MacPlace: Codable, Hashable {
-    let installation: UUID
-    let place: Place
+extension WindowPlace {
+    /// As the system keeps it with a window (SceneStorage), for as long as it brings the window back itself.
+    var stored: Data? { try? JSONEncoder().encode(self) }
+
+    init?(stored: Data?) {
+        guard let stored, let place = try? JSONDecoder().decode(Self.self, from: stored) else { return nil }
+        self = place
+    }
 }
 
 /// What only a Mac's window has: its name, its part in the menu bar, its keys, and what is dropped

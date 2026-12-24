@@ -59,6 +59,14 @@ extension CanvasService {
         let runs = deployment.flatMap { $0.status == .removed ? nil : $0.config }
         return (runs.map { $0["deploy.cronSchedule"].string } ?? config?.deploy?.cronSchedule).flatMap { $0.isEmpty ? nil : $0 }
     }
+    /// A cron job that only sends a request (ADR 0118), by what runs: a directory deployed over it is no request.
+    var sendsRequest: Bool {
+        let runs = deployment.flatMap { $0.status == .removed ? nil : $0.config }
+        return (runs.map { $0["source.type"].string } ?? config?.source?.type) == "http" && (deployment?.source?.upload ?? "").isEmpty
+    }
+    /// A preview is a copy with the same addresses in it: what it would call by itself is somebody's real one.
+    func onlyByHand(preview: Bool) -> Bool { preview && sendsRequest }
+    static let onlyByHand = "Only with Run Now in a preview"
     /// The deployment on its way.
     var going: Deployment? { next ?? deployment.flatMap { $0.inProgress ? $0 : nil } }
     var hasSource: Bool { !(config?.source?.type ?? "").isEmpty }

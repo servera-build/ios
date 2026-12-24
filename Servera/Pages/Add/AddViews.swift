@@ -24,6 +24,7 @@ extension AddModel {
         case .language(let schedule): language(schedule: schedule)
         case .starter(let runtime): starter(runtime)
         case .cron: cron
+        case .url: url
         case .command(let image): command(image)
         case .when(let job): when(job)
         case .compose: composeView
@@ -320,16 +321,33 @@ extension AddModel {
     private var cron: AddView {
         let list = repos.data ?? [], found = AddFind.repos(list, said)
         var items: [AddItem] = []
-        if typed.isEmpty { items.append(AddItem(id: "function", mark: .choice(.function), name: "A New Function…", act: .now { self.go(.language(schedule: true)) })) }
-        items += links(.cron)
+        if typed.isEmpty {
+            items.append(AddItem(id: "function", mark: .choice(.function), name: "A New Function…", act: .now { self.go(.language(schedule: true)) }))
+            items.append(AddItem(id: "url", mark: .icon(.globe), name: "A Request to a URL…", act: .now { self.go(.url) }))
+        }
+        // Any address of two words could be a repository's; one on a known host is.
+        let links = self.links(.cron), call = AddRequest.saysItself(said) ? AddRequest.read(said) : nil, known = AddGit.provider(typed) != .git
+        if known { items += links }
+        if let call { items.append(request(call)) }
+        if !known { items += links }
         // One word is a repository before it is an image.
         if let image = AddUnderstand.readImage(said), AddUnderstand.isImage(image) || (found.isEmpty && !repos.pending) {
             items.append(AddItem(id: "image:\(image)", mark: .image(image), name: image, act: .now { self.go(.command(image)) }))
         }
-        let known = Set(items.map(\.id))
-        items += found.map { item($0, .cron) }.filter { !known.contains($0.id) }
+        let there = Set(items.map(\.id))
+        items += found.map { item($0, .cron) }.filter { !there.contains($0.id) }
         if typed.isEmpty, !repos.pending, list.isEmpty { items.append(AddItem(id: "git", mark: .choice(.git), name: "A Git Repository…", act: .now { self.go(.git(.cron)) })) }
-        return AddView(ask: "What should run? Repository or image", items: items, waiting: repos.pending)
+        return AddView(ask: "What should run? Repository, image or URL", items: items, waiting: repos.pending, call: call != nil)
+    }
+
+    private var url: AddView {
+        let url = AddRequest.read(said)
+        return AddView(ask: "Which URL?", items: url.map { [request($0)] } ?? [],
+                       note: url != nil || typed.isEmpty ? nil : .init(text: "Write a whole address: https://api.example.com/jobs"), call: true)
+    }
+
+    private func request(_ url: String) -> AddItem {
+        AddItem(id: "request", mark: .icon(.globe), verb: "Call", name: url, act: .now { self.go(.when(.request(url: url, method: self.method))) })
     }
 
     /// An image that does one thing has it as its own command; most need to be told.

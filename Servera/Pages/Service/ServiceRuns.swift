@@ -6,6 +6,7 @@ struct CronRuns: View {
     let project: ProjectModel
     let item: CanvasService
     @Environment(Session.self) private var session
+    @Environment(LiveChanges.self) private var live: LiveChanges?
     @State private var answer: Answer?
     @State private var older: [Run]?
     @State private var failure: String?
@@ -41,8 +42,8 @@ struct CronRuns: View {
             if let answer {
                 let ids = Set(answer.runs.map(\.id))
                 let runs = older.map { answer.runs + $0.filter { !ids.contains($0.id) } } ?? Array(answer.runs.prefix(Self.first))
-                // The schedule goes on without the service, but nothing runs then.
-                let next = item.condition.serves ? answer.nextRunAt : nil
+                // The schedule goes on without the service, but nothing runs then, and no request is sent from a preview.
+                let next = item.condition.serves && !item.onlyByHand(preview: project.environment?.preview != nil) ? answer.nextRunAt : nil
                 if next != nil || !runs.isEmpty {
                     Ticking(every: runs.contains { $0.status == "running" } ? 1 : 10) { now in
                         Pane {
@@ -50,7 +51,7 @@ struct CronRuns: View {
                                 Row(runs.isEmpty ? "First run" : "Next run", lead: NoDot(), value: next.timeIntervalSince(now) > 30 ? Format.ago(next, now: now) : "any moment") { Color.clear.frame(width: 12, height: 1) }
                             }
                             ForEach(runs) { run in
-                                RunRow(project: project, run: run, now: now, open: open.contains(run.id)) {
+                                RunRow(project: project, run: run, now: now, request: item.sendsRequest, open: open.contains(run.id)) {
                                     withAnimation(.surface) { open.formSymmetricDifference([run.id]) }
                                 }
                             }
@@ -64,27 +65,28 @@ struct CronRuns: View {
                 SkeletonRows(3)
             }
         }
-        .task(id: item.id) {
-            while !Task.isCancelled {
+        .task(id: Asked(item: item.id, times: project.runsAsked)) {
+            // One that was just started or stopped is recorded a moment later. It is followed from there: a
+            // pause that began before it would let it run on here after its end.
+            for pause in project.runsAsked > 0 ? [0.2, 0.8] : [] {
                 await load()
                 try? await Task.sleep(for: .seconds(pause))
             }
-        }
-        // One that was just started or stopped is recorded a moment later.
-        .task(id: project.runsAsked) {
-            guard project.runsAsked > 0 else { return }
-            for pause in [0.2, 0.8] {
-                try? await Task.sleep(for: .seconds(pause))
-                if Task.isCancelled { return }
+            while !Task.isCancelled {
                 await load()
+                await LiveChanges.wait(live, seconds: pause, project: project.id, busy: true)
             }
         }
     }
 
+    private struct Asked: Equatable { let item: UUID, times: Int }
+
+    private var runs: Bool { answer?.runs.contains { $0.status == "running" } == true }
+
     /// Soon while one runs, and right after the next one is due.
     private var pause: Double {
         guard let answer else { return 5 }
-        if answer.runs.contains(where: { $0.status == "running" }) { return 2 }
+        if runs { return 2 }
         return min(30, max(1.5, (answer.nextRunAt?.timeIntervalSinceNow ?? 30) + 1.5))
     }
 
@@ -182,6 +184,8 @@ private struct RunRow: View {
     let project: ProjectModel
     let run: CronRuns.Run
     let now: Date
+    /// What it printed is an answer; the log of its deployment has the rest.
+    let request: Bool
     let open: Bool
     let press: () -> Void
     @Environment(\.isWide) private var wide
@@ -205,22 +209,20 @@ private struct RunRow: View {
     }
 
     private var printed: some View {
-        // Only the end of a long output is kept, after this mark.
-        let kept = (run.output ?? "").replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: ""), cut = kept.hasPrefix("…\n")
-        let text = cut ? String(kept.dropFirst(2)) : kept
+        let (text, cut) = run.printed
         let facts = [run.trigger == "manual" ? "Run by \(run.triggeredBy != nil && run.triggeredBy == session.user?.id ? "you" : run.triggeredByName.flatMap { $0.isEmpty ? nil : $0 } ?? "hand")" : nil, run.exitCode.flatMap { $0 == 0 ? nil : "Exit code \($0)" }, Format.dateTime(run.startedAt)]
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
                 Text(facts.compactMap { $0 }.joined(separator: " · ")).type(.caption).foregroundStyle(.fgMuted)
                 Spacer(minLength: 0)
-                if cut, let deployment = run.deploymentId { Button("Show All") { route.open(deployment: deployment) }.buttonStyle(.pill(.ghost, .small)) }
+                if cut, let deployment = run.deploymentId { Button(request ? "View Log" : "Show All") { route.open(deployment: deployment) }.buttonStyle(.pill(.ghost, .small)) }
                 if !text.isEmpty { CopyButton(text, label: "Copy Output") }
             }
             .frame(minHeight: 32)
             if text.isEmpty {
                 Text(run.status == "running" ? "Nothing printed yet" : "It printed nothing").type(.body).foregroundStyle(.fgMuted)
             } else {
-                Printed { Text(text).frame(maxWidth: .infinity, alignment: .leading) }
+                Printed { CodeText(text, .output).frame(maxWidth: .infinity, alignment: .leading) }
             }
         }
         .padding(.leading, wide ? 44 : 20)
@@ -232,6 +234,12 @@ private struct RunRow: View {
 }
 
 extension CronRuns.Run {
+    /// What it printed; `cut` when only the end of it was kept: from a line's beginning, or from within a long one.
+    var printed: (text: String, cut: Bool) {
+        let kept = (output ?? "").replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: "")
+        return kept.hasPrefix("…\n") ? (String(kept.dropFirst(2)), true) : (kept, kept.hasPrefix("…"))
+    }
+
     /// How it went, and when it failed or did not start, why.
     var words: (title: String, note: String?) {
         let took = Format.duration((finishedAt ?? startedAt).timeIntervalSince(startedAt))
@@ -414,7 +422,7 @@ private struct RequestRow: View {
             if let lines, !lines.isEmpty {
                 Printed {
                     ForEach(lines) { line in
-                        Text(line.message.replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: ""))
+                        CodeText(line.message.replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: ""), .output)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.leading, 12)
                             .overlay(alignment: .leading) { if line.level == "error" { Rectangle().fill(.danger).frame(width: 3) } }

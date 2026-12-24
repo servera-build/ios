@@ -108,8 +108,11 @@ struct AddNewService: Encodable, Sendable {
         var rootDir: String?
         var image: String?
         var runtime: String?
+        var request: Request?
         let autoDeploy: Bool
     }
+    /// What a cron job sends that only calls a URL (ADR 0118).
+    struct Request: Encodable, Sendable { let url: String; let method: String }
     var name: String
     var source: Source?
     var template: String?

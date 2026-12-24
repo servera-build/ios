@@ -45,6 +45,22 @@ enum SettingCheck {
         return text.wholeMatch(of: /[\p{L}\p{N}._@+~\/-]*/) != nil ? nil : "Use only letters, digits and . _ - @ + ~ /"
     }
 
+    /// The address a cron job calls. What a variable holds is only known when it is sent.
+    static func requestURL(_ text: String) -> String? {
+        if text.isEmpty { return "It needs a URL to call." }
+        if text.contains("${{") { return text.replacing(/\$\{\{[^{}]*\}\}/, with: "").contains(where: \.isWhitespace) ? "A URL has no spaces." : nil }
+        return AddRequest.isAddress(text) ? nil : "Use a whole address: https://api.example.com/jobs."
+    }
+
+    static func headers(_ lines: [String]) -> String? {
+        lines.first { $0.prefixMatch(of: /[A-Za-z0-9_!#$%&'*+.^`|~-]+:\s*\S/) == nil }.map { "Write “\($0.count > 24 ? "\($0.prefix(24))…" : $0)” as Name: value." }
+    }
+
+    static func requestSize(_ request: JSONValue) -> String? {
+        let all = [request["url"].string ?? "", request["body"].string ?? ""] + (request["headers"].array ?? []).compactMap(\.string)
+        return all.reduce(0) { $0 + $1.utf8.count } > 64 * 1024 ? "The URL, the headers and the body can have 64 KB together." : nil
+    }
+
     /// Where a volume is mounted: a folder of its own.
     static func mountPath(_ text: String) -> String? {
         guard text.hasPrefix("/") else { return "Start with a slash: /data." }

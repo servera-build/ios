@@ -49,7 +49,7 @@ struct DocumentBrowse: View {
                 }
             } content: {
                 if let table { DocumentsView(scene: scene, docs: desk.collection(table)).id(table.id) }
-                else if desk.tables != nil { EmptyState("This collection is gone").frame(maxHeight: .infinity) }
+                else if desk.tables != nil { EmptyState("This collection is gone").frame(maxHeight: .infinity).notHere { $0.open = nil } }
                 else { WaitingRows() }
             }
         }
@@ -216,29 +216,14 @@ private struct OpenDocument: View {
 private struct DocumentFilter: View {
     let docs: CollectionDesk
     @State private var text = ""
-    @FocusState private var focused: Bool
+    @State private var focused = false
 
     private var wanted: String { DocumentTable.filter(text) }
 
     var body: some View {
         HStack(spacing: 4) {
-            TextField("Filter", text: $text, prompt: Text(verbatim: "{ status: \"active\" }").foregroundStyle(.fgSubtle))
-                .textFieldStyle(.plain)
-                .type(.caption, mono: true)
-                .foregroundStyle(.fg)
-                .focused($focused)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                .keyboardType(.asciiCapable)
-                #endif
-                .submitLabel(.search)
-                .onSubmit(find)
-                .onKeyPress(.escape) {
-                    guard text != docs.filter else { return .ignored }
-                    text = docs.filter
-                    return .handled
-                }
+            CodeInput(label: "Filter", text: $text, lang: .mongo, prompt: "{ status: \"active\" }", example: true, line: true, focused: $focused, onSubmit: find,
+                      onEscape: text == docs.filter ? nil : { text = docs.filter })
             if wanted != docs.filter {
                 Button("Find", action: find).buttonStyle(.plain).type(.caption, .medium).foregroundStyle(.fg)
                     .padding(.horizontal, 12).frame(height: 28).background(.surface3, in: .capsule).contentShape(.capsule).padding(.trailing, -10)

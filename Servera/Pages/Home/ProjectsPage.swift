@@ -217,7 +217,7 @@ struct OpenInWindow: View {
     @Environment(InstallationModel.self) private var model
 
     var body: some View {
-        Button("Open in New Window") { openWindow(id: "place", value: MacPlace(installation: model.installation.id, place: place)) }
+        Button("Open in New Window") { openWindow(id: "place", value: WindowPlace(installation: model.installation.id, place: place)) }
     }
 }
 #endif

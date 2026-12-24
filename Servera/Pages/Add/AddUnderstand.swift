@@ -113,6 +113,33 @@ enum AddUnderstand {
     }
 }
 
+/// A request that a cron job sends (ADR 0118).
+enum AddRequest {
+    static let methods = ["GET", "POST", "PUT", "PATCH", "DELETE"]
+    private static let scheme = AddPattern("^https?://", .caseInsensitive)
+    private static let whole = AddPattern(#"^https?://[^\s/]"#, .caseInsensitive)
+    private static let named = AddPattern(#"^https?://[^\s/]+[.:][^\s]+$"#, .caseInsensitive)
+    private static let other = AddPattern(#"^(?!https?:)[^/?]*://"#, .caseInsensitive)
+    private static let inside = AddPattern(#"^[\w.-]+\.internal(?:[:/]|$)"#, .caseInsensitive)
+
+    /// Whether a text begins as an address does, so that nothing has to be guessed.
+    static func saysItself(_ text: String) -> Bool { scheme.fits(text.trimmed) }
+
+    /// Whether a text is an address that can be called, as it stands.
+    static func isAddress(_ text: String) -> Bool {
+        guard whole.fits(text), !text.contains(where: \.isWhitespace), let read = URLComponents(string: text), read.host?.isEmpty == false else { return false }
+        return read.port.map((0...65535).contains) ?? true
+    }
+
+    /// A whole address, or one whose https:// was left out. The private network has no certificates.
+    static func read(_ text: String) -> String? {
+        let typed = text.trimmed
+        if other.fits(typed) { return nil } // ftp:// and the like
+        let url = scheme.fits(typed) ? typed : "\(inside.fits(typed) ? "http" : "https")://\(typed)"
+        return named.fits(url) && isAddress(url) ? url : nil
+    }
+}
+
 /// A repository's names, as the API takes them and as they read (web/src/lib/github.ts).
 enum AddGit {
     private static let ownerName = AddPattern(#"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$"#)

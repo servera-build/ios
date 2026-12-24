@@ -18,12 +18,12 @@ struct VariableValue: View {
             let resolved = list.resolved[v.key]
             let broken = store.refs.map { refs in parts.contains { $0.reference.map { refs.gap($0, in: store.own) != nil } == true } } ?? false
             if !leads {
-                if store.shown { plain(v.value.followed) } else { MaskedValue() }
+                if store.shown { plain(v.value) } else { MaskedValue() }
             } else if store.shown, let resolved, !broken {
                 // What it is now; the mark still says that it comes from elsewhere.
                 HStack(alignment: .top, spacing: 6) {
                     if parts.count == 1, let r = parts[0].reference, marked(r) { mark(r) }
-                    if resolved.isEmpty { word("Empty") } else { plain(resolved.followed) }
+                    if resolved.isEmpty { word("Empty") } else { plain(resolved) }
                 }
             } else {
                 Wrap(gap: 0, line: TypedMetrics.spacing) {
@@ -43,7 +43,7 @@ struct VariableValue: View {
     private func word(_ text: String) -> some View { Text(text).type(.caption).foregroundStyle(.fgSubtle) }
 
     private func plain(_ text: String) -> some View {
-        Text(text).type(.caption, mono: true).foregroundStyle(.fgMuted).lineLimit(4).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
+        CodeText(text, .value, breaks: true).type(.caption, mono: true).foregroundStyle(.fgMuted).lineLimit(4).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
     }
 
     /// Whose variable, and which. The part that is not there is amber.
@@ -116,8 +116,8 @@ struct LeadsTo: View {
                 Text("Leads to a sealed value").type(.caption).foregroundStyle(.fgMuted)
             } else if let resolved = list.resolved[v.key] {
                 if resolved.isEmpty { Text("Leads to an empty value").type(.caption).foregroundStyle(.fgMuted) } else {
-                    Text(resolved.followed).type(.caption, mono: true).lineSpacing(TypedMetrics.spacing).foregroundStyle(.fgMuted).lineLimit(6)
-                        .fixedSize(horizontal: false, vertical: true).accessibilityLabel(resolved)
+                    CodeText(resolved, .value, breaks: true).type(.caption, mono: true).lineSpacing(TypedMetrics.spacing).foregroundStyle(.fgMuted).lineLimit(6)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

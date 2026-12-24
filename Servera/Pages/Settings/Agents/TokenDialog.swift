@@ -33,7 +33,7 @@ struct TokenDialog: View {
             DialogFrame("Copy Your Token", text: "It is not shown again.", closes: false) {
                 VStack(alignment: .leading, spacing: 12) {
                     Segmented("How it is used", selection: $way, options: [(.token, "Token"), (.terminal, "Terminal"), (.agent, "Agent")])
-                    CodeBlock(TokenRules.use(token.token, at: session.installation.origin, way))
+                    CodeBlock(TokenRules.use(token.token, at: session.installation.origin, way), way == .terminal ? .shell : way == .agent ? .json : .text)
                     if let end = token.expiresAt { Text("Works until \(Format.shortDate(end))").type(.caption).foregroundStyle(.fgMuted) }
                 }
             } footer: {
