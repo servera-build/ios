@@ -180,6 +180,9 @@ private struct ComposeTextView: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
         let view = ComposeTextField()
+        // The first text system from the start, whose lines are as high as the mark behind one: the other
+        // makes them a point lower, and gives way to it the first time it is asked where a line is.
+        _ = view.layoutManager
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = true
@@ -193,6 +196,7 @@ private struct ComposeTextView: NSViewRepresentable {
         view.isRichText = false
         view.allowsUndo = true
         view.isAutomaticQuoteSubstitutionEnabled = false
+        view.writingToolsBehavior = .none
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticTextReplacementEnabled = false
         view.isAutomaticSpellingCorrectionEnabled = false

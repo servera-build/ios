@@ -180,6 +180,21 @@ struct LinesFieldTests {
         #expect(typed.text == "xy" && view.stringValue == "xy")
     }
 
+    /// The mark behind a faulty line of a Compose file counts lines of 20 points: they are that from the start.
+    @Test func linesOfAComposeFileAreAsHighAsTheirMark() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: ComposeEditor(text: "services:\n  web: # front\n    image: a\nx: [", problemLine: nil, hand: ComposeEditorHand(), change: { _, _ in }, leave: {}))
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        Self.windows.append(window)
+        func find(_ view: NSView) -> NSTextView? { view as? NSTextView ?? view.subviews.lazy.compactMap(find).first }
+        let view = try #require(find(host))
+        #expect(view.textLayoutManager == nil)
+        let last = try #require(view.layoutManager).lineFragmentRect(forGlyphAt: (view.string as NSString).length - 1, effectiveRange: nil)
+        #expect(last.minY == 60 && last.height == 20)
+    }
+
     private func secret(_ field: some View) throws -> (NSTextField, NSTextView) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false

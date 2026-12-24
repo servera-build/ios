@@ -135,6 +135,7 @@ struct FnEditor: NSViewRepresentable {
         view.font = FnSyntax.font
         view.typingAttributes = FnSyntax.base
         view.isAutomaticQuoteSubstitutionEnabled = false
+        view.writingToolsBehavior = .none
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticTextReplacementEnabled = false
         view.isAutomaticSpellingCorrectionEnabled = false

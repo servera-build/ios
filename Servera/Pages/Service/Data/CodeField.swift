@@ -353,6 +353,7 @@ private struct CodeHost: NSViewRepresentable {
         view.isRichText = false
         view.allowsUndo = true
         view.isAutomaticQuoteSubstitutionEnabled = false
+        view.writingToolsBehavior = .none
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticTextReplacementEnabled = false
         view.isAutomaticSpellingCorrectionEnabled = false

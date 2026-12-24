@@ -920,6 +920,7 @@ final class GridFieldEditor: NSView, NSTextViewDelegate {
         text.isRichText = false
         text.allowsUndo = true
         text.isAutomaticQuoteSubstitutionEnabled = false
+        text.writingToolsBehavior = .none
         text.isAutomaticDashSubstitutionEnabled = false
         text.isAutomaticTextReplacementEnabled = false
         text.isAutomaticSpellingCorrectionEnabled = false
