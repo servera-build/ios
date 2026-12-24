@@ -16,6 +16,8 @@ struct ChangesPill: View {
     @State private var guards = false
     @State private var size = CGSize.zero
     @State private var id = UUID()
+    /// The keyboard is up: over it the pill would cover the field that is typed in, so it waits behind it, as the pill of places does.
+    @State private var typing = false
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
@@ -36,7 +38,7 @@ struct ChangesPill: View {
 
     /// Nil while nothing waits, or how much is not known yet.
     private var says: String? {
-        if hidden { return nil }
+        if hidden || typing { return nil }
         if !idle.isEmpty { return "Not deployed yet" }
         guard !waiting.isEmpty, let count else { return nil }
         return Format.plural(count, "change")
@@ -62,6 +64,7 @@ struct ChangesPill: View {
             guards = false
         }
         .task(id: waiting.map { Told(id: $0.id, changes: $0.pending) }) { await read(waiting) }
+        .onKeyboard { typing = $0 }
         // The forms of a service say when they saved something.
         .onReceive(NotificationCenter.default.publisher(for: SvcEvents.changed)) { _ in
             if let only { project.edited.insert(only) }

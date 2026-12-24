@@ -123,7 +123,9 @@ Code has the dashboard's colours wherever it is read or written. `Syntax` (`Serv
 is its `web/src/lib/syntax.ts`, rule by rule, with the same tests: change both together. `CodeText` shows
 it, `CodeInput` and `CodeLine` are fields for it, and `TextArea`, `SettingField`, `TextSetting`,
 `FormInput` and `Row.code` take its language. Only attributes change, never the text. A value behind dots
-is not read at all.
+is not read at all. A line ends without a hyphen, which would read as part of the value: join two coloured
+texts with `inked` and `+`, not inside the words of another text. An address, a number or a command gets the
+keyboard without emoji (`ascii`).
 
 Glass is for what floats over moving things: menus, the pill of places. Everything else is opaque.
 
@@ -219,6 +221,9 @@ What was saved and not deployed is one pill at the foot, on the map and in a ser
 service: what runs now and what will, who made it, and a way to put it back. A service can be left out
 of the deploy, and the deploy given a note. Where the same changes have just failed there is no Deploy
 until one of them is edited: Review has it still.
+
+While something is typed on the screen's keyboard, the pill waits behind it: over it, it would lie on the
+field. A note stands above the pill, by the height the pill says it has.
 
 There is one pill at a time. A page with changes of its own at the foot (rows of a table) says so with
 `OwnFoot`, and the deploy waits until they are saved. Services that Sync copied and that never ran are a
