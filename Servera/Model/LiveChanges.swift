@@ -21,7 +21,7 @@ struct LiveChange: Decodable, Sendable {
 @Observable
 final class LiveChanges {
     /// The stream is open: screens can wait for a change rather than poll.
-    private(set) var connected = false
+    private(set) var connected = false { didSet { if connected != oldValue { withMutation(keyPath: \.connected) {} } } }
     /// Grows with every batch.
     private(set) var revision = 0
 

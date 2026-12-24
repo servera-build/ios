@@ -8,15 +8,15 @@ final class ProjectModel {
     let installation: Installation
     let id: UUID
     /// The project and its environments, once read.
-    private(set) var project: ProjProject?
-    private(set) var environments: [ProjEnvironment] = []
+    private(set) var project: ProjProject? { didSet { if project != oldValue { withMutation(keyPath: \.project) {} } } }
+    private(set) var environments: [ProjEnvironment] = [] { didSet { if environments != oldValue { withMutation(keyPath: \.environments) {} } } }
     /// The environment asked for; without one, the one a project opens with.
     var wanted: UUID? { didSet { if wanted != oldValue { switched() } } }
-    private(set) var services: [CanvasService]?
-    private(set) var connections: [Connection] = []
-    private(set) var failure: String?
+    private(set) var services: [CanvasService]? { didSet { withMutation(keyPath: \.services) {} } }
+    private(set) var connections: [Connection] = [] { didSet { if connections != oldValue { withMutation(keyPath: \.connections) {} } } }
+    private(set) var failure: String? { didSet { if failure != oldValue { withMutation(keyPath: \.failure) {} } } }
     /// The project is not there any more, or not for this person.
-    private(set) var gone = false
+    private(set) var gone = false { didSet { if gone != oldValue { withMutation(keyPath: \.gone) {} } } }
     /// The cron jobs that run at this moment, as far as a list of runs has seen.
     private(set) var jobs: Set<UUID> = []
     /// Tables that disappeared from its databases.

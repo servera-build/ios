@@ -7,12 +7,12 @@ import SwiftUI
 final class InstallationModel {
     let installation: Installation
     /// Every project the person can see, in every workspace.
-    private(set) var projects: [ProjectSummary]?
+    private(set) var projects: [ProjectSummary]? { didSet { if projects != oldValue { withMutation(keyPath: \.projects) {} } } }
     /// Why the projects could not be read, while there are none to show.
-    private(set) var failure: String?
-    private(set) var needs: NeedsList?
+    private(set) var failure: String? { didSet { if failure != oldValue { withMutation(keyPath: \.failure) {} } } }
+    private(set) var needs: NeedsList? { didSet { if needs != oldValue { withMutation(keyPath: \.needs) {} } } }
     /// Why the last question about what needs someone got no answer.
-    private(set) var needsFailure: Unanswered?
+    private(set) var needsFailure: Unanswered? { didSet { if needsFailure != oldValue { withMutation(keyPath: \.needsFailure) {} } } }
     var needsUnanswered: Bool { needsFailure != nil }
     /// Nobody answers, neither this question nor another.
     var away: Bool { needsFailure?.silence == true }
@@ -23,9 +23,9 @@ final class InstallationModel {
     private(set) var deletedFailure: String?
     /// What was deleted here, which has said so already.
     @ObservationIgnored var own: Set<UUID> = []
-    private(set) var version: HomeVersionInfo?
+    private(set) var version: HomeVersionInfo? { didSet { if version != oldValue { withMutation(keyPath: \.version) {} } } }
     /// Whether it plans a folder that is sent to it (ADR 0106); nil until it has said so.
-    private(set) var plansFolders: Bool?
+    private(set) var plansFolders: Bool? { didSet { if plansFolders != oldValue { withMutation(keyPath: \.plansFolders) {} } } }
     /// Called when the installation no longer knows this device.
     @ObservationIgnored var signedOut: () -> Void = {}
     /// The projects that were opened here: coming back to one shows it at once, as it was.

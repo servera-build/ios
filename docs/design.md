@@ -40,6 +40,9 @@ step back when you are done.
   shell, a search and the name of an open key are over with it. A page that ends the app as it opens is
   not come back to twice, a link or a notification goes first, and a window closed in the app switcher
   starts anew. What was deleted meanwhile gives way to the nearest place that still is.
+- What a page learns once at a start tells of its change a second time when the new value is there
+  (`didSet { … withMutation }` in `Route`, `Session` and the models): on iOS 27 a view can be drawn just before
+  that, with the old value, and hears of nothing after it.
 - In the background the frame keeps the width it had: there the system lays the window out for its
   pictures, on an iPhone Duo also for the screen that is off.
 

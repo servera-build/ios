@@ -20,6 +20,9 @@ final class ComingBackUITests: Walk {
 
     private func start() { open(nil, ["-comesBack", "YES"]) }
 
+    /// In a wide window the names of the bar lead back, and its mark to every project; there is no arrow.
+    private var wide: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     /// Another app and back, on inner pages: the same page, of the same run. On an iPhone Duo the system lays
     /// the window out for its other screen meanwhile. The demo is not come back to, so an end would show.
     func testAwayAndBack() {
@@ -47,9 +50,15 @@ final class ComingBackUITests: Walk {
         XCTAssertTrue(button("place-variables").waitForExistence(timeout: 10), "the service is not open")
         XCTAssertTrue(button("place-variables").isSelected, "the service is open at another page")
         // The way back is the usual one.
-        press("back")
-        XCTAssertTrue(button("service-api").waitForExistence(timeout: 10), "back did not lead to the project")
-        press("back")
+        if wide {
+            // A narrow one has the arrow in place of the names, and it leads to the project.
+            press(button("back").exists ? "back" : "All projects")
+            if button("service-api").waitForExistence(timeout: 5) { press("All projects") }
+        } else {
+            press("back")
+            XCTAssertTrue(button("service-api").waitForExistence(timeout: 10), "back did not lead to the project")
+            press("back")
+        }
         XCTAssertTrue(button("project-storefront").waitForExistence(timeout: 10), "back did not lead to every project")
         endAndStart()
         XCTAssertTrue(button("project-storefront").waitForExistence(timeout: 10))
@@ -61,6 +70,8 @@ final class ComingBackUITests: Walk {
         Thread.sleep(forTimeInterval: 2)
         endAndStart()
         XCTAssertTrue(button("place-overview").waitForExistence(timeout: 10))
+        // In a wide window the terminal is no step of its own.
+        guard !wide else { return }
         press("back")
         XCTAssertTrue(button("service-api").waitForExistence(timeout: 10), "the terminal was still a step")
     }
@@ -88,7 +99,8 @@ final class ComingBackUITests: Walk {
         app.terminate()
         open(nil, ["-comesBack", "YES", "-openLink", "servera://open?installation=00000000-0000-4000-8000-000000000de0&at=/settings/backups"])
         XCTAssertTrue(button("place-servers").waitForExistence(timeout: 10), "the link did not open its place")
-        XCTAssertTrue(button("back").exists)
+        XCTAssertFalse(button("place-variables").exists, "the service is open, not what the link says")
+        if !wide { XCTAssertTrue(button("back").exists) }
     }
 
     /// The demo and its launch arguments start where they always did.

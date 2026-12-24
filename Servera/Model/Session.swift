@@ -41,19 +41,24 @@ final class Session {
     }
 
     let installation: Installation
-    private(set) var user: User?
+    // Each tells of its change once more when the new value is there, as Route.place does and for its reason: what
+    // comes once at a start would otherwise stay unseen, and an administrator's phone was without its Servers.
+    private(set) var user: User? { didSet { if user != oldValue { withMutation(keyPath: \.user) {} } } }
     /// Why it is not known who is signed in, once that was asked.
-    private(set) var failure: String?
-    private(set) var workspaces: [Workspace] = []
-    private(set) var invitations: [Invitation] = []
-    private(set) var baseDomain: String?
+    private(set) var failure: String? { didSet { if failure != oldValue { withMutation(keyPath: \.failure) {} } } }
+    private(set) var workspaces: [Workspace] = [] { didSet { if workspaces != oldValue { withMutation(keyPath: \.workspaces) {} } } }
+    private(set) var invitations: [Invitation] = [] { didSet { if invitations != oldValue { withMutation(keyPath: \.invitations) {} } } }
+    private(set) var baseDomain: String? { didSet { if baseDomain != oldValue { withMutation(keyPath: \.baseDomain) {} } } }
     /// How the outside reaches it (ADR 0099); "none" while it is private.
-    private(set) var door: String?
+    private(set) var door: String? { didSet { if door != oldValue { withMutation(keyPath: \.door) {} } } }
     /// Nobody else is in the workspace in view; nil until it is known.
-    private(set) var alone: Bool?
+    private(set) var alone: Bool? { didSet { if alone != oldValue { withMutation(keyPath: \.alone) {} } } }
     @ObservationIgnored private var following: Task<Void, Never>?
     var workspaceID: UUID? {
-        didSet { UserDefaults.standard.set(workspaceID?.uuidString, forKey: storeKey) }
+        didSet {
+            UserDefaults.standard.set(workspaceID?.uuidString, forKey: storeKey)
+            if workspaceID != oldValue { withMutation(keyPath: \.workspaceID) {} }
+        }
     }
 
     init(installation: Installation) {
