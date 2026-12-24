@@ -124,8 +124,10 @@ is its `web/src/lib/syntax.ts`, rule by rule, with the same tests: change both t
 it, `CodeInput` and `CodeLine` are fields for it, and `TextArea`, `SettingField`, `TextSetting`,
 `FormInput` and `Row.code` take its language. Only attributes change, never the text. A value behind dots
 is not read at all. A line ends without a hyphen, which would read as part of the value: join two coloured
-texts with `inked` and `+`, not inside the words of another text. An address, a number or a command gets the
-keyboard without emoji (`ascii`).
+texts with `inked` and `+`, not inside the words of another text. A value of several lines among others reads
+on in one (`inOneLine`), and is coloured before that: a comment ends with its line. A command gets the
+keyboard without emoji, an address too (`ascii`). On the Mac each field of code has its own undo: text views
+share their window's, and ⌘Z would change a field that was left and saved.
 
 Glass is for what floats over moving things: menus, the pill of places. Everything else is opaque.
 
