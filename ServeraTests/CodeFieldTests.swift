@@ -103,18 +103,21 @@ struct CodeFieldTests {
     @Test func aValueIsTypedOnAnyKeyboard() throws {
         for lang in [Syntax.Lang.value, .text] { #expect(try coloured("", lang).keyboardType == .default) }
         #expect(try coloured("", .shell).keyboardType == .asciiCapable)
+        // An address is coloured as a value, and typed as a command.
+        #expect(try coloured("", .value, ascii: true).keyboardType == .asciiCapable)
     }
 
     private struct Holder: View {
         @State var text: String
         let lang: Syntax.Lang
         let line: Bool
+        let ascii: Bool
         @State private var focused = false
-        var body: some View { CodeInput(label: "Command", text: $text, lang: lang, line: line, focused: $focused).frame(width: 320) }
+        var body: some View { CodeInput(label: "Command", text: $text, lang: lang, line: line, ascii: ascii, focused: $focused).frame(width: 320) }
     }
 
-    private func coloured(_ text: String, _ lang: Syntax.Lang, line: Bool = false) throws -> CodeView {
-        let host = UIHostingController(rootView: Holder(text: text, lang: lang, line: line))
+    private func coloured(_ text: String, _ lang: Syntax.Lang, line: Bool = false, ascii: Bool = false) throws -> CodeView {
+        let host = UIHostingController(rootView: Holder(text: text, lang: lang, line: line, ascii: ascii))
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = host

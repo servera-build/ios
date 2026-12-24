@@ -324,7 +324,7 @@ struct SettingField: View {
         return HStack(alignment: .center, spacing: 0) {
             if let mark { mark.padding(.trailing, 10) }
             if let code {
-                CodeInput(label: title, text: Binding(get: { draft ?? value }, set: take), lang: code, prompt: example ?? prompt, lines: 1...18, breaks: lines, focused: $coding,
+                CodeInput(label: title, text: Binding(get: { draft ?? value }, set: take), lang: code, prompt: example ?? prompt, lines: 1...18, breaks: lines, ascii: long, focused: $coding,
                           onSubmit: { leave(); commit() }, onEscape: putBack, onTab: commit)
                     .padding(.vertical, 9)
             } else {

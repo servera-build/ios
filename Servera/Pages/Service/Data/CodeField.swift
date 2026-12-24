@@ -182,6 +182,8 @@ struct CodeField: View {
     var breaks = true
     var escapes = true
     var keeps = Breaks.all
+    /// An address has a value's colours, and a command's letters.
+    var ascii = false
     /// In a form, whether ⌘ or Control with Return is the field's.
     var runs = false
     var onFocus: (Bool) -> Void = { _ in }
@@ -501,7 +503,7 @@ private struct CodeHost: UIViewRepresentable {
         view.spellCheckingType = .no
         view.inlinePredictionType = .no
         // A value may be in any script; a command or a query is written in this one.
-        view.keyboardType = [.plain, .code(.value), .code(.text)].contains(field.kind) || field.step != nil && field.breaks ? .default : .asciiCapable
+        view.keyboardType = !field.ascii && [.plain, .code(.value), .code(.text)].contains(field.kind) || field.step != nil && field.breaks ? .default : .asciiCapable
         view.inForm = field.step != nil
         view.escapes = field.escapes
         view.runs = field.runs

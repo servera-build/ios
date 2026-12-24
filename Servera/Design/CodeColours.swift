@@ -209,11 +209,13 @@ struct CodeInput: View {
     var body: some View {
         CodeField(text: $text, kind: .code(lang), label: label, handle: handle, step: step, size: size, line: line,
                   heights: height(lines.lowerBound)...height(line ? lines.lowerBound : lines.upperBound),
-                  breaks: breaks, escapes: onEscape != nil, keeps: keeps, runs: breaks && onSubmit != nil, onFocus: { has = $0; focused = $0 }, onPaste: onPaste, onKey: { key in
+                  breaks: breaks, escapes: onEscape != nil, keeps: keeps, ascii: ascii, runs: breaks && onSubmit != nil, onFocus: { has = $0; focused = $0 }, onPaste: onPaste, onKey: { key in
             switch key {
             case .enter where !breaks:
                 if let onSubmit { onSubmit() } else { pressReturn() }
                 return true
+    /// It is typed in ASCII, as an address is, though its language is a value's.
+    var ascii = false
             case .run where breaks:
                 onSubmit?()
                 return onSubmit != nil
