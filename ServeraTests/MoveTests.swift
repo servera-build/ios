@@ -146,13 +146,15 @@ struct MoveTests {
     // MARK: What is asked of the installation
 
     private final class Answers: URLProtocol {
-        struct State { var asked: [String] = []; var bodies: [String] = []; var services = MoveTests.services; var knows = true }
+        /// Each has an address of its own: a request that an earlier test left behind is not counted in this one.
+        struct State { let host = "\(UUID().uuidString.lowercased()).moves.test"; var asked: [String] = []; var bodies: [String] = []; var services = MoveTests.services; var knows = true }
         nonisolated(unsafe) static var now = State()
-        override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "moves.test" }
+        override class func canInit(with request: URLRequest) -> Bool { request.url?.host()?.hasSuffix(".moves.test") == true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
         override func stopLoading() {}
         override func startLoading() {
             let method = request.httpMethod ?? "", last = request.url!.path().split(separator: "/").last ?? ""
+            guard request.url?.host() == Self.now.host else { return client?.urlProtocol(self, didFailWithError: URLError(.cancelled)) ?? () }
             Self.now.asked.append("\(method) \(last)")
             var status = 200, body = "{}"
             switch (method, last) {
@@ -181,7 +183,7 @@ struct MoveTests {
     }
 
     private func follow() -> MoveFollow {
-        let one = Installation(id: UUID(), server: URL(string: "https://moves.test")!, deviceID: UUID(), userName: "", userEmail: "", version: "")
+        let one = Installation(id: UUID(), server: URL(string: "https://\(Answers.now.host)")!, deviceID: UUID(), userName: "", userEmail: "", version: "")
         return MoveFollow.of(ProjectModel(one, id: UUID(), environment: Self.place))
     }
 
