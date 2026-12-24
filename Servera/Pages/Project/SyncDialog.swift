@@ -272,7 +272,7 @@ private struct SyncPartView: View {
         if let word = row.word { Text(word).type(row.sealed ? .caption : .body).foregroundStyle(.fgMuted) } else {
             let mono = row.code
             let unset = ChangeWords.unset(row.path ?? ""), lang = row.path.flatMap(ChangeWords.lang) ?? .text
-            let now = row.now.map { Syntax.coloured($0, lang, on: ground) } ?? AttributedString(unset), next = row.next.map { Syntax.coloured($0, lang, on: ground) } ?? AttributedString(unset)
+            let now = row.now.map { Syntax.coloured($0, lang, on: ground).inOneLine } ?? AttributedString(unset), next = row.next.map { Syntax.coloured($0, lang, on: ground).inOneLine } ?? AttributedString(unset)
             Text("\(Text(now + AttributedString(" → ")).foregroundStyle(.fgMuted))\(Text(next).foregroundStyle(row.next == nil ? .fgMuted : .fg))")
                 .type(mono ? .caption : .body, mono: mono)
         }

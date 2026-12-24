@@ -632,7 +632,7 @@ private struct DeploymentSettings: View {
         DialogFrame("Settings Used") {
             Pane {
                 if rows.isEmpty { EmptyRow("Everything is automatic") }
-                ForEach(rows) { Row($0.name, note: $0.now.map { "Now \($0)" }, value: $0.value).code($0.lang) }
+                ForEach(rows) { Row($0.name, note: $0.now.map { "Now \($0.inOneLine)" }, value: $0.value.inOneLine).code($0.lang) }
             }
         } footer: {
             WorkButton("Copy as JSON", done: "Copied") { Clipboard.copy(config.prettyPrinted) }

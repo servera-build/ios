@@ -60,7 +60,7 @@ extension Deployment {
     private static func words(_ changes: DeploymentChanges) -> String {
         let all = changes.settings.map { setting in
             let name = ChangeWords.label(setting.path)
-            guard let value = ChangeWords.value(setting.path, setting.to) else {
+            guard let value = ChangeWords.value(setting.path, setting.to)?.inOneLine else {
                 // "Replicas 1", where what it falls back to is a figure.
                 let unset = ChangeWords.unset(setting.path)
                 return unset.first?.isNumber == true ? "\(name) \(unset)" : "\(name) removed"

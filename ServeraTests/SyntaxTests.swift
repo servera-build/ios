@@ -163,6 +163,19 @@ struct SyntaxTests {
         #expect(held.runs.count > 2)
     }
 
+    /// A body of several lines among other changes says what is in it, not only how its first line begins.
+    @Test func whatIsListedGoesOnInOneLine() {
+        let body = "{\n  \"n\": 3,\r\n  \"who\": \"${{PART}}\"\n}\n", plain = Syntax.coloured(body, .value, on: .page), flowed = plain.inOneLine
+        #expect(String(flowed.characters) == "{ \"n\": 3, \"who\": \"${{PART}}\" }")
+        #expect(body.inOneLine == String(flowed.characters))
+        func colour(_ part: String, _ text: AttributedString) -> Color? { text.range(of: part).flatMap { text[$0].foregroundColor } }
+        for part in ["PART", "\"n\"", "3"] { #expect(colour(part, flowed) == colour(part, plain)) }
+        // A comment ends where its line did.
+        let command = Syntax.coloured("npm ci # first\nnpm start", .shell, on: .page).inOneLine
+        #expect(String(command.characters) == "npm ci # first npm start")
+        #expect(colour("# first", command) != nil && colour("start", command) != colour("# first", command))
+    }
+
     @Test func tellsTheLanguageOfASetting() {
         #expect(ChangeWords.lang("deploy.startCommand") == .shell)
         #expect(["url", "method", "headers", "body", "retries", "timeoutSeconds"].map { ChangeWords.lang("source.request.\($0)") } == [.value, nil, .headerList, .value, nil, nil])

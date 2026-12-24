@@ -101,6 +101,16 @@ struct CodeText: View {
 }
 
 extension AttributedString {
+    /// `String.inOneLine` for a text that has its colours already: a comment in it ends where its line did.
+    var inOneLine: AttributedString {
+        var out = self
+        while let gap = out.range(of: #"\s*\R\s*"#, options: .regularExpression) {
+            let ends = gap.lowerBound == out.startIndex || gap.upperBound == out.endIndex
+            out.characters.replaceSubrange(gap, with: ends ? "" : " ")
+        }
+        return out
+    }
+
     /// The same with hyphens a line does not break at. They are put in once it has its colours, which know an option by its own.
     var held: AttributedString {
         var out = self

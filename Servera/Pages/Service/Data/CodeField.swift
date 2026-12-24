@@ -740,8 +740,8 @@ final class CodeNote {
     }
 }
 
-private extension String {
-    /// What is pasted or dropped into one line stays one.
+extension String {
+    /// What is pasted or dropped into one line stays one, and what is read in a list goes on in it.
     var inOneLine: String { trimmingCharacters(in: .whitespacesAndNewlines).replacing(#/\s*\R\s*/#, with: " ") }
 }
 
