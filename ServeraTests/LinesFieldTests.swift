@@ -195,6 +195,37 @@ struct LinesFieldTests {
         #expect(last.minY == 60 && last.height == 20)
     }
 
+    /// A cell being changed: what replaces its JSON has its colours, and its undo is not the window's.
+    @Test func aCellIsColouredAndUndoneByItself() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        var kept: String?? = .some("nothing yet")
+        let cell = GridFieldEditor(value: #"{"a": 1}"#, typing: nil, blank: "", end: false, font: .monospacedSystemFont(ofSize: 13, weight: .regular)) { value, _ in kept = value }
+        window.contentView = cell
+        Self.windows.append(window)
+        cell.begin()
+        let view = try #require(window.firstResponder as? NSTextView)
+        func colour(_ part: String) -> NSColor? {
+            let at = (view.string as NSString).range(of: part)
+            return at.location == NSNotFound ? nil : view.textStorage?.attribute(.foregroundColor, at: at.location, effectiveRange: nil) as? NSColor
+        }
+        let (key, number, colon) = (colour("a"), colour("1"), colour(":"))
+        #expect(Set([key, number, colon]).count == 3)
+        let board = NSPasteboard(name: .init("servera.test.cell"))
+        board.clearContents()
+        board.setString(#"{"b": 2, "c": 1}"#, forType: .string)
+        view.selectAll(nil)
+        #expect(view.readSelection(from: board))
+        #expect(view.string == #"{"b": 2, "c": 1}"#)
+        #expect(colour("b") == key && colour("2") == number && colour(":") == colon && colour(",") == colon)
+        #expect(view.undoManager?.canUndo == true && window.undoManager?.canUndo != true)
+        view.undoManager?.undo()
+        #expect(view.string == #"{"a": 1}"# && colour("1") == number)
+        cell.end(keep: true, .stay)
+        // Back to what it was: nothing to save.
+        #expect(kept == .none)
+    }
+
     private func secret(_ field: some View) throws -> (NSTextField, NSTextView) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
