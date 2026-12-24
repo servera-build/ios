@@ -83,7 +83,7 @@ extension AddField: NSViewRepresentable {
     }
 
     @MainActor private static func takes(_ text: String?, in editor: NSTextView, _ range: NSRange, _ field: NSTextField) -> Bool {
-        guard let text, text.trimmed.contains(where: \.isNewline), let of = (field.delegate as? Coordinator)?.of else { return true }
+        guard let text, text.contains(where: \.isNewline), let of = (field.delegate as? Coordinator)?.of else { return true }
         let whole = editor.string as NSString
         of.paste(text, whole.substring(to: range.location), whole.substring(from: range.upperBound))
         return false
@@ -92,7 +92,8 @@ extension AddField: NSViewRepresentable {
     /// The caret in the text's colour, as the rest of the design is.
     private static func tint(_ field: NSTextField) { (field.currentEditor() as? NSTextView)?.insertionPointColor = NSColor(Ink.fg.color()) }
 
-    /// The field's editor asks it before anything changes, a paste with its lines still in it.
+    /// The field's editor asks it before anything changes, a paste with its lines still in it. By the
+    /// name AppKit calls: the one Swift would give it is never asked.
     private final class Line: NSTextField {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -102,7 +103,7 @@ extension AddField: NSViewRepresentable {
             defer { AddField.tint(self) }
             return super.becomeFirstResponder()
         }
-        @objc func textView(_ editor: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { AddField.takes(text, in: editor, range, self) }
+        @objc(textView:shouldChangeTextInRange:replacementString:) func textView(_ editor: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { AddField.takes(text, in: editor, range, self) }
     }
 
     private final class SecretLine: NSSecureTextField {

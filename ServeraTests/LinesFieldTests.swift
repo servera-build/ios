@@ -164,6 +164,22 @@ struct LinesFieldTests {
         #expect(other.text == "token")
     }
 
+    /// A Compose file in the field of Add is a file: its lines are handed over before the line shows them.
+    @Test func theAddFieldHandsOverLines() throws {
+        let typed = Typed("x"), given = Typed("")
+        func field() -> AddField {
+            AddField(label: "Add", text: typed.text, secret: false, focuses: 0, write: { typed.text = $0 },
+                     paste: { given.text = [$0, $1, $2].joined(separator: "|") }, key: { _ in false })
+        }
+        let (view, editor) = try secret(field())
+        editor.insertText("services:\n  web:", replacementRange: NSRange(location: 1, length: 0))
+        #expect(given.text == "services:\n  web:|x|" && editor.string == "x" && typed.text == "x")
+        editor.insertText("a.dev\n", replacementRange: NSRange(location: 1, length: 0))
+        #expect(given.text == "a.dev\n|x|" && editor.string == "x")
+        editor.insertText("y", replacementRange: NSRange(location: 1, length: 0))
+        #expect(typed.text == "xy" && view.stringValue == "xy")
+    }
+
     private func secret(_ field: some View) throws -> (NSTextField, NSTextView) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
