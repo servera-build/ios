@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Moving from Railway" (docs/design.md, "The map"): a pill over the top left of the map that says how
+/// "Moving from Railway", or from Dokploy (docs/design.md, "The map"): a pill over the top left of the map that says how
 /// far the environment in view is, and opens to the steps; on a phone they are a sheet. It is there
 /// until the move is finished.
 struct MovingPanel: View {
@@ -16,8 +16,7 @@ struct MovingPanel: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let migration = follow.migration, migration.finishedAt == nil, let env = migration.environments.first(where: { $0.environmentId == project.environmentID }),
-               let services = project.services, let move = Move(env, services, from: migration.from) {
+            if let migration = follow.migration, let move = follow.move {
                 Group {
                     if wide { MovingCard(follow: follow, migration: migration, move: move) } else { MovingPill(follow: follow, migration: migration, move: move) }
                 }
@@ -35,6 +34,8 @@ struct MovingPanel: View {
 final class MoveFollow {
     let project: ProjectModel
     private(set) var migration: Migration?
+    /// Whether the installation copies what comes from Dokploy; one from before leaves that to the person.
+    private(set) var copiesDokploy: Bool?
     /// Whether the steps are open; kept for the next time.
     var open: Bool { didSet { UserDefaults.standard.set(open, forKey: key) } }
     private var key: String { "move-open-\(project.id.uuidString)" }
@@ -56,9 +57,28 @@ final class MoveFollow {
 
     private var path: String { "/projects/\(project.id.uuidString.lowercased())/migration" }
 
+    /// The steps of the environment in view, until the move is finished.
+    var move: Move? {
+        guard let migration, migration.finishedAt == nil, let env = migration.environments.first(where: { $0.environmentId == project.environmentID }),
+              let services = project.services else { return nil }
+        return Move(env, services, from: migration.from)
+    }
+
+    private func read() async {
+        do {
+            let read: Migration = try await project.client.get(path)
+            // What was imported since says so itself; an import from before it does on no installation.
+            if read.from == .dokploy, read.finishedAt == nil, copiesDokploy != true {
+                let says = read.environments.contains { $0.services.contains { $0.container != nil } }
+                copiesDokploy = says ? true : await project.client.knows("\(path)/command") ?? copiesDokploy
+            }
+            migration = read
+        } catch let error as APIError where error.status == 404 { migration = nil } catch {}
+    }
+
     func run(_ live: LiveChanges?) async {
         while !Task.isCancelled {
-            do { migration = try await project.client.get(path) } catch let error as APIError where error.status == 404 { migration = nil } catch {}
+            await read()
             let busy = migration?.environments.contains(where: \.isBusy) == true
             if busy { try? await Task.sleep(for: .seconds(2)) } else { await LiveChanges.wait(live, seconds: 15, project: project.id) }
         }
@@ -77,6 +97,18 @@ final class MoveFollow {
     func copy(only: [UUID] = [], token: String? = nil) async throws {
         if only.isEmpty { return try await change("copy", Token(token: token)) }
         for id in only { try await change("copy", Token(serviceId: id, token: token)) }
+    }
+
+    /// A command as it is shown, once: it holds a token, so nothing here keeps it.
+    struct Command: Decodable, Sendable { let command: String; let expiresAt: Date }
+
+    /// The command that sends the data of these services here, run on Dokploy's server. It takes the place of the one before it.
+    func command(for services: [UUID]) async throws -> Command {
+        struct Body: Encodable, Sendable { let serviceIds: [UUID] }
+        let made: Command = try await project.client.call("POST", "\(path)/command", query: project.query, body: Body(serviceIds: services))
+        // The steps wait for it from now on.
+        Task { await read() }
+        return made
     }
 
     func moveBack(token: String?) async throws { try await change("move-back", Token(token: token)) }
@@ -163,6 +195,9 @@ private struct MovingCard: View {
         .onExitCommand { if follow.open { fold(false) } }
         #endif
         .modifier(MoveQuestions(follow: follow, migration: migration, move: move, asks: asks))
+        #if DEBUG
+        .onAppear { if MoveAsks.shown != nil { follow.open = true } }
+        #endif
         // Below what fades out under the bar, and clear of the pill of changes at the foot of the map.
         .padding(.top, 8)
         .padding(.bottom, 96)
@@ -198,7 +233,10 @@ private struct MovingPill: View {
         // It floats, as the system's bars do, and grows as little as they do.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityIdentifier("moving")
-        .dialog(isPresented: $shown) { StepsSheet(follow: follow, project: follow.project) }
+        .dialog(isPresented: $shown) { StepsSheet(follow: follow) }
+        #if DEBUG
+        .onAppear { if MoveAsks.shown != nil { shown = true } }
+        #endif
     }
 
     private struct PillPress: ButtonStyle {
@@ -211,13 +249,11 @@ private struct MovingPill: View {
 /// Reads the move itself: a sheet keeps what it was opened with.
 private struct StepsSheet: View {
     let follow: MoveFollow
-    let project: ProjectModel
     @State private var asks = MoveAsks()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        if let migration = follow.migration, migration.finishedAt == nil, let env = migration.environments.first(where: { $0.environmentId == project.environmentID }),
-           let services = project.services, let move = Move(env, services, from: migration.from) {
+        if let migration = follow.migration, let move = follow.move {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 4) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -246,8 +282,16 @@ private struct StepsSheet: View {
 @Observable
 final class MoveAsks {
     enum Question: String, Identifiable { case copy, back, finish; var id: Self { self } }
+    /// What a command for Dokploy's server is to send: what is missing here, or all of it.
+    enum Command: String, Identifiable { case missing, all; var id: Self { self } }
     var switching = false
     var question: Question?
+    var command: Command?
+
+    #if DEBUG
+    /// `-show moving` opens the steps, `-show move-command` also the command for Dokploy's server.
+    static var shown: String? { UserDefaults.standard.string(forKey: "show").flatMap { ["moving", "move-command"].contains($0) ? $0 : nil } }
+    #endif
 }
 
 /// Who may do what: a switch also changes DNS through the installation's Cloudflare account.
@@ -269,11 +313,15 @@ private struct MoveMenu: View {
 
     var body: some View {
         let rights = MoveRights(session), acting = move.env.cutover?.acts == true, now = move.current.id
-        let last = move.steps.first { $0.id == .switch }
-        if now != .finish || (rights.manages && !acting && !move.databases.isEmpty && last?.state != .done) {
+        let last = move.steps.first { $0.id == .switch }, dokploy = move.from == .dokploy
+        // The step has no button while something runs, though its command may have been broken off.
+        let broken = rights.manages && dokploy && move.data.contains { $0.state == "running" }
+        let again = rights.manages && !acting && !move.data.isEmpty && last?.state != .done && (now != .data || (dokploy && move.data.contains { $0.state == "done" }))
+        if now != .finish || again {
             Menu {
                 if rights.switches, !move.domains.isEmpty, last?.state == .later { Button("Switch Now…") { asks.switching = true } }
-                if rights.manages, !acting, last?.state != .done, !move.databases.isEmpty, now != .data { Button("Copy the Data Again…") { asks.question = .copy } }
+                if broken { Button("New Command…") { asks.command = .missing } }
+                if again { Button("Copy the Data Again…") { if dokploy { asks.command = .all } else { asks.question = .copy } } }
                 if now != .finish { Button("Open on \(migration.from.name)") { if let there = migration.address { openURL(there) } } }
                 if rights.manages, !acting, now != .finish {
                     Divider()
@@ -299,9 +347,13 @@ private struct MoveQuestions: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            #if DEBUG
+            .task { if MoveAsks.shown == "move-command", (try? await Task.sleep(for: .seconds(1))) != nil { asks.command = .missing } }
+            #endif
             .dialog(isPresented: $asks.switching, size: .large) {
                 SwitchDialog(follow: follow, environment: migration.environments.count > 1 ? follow.project.environment?.name : nil, copyTook: move.env.lastCopyTook)
             }
+            .dialog(item: $asks.command, size: .large) { MoveCommandDialog(follow: follow, what: $0) }
             .dialog(item: $asks.question, size: .small) { question in
                 switch question {
                 case .copy: CopyQuestion(follow: follow, hasToken: migration.hasToken, move: move)
@@ -322,9 +374,9 @@ private struct CopyQuestion: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let again = move.databases.contains { $0.state != "none" }
+        let again = move.data.contains { $0.state != "none" }
         TokenQuestionFrame(title: again ? "Copy the Data Again?" : "Copy the Data?",
-                           text: "Replaces what is in \(ImportWords.names(move.databases.map(\.name), max: 5)) here. A backup is taken first.",
+                           text: "Replaces what is in \(ImportWords.names(move.data.map(\.name), max: 5)) here. A backup is taken first.",
                            action: "Copy", asks: !hasToken, token: $token) {
             try await follow.copy(token: token.said)
             dismiss()
@@ -484,24 +536,32 @@ private struct MoveSteps: View {
 
     @ViewBuilder
     private var data: some View {
-        let failed = move.databases.filter { $0.state == "failed" }
+        let failed = move.data.filter { $0.state == "failed" }, running = move.data.contains { $0.state == "running" }
         // Of many, those that are here already need one line together.
-        let here = move.databases.count { $0.state == "done" }, together = move.databases.count > 5 && here > 1
+        let here = move.data.count { $0.state == "done" }, together = move.data.count > 5 && here > 1
+        let waiting = move.waiting && !running && failed.isEmpty
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(move.databases.filter { !together || $0.state != "done" }) { d in
-                Button { open(d.id) } label: {
-                    StepPart(state: d.state, name: d.name, note: d.state == "failed" ? d.error ?? "It could not be copied" : nil, since: d.state == "running" ? d.since : nil)
+            if move.data.contains(where: { $0.state != "none" }) {
+                ForEach(move.data.filter { !together || $0.state != "done" }) { d in
+                    Button { open(d.service) } label: {
+                        StepPart(state: d.state, name: d.name, note: d.state == "failed" ? d.error ?? "It could not be copied" : nil, since: d.state == "running" ? d.since : nil)
+                    }
+                    .buttonStyle(PartPress())
                 }
-                .buttonStyle(PartPress())
+                if together { StepPart(state: "done", name: "\(here) copied") }
+            } else if !waiting {
+                Text(ImportWords.names(move.data.map(\.name), max: 4)).fixedSize(horizontal: false, vertical: true)
             }
-            if together { StepPart(state: "done", name: "\(here) copied") }
-            if rights.manages, !move.databases.contains(where: { $0.state == "running" }) {
+            if waiting { Text("Waiting for the command on Dokploy’s server").fixedSize(horizontal: false, vertical: true) }
+            if rights.manages, !running {
                 actions {
-                    // Nothing of it is here yet, so there is nothing to warn of; only a missing token is asked for.
-                    if migration.hasToken {
-                        WorkButton(failed.isEmpty ? "Copy the Data" : "Try Again", .primary, .small) { try await follow.copy(only: failed.map(\.id)) }
+                    if move.from == .dokploy {
+                        Button(waiting ? "New Command…" : failed.isEmpty ? "Copy…" : "Try Again…") { asks.command = .missing }.buttonStyle(.pill(waiting ? .secondary : .primary, .small))
+                    } else if migration.hasToken {
+                        // Nothing of it is here yet, so there is nothing to warn of; only a missing token is asked for.
+                        WorkButton(failed.isEmpty ? "Copy" : "Try Again", .primary, .small) { try await follow.copy(only: failed.map(\.service)) }
                     } else {
-                        Button(failed.isEmpty ? "Copy the Data" : "Try Again") { asks.question = .copy }.buttonStyle(.pill(.primary, .small))
+                        Button(failed.isEmpty ? "Copy" : "Try Again") { asks.question = .copy }.buttonStyle(.pill(.primary, .small))
                     }
                 }
             }
@@ -585,7 +645,12 @@ private struct MoveSteps: View {
                 Text(AttributedString("Cloudflare’s proxy could not be turned back on for ")
                     + sentence(move.withoutProxy.map { ($0.domain.hostname, "servera-service://\($0.service.uuidString)/networking") })).foregroundStyle(.warning).tint(Ink.fg.color())
             }
-            Text(AttributedString("\(migration.from == .dokploy ? "Copy the data with a dump and point the domains here yourself. " : "")Once \(migration.environments.count > 1 ? "every environment" : "everything") works here, remove ")
+            let empty = follow.copiesDokploy == false ? [] : move.startedEmpty
+            if !empty.isEmpty {
+                Text("\(ImportWords.names(empty.map(\.service.name), max: 4)) started without \(empty.count > 1 ? "their" : "its") data: copy it yourself, or import the project again")
+                    .padding(.bottom, 2)
+            }
+            Text(AttributedString("\(yours)Once \(migration.environments.count > 1 ? "every environment" : "everything") works here, remove ")
                 + name(migration.name, migration.address) + AttributedString(" on \(migration.from.name)\(migration.from == .railway ? " so that it stops billing" : "")")).tint(Ink.fg.color())
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -595,6 +660,13 @@ private struct MoveSteps: View {
                 if rights.switches, move.env.cutover?.canMoveBack == true { back(.secondary) }
             }
         }
+    }
+
+    /// What a move from Dokploy leaves to the person.
+    private var yours: String {
+        guard move.from == .dokploy else { return "" }
+        if follow.copiesDokploy == false { return "Copy the data with a dump and point the domains here yourself. " }
+        return move.domains.isEmpty ? "" : "Point the domains here yourself. "
     }
 
     // MARK: Parts

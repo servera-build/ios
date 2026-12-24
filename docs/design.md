@@ -234,8 +234,12 @@ file is read it moves aside, and the map stands beside it; a phone shows one of 
 between them. What is wrong with the file is said under it, in a sentence that leads to the line; when
 the file is not to blame the sentence has **Try Again**. An import that fails says so over its button.
 
-A move from Railway is one glass pill over the top left of the map that says how far it is. It opens to
-its steps in place; on a phone they are a sheet.
+A move from Railway or Dokploy is one glass pill over the top left of the map that says how far it is. It
+opens to its steps in place; on a phone they are a sheet. `Move` reads the steps as the dashboard's
+`migration.ts` does, with the same tests: change both together. Railway's databases are copied from here,
+with its token. For Dokploy's data a person runs a command on its server (`MoveCommandDialog`): it holds a
+token that works once, so it is in the dialog and nowhere else, and the steps wait for what it sends. An
+installation from before that copies nothing from Dokploy, and the last step says to do it by hand.
 
 ## Changes
 
@@ -392,6 +396,7 @@ A development build opens any page without a person:
 | `-show search`, `add`, `state`, `shortcuts`, `deleted`, `connect`, `new-workspace` or `sign-out` | Opens that |
 | `-show save-template` | On `-at "/projects/storefront/settings/general"`: Save as Template |
 | `-show templates` | On `-at "/settings/people"`: the workspace's saved templates |
+| `-show moving`, `-show move-command` | On a project that is being moved: its steps, and over them the command for Dokploy's server |
 | `-addStep template`, `-addText "shop"`, `-addEnter YES` | In Add: opens on a step, has that typed, presses Return on the first row |
 | `-cookie "needs=many"` | Sent with every request, for a server of made-up data |
 | `-folder '{"shop":{"index.html":"<h1>Hello</h1>"}}'` | Puts that folder online, as if it had been dropped where `-at` stands |

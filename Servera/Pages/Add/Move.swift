@@ -39,19 +39,34 @@ struct MoveEnvironment: Decodable, Sendable {
     struct Service: Decodable, Sendable {
         let serviceId: UUID
         let name: String
+        /// app or database.
+        let kind: String?
         /// Set for a database whose data the move copies.
         let engine: String?
+        /// Where the volumes are mounted whose files can be copied.
+        let volumes: [String]?
+        /// What the source calls what it runs. Not from an installation, or an import, from before Dokploy's data
+        /// could be copied.
+        let container: String?
     }
     struct Copy: Decodable, Sendable {
         struct Count: Decodable, Sendable { let name: String; let source: Int; let target: Int }
         let serviceId: UUID
+        /// Where the volume is mounted whose files these are; nil for a database.
+        let path: String?
         /// running, done or failed.
         let state: String
         let startedAt: Date?
         let finishedAt: Date?
         let error: String?
         let counts: [Count]?
+        /// What the copy left out, or may not have whole.
+        let warnings: [String]?
+
+        var id: String { serviceId.uuidString + (path ?? "") }
     }
+    /// A command that was made for Dokploy's server (ADR 0123) and has not sent all it is to send.
+    struct Command: Decodable, Sendable { let madeAt: Date; let expiresAt: Date }
     struct Cutover: Decodable, Sendable {
         struct Step: Decodable, Sendable, Identifiable { let id: String; let title: String; let state: String; let detail: String? }
         struct Domain: Decodable, Sendable {
@@ -78,10 +93,23 @@ struct MoveEnvironment: Decodable, Sendable {
     let environmentId: UUID
     let services: [Service]
     let copies: [Copy]
+    let command: Command?
     let cutover: Cutover?
 
-    var databases: [Service] { services.filter { $0.engine != nil } }
-    var isBusy: Bool { cutover?.acts == true || copies.contains { $0.state == "running" } }
+    var isBusy: Bool { cutover?.acts == true || copies.contains { $0.state == "running" } || commandOut() }
+    /// It is waited for only so long.
+    func commandOut(_ now: Date = .now) -> Bool { command.map { now < $0.expiresAt } == true }
+
+    /// Each database, and each volume that can be copied, with how its copy stands.
+    var data: [Move.Copying] {
+        services.flatMap { s in
+            ((s.engine == nil ? [] : [""]) + (s.volumes ?? [])).map { path in
+                let id = s.serviceId.uuidString + path, c = copies.first { $0.id == id }
+                return Move.Copying(id: id, service: s.serviceId, name: path.isEmpty ? s.name : "\(s.name) \(path)", engine: path.isEmpty ? s.engine : nil,
+                                    state: c?.state ?? "none", since: c?.startedAt, error: c?.error)
+            }
+        }
+    }
 
     /// How long the databases took last time: they are copied side by side, so as long as the slowest.
     var lastCopyTook: TimeInterval? {
@@ -107,13 +135,17 @@ struct Move {
         var state: State
         var result: Result?
     }
-    struct Database: Identifiable {
-        let id: UUID
+    /// A database, or a volume of a service.
+    struct Copying: Identifiable {
+        let id: String
+        let service: UUID
         let name: String
+        /// Nil for a volume.
+        let engine: String?
         /// none, running, done or failed.
-        let state: String
+        var state: String
         let since: Date?
-        let error: String?
+        var error: String?
     }
     struct OwnDomain: Identifiable {
         let id: String
@@ -124,12 +156,16 @@ struct Move {
     }
 
     let env: MoveEnvironment
+    let from: MoveSource
     let steps: [Step]
     let current: Step
     let done: Int
     /// Work is under way, or something went wrong.
     let tone: Tone?
-    let databases: [Database]
+    /// What the data step is made of.
+    let data: [Copying]
+    /// A command for Dokploy's server is out, and more is to come of it.
+    let waiting: Bool
     /// The services that came over, as they are on the map now.
     let services: [CanvasService]
     let domains: [OwnDomain]
@@ -144,11 +180,10 @@ struct Move {
         let ours = canvas.filter { s in env.services.contains { $0.serviceId == s.id } }
         guard !ours.isEmpty else { return nil }
         self.env = env
+        self.from = from
         services = ours
-        databases = env.databases.map { d in
-            let c = env.copies.first { $0.serviceId == d.serviceId }
-            return Database(id: d.serviceId, name: d.name, state: c?.state ?? "none", since: c?.startedAt, error: c?.error)
-        }
+        data = from == .dokploy ? Self.sent(env, ours, now) : env.data
+        waiting = from == .dokploy && env.commandOut(now)
         let rest = ours.filter { !$0.condition.serves && $0.condition.is != "stopped" }
         problems = rest.filter { !$0.condition.word.busy }
         all = ours.count { $0.condition.is != "stopped" }
@@ -163,10 +198,12 @@ struct Move {
         let busy = rest.count > problems.count
 
         var list: [(step: Step, done: Bool)] = [(Step(id: .bring, title: "Import the project", state: .done), true)]
-        if !databases.isEmpty { list.append((Step(id: .data, title: "Copy the data", state: .done, result: Self.compared(env)), past || databases.allSatisfy { $0.state == "done" })) }
+        if !data.isEmpty {
+            list.append((Step(id: .data, title: "Copy the data", state: .done, result: Self.compared(env, from, data)), past || (!waiting && data.allSatisfy { $0.state == "done" })))
+        }
         list.append((Step(id: .services, title: "Check the services", state: .done), past || (problems.isEmpty && !busy)))
         // Only Railway's apps can be paused and its domains switched so far (ADR 0121).
-        if from == .railway, co != nil || !domains.isEmpty || !databases.isEmpty {
+        if from == .railway, co != nil || !domains.isEmpty || !data.isEmpty {
             let title = co?.state == "moving-back" ? "Move back to Railway" : domains.isEmpty ? "Copy the data a last time" : "Switch to Servera"
             let there = switched ? Self.byHand(env, domains).isEmpty : !past && !justBack && !domains.isEmpty && domains.allSatisfy(\.here)
             list.append((Step(id: .switch, title: title, state: .done, result: switched ? Result(at: co?.finishedAt) : nil), there))
@@ -184,10 +221,46 @@ struct Move {
         done = at
         let broken = problems.contains { $0.condition.word.tone == .danger || $0.condition.lastFailed == true }
         tone = switch steps[at].id {
-        case .data: databases.contains { $0.state == "failed" } ? .danger : databases.contains { $0.state == "running" } ? .warning : nil
+        case .data: data.contains { $0.state == "failed" } ? .danger : waiting || data.contains { $0.state == "running" } ? .warning : nil
         case .services: broken ? .danger : busy ? .warning : nil
         case .switch: co?.state == "failed" ? .danger : co?.acts == true ? .warning : nil
         case .bring, .finish: nil
+        }
+    }
+
+    /// From Dokploy: without what was deleted here since, and what failed before is waited for again once a new
+    /// command is out.
+    private static func sent(_ env: MoveEnvironment, _ services: [CanvasService], _ now: Date) -> [Copying] {
+        let here = Set(services.flatMap { s in [s.id.uuidString] + (s.volumes ?? []).compactMap(\.mountPath).map { s.id.uuidString + clean($0) } })
+        // A new command ends the copy it takes the place of, a moment after it was made.
+        let since = env.commandOut(now) ? env.command?.madeAt.addingTimeInterval(10) : nil
+        return env.data.filter { here.contains($0.id) }.map { d in
+            guard d.state == "failed", let since, let at = env.copies.first(where: { $0.id == d.id })?.finishedAt, at < since else { return d }
+            var d = d
+            (d.state, d.error) = ("none", nil)
+            return d
+        }
+    }
+
+    /// A path as the server keeps it, without a slash at its end.
+    private static func clean(_ path: String) -> String {
+        var path = path
+        while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+        return path
+    }
+
+    /// What a new command is for: each service that something is missing of, or all when nothing is.
+    var missing: [Copying] {
+        let of = Set(data.filter { $0.state != "done" }.map(\.service))
+        return of.isEmpty ? data : data.filter { of.contains($0.service) }
+    }
+
+    /// Imported from Dokploy before its data could be copied (v0.1.0-rc.51): nothing says what it was there.
+    var startedEmpty: [CanvasService] {
+        guard from == .dokploy else { return [] }
+        return services.filter { s in
+            guard let was = env.services.first(where: { $0.serviceId == s.id }), was.container == nil else { return false }
+            return was.kind == "database" || !(s.volumes ?? []).isEmpty
         }
     }
 
@@ -217,26 +290,31 @@ struct Move {
     }
 
     /// What counting on both sides found after the last copy. Railway's apps write on meanwhile, so a
-    /// difference is worth a look only once they were switched: until then it says when the copy was.
-    private static func compared(_ env: MoveEnvironment) -> Result? {
+    /// difference is worth a look only once they were switched: until then it says when the copy was. Nothing
+    /// switches those on Dokploy, so there it is always told, with what was left out.
+    private static func compared(_ env: MoveEnvironment, _ from: MoveSource, _ data: [Copying]) -> Result? {
         let items = ["postgres": ("row", "table"), "mysql": ("row", "table"), "mongo": ("document", "collection"), "redis": ("key", "")]
-        let copies = env.databases.compactMap { d in env.copies.first { $0.serviceId == d.serviceId && $0.state == "done" }.map { (d, $0) } }
-        guard !copies.isEmpty else { return nil }
-        let counts = copies.flatMap { $0.1.counts ?? [] }
+        let done = data.compactMap { d in env.copies.first { $0.id == d.id && $0.state == "done" }.map { (d, $0) } }
+        guard !done.isEmpty else { return nil }
+        let warnings = done.flatMap { d, c in (c.warnings ?? []).map { w in "\(env.services.first { $0.serviceId == d.service }?.name ?? d.name): \(w)" } }
+        let databases = done.filter { $0.0.engine != nil }
+        let counts = databases.flatMap { $0.1.counts ?? [] }
         func short(_ name: String) -> String { name.hasPrefix("public.") ? String(name.dropFirst(7)) : name }
         let differ = counts.filter { $0.source >= 0 && $0.target >= 0 && $0.source != $0.target }
-        if !differ.isEmpty, env.cutover?.state == "switched" {
+        if !differ.isEmpty, from == .dokploy || env.cutover?.state == "switched" {
             return Result(text: "\(ImportWords.names(differ.map { short($0.name) }, max: 2)) \(differ.count > 1 ? "differ" : "differs")", warns: true,
-                          detail: differ.map { "\(short($0.name)): \(Format.count($0.source)) on Railway, \(Format.count($0.target)) here" })
+                          detail: differ.map { "\(short($0.name)): \(Format.count($0.source)) on \(from.name), \(Format.count($0.target)) here" } + warnings)
         }
-        let detail = copies.compactMap { d, c -> String? in
+        if !warnings.isEmpty { return Result(text: Format.plural(warnings.count, "warning"), warns: true, detail: warnings) }
+        let detail = databases.compactMap { d, c -> String? in
             guard let counts = c.counts, !counts.isEmpty, let (item, unit) = items[d.engine ?? ""] else { return nil }
             let total = Format.plural(counts.reduce(0) { $0 + max($1.target, 0) }, item)
             return "\(d.name): \(total)\(unit.isEmpty ? "" : " in \(Format.plural(counts.count, unit))")"
         }
-        let counted = copies.count == env.databases.count && copies.allSatisfy { ($0.1.counts ?? []).isEmpty == false && $0.1.counts!.allSatisfy { $0.source >= 0 && $0.target >= 0 } }
-        if counted, differ.isEmpty { return Result(text: "Same as on Railway", detail: detail) }
-        return Result(at: copies.compactMap(\.1.finishedAt).max(), detail: detail)
+        let counted = !databases.isEmpty && databases.count == data.count { $0.engine != nil }
+            && databases.allSatisfy { ($0.1.counts ?? []).isEmpty == false && $0.1.counts!.allSatisfy { $0.source >= 0 && $0.target >= 0 } }
+        if counted, differ.isEmpty { return Result(text: "Same as on \(from.name)", detail: detail) }
+        return Result(at: done.compactMap(\.1.finishedAt).max(), detail: detail)
     }
 }
 
