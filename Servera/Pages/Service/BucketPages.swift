@@ -20,6 +20,8 @@ struct BucketInfo: Decodable, Sendable, Equatable {
 
     let bucket: String
     let endpoint: String
+    /// Where the services here reach it inside their private network; a server that does not know it leaves it out.
+    var privateEndpoint: String?
     let region: String
     let accessKeyId: String?
     let secretAccessKey: String?
@@ -31,6 +33,23 @@ struct BucketInfo: Decodable, Sendable, Equatable {
     /// Whether pages in a browser may use it; left out when it has a rule that was not set here.
     var cors: Bool?
     let backup: Backup?
+
+    typealias Fact = (name: String, key: String, text: String)
+
+    /// What an S3 client asks for: as it is, or as the variables of a service here say it.
+    func facts(of name: String, references: Bool) -> [Fact] {
+        // The private one leads nowhere outside a service's private network, so it is no value for a client elsewhere.
+        [("Endpoint", "ENDPOINT", endpoint), ("Private endpoint", "PRIVATE_ENDPOINT", references ? privateEndpoint ?? "" : ""),
+         ("Bucket", "BUCKET", bucket), ("Region", "REGION", region),
+         ("Access key ID", "ACCESS_KEY_ID", accessKeyId ?? ""), ("Secret access key", "SECRET_ACCESS_KEY", secretAccessKey ?? "")]
+            .filter { !$0.2.isEmpty }
+            .map { ($0.0, $0.1, references ? "${{\(name).\($0.1)}}" : $0.2) }
+    }
+
+    /// To paste into the variables of a service here, or into a .env file anywhere else.
+    static func lines(_ facts: [Fact]) -> String {
+        (facts.filter { $0.key != "PRIVATE_ENDPOINT" }.map { "S3_\($0.key)=\($0.text)" } + ["S3_FORCE_PATH_STYLE=true"]).joined(separator: "\n")
+    }
 
     /// Nothing is in it while its backup has something: lost, or emptied on purpose.
     var emptied: Bool { objects == 0 && (backup?.kept ?? 0) > 0 }
@@ -284,15 +303,8 @@ private struct BucketConnection: View {
         }
     }
 
-    private var facts: [(name: String, key: String, text: String)] {
-        [("Endpoint", "ENDPOINT", info.endpoint), ("Bucket", "BUCKET", info.bucket), ("Region", "REGION", info.region),
-         ("Access key ID", "ACCESS_KEY_ID", info.accessKeyId ?? ""), ("Secret access key", "SECRET_ACCESS_KEY", info.secretAccessKey ?? "")]
-            .filter { !$0.2.isEmpty }
-            .map { ($0.0, $0.1, references ? "${{\(name).\($0.1)}}" : $0.2) }
-    }
-
-    /// To paste into the variables of a service here, or into a .env file anywhere else.
-    private var lines: String { (facts.map { "S3_\($0.key)=\($0.text)" } + ["S3_FORCE_PATH_STYLE=true"]).joined(separator: "\n") }
+    private var facts: [BucketInfo.Fact] { info.facts(of: name, references: references) }
+    private var lines: String { BucketInfo.lines(facts) }
 }
 
 /// Its copy in another storage: when it was made, and what can be done with it.

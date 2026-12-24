@@ -14,6 +14,14 @@ struct SameWordsTests {
         try json(BucketInfo.self, ["bucket": "uploads-k3x9", "endpoint": "https://s3.example.com", "region": "servera"].merging(more) { $1 })
     }
 
+    @Test func aBucketsPrivateEndpointIsOnlyForServicesHere() throws {
+        let bucket = try Self.bucket(["privateEndpoint": "http://s3.storage.servera.internal"])
+        #expect(!bucket.facts(of: "Uploads", references: false).contains { $0.key == "PRIVATE_ENDPOINT" })
+        let facts = bucket.facts(of: "Uploads", references: true)
+        #expect(facts.contains { $0.key == "PRIVATE_ENDPOINT" && $0.text == "${{Uploads.PRIVATE_ENDPOINT}}" })
+        #expect(BucketInfo.lines(facts) == "S3_ENDPOINT=${{Uploads.ENDPOINT}}\nS3_BUCKET=${{Uploads.BUCKET}}\nS3_REGION=${{Uploads.REGION}}\nS3_FORCE_PATH_STYLE=true")
+    }
+
     @Test func asksASilentStorageAgainSoon() throws {
         let well = try Self.bucket(["objects": 4]), silent = try Self.bucket([:]), restoring = try Self.bucket(["backup": ["restoreState": "running"]])
         #expect(BucketInfo.pause(well, failed: false) == .seconds(60))

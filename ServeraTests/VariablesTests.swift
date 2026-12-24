@@ -148,13 +148,14 @@ struct ReferencesTests {
     }
 
     @Test func offersABucketsKeysAsWhatItIsReachedBy() {
-        let keys = ["ACCESS_KEY_ID", "BUCKET", "ENDPOINT", "REGION", "SECRET_ACCESS_KEY"]
+        let keys = ["ACCESS_KEY_ID", "BUCKET", "ENDPOINT", "PRIVATE_ENDPOINT", "REGION", "SECRET_ACCESS_KEY"]
         let uploads = scope("files", "uploads", "uploads", [], provided: keys + ["SERVERA_BUCKET_NAME", "SERVERA_PRIVATE_DOMAIN"], kind: "bucket")
         let all = References(shared: ["REGION"], services: refs.services + [uploads]).candidates(for: "api")
         func offered(_ name: String) -> [String] { ReferenceMatch.rank("", all, for: name).map(\.candidate.path) }
-        #expect(Array(offered("SOMETHING_ELSE").prefix(7)) == ["Postgres.DATABASE_URL", "api-example-com.SERVERA_PRIVATE_DOMAIN"] + keys.map { "uploads.\($0)" })
+        #expect(Array(offered("SOMETHING_ELSE").prefix(8)) == ["Postgres.DATABASE_URL", "api-example-com.SERVERA_PRIVATE_DOMAIN"] + keys.map { "uploads.\($0)" })
         #expect(offered("AWS_ACCESS_KEY_ID").first == "uploads.ACCESS_KEY_ID")
         #expect(offered("S3_BUCKET").first == "uploads.BUCKET")
+        #expect(offered("S3_ENDPOINT").first == "uploads.ENDPOINT")
         #expect(Array(offered("AWS_REGION").prefix(2)) == ["uploads.REGION", "shared.REGION"])
     }
 
