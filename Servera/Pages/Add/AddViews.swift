@@ -207,7 +207,8 @@ extension AddModel {
         guard let app = github.app else { return [] }
         let install = AddItem.Act.work { try await self.installGitHub() }
         if (github.installations ?? []).isEmpty { return [AddItem(id: "install", mark: .provider(.github), name: "Choose Repositories on GitHub", leaves: true, act: install)] }
-        if let mine = github.workspaces?.first(where: { $0.id == workspace?.id }), (mine.accounts ?? []).isEmpty {
+        if let mine = github.workspaces?.first(where: { $0.id == workspace?.id }),
+           !(github.installations ?? []).contains(where: { CodeSource.mayUse(mine.accounts ?? [], $0.account.lowercased()) }) {
             return [AddItem(id: "sources", mark: .icon(.settings2), name: "Choose the Accounts of \(workspace?.name ?? "This Workspace")…", act: .now { self.leave(for: .sources) })]
         }
         // GitHub installs a private app only on the account that owns it.

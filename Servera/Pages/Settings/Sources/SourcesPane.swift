@@ -41,7 +41,7 @@ struct SourcesPane: View {
                 Pane {
                     ForEach(shown) { source in
                         SourceRow(source: source, app: github?.app, manages: session.isWorkspaceAdmin, install: install, approve: approve,
-                                  share: (github?.workspaces?.count ?? 0) > 1 ? { sharing = source } : nil,
+                                  share: mayShare(source) ? { sharing = source } : nil,
                                   change: { changing = $0 }, renew: { renewing = $0 }, remove: { removing = source }, disconnect: { disconnecting = true }, open: open)
                             .background { Rectangle().fill(.surface3).opacity(fresh == source.id ? 1 : 0) }
                     }
@@ -159,6 +159,12 @@ struct SourcesPane: View {
         }
     }
 
+    /// With one workspace there is nothing to choose, unless it may not use the account.
+    private func mayShare(_ source: CodeSource) -> Bool {
+        let all = github?.workspaces ?? []
+        return all.count > 1 || all.contains { w in source.account.map { !CodeSource.mayUse(w.accounts, $0) } ?? false }
+    }
+
     // MARK: On GitHub
 
     private func open(_ address: String) { if let url = URL(string: address) { openURL(url) } }
@@ -166,7 +172,8 @@ struct SourcesPane: View {
     /// Leaves for GitHub, to choose an account and its repositories for the app there is.
     private func install() async throws {
         struct Link: Decodable, Sendable { let url: String }
-        let link: Link = try await session.client.call("POST", "/github/install")
+        // The workspace it is connected from uses it.
+        let link: Link = try await session.client.call("POST", "/github/install", body: session.workspace.map { ["workspace": $0.id.uuidString] } ?? [:])
         known = Set((github?.installations ?? []).map(\.id))
         adding = false
         open(link.url)

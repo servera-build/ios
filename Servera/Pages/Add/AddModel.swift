@@ -340,7 +340,7 @@ final class AddModel {
     /// Where GitHub is asked for its repositories: in the browser, and back here by itself.
     func installGitHub() async throws {
         struct Link: Decodable, Sendable { let url: String }
-        let link: Link = try await client.call("POST", "/github/install", body: ["returnTo": "new"])
+        let link: Link = try await client.call("POST", "/github/install", body: ["returnTo": "new"].merging(workspace.map { ["workspace": $0.id.uuidString] } ?? [:]) { $1 })
         guard let url = URL(string: link.url) else { return }
         away = true
         openURL(url)
