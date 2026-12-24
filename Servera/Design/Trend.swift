@@ -64,9 +64,7 @@ struct Trend: View {
                     if case .active(let p) = phase { at = place.date(p.x) } else { at = nil }
                 }
                 #else
-                .gesture(LongPressGesture(minimumDuration: 0.15).sequenced(before: DragGesture(minimumDistance: 0))
-                    .onChanged { if case .second(true, let drag?) = $0 { at = place.date(drag.location.x) } }
-                    .onEnded { _ in at = nil })
+                .gesture(HoldAndSlide { p in at = p.map { place.date($0.x) } })
                 .sensoryFeedback(.selection, trigger: hover?.date) { $1 != nil }
                 #endif
             }
