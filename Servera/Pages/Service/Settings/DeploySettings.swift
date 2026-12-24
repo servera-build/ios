@@ -168,13 +168,17 @@ private struct HealthCheckDialog: View {
 /// A service that starts, works and exits at its times instead of staying up (ADR 0055).
 private struct ScheduleSetting: View {
     @Environment(ServiceSettings.self) private var settings
+    @Environment(\.isWide) private var wide
     @State private var open = false
 
     var body: some View {
         let schedule = (settings["deploy.cronSchedule"].string ?? "").trimmingCharacters(in: .whitespaces), said = Schedule.said(schedule), byHand = settings.onlyByHand
+        let both = said != nil && Schedule.preset(schedule) == nil
+        // A phone has no room for the words beside the name: they stand under it, and the shorter of the two at the end.
+        let under = both && !wide && !byHand, coded = under || !schedule.isEmpty && said == nil
         SettingRow("Cron schedule", waiting: settings.waiting("deploy.cronSchedule"),
-                   note: byHand ? CanvasService.onlyByHand : said == nil || Schedule.preset(schedule) != nil ? nil : schedule, monoNote: !byHand,
-                   value: schedule.isEmpty ? "None" : said ?? schedule, mono: !schedule.isEmpty && said == nil, action: settings.canEdit ? { open = true } : nil)
+                   note: byHand ? CanvasService.onlyByHand : under ? said : both ? schedule : nil, monoNote: !byHand && !under,
+                   value: schedule.isEmpty ? "None" : under ? schedule : said ?? schedule, mono: coded, action: settings.canEdit ? { open = true } : nil)
             .anchored("deploy.cronSchedule")
             .dialog(isPresented: $open) { CronDialog(stored: schedule).environment(settings) }
     }
