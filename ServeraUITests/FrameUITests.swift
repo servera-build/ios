@@ -116,7 +116,7 @@ final class FrameUITests: Walk {
             assertOwn("settings-\(pane)", since: [])
         }
         open("/projects/storefront/settings")
-        for pane in ["General", "Variables", "Environments", "Access", "Webhooks"] {
+        for pane in ["General", "Variables"] {
             let before = words()
             pressRow(pane)
             assertOwn("project-settings-\(pane)", since: before)

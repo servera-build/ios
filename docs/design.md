@@ -35,7 +35,13 @@ step back when you are done.
 - **On a phone** it is the system's zoom from the card, with the system's way back: a swipe from the
   edge, or the arrow.
 - What is open is a `Place`, and a `Place` has an address, the dashboard's own. A link to the
-  dashboard opens the same page here, and a window comes back where it was.
+  dashboard opens the same page here.
+- **A window comes back where it was**, whatever ended the app (`Frame/ComingBack.swift`). A question, a
+  shell, a search and the name of an open key are over with it. A page that ends the app as it opens is
+  not come back to twice, a link or a notification goes first, and a window closed in the app switcher
+  starts anew. What was deleted meanwhile gives way to the nearest place that still is.
+- In the background the frame keeps the width it had: there the system lays the window out for its
+  pictures, on an iPhone Duo also for the screen that is off.
 
 With less motion asked for, pages change over without growing.
 
@@ -180,6 +186,9 @@ card comes closer to it.
 | Its menu | Long press | Right-click |
 | Move a card | Hold it, then drag | Drag it |
 | Go from card to card | | Arrows by where they stand, Tab as they are read |
+
+Two fingers on the map are the map's. The system closes a page that grew out of its card when they are
+drawn together; over the map it waits for the map's own pinch, which takes them (`MapTouches`).
 
 The eye (`MapEye`) and the cards (`MapCards`) are moved frame by frame, so a hand can take over at any
 moment. Cards are laid out at the size they are seen and stretched only while the zoom changes: their

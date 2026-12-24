@@ -5,7 +5,10 @@ import SwiftUI
 @MainActor
 @Observable
 final class Route {
-    private(set) var place = Place()
+    /// SwiftUI may draw just before a new value is stored, when it still has something else to draw. What is drawn
+    /// then reads the old place and hears of no change after it: at a start the page was open and the bar stood
+    /// at every project. So the change is told once more when it is there; nobody else is listening by then.
+    private(set) var place = Place() { didSet { withMutation(keyPath: \.place) {} } }
     private var before: [Place] = []
     private var after: [Place] = []
     /// Where the window last was at each distance.
