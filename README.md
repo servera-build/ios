@@ -1,4 +1,7 @@
-# Servera for iPhone and iPad
+# Servera for iPhone, iPad and Mac
+
+**[Get it on the App Store](https://apps.apple.com/app/id6848118140)** for iPhone and iPad, or
+**[download it for the Mac](https://github.com/servera-build/ios/releases/latest)**.
 
 The companion app for [Servera](https://github.com/servera-build/servera), the self-hosted platform
 for apps and databases. Pair it with your installation from a QR code and keep an eye on your
@@ -9,8 +12,8 @@ It looks like the dashboard on purpose: the same tokens, cards and canvas, in li
 
 ## Pairing
 
-On the dashboard, open **Account → Phones → Connect a Phone** and scan the code with the camera
-or with the app. The phone gets a device token of its own; unpair it from the same list or from the
+On the dashboard, open **Settings → You → Connect iPhone or Mac** and scan the code with the camera
+or with the app; on a Mac, open its link. Each device gets a token of its own; unpair it from the same list or from the
 app. See [ADR 0075](https://github.com/servera-build/servera/blob/main/docs/adr/0075-iphone-app-and-push-relay.md).
 
 ## Links
