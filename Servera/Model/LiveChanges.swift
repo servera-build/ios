@@ -60,7 +60,7 @@ final class LiveChanges {
         connected = false
     }
 
-    private func opened() {
+    func opened() {
         guard !connected else { return }
         connected = true
         // Things may have changed while the stream was down: everyone looks again.
@@ -68,13 +68,15 @@ final class LiveChanges {
     }
 
     /// Waits before a screen loads again: `seconds`, as its poll did, or, while the stream is open,
-    /// until a change touches `project` (any change when nil), with a slower poll as a safety net.
-    static func wait(_ live: LiveChanges?, seconds: Double, project: UUID? = nil) async {
+    /// until a change touches `project` (any change when nil), with a slower poll as a safety net. What is
+    /// `busy` is looked at again as often as without a stream: not every end is told, as that of a cron
+    /// job's deployment is not.
+    static func wait(_ live: LiveChanges?, seconds: Double, project: UUID? = nil, busy: Bool = false) async {
         guard let live, live.connected else {
             try? await Task.sleep(for: .seconds(seconds))
             return
         }
-        let fallback = max(seconds * 4, 60)
+        let fallback = busy ? seconds : max(seconds * 4, 60)
         await withTaskGroup(of: Void.self) { group in
             group.addTask { try? await Task.sleep(for: .seconds(fallback)) }
             group.addTask { await live.next(touching: project) }

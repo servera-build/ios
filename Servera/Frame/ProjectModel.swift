@@ -69,7 +69,7 @@ final class ProjectModel {
             // meanwhile is followed right away.
             let quiet = !moving && live?.connected != true
             for _ in 0..<(quiet ? 3 : 1) {
-                await LiveChanges.wait(live, seconds: 3, project: id)
+                await LiveChanges.wait(live, seconds: 3, project: id, busy: moving)
                 if moving { break }
             }
         }
