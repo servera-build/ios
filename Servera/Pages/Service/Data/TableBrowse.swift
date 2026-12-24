@@ -59,7 +59,7 @@ struct TableBrowse: View {
                 }
             } content: {
                 if let table { TableRowsView(scene: scene, rows: desk.rows(table)).id(table.id) }
-                else if desk.tables != nil { EmptyState("This table is gone").frame(maxHeight: .infinity) }
+                else if desk.tables != nil { EmptyState("This table is gone").frame(maxHeight: .infinity).notHere { $0.open = nil } }
                 else { WaitingRows() }
             }
         }

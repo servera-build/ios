@@ -13,6 +13,8 @@ struct InstallationFrame: View {
     @State private var width: CGFloat = 0
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
+    /// Keeps where the window is, for its next start.
+    private let keep: (WindowPlace) -> Void
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
@@ -20,12 +22,15 @@ struct InstallationFrame: View {
     private let asks: Bool
     #endif
 
-    init(_ installation: Installation, place: Place = Place()) {
+    /// `kept`: where the window was when the app ended; it goes on there, or at `place` without it.
+    init(_ installation: Installation, place: Place = Place(), kept: WindowPlace?, keep: @escaping (WindowPlace) -> Void) {
         self.installation = installation
+        self.keep = keep
+        let back = installation.comesBack ? WindowPlace.start(kept, on: installation.id) : nil
         #if os(macOS)
         asks = place.question != nil
         #endif
-        _route = State(initialValue: Route(place))
+        _route = State(initialValue: Route(back ?? place, cameBack: back != nil))
         _session = State(initialValue: Session(installation: installation))
         _model = State(initialValue: InstallationModel(installation))
         _live = State(initialValue: LiveChanges(installation: installation))
@@ -52,6 +57,10 @@ struct InstallationFrame: View {
         .task(id: phase == .background) { if phase != .background { await live.run() } }
         .task(id: phase == .background) { if phase != .background { await model.run(live) } }
         .onChange(of: app.errand, initial: true) { follow() }
+        .onChange(of: route.place) { keepPlace() }
+        .onChange(of: phase) { if phase == .background { keepPlace() } }
+        // A page that ends the app as it opens is not come back to again (WindowPlaces).
+        .task { if (try? await Task.sleep(for: .seconds(3))) != nil { keepPlace() } }
         .onChange(of: route.place.project) { if route.place.project == nil { terminals.closeAll() } }
         #if os(macOS)
         .onChange(of: live.revision) { LiveNotifier.shared.poke() }
@@ -105,6 +114,19 @@ struct InstallationFrame: View {
         #endif
     }
 
+    private func keepPlace() {
+        guard installation.comesBack else { return }
+        let place = route.place
+        #if os(macOS)
+        // A window opened for a question is that question, for as long as it is asked.
+        if asks, place.question != nil { return }
+        #endif
+        // Until its services are read it is not known what the thing open in it is.
+        let template = place.project.flatMap { model.open($0).item(place.service) }?.service.template
+        let engine = template.flatMap(DataDesk.engine(of:))
+        keep(WindowPlace(installation: installation.id, place: place.kept(names: engine != nil && engine != "redis")))
+    }
+
     /// A notification or a link names a place: the window goes there.
     private func follow() {
         guard let errand = app.errand, errand.installation == installation.id else { return }
@@ -122,7 +144,7 @@ struct InstallationFrame: View {
     private func askAlone(_ question: UUID) -> Bool {
         #if os(macOS)
         guard route.isBusy || MacWindows.shared.hasSheet(route) else { return false }
-        openWindow(id: "place", value: MacPlace(installation: installation.id, place: Place(page: .question(question))))
+        openWindow(id: "place", value: WindowPlace(installation: installation.id, place: Place(page: .question(question))))
         return true
         #else
         guard route.place.question == nil else { return false }

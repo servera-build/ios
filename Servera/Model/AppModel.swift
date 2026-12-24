@@ -226,6 +226,9 @@ final class AppModel {
         DataDesk.drop(id)
         // Its notifications stop: the installation dropped the grant when it revoked the phone.
         Task { await push.dropGrant(id) }
+        #if os(iOS)
+        WindowPlaces.shared.forget(id)
+        #endif
         installations.removeAll { $0.id == id }
         if currentID == id { currentID = installations.first?.id }
         save()

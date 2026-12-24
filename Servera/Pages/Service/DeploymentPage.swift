@@ -45,6 +45,7 @@ struct DeploymentPage: View {
                             Button("All Deployments") { route.settle { $0.deployment = nil } }.buttonStyle(.pill())
                         }
                         .frame(maxHeight: .infinity)
+                        .notHere { $0.deployment = nil }
                     } else if let failure = stream.failure {
                         PageError(failure, title: "This deployment could not be read") { await stream.open(deployment, on: project.client) }.frame(maxHeight: .infinity)
                     }

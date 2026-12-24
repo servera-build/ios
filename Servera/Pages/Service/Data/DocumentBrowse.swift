@@ -49,7 +49,7 @@ struct DocumentBrowse: View {
                 }
             } content: {
                 if let table { DocumentsView(scene: scene, docs: desk.collection(table)).id(table.id) }
-                else if desk.tables != nil { EmptyState("This collection is gone").frame(maxHeight: .infinity) }
+                else if desk.tables != nil { EmptyState("This collection is gone").frame(maxHeight: .infinity).notHere { $0.open = nil } }
                 else { WaitingRows() }
             }
         }

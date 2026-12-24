@@ -24,7 +24,7 @@ struct ProjectPanePage: View {
     let project: ProjectModel
     let pane: ProjectPane
     var body: some View {
-        Page { ProjectPaneContent(project: project, pane: pane) }
+        Group { if project.gone { GoneProject() } else { Page { ProjectPaneContent(project: project, pane: pane) } } }
             .modifier(LeadsToGroup())
             // Opened by a link, the project's page under it may not have been drawn.
             .task { if project.project == nil { await project.load() } }

@@ -29,7 +29,7 @@ struct ServeraMacApp: App {
         .handlesExternalEvents(matching: [])
         .commands { MacCommands() }
 
-        WindowGroup("Project", id: "place", for: MacPlace.self) { $at in
+        WindowGroup("Project", id: "place", for: WindowPlace.self) { $at in
             if let at {
                 MacPlaceWindow(at: at)
                     .macStyle()

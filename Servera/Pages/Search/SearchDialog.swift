@@ -166,7 +166,7 @@ struct SearchDialog: View {
         #if os(macOS)
         if window, let place = line.target {
             close(nil)
-            openWindow(id: "place", value: MacPlace(installation: model.installation.id, place: place))
+            openWindow(id: "place", value: WindowPlace(installation: model.installation.id, place: place))
             return
         }
         #endif
