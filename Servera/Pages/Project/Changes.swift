@@ -82,7 +82,7 @@ struct ChangesPill: View {
                 .padding(.leading, 6).padding(.trailing, 12)
                 .contentTransition(.numericText())
                 .animation(.surface, value: says)
-            if idle.isEmpty { Button("Review") { reviewing = true }.buttonStyle(.pill(.ghost, .small)).accessibilityIdentifier("pending-review") }
+            if idle.isEmpty { Button("Review") { review() }.buttonStyle(.pill(.ghost, .small)).accessibilityIdentifier("pending-review") }
             if mayDeploy { deployButton(waiting) }
         }
         .padding(.leading, 20)
@@ -143,6 +143,14 @@ struct ChangesPill: View {
     }
 
     // MARK: Deploying
+
+    /// The list has what was being typed too: Deploy takes it along.
+    private func review() {
+        Task {
+            await Saving.done()
+            reviewing = true
+        }
+    }
 
     private func deploy(_ waiting: [CanvasService]) {
         guard !working, !waiting.isEmpty else { return }
