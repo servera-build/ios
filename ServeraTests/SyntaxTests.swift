@@ -152,7 +152,7 @@ struct SyntaxTests {
 
     @Test func breaksALongValueWhereItDid() {
         for text in ["postgres://user:pw@host:5432/db?sslmode=disable&a=b-c", "a--b", "x=", "https://${{HOST}}/a,b", "👋/👋"] {
-            #expect(String(Syntax.coloured(text, .value, on: .page, breaks: true).characters) == text.followed)
+            #expect(String(Syntax.coloured(text, .value, on: .page, breaks: true).characters) == text.followed.replacing("${{", with: "$\u{2060}{{"))
         }
     }
 

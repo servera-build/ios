@@ -393,7 +393,6 @@ private struct ReviewRow: View {
     let signed: Bool
     let back: (() -> Void)?
     let column: Bool
-    @Environment(\.ground) private var ground
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -425,35 +424,46 @@ private struct ReviewRow: View {
         Text(change.name).type(change.variable ? .caption : .body, mono: change.variable).foregroundStyle(.fg).multilineTextAlignment(.leading)
     }
 
-    /// What runs now and what will, each on lines of its own.
     @ViewBuilder
     private var long: some View {
         if case .values(let now, let next, let unset, let code, let lang) = change.say {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(value(now, or: unset, code: code, lang, .fgMuted) + arrow)
-                Text(value(next, or: unset, code: code, lang, .fg))
-            }
-            .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).unhyphenated()
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken(now ?? unset, next ?? unset))
+            ChangeValues(now: now, next: next, unset: unset, code: code, lang: lang, stacks: true)
         } else { says }
     }
-
-    private var arrow: AttributedString { AttributedString("\u{a0}→ ").inked(.fgSubtle, on: ground) }
-    private func spoken(_ now: String, _ next: String) -> String { "\(now) to \(next)" }
 
     @ViewBuilder
     private var says: some View {
         switch change.say {
         case .word(let word): Text(word).type(.body).foregroundStyle(.fgMuted)
-        case .values(let now, let next, let unset, let code, let lang):
-            Text(value(now, or: unset, code: code, lang, .fgMuted) + arrow + value(next, or: unset, code: code, lang, .fg))
-                .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).unhyphenated()
-                .accessibilityLabel(spoken(now ?? unset, next ?? unset))
+        case .values(let now, let next, let unset, let code, let lang): ChangeValues(now: now, next: next, unset: unset, code: code, lang: lang)
         }
     }
+}
 
-    private func value(_ value: String?, or unset: String, code: Bool, _ lang: Syntax.Lang?, _ ink: Ink) -> AttributedString {
+/// "1 → 3": what is there now, then what will be, each on lines of its own where it `stacks`.
+struct ChangeValues: View {
+    let now, next: String?
+    /// What stands for one that is not set.
+    let unset: String
+    let code: Bool
+    let lang: Syntax.Lang?
+    var stacks = false
+    /// Whether it is going to be so: what is not chosen stays quiet.
+    var taken = true
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        // The arrow stays with what it comes from.
+        let was = value(now, .fgMuted) + AttributedString("\u{a0}→ ").inked(.fgSubtle, on: ground), will = value(next, taken ? .fg : .fgMuted)
+        Group {
+            if stacks { VStack(alignment: .leading, spacing: 1) { Text(was); Text(will) } } else { Text(was + will) }
+        }
+        .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).unhyphenated()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(now ?? unset) to \(next ?? unset)")
+    }
+
+    private func value(_ value: String?, _ ink: Ink) -> AttributedString {
         guard let value else { return AttributedString(unset).inked(.fgMuted, on: ground) }
         var text = Syntax.coloured(value, lang ?? .text, on: ground, breaks: code).inOneLine.inked(ink, on: ground)
         text.font = .step(code ? .caption : .body, mono: code)

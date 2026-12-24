@@ -193,7 +193,6 @@ private struct SyncPartView: View {
     let chosen: Set<String>
     /// Without it the list can only be read.
     let choose: ((Set<String>) -> Void)?
-    @Environment(\.ground) private var ground
 
     var body: some View {
         let mine = part.rows.filter { !$0.sealed }, taken = part.taken(chosen).count
@@ -255,7 +254,8 @@ private struct SyncPartView: View {
                 Spacer(minLength: 0)
                 value(row).fixedSize()
             }
-            VStack(alignment: .leading, spacing: 2) { title(row); value(row).lineLimit(4).fixedSize(horizontal: false, vertical: true) }
+            VStack(alignment: .leading, spacing: 3) { title(row); value(row).lineLimit(1) }
+            VStack(alignment: .leading, spacing: 3) { title(row); value(row, stacks: true).lineLimit(nil) }
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: Size.target, alignment: .leading)
@@ -266,16 +266,11 @@ private struct SyncPartView: View {
         Text(row.name).type(row.key == nil ? .body : .caption, mono: row.key != nil).foregroundStyle(row.sealed ? .fgMuted : .fg)
     }
 
-    /// "1 → 3": what this environment has, then what it would get.
     @ViewBuilder
-    private func value(_ row: SyncRow) -> some View {
+    private func value(_ row: SyncRow, stacks: Bool = false) -> some View {
         if let word = row.word { Text(word).type(row.sealed ? .caption : .body).foregroundStyle(.fgMuted) } else {
-            let mono = row.code
-            let unset = ChangeWords.unset(row.path ?? ""), lang = row.path.flatMap(ChangeWords.lang) ?? .text
-            let now = row.now.map { Syntax.coloured($0, lang, on: ground).inOneLine } ?? AttributedString(unset), next = row.next.map { Syntax.coloured($0, lang, on: ground).inOneLine } ?? AttributedString(unset)
-            Text((now + AttributedString(" → ")).inked(.fgMuted, on: ground) + next.inked(row.next == nil ? .fgMuted : .fg, on: ground))
-                .type(mono ? .caption : .body, mono: mono)
-                .unhyphenated()
+            ChangeValues(now: row.now, next: row.next, unset: ChangeWords.unset(row.path ?? ""), code: row.code, lang: row.path.flatMap(ChangeWords.lang),
+                         stacks: stacks, taken: choose == nil || chosen.contains(row.id))
         }
     }
 }

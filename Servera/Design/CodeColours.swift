@@ -43,7 +43,7 @@ extension Syntax {
     }
 
     /// A text in its colours; what has none takes that of the view it stands in. `breaks`: a long value
-    /// goes on in the next line between its parts, as `String.followed` does.
+    /// goes on in the next line between its parts, as `String.followed` does, and not inside a "${{".
     static func coloured(_ text: String, _ lang: Lang, on ground: Ground, breaks: Bool = false) -> AttributedString {
         let whole = text as NSString
         let steps = breaks && whole.length <= 1000 ? CharacterSet(charactersIn: "/@:?&=,-") : nil
@@ -63,7 +63,9 @@ extension Syntax {
         var out = AttributedString(), at = 0
         for stretch in looks(text, lang) {
             if stretch.range.location > at { out += AttributedString(piece(NSRange(location: at, length: stretch.range.location - at))) }
-            var part = AttributedString(piece(stretch.range))
+            var said = piece(stretch.range)
+            if steps != nil, stretch.look == .brace, said.hasPrefix("${") { said.insert("\u{2060}", at: said.index(after: said.startIndex)) }
+            var part = AttributedString(said)
             part.foregroundColor = stretch.look.ink.color(on: ground)
             if stretch.look == .comment { part.inlinePresentationIntent = .emphasized }
             out += part
