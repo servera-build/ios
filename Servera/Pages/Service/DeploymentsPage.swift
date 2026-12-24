@@ -71,7 +71,8 @@ struct DeploymentsPage: View {
             (older, hasOlder, olderFailure) = ([], true, nil)
             while !Task.isCancelled {
                 await load()
-                await LiveChanges.wait(live, seconds: list?.contains(where: \.inProgress) == true ? 2 : 10, project: project.id)
+                let busy = list?.contains(where: \.inProgress) == true
+                await LiveChanges.wait(live, seconds: busy ? 2 : 10, project: project.id, busy: busy)
             }
         }
         .putsBack($asking, of: item, in: project, began: begin)

@@ -70,21 +70,26 @@ struct CronRuns: View {
                 try? await Task.sleep(for: .seconds(pause))
             }
         }
-        // One that was just started or stopped is recorded a moment later.
+        // One that was just started or stopped is recorded a moment later, and then followed to its end: the
+        // reading above may only just have begun its long pause.
         .task(id: project.runsAsked) {
             guard project.runsAsked > 0 else { return }
-            for pause in [0.2, 0.8] {
-                try? await Task.sleep(for: .seconds(pause))
+            var looks = 0
+            while looks < 2 || runs {
+                try? await Task.sleep(for: .seconds(looks == 0 ? 0.2 : looks == 1 ? 0.8 : pause))
                 if Task.isCancelled { return }
                 await load()
+                looks += 1
             }
         }
     }
 
+    private var runs: Bool { answer?.runs.contains { $0.status == "running" } == true }
+
     /// Soon while one runs, and right after the next one is due.
     private var pause: Double {
         guard let answer else { return 5 }
-        if answer.runs.contains(where: { $0.status == "running" }) { return 2 }
+        if runs { return 2 }
         return min(30, max(1.5, (answer.nextRunAt?.timeIntervalSinceNow ?? 30) + 1.5))
     }
 
