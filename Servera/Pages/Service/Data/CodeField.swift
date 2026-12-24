@@ -268,7 +268,11 @@ final class CodeView: NSTextView {
 
     override func resignFirstResponder() -> Bool {
         let gave = super.resignFirstResponder()
-        if gave { onFocus(false) }
+        if gave {
+            // What is typed after coming back is undone by itself, not with all that was typed before.
+            breakUndoCoalescing()
+            onFocus(false)
+        }
         return gave
     }
 
@@ -351,6 +355,7 @@ private struct CodeHost: NSViewRepresentable {
         view.isRichText = false
         view.allowsUndo = true
         view.isAutomaticQuoteSubstitutionEnabled = false
+        view.writingToolsBehavior = .none
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticTextReplacementEnabled = false
         view.isAutomaticSpellingCorrectionEnabled = false
@@ -547,6 +552,10 @@ extension CodeHost {
         var ground = Ground.page
         private var painted: (kind: CodeKind, refusal: Refusal?, size: CGFloat, ground: Ground)?
         private var wasSelecting = false
+        #if os(macOS)
+        /// Its own: text views share their window's, and ⌘Z in one field would change another that was left and saved.
+        fileprivate let undoing = UndoManager()
+        #endif
 
         init(_ field: CodeField) { self.field = field }
 
@@ -734,8 +743,8 @@ final class CodeNote {
     }
 }
 
-private extension String {
-    /// What is pasted or dropped into one line stays one.
+extension String {
+    /// What is pasted or dropped into one line stays one, and what is read in a list goes on in it.
     var inOneLine: String { trimmingCharacters(in: .whitespacesAndNewlines).replacing(#/\s*\R\s*/#, with: " ") }
 }
 
@@ -754,6 +763,7 @@ extension CodeHost.Coordinator: NSTextViewDelegate {
     func textDidChange(_ notification: Notification) { typed() }
     func textViewDidChangeSelection(_ notification: Notification) { if let view { selected(view.selectedRange()) } }
     func textDidEndEditing(_ notification: Notification) { field.onLeave() }
+    func undoManager(for view: NSTextView) -> UndoManager? { undoing }
 
     func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
         if selector == #selector(NSResponder.insertNewline(_:)) {

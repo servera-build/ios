@@ -6,6 +6,7 @@ struct CronRuns: View {
     let project: ProjectModel
     let item: CanvasService
     @Environment(Session.self) private var session
+    @Environment(LiveChanges.self) private var live: LiveChanges?
     @State private var answer: Answer?
     @State private var older: [Run]?
     @State private var failure: String?
@@ -64,25 +65,21 @@ struct CronRuns: View {
                 SkeletonRows(3)
             }
         }
-        .task(id: item.id) {
-            while !Task.isCancelled {
+        .task(id: Asked(item: item.id, times: project.runsAsked)) {
+            // One that was just started or stopped is recorded a moment later. It is followed from there: a
+            // pause that began before it would let it run on here after its end.
+            for pause in project.runsAsked > 0 ? [0.2, 0.8] : [] {
                 await load()
                 try? await Task.sleep(for: .seconds(pause))
             }
-        }
-        // One that was just started or stopped is recorded a moment later, and then followed to its end: the
-        // reading above may only just have begun its long pause.
-        .task(id: project.runsAsked) {
-            guard project.runsAsked > 0 else { return }
-            var looks = 0
-            while looks < 2 || runs {
-                try? await Task.sleep(for: .seconds(looks == 0 ? 0.2 : looks == 1 ? 0.8 : pause))
-                if Task.isCancelled { return }
+            while !Task.isCancelled {
                 await load()
-                looks += 1
+                await LiveChanges.wait(live, seconds: pause, project: project.id, busy: true)
             }
         }
     }
+
+    private struct Asked: Equatable { let item: UUID, times: Int }
 
     private var runs: Bool { answer?.runs.contains { $0.status == "running" } == true }
 

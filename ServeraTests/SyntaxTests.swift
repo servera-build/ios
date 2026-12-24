@@ -152,7 +152,7 @@ struct SyntaxTests {
 
     @Test func breaksALongValueWhereItDid() {
         for text in ["postgres://user:pw@host:5432/db?sslmode=disable&a=b-c", "a--b", "x=", "https://${{HOST}}/a,b", "👋/👋"] {
-            #expect(String(Syntax.coloured(text, .value, on: .page, breaks: true).characters) == text.followed)
+            #expect(String(Syntax.coloured(text, .value, on: .page, breaks: true).characters) == text.followed.replacing("${{", with: "$\u{2060}{{"))
         }
     }
 
@@ -161,6 +161,24 @@ struct SyntaxTests {
         #expect(String(held.characters) == "servera reset\u{2011}password \u{2011}\u{2011}user a\u{2011}b")
         #expect(held.runs.map(\.foregroundColor) == plain.runs.map(\.foregroundColor))
         #expect(held.runs.count > 2)
+    }
+
+    /// A body of several lines among other changes says what is in it, not only how its first line begins.
+    @Test func whatIsListedGoesOnInOneLine() {
+        let body = "{\n  \"n\": 3,\r\n  \"who\": \"${{PART}}\"\n}\n", plain = Syntax.coloured(body, .value, on: .page), flowed = plain.inOneLine
+        #expect(String(flowed.characters) == "{ \"n\": 3, \"who\": \"${{PART}}\" }")
+        #expect(body.inOneLine == String(flowed.characters))
+        func colour(_ part: String, _ text: AttributedString) -> Color? { text.range(of: part).flatMap { text[$0].foregroundColor } }
+        for part in ["PART", "\"n\"", "3"] { #expect(colour(part, flowed) == colour(part, plain)) }
+        // Empty lines and tabs go with the break, spaces inside a line stay, and what has no break stays as it is.
+        for text in ["{ \"a\": \"x  y\",\r\n\n\t\"b\": 1\n}", "\n\n a\n", "a\n", "\n", "a  b", ""] {
+            #expect(String(Syntax.coloured(text, .value, on: .over).inOneLine.characters) == text.inOneLine)
+        }
+        #expect("{ \"a\": \"x  y\",\r\n\n\t\"b\": 1\n}".inOneLine == "{ \"a\": \"x  y\", \"b\": 1 }")
+        // A comment ends where its line did.
+        let command = Syntax.coloured("npm ci # first\nnpm start", .shell, on: .page).inOneLine
+        #expect(String(command.characters) == "npm ci # first npm start")
+        #expect(colour("# first", command) != nil && colour("start", command) != colour("# first", command))
     }
 
     @Test func tellsTheLanguageOfASetting() {

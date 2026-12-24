@@ -901,6 +901,8 @@ final class GridFieldEditor: NSView, NSTextViewDelegate {
     private let blank: String
     private let end: Bool
     private var done: ((String??, GridStage.Then) -> Void)?
+    /// Its own, that ends with it: the window's would go on changing a value nobody sees any more.
+    private let undoing = UndoManager()
     var onResize: () -> Void = {}
 
     init(value: String?, typing: String?, blank: String, end: Bool, font: NSFont, done: @escaping (String??, GridStage.Then) -> Void) {
@@ -920,6 +922,7 @@ final class GridFieldEditor: NSView, NSTextViewDelegate {
         text.isRichText = false
         text.allowsUndo = true
         text.isAutomaticQuoteSubstitutionEnabled = false
+        text.writingToolsBehavior = .none
         text.isAutomaticDashSubstitutionEnabled = false
         text.isAutomaticTextReplacementEnabled = false
         text.isAutomaticSpellingCorrectionEnabled = false
@@ -995,6 +998,8 @@ final class GridFieldEditor: NSView, NSTextViewDelegate {
         CodePaint(base: [.font: font, .foregroundColor: GridInk.fg], ground: .page).paint(storage, looks, afresh: false)
     }
     func textDidEndEditing(_ notification: Notification) { end(keep: true, .left) }
+
+    func undoManager(for view: NSTextView) -> UndoManager? { undoing }
 
     func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {

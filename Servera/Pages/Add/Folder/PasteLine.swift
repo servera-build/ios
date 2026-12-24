@@ -97,13 +97,14 @@ extension PasteLine: NSViewRepresentable {
         }
     }
 
-    /// The field's editor asks it before anything changes, a paste with its lines still in it.
+    /// The field's editor asks it before anything changes, a paste with its lines still in it. By the
+    /// name AppKit calls: the one Swift would give it is never asked.
     private final class Line: NSTextField {
         override func becomeFirstResponder() -> Bool {
             defer { PasteLine.began(self) }
             return super.becomeFirstResponder()
         }
-        @objc func textView(_ editor: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { (delegate as? Coordinator)?.takes(text) ?? true }
+        @objc(textView:shouldChangeTextInRange:replacementString:) func textView(_ editor: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { (delegate as? Coordinator)?.takes(text) ?? true }
     }
 
     private final class Dots: NSSecureTextField {
@@ -111,7 +112,7 @@ extension PasteLine: NSViewRepresentable {
             defer { PasteLine.began(self) }
             return super.becomeFirstResponder()
         }
-        @objc func textView(_ editor: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { (delegate as? Coordinator)?.takes(text) ?? true }
+        @objc(textView:shouldChangeTextInRange:replacementString:) func textView(_ editor: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { (delegate as? Coordinator)?.takes(text) ?? true }
     }
 }
 #else

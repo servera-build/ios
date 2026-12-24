@@ -43,7 +43,7 @@ extension Syntax {
     }
 
     /// A text in its colours; what has none takes that of the view it stands in. `breaks`: a long value
-    /// goes on in the next line between its parts, as `String.followed` does.
+    /// goes on in the next line between its parts, as `String.followed` does, and not inside a "${{".
     static func coloured(_ text: String, _ lang: Lang, on ground: Ground, breaks: Bool = false) -> AttributedString {
         let whole = text as NSString
         let steps = breaks && whole.length <= 1000 ? CharacterSet(charactersIn: "/@:?&=,-") : nil
@@ -63,7 +63,9 @@ extension Syntax {
         var out = AttributedString(), at = 0
         for stretch in looks(text, lang) {
             if stretch.range.location > at { out += AttributedString(piece(NSRange(location: at, length: stretch.range.location - at))) }
-            var part = AttributedString(piece(stretch.range))
+            var said = piece(stretch.range)
+            if steps != nil, stretch.look == .brace, said.hasPrefix("${") { said.insert("\u{2060}", at: said.index(after: said.startIndex)) }
+            var part = AttributedString(said)
             part.foregroundColor = stretch.look.ink.color(on: ground)
             if stretch.look == .comment { part.inlinePresentationIntent = .emphasized }
             out += part
@@ -98,13 +100,28 @@ struct CodeText: View {
 
     var body: some View {
         let coloured = Syntax.coloured(text, lang, on: ground, breaks: breaks)
-        let shown = Text(holds ? coloured.held : flat ? coloured.flat : coloured)
+        let shown = Text(holds ? coloured.held : flat ? coloured.inOneLine : coloured)
         // A hyphen at the end of a line would read as part of it.
         Group { if breaks || holds { shown.accessibilityLabel(text) } else { shown } }.unhyphenated()
     }
 }
 
 extension AttributedString {
+    /// `String.inOneLine` for a text that has its colours already: a comment in it ends where its line did.
+    var inOneLine: AttributedString {
+        let all = characters
+        guard all.contains(where: \.isNewline) else { return self }
+        var out = AttributedString(), at = startIndex
+        while let first = all[at...].firstIndex(where: { !$0.isWhitespace }) {
+            let end = all[first...].firstIndex(where: \.isNewline) ?? endIndex
+            let last = all[first..<end].lastIndex { !$0.isWhitespace } ?? first
+            if !out.characters.isEmpty { out += AttributedString(" ") }
+            out += AttributedString(self[first...last])
+            at = end
+        }
+        return out
+    }
+
     /// The same with hyphens a line does not break at. They are put in once it has its colours, which know an option by its own.
     var held: AttributedString {
         var out = self
@@ -119,24 +136,6 @@ extension AttributedString {
         out.mergeAttributes(AttributeContainer().foregroundColor(ink.color(on: ground)), mergePolicy: .keepCurrent)
         return out
     }
-
-    /// The same with its lines after one another, as a row says it. It has its colours before that: a comment ends with its line.
-    var flat: AttributedString {
-        var out = self
-        while let end = out.characters.firstIndex(where: \.isNewline) {
-            let all = out.characters
-            var from = end, to = all.index(after: end)
-            while from > all.startIndex, all[all.index(before: from)].isWhitespace { from = all.index(before: from) }
-            while to < all.endIndex, all[to].isWhitespace { to = all.index(after: to) }
-            out.characters.replaceSubrange(from..<to, with: " ")
-        }
-        return out
-    }
-}
-
-extension String {
-    /// Its lines after one another, as a row says them.
-    var flat: String { contains(where: \.isNewline) ? replacing(/\s*\R\s*/, with: " ") : self }
 }
 
 // MARK: - In a text view
@@ -191,7 +190,14 @@ struct CodePaint {
             let range = NSRange(location: from, length: to - from)
             var same = NSRange()
             let was = storage.attribute(Self.mark, at: from, longestEffectiveRange: &same, in: range) as? String
-            if was != look?.rawValue || same != range { storage.setAttributes(attributes(look), range: range) }
+            if was != look?.rawValue || same != range || !wears(look, range) { storage.setAttributes(attributes(look), range: range) }
+        }
+        // What is typed or pasted over a coloured stretch takes over its mark, but not its colour.
+        func wears(_ look: Syntax.Look?, _ range: NSRange) -> Bool {
+            guard let look else { return true }
+            var same = NSRange()
+            let ink = storage.attribute(.foregroundColor, at: range.location, longestEffectiveRange: &same, in: range) as? GridColor
+            return ink == Self.colour(look, ground) && same == range
         }
         var at = 0
         for stretch in looks {

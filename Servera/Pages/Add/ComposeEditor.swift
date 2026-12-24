@@ -180,6 +180,9 @@ private struct ComposeTextView: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
         let view = ComposeTextField()
+        // The first text system from the start, whose lines are as high as the mark behind one: the other
+        // makes them a point lower, and gives way to it the first time it is asked where a line is.
+        _ = view.layoutManager
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = true
@@ -193,6 +196,7 @@ private struct ComposeTextView: NSViewRepresentable {
         view.isRichText = false
         view.allowsUndo = true
         view.isAutomaticQuoteSubstitutionEnabled = false
+        view.writingToolsBehavior = .none
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticTextReplacementEnabled = false
         view.isAutomaticSpellingCorrectionEnabled = false
@@ -228,11 +232,12 @@ private final class ComposeTyping: NSObject, NSTextViewDelegate {
     private var edited: NSRange?
     private var putting = false
     private var typed = false
+    private var echo = Echo()
 
     @MainActor func take(_ from: ComposeTextView) { change = from.change; leave = from.leave }
 
     @MainActor func update(_ view: ComposeTextField, text: String, problemLine: Int?) {
-        if view.string != text {
+        if echo.isNews(text, to: view.string) {
             putting = true
             view.put(text)
             putting = false
@@ -259,6 +264,7 @@ private final class ComposeTyping: NSObject, NSTextViewDelegate {
             view.typingAttributes = ComposeInk.base()
             guard !putting else { return }
             typed = !view.pasting
+            echo.say(view.string)
             change(view.string, view.pasting)
         }
     }
@@ -382,11 +388,12 @@ private final class ComposeTyping: NSObject, UITextViewDelegate, NSLayoutManager
     private var change: (String, Bool) -> Void = { _, _ in }
     private var edited: NSRange?
     private var typed = false
+    private var echo = Echo()
 
     @MainActor func take(_ from: ComposeTextView) { change = from.change }
 
     @MainActor func update(_ view: ComposeTextField, text: String, problemLine: Int?) {
-        if view.text != text { view.put(text); typed = false }
+        if echo.isNews(text, to: view.text) { view.put(text); typed = false }
         guard view.problemLine != problemLine else { return }
         view.problemLine = problemLine
         view.setNeedsLayout()
@@ -420,6 +427,7 @@ private final class ComposeTyping: NSObject, UITextViewDelegate, NSLayoutManager
         view.typingAttributes = ComposeInk.base()
         view.setNeedsLayout()
         typed = !view.pasting
+        echo.say(view.text)
         change(view.text, view.pasting)
     }
 }
