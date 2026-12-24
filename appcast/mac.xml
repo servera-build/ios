@@ -5,6 +5,18 @@
     <link>https://github.com/servera-build/ios/releases</link>
     <language>en</language>
     <item>
+      <title>Servera 1.12 (17)</title>
+      <pubDate>Thu, 24 Dec 2026 14:48:59 GMT</pubDate>
+      <sparkle:version>17</sparkle:version>
+      <sparkle:shortVersionString>1.12</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.12-17</sparkle:fullReleaseNotesLink>
+      <description sparkle:descriptionFormat="markdown"><![CDATA[- **Copy the data over from Dokploy.** A project moved from Dokploy has a Copy the data step on its map. It makes one command to run on Dokploy's server, which sends the databases and the files of the volumes here.
+- **Save a project as a template.** Save as Template… is in a project's settings; it then stands under + → Template for everyone in the workspace. Secrets are never saved.
+- All of this needs Servera v0.1.0-rc.52 on your server.]]></description>
+      <enclosure url="https://github.com/servera-build/ios/releases/download/mac-v1.12-17/Servera.dmg" length="76878843" type="application/octet-stream" sparkle:edSignature="Tmz2rmvvZ22laouXvTQynr9iW1h4TF6bNMaIFJYZ90ZJqNo9tKEmPIEeVkiDbwDpRxz6jzra0L7DWkhCPoFrCA=="/>
+    </item>
+    <item>
       <title>Servera 1.11 (16)</title>
       <pubDate>Thu, 24 Dec 2026 13:10:04 GMT</pubDate>
       <sparkle:version>16</sparkle:version>
