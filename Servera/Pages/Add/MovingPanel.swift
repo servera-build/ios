@@ -38,9 +38,9 @@ final class MoveFollow {
     private(set) var copiesDokploy: Bool?
     /// Whether it can switch from Dokploy; one from before leaves the domains to the person too.
     private(set) var switchesDokploy: Bool?
-    /// The command of the switch that waits, for as long as it does. It holds a token that works once, which the
-    /// installation does not keep: what was not made here can only be made anew.
-    private(set) var switchCommand: SwitchCommand?
+    /// The command of each environment whose switch waits, for as long as it does. It holds a token that works once,
+    /// which the installation does not keep: what was not made here can only be made anew.
+    private var switchCommands: [UUID: SwitchCommand] = [:]
     /// When the switch began that was cancelled here: it notices a moment later.
     private(set) var cancelled: Date?
     /// A reading that began before a change was made says how things were.
@@ -93,7 +93,7 @@ final class MoveFollow {
 
     private func take(_ new: Migration?) {
         migration = new
-        if let of = switchCommand?.environment, new?.environments.contains(where: { $0.environmentId == of && $0.cutover?.waitsForCommand == true }) != true { switchCommand = nil }
+        switchCommands = switchCommands.filter { of, _ in new?.environments.contains { $0.environmentId == of && $0.cutover?.waitsForCommand == true } == true }
     }
 
     func run(_ live: LiveChanges?) async {
@@ -138,7 +138,6 @@ final class MoveFollow {
     }
 
     struct SwitchCommand {
-        let environment: UUID?
         /// One was out already when this was asked for.
         let again: Bool
         /// Neither of the two while it is made.
@@ -146,6 +145,8 @@ final class MoveFollow {
         var failure: String?
     }
 
+    /// That of the environment in view.
+    var switchCommand: SwitchCommand? { project.environmentID.flatMap { switchCommands[$0] } }
     /// The command that was made here is not the last one.
     var hasNewerCommand: Bool { switchCommand?.made.map { move?.env.replaces($0.expiresAt) == true } == true }
     /// The one that is out was made elsewhere, so it can only be made anew.
@@ -153,7 +154,7 @@ final class MoveFollow {
 
     /// The one that was made here, or another where there is none to show.
     func showSwitchCommand() {
-        if let shown = switchCommand, shown.environment == project.environmentID, shown.failure == nil, !hasNewerCommand { return }
+        if let shown = switchCommand, shown.failure == nil, !hasNewerCommand { return }
         Task { await makeSwitchCommand() }
     }
 
@@ -161,11 +162,13 @@ final class MoveFollow {
     func makeSwitchCommand() async {
         struct Everything: Encodable, Sendable {}
         guard let env = move?.env else { return }
-        switchCommand = SwitchCommand(environment: env.environmentId, again: env.command != nil)
+        // Another environment may be in view by the time it is made.
+        let id = env.environmentId
+        switchCommands[id] = SwitchCommand(again: env.command != nil)
         do {
             let made = try await command(Everything())
-            withAnimation(.panel) { switchCommand?.made = made }
-        } catch { withAnimation(.panel) { switchCommand?.failure = error.localizedDescription } }
+            withAnimation(.panel) { switchCommands[id]?.made = made }
+        } catch { withAnimation(.panel) { switchCommands[id]?.failure = error.localizedDescription } }
     }
 
     func moveBack(token: String?) async throws { try await change("move-back", Token(token: token)) }
@@ -182,7 +185,7 @@ final class MoveFollow {
     /// Without `copy` what was written on Dokploy since the last one stays there.
     func begin(_ plan: SwitchPlan, pause: Bool, copy: Bool = true, token: String?) async throws {
         struct Body: Encodable, Sendable { let pause: Bool; let skipCopy: Bool?; let hashes: [String: String]; let token: String? }
-        switchCommand = nil
+        if let id = project.environmentID { switchCommands[id] = nil }
         try await change("cutover", Body(pause: pause, skipCopy: copy ? nil : true, hashes: plan.reviewed, token: token))
     }
 }
@@ -901,18 +904,20 @@ private struct StepPart: View {
     /// It ended because somebody wanted that.
     var calm = false
     @Environment(\.isWide) private var wide
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let large = typeSize.isAccessibilitySize
         let at: Move.State = state == "done" ? .done : ["running", "failed"].contains(state) ? .now : .later
         let line: CGFloat = wide ? 28 : 34
         HStack(alignment: .top, spacing: 8) {
             StepMark(state: at, tone: state == "failed" && !calm ? .danger : .warning, small: true).frame(width: 16, height: line)
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 12) {
-                    Text(name).foregroundStyle(at == .later ? .fgMuted : .fg).lineLimit(1).layoutPriority(1)
-                    Spacer(minLength: 0)
-                    if let since { Elapsed(since: since) }
-                    if let value { Text(value).lineLimit(1).truncationMode(.middle) }
+                (large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))) {
+                    Text(name).foregroundStyle(at == .later ? .fgMuted : .fg).lineLimit(large ? nil : typeSize > .large ? 2 : 1).layoutPriority(1)
+                    if !large { Spacer(minLength: 0) }
+                    if let since { Elapsed(since: since).lineLimit(1).fixedSize().layoutPriority(2) }
+                    if let value { Text(value).lineLimit(large ? nil : 1).truncationMode(.middle) }
                 }
                 .frame(minHeight: line)
                 if let note { Text(note).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).padding(.bottom, 6) }

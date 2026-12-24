@@ -82,9 +82,10 @@ private struct SwitchReview: View {
         }
         .animation(.surface, value: pause)
         .animation(.surface, value: copy)
-        .task {
-            await read()
-            // What stands in the way ends by itself.
+        .task { await read() }
+        // What stands in the way ends by itself, also what came up only when it was pressed.
+        .task(id: plan?.blocker != nil) {
+            if plan?.blocker != nil { refused = nil }
             while !Task.isCancelled, plan?.blocker != nil {
                 try? await Task.sleep(for: .seconds(3))
                 await read()

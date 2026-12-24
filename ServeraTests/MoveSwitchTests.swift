@@ -9,6 +9,7 @@ import Testing
 struct MoveSwitchTests {
     nonisolated private static let web = UUID(uuidString: "00000000-0000-4000-8000-00000000000A")!, db = UUID(uuidString: "00000000-0000-4000-8000-00000000000B")!
     nonisolated private static let shop = UUID(uuidString: "00000000-0000-4000-8000-00000000000D")!, place = UUID(uuidString: "00000000-0000-4000-8000-00000000000E")!
+    nonisolated private static let staging = UUID(uuidString: "00000000-0000-4000-8000-00000000000F")!
     private typealias Values = [String: Any]
 
     nonisolated private static func at(_ time: String) -> Date { try! Date("2026-12-22T\(time)Z", strategy: .iso8601) }
@@ -92,6 +93,15 @@ struct MoveSwitchTests {
         // From the moment of cancelling, before its step has ended.
         #expect(try back("running", ["cancelled": true]))
         #expect(try !back("failed", ["cancelled": true]))
+    }
+
+    /// The server lets a command last longer once something of it has come.
+    @Test func tellsANewerCommandFromOneThatRuns() throws {
+        func replaced(_ made: String, _ expires: String) throws -> Bool {
+            try environment([], ["command": ["madeAt": "2026-12-22T\(made)Z", "expiresAt": "2026-12-22T\(expires)Z"]]).replaces(Self.at("11:20:00"))
+        }
+        #expect(try !replaced("10:20:00", "11:20:00") && !replaced("10:20:00", "11:45:00") && !replaced("10:10:00", "11:45:00"))
+        #expect(try replaced("10:20:05", "11:20:05") && !environment([]).replaces(Self.at("11:20:00")))
     }
 
     @Test func namesWhatASwitchCopiesRightNow() throws {
@@ -271,6 +281,8 @@ struct MoveSwitchTests {
             /// What GET /api/move/switch answers without a token.
             var says = 410
             var cutover: [String: Any]?, command: [String: Any]?
+            /// A second environment, with a switch of its own.
+            var staging: [String: Any]?
             /// When the next command that is made stops working.
             var expires = "2026-12-22T11:20:00Z"
             var refuses = false
@@ -286,7 +298,8 @@ struct MoveSwitchTests {
             var env: [String: Any] = ["environmentId": place.uuidString, "copies": [Any](), "services": [["serviceId": web.uuidString, "name": "web", "kind": "app", "container": "shop-web"]]]
             env["cutover"] = now.cutover
             env["command"] = now.command
-            return ["source": "dokploy", "sourceUrl": "https://dokploy.example.com", "sourceProjectId": "p", "sourceProjectName": "shop", "hasToken": false, "environments": [env]]
+            let envs = [env] + (now.staging.map { [env.merging(["environmentId": staging.uuidString, "cutover": NSNull(), "command": NSNull()]) { $1 }.merging($0) { $1 }] } ?? [])
+            return ["source": "dokploy", "sourceUrl": "https://dokploy.example.com", "sourceProjectId": "p", "sourceProjectName": "shop", "hasToken": false, "environments": envs]
         }
 
         override func startLoading() {
@@ -307,7 +320,8 @@ struct MoveSwitchTests {
                 answer(200, ["connections": [Any](), "services": [["service": ["id": web.uuidString, "name": "web", "kind": "app"], "state": ["is": "online"], "domains": [Any](), "volumes": [Any]()]]])
             case ("POST", "command") where Self.now.refuses: answer(409, ["error": "not now"])
             case ("POST", "command"):
-                Self.now.command = ["madeAt": "2026-12-22T10:20:00Z", "expiresAt": Self.now.expires]
+                let new = ["madeAt": (at(String(Self.now.expires.dropFirst(11).dropLast())) - 3600).ISO8601Format(), "expiresAt": Self.now.expires]
+                if request.url?.query()?.contains(staging.uuidString) == true { Self.now.staging?["command"] = new } else { Self.now.command = new }
                 answer(201, ["command": "curl \(Self.now.expires)", "expiresAt": Self.now.expires])
             case ("POST", "cutover"):
                 (Self.now.cutover, Self.now.command) = (cutover("running", ["steps": [step("command", "running")]]), nil)
@@ -392,6 +406,10 @@ struct MoveSwitchTests {
             follow.showSwitchCommand()
             try await Task.sleep(for: .milliseconds(50))
             #expect(Answers.now.bodies == ["command {}"])
+            // It runs, and lasts longer for that.
+            Answers.now.command?["expiresAt"] = "2026-12-22T11:35:00Z"
+            try await until { follow.move?.env.command?.expiresAt == Self.at("11:35:00") }
+            #expect(!follow.hasNewerCommand && !follow.makesNewCommand)
             // Somebody makes one elsewhere.
             Answers.now.command = ["madeAt": "2026-12-22T10:40:00Z", "expiresAt": "2026-12-22T11:40:00Z"]
             try await until { follow.hasNewerCommand }
@@ -402,6 +420,34 @@ struct MoveSwitchTests {
             #expect(follow.switchCommand?.again == true && follow.switchCommand?.made?.command == "curl 2026-12-22T11:50:00Z")
             Answers.now.cutover = Self.cutover("running", ["steps": [Self.step("command", "done"), Self.step("copy", "running")]])
             try await until { follow.switchCommand == nil }
+        }
+    }
+
+    @Test func keepsACommandForEachEnvironment() async throws {
+        var state = Answers.State()
+        state.cutover = Self.cutover("running", ["steps": [Self.step("command", "running")]])
+        state.staging = ["cutover": Self.cutover("running", ["steps": [Self.step("command", "running")]])]
+        try await following(state) { follow in
+            let project = follow.project
+            // Its answer comes when the other one is in view.
+            let making = Task { await follow.makeSwitchCommand() }
+            try await until { follow.switchCommand != nil }
+            project.wanted = Self.staging
+            await making.value
+            try await until { follow.move != nil }
+            #expect(follow.switchCommand == nil && !follow.makesNewCommand)
+            Answers.now.expires = "2026-12-22T11:50:00Z"
+            follow.showSwitchCommand()
+            try await until { follow.switchCommand?.made != nil }
+            project.wanted = Self.place
+            try await until { follow.move?.env.command != nil }
+            #expect(follow.switchCommand?.made?.command == "curl 2026-12-22T11:20:00Z" && !follow.makesNewCommand)
+            // One ends, the other waits on.
+            Answers.now.cutover = Self.cutover("moved-back")
+            try await until { follow.switchCommand == nil }
+            project.wanted = Self.staging
+            try await until { follow.move?.env.command != nil }
+            #expect(follow.switchCommand?.made?.command == "curl 2026-12-22T11:50:00Z" && !follow.makesNewCommand)
         }
     }
 

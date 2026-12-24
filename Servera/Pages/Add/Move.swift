@@ -68,7 +68,11 @@ struct MoveEnvironment: Decodable, Sendable {
         var id: String { serviceId.uuidString + (path ?? "") }
     }
     /// A command that was made for Dokploy's server (ADR 0123) and has not sent all it is to send.
-    struct Command: Decodable, Sendable { let madeAt: Date; let expiresAt: Date }
+    struct Command: Decodable, Sendable {
+        let madeAt: Date
+        /// An hour after it was made, and later once something of it has come.
+        let expiresAt: Date
+    }
     struct Cutover: Decodable, Sendable {
         struct Step: Decodable, Sendable, Identifiable { let id: String; let title: String; let state: String; let detail: String? }
         struct Domain: Decodable, Sendable {
@@ -114,8 +118,9 @@ struct MoveEnvironment: Decodable, Sendable {
     var isBusy: Bool { cutover?.acts == true || copies.contains { $0.state == "running" } || commandOut() }
     /// It is waited for only so long.
     func commandOut(_ now: Date = .now) -> Bool { command.map { now < $0.expiresAt } == true }
-    /// A command was made since that one, on another device or by somebody else: only the last one works.
-    func replaces(_ expiresAt: Date) -> Bool { command.map { $0.expiresAt > expiresAt } == true }
+    /// A command was made since the one that was to expire then, on another device or by somebody else: only the last
+    /// one works. They are told apart by when they were made, as the same one lasts longer once it runs.
+    func replaces(_ expiresAt: Date) -> Bool { command.map { $0.madeAt > expiresAt.addingTimeInterval(1 - 3600) } == true }
 
     /// Each database, and each volume that can be copied, with how its copy stands.
     var data: [Move.Copying] {

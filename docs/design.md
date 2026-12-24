@@ -243,8 +243,9 @@ token that works once, so it is in the dialog and nowhere else, and the steps wa
 installation from before that copies nothing from Dokploy, and the last step says to do it by hand.
 
 `SwitchDialog` switches a move over. One from Dokploy needs a command too when it copies: it takes the place
-of the steps in the same dialog, and `MoveFollow` keeps it for as long as the switch waits, so it can be
-shown again until then. Whether an installation switches from Dokploy is read from `GET /api/move/switch`
+of the steps in the same dialog, and `MoveFollow` keeps one for each environment for as long as its switch
+waits, so it can be shown again until then. A newer command is told by when it was made: the server lets one
+last longer once it runs. Whether an installation switches from Dokploy is read from `GET /api/move/switch`
 without a token: 410 where it does, 404 before (v0.1.0-rc.52 and older), for every role. Until that is known,
 and where it does not, the domains stay with the person, as before.
 
