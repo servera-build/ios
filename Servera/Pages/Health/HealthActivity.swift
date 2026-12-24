@@ -319,7 +319,7 @@ private struct HappeningRow: View {
                     // Who and when share a line, and the time is the part that stays whole.
                     HStack(spacing: 0) {
                         about
-                        Text(" · ").foregroundStyle(.fgMuted)
+                        Text(" · ").foregroundStyle(.fgMuted).accessibilityHidden(true)
                         when.fixedSize()
                     }
                     .type(.caption)
