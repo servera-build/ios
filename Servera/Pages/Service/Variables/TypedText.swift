@@ -371,8 +371,12 @@ private struct TextEditorView: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         let typed: TypedText
+        /// Its own: text views share their window's, and ⌘Z in one field would change another.
+        private let undoing = UndoManager()
         init(_ typed: TypedText) { self.typed = typed }
 
+        func undoManager(for view: NSTextView) -> UndoManager? { undoing }
+        func textDidEndEditing(_ notification: Notification) { (notification.object as? Editor)?.breakUndoCoalescing() }
         func textDidChange(_ notification: Notification) { tell(notification) }
         func textViewDidChangeSelection(_ notification: Notification) { tell(notification) }
 
@@ -437,6 +441,11 @@ private struct TextEditorView: NSViewRepresentable {
         func write(_ text: String) {
             guard string != text else { return }
             writing = true
+            // What was typed cannot be undone in another text: its places are gone, and AppKit raises. A name keeps them: "_" for a space.
+            if string.utf16.count != text.utf16.count {
+                breakUndoCoalescing()
+                undoManager?.removeAllActions()
+            }
             string = text
             painted = nil
             writing = false

@@ -161,7 +161,14 @@ struct CodePaint {
             let range = NSRange(location: from, length: to - from)
             var same = NSRange()
             let was = storage.attribute(Self.mark, at: from, longestEffectiveRange: &same, in: range) as? String
-            if was != look?.rawValue || same != range { storage.setAttributes(attributes(look), range: range) }
+            if was != look?.rawValue || same != range || !wears(look, range) { storage.setAttributes(attributes(look), range: range) }
+        }
+        // What is typed or pasted over a coloured stretch takes over its mark, but not its colour.
+        func wears(_ look: Syntax.Look?, _ range: NSRange) -> Bool {
+            guard let look else { return true }
+            var same = NSRange()
+            let ink = storage.attribute(.foregroundColor, at: range.location, longestEffectiveRange: &same, in: range) as? GridColor
+            return ink == Self.colour(look, ground) && same == range
         }
         var at = 0
         for stretch in looks {

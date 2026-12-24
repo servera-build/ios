@@ -93,7 +93,62 @@ struct LinesFieldTests {
     /// A window lives as long as it is held.
     private static var windows: [AnyObject] = []
 
+    /// What is typed or pasted over a coloured stretch has its own colours, not plain letters where that one began.
+    @Test func whatIsPutOverColoursIsColoured() throws {
+        let typed = Typed("X-Team: shop"), view = try field(typed, breaks: true)
+        #if os(macOS)
+        view.setSelectedRange(NSRange(location: 0, length: 12))
+        #else
+        view.selectedRange = NSRange(location: 0, length: 12)
+        #endif
+        #if os(macOS)
+        let board = NSPasteboard(name: .init("build.servera.tests.board"))
+        board.clearContents()
+        board.setString("X-Key: 1\nX-Other: 2", forType: .string)
+        #expect(view.readSelection(from: board, type: .string))
+        #else
+        write("X-Key: 1\nX-Other: 2", in: view)
+        #endif
+        for (part, look) in [("X-Key", Syntax.Look.key), ("X-Other", .key), (": 1", .punct), (": 2", .punct)] {
+            let at = (view.words as NSString).range(of: part).location
+            #expect(view.code?.storage.attribute(.foregroundColor, at: at, effectiveRange: nil) as? GridColor == CodePaint.colour(look, .page), "\(part)")
+        }
+    }
+
     #if os(macOS)
+    /// ⌘Z in one field leaves alone what was typed, and saved, in the one before it.
+    @Test func undoIsTheFieldsOwn() throws {
+        let first = Typed("a"), second = Typed("b")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: VStack { Holder(typed: first, breaks: true, keeps: .all); Holder(typed: second, breaks: true, keeps: .all) })
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        Self.windows.append(window)
+        func all(_ view: NSView) -> [CodeView] { (view as? CodeView).map { [$0] } ?? view.subviews.flatMap(all) }
+        let views = all(host), one = try #require(views.first { $0.string == "a" }), other = try #require(views.first { $0.string == "b" })
+        func type(_ text: String, _ view: CodeView) {
+            window.makeFirstResponder(view)
+            view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+            // One step, as the events of the keys make it; a test has none.
+            view.undoManager?.groupsByEvent = false
+            view.undoManager?.beginUndoGrouping()
+            write(text, in: view)
+            view.undoManager?.endUndoGrouping()
+        }
+        type("1", one)
+        window.makeFirstResponder(other)
+        window.firstResponder?.tryToPerform(Selector(("undo:")), with: nil)
+        #expect(first.text == "a1" && second.text == "b")
+        type("2", other)
+        type("3", one)
+        window.firstResponder?.tryToPerform(Selector(("undo:")), with: nil)
+        #expect(first.text == "a1")
+        #expect(second.text == "b2")
+        window.firstResponder?.tryToPerform(Selector(("undo:")), with: nil)
+        #expect(first.text == "a" && second.text == "b2")
+    }
+
     /// A secret's field is the system's own, which keeps the end of a line that was copied with it.
     @Test func aSecretEndsWithItsLine() throws {
         let typed = Typed(""), (view, editor) = try secret(PasteLine(label: "KEY", text: Bindable(typed).text, secure: true, focus: { _ in }, paste: { typed.text = "pasted " + $0 }, enter: {}))
