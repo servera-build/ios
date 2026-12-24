@@ -99,21 +99,73 @@ take, so the Live Activity shows each stage.
 
 ## Screenshots
 
-`screenshots/iphone-6.3/` (1206 × 2622) and `screenshots/iphone-duo/` (2853 × 2007, the open
-iPhone Duo held sideways) and `screenshots/ipad-13/` (2752 × 2064, a 13-inch iPad held sideways, set
-to Full Screen Apps so no window grip shows): black, a two-line headline over the screen, the lead-in in
-gray and the point in white, no caption. In order: the project canvas, a notification, a Live
-Activity, a service with Redeploy, live logs, the widget.
+Eighteen pictures, PNG without transparency, in `app-store/screenshots/`:
 
-They come from the demo on an iPhone 17 Pro simulator with the status bar at 9:41
-(`xcrun simctl status_bar … override`), composed with `tools/store/compose.py <capture> <out>
-"<lead-in>" "<point>"`, or for any size `tools/store/compose_any.py <capture> <out> <width> <height>
-"<lead-in>" "<point>" [corner radius]`. On the Duo, `xcrun simctl io … screenshot --display=3` takes
-the inner screen. A development build helps: `-demo YES` opens the demo, `-openLink` a place
-in it, `-notifyDemo "title|body"` posts a notification eight seconds later, `-activityDemo <phase>`
-starts a Live Activity. `tools/store/nocarrier.py` takes the carrier name off a Lock Screen capture.
+| Folder | Size | Device |
+| --- | --- | --- |
+| `iphone-6.3/` | 1206 × 2622 | iPhone 17 Pro, upright |
+| `iphone-duo/` | 2853 × 2007 | iPhone Duo, open, sideways |
+| `ipad-13/` | 2752 × 2064 | 13-inch iPad, sideways, set to Full Screen Apps so no window grip shows |
+
+Black, a two-line headline over the whole device, the lead-in in gray and the point in white, no
+caption. One idea each, in the same order on every device:
+
+1. **Your servers, in your pocket.** (iPad: wherever you are.) A project's map.
+2. **Know the moment it breaks.** A notification: the api is out of memory.
+3. **Every deploy, on your Lock Screen.** The Live Activity of a deploy.
+4. **Something wrong? Fix it from anywhere.** The api of the second picture, with what to do.
+5. **Logs, as they happen.** A service's logs; on the iPad, the whole project's.
+6. **Status at a glance.** The widget: medium on the iPhone, large on the others.
+
+### Making them again
+
+Everything shown is the demo (`docs/demo.md`) in a development build on a simulator.
+
+1. Install the build, then `tools/store/demo.py <simulator id> tall|wide [down]`. It writes over the
+   demo inside the installed app only: cards placed for the screen (`tall` for the iPhone, `wide` for
+   the others), short addresses, and with `down` an api that ran out of memory two minutes ago, for
+   the fourth picture. Installing the app again undoes it.
+2. Set the status bar: `xcrun simctl status_bar <id> override --time "2023-09-12T09:41:00.000+02:00"`
+   with full bars, and a full battery that is not charging. The date needs its milliseconds and
+   offset, and must be this one: the Lock Screen reads the weekday as in 2000 and the iPad's status bar
+   in the year given, and 12 September is a Tuesday in both.
+3. Make the app's clock agree, so that logs end at 9:41: launch it with `SIMCTL_CHILD_TZ=GMT±HHMM`,
+   the offset at which it is 9:41 now.
+4. Open each place: `-demo YES -look dark` with `-at "/projects/storefront"`,
+   `"/projects/storefront?service=api"`, `"/projects/storefront?service=web&tab=logs"` or
+   `"/projects/storefront/logs"`. `-notifyDemo "api is down|Out of memory · storefront"` posts a
+   notification eight seconds later, `-activityDemo building` starts a Live Activity; lock the
+   simulator for both. For the widget, a Home Screen without test apps and without Calendar, whose
+   icon keeps the real date.
+5. Capture with `xcrun simctl io <id> screenshot` (`--display=3` for the Duo's inner screen) as
+   `p1.png` … `p6.png` (iPhone), `d1.png` … (Duo) and `t1.png` … (iPad) in one folder.
+   `tools/store/nocarrier.py` takes a carrier's name off a Lock Screen.
+6. `python3 tools/store/screenshots.py <folder>` composes all eighteen, with `compose.py` for the
+   iPhone and `compose_any.py` for the others. The headlines are in it.
+
+## Header and search result artwork
+
+The picture over the product page and the one in search results, in `app-store/artwork/`. Not the app
+but the world of its map: service cards in depth over the dotted grid, dashed lines running in to the
+glowing mark, and "Your servers, in your pocket." under it.
+
+| File | Use | Safe area: x, y, width, height |
+| --- | --- | --- |
+| `universal-5244x2950.png` | Header and search result, one file for both | 1921, 660, 1402, 962 |
+| `header-3840x1646.png` | Header | 1097, 493, 1646, 661 |
+| `search-3840x2560.png` | Search result, largest | 836, 765, 2168, 1030 |
+| `search-1920x1280.png` | Search result, smallest | the same, halved |
+
+The sizes and safe areas are Apple's ([creative assets specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications)):
+the mark and the words lie inside, the cards outside, where a device may crop them. Apple allows no
+prices, addresses or marks of other platforms there, so the cards carry the app's own icons instead of
+logos, and no address.
+
+`python3 tools/store/hero.py` draws all four with headless Chrome, from the app's own icons and mark in
+the sources; `--guides` outlines the safe areas, to look at only. When the card on the map changes, its
+look is in the script's styles.
 
 ## Version
 
-The app builds as 1.0 (`MARKETING_VERSION` in `project.yml`), as App Store Connect's version
+The app builds as 1.2 (`MARKETING_VERSION` in `project.yml`), as App Store Connect's version
 in Prepare for Submission; raise `CURRENT_PROJECT_VERSION` for every upload.
