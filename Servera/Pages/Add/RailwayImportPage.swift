@@ -211,7 +211,7 @@ private struct TokenQuestion: View {
         } else {
             RailwayQuestion(title: "Move from Railway", line: "Your apps keep running there until you switch", narrow: true) {
                 VStack(spacing: 24) {
-                    RailwayTokenField(token: $move.token, note: "Kept encrypted, and forgotten when the move is finished", error: move.problem, focusesFirst: Self.types) {
+                    MoveTokenField(token: $move.token, note: "Kept encrypted, and forgotten when the move is finished", error: move.problem, focusesFirst: Self.types) {
                         Task { await move.readProjects() }
                     }
                     WorkButton("Continue", .primary, .tall, fill: true) { await move.readProjects() }

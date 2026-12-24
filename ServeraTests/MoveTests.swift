@@ -162,6 +162,7 @@ struct MoveTests {
                 body = #"{"source":"dokploy","sourceUrl":"https://dokploy.example.com","sourceProjectId":"p","sourceProjectName":"shop","hasToken":false,"#
                     + #""environments":[{"environmentId":"\#(MoveTests.place)","services":[\#(Self.now.services)],"copies":[]}]}"#
             case ("GET", "command"): (status, body) = (Self.now.knows ? 405 : 404, #"{"error":"no"}"#)
+            case ("GET", "switch"): (status, body) = (404, "")
             case ("POST", "command"):
                 Self.now.bodies.append(sent())
                 (status, body) = (201, #"{"command":"curl example | bash","expiresAt":"2026-12-22T11:20:00Z"}"#)
@@ -206,13 +207,13 @@ struct MoveTests {
     }
 
     /// One from before the copy answers as it did, and is told apart from an import from before it.
-    @Test(arguments: [(true, true, true, []), (false, true, true, ["GET command"]), (false, false, false, ["GET command"])] as [(Bool, Bool, Bool, [String])])
+    @Test(arguments: [(true, true, true, ["GET switch"]), (false, true, true, ["GET command", "GET switch"]), (false, false, false, ["GET command"])] as [(Bool, Bool, Bool, [String])])
     func knowsWhetherItCopies(_ says: Bool, _ knows: Bool, _ copies: Bool, _ asked: [String]) async throws {
         URLProtocol.registerClass(Answers.self)
         defer { URLProtocol.unregisterClass(Answers.self) }
         Answers.now = .init(services: says ? Self.services : #"{"serviceId":"\#(Self.db)","name":"db","kind":"database"}"#, knows: knows)
         let follow = follow()
         try await once(follow)
-        #expect(follow.copiesDokploy == copies && Answers.now.asked == ["GET migration"] + asked)
+        #expect(follow.copiesDokploy == copies && follow.switchesDokploy == false && Answers.now.asked == ["GET migration"] + asked)
     }
 }

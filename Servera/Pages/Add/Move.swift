@@ -33,6 +33,8 @@ struct Migration: Decodable, Sendable {
 enum MoveSource: String, Decodable, Sendable {
     case railway, dokploy
     var name: String { self == .railway ? "Railway" : "Dokploy" }
+    /// What a token is asked for once the project is here: Dokploy's key stops and starts the apps.
+    var tokenNote: String { "\(self == .dokploy ? "It needs the right to deploy. " : "")Used for this, and not kept" }
 }
 
 struct MoveEnvironment: Decodable, Sendable {
@@ -79,14 +81,27 @@ struct MoveEnvironment: Decodable, Sendable {
         }
         /// running, switched, failed, moving-back or moved-back.
         let state: String
+        /// The apps it comes from stop meanwhile.
+        let pause: Bool?
         let startedAt: Date?
         let finishedAt: Date?
         let error: String?
         let steps: [Step]
         let domains: [Domain]
         let stopped: [String]?
+        /// All the data from Dokploy was here before the switch began.
+        let copied: Bool?
+        /// A person cancelled it: it is no failure.
+        let cancelled: Bool?
+        /// What was not imported, and goes on running on Dokploy.
+        let others: [String]?
 
         var acts: Bool { state == "running" || state == "moving-back" }
+        var isCancelled: Bool { cancelled == true }
+        /// It runs, has failed or was cancelled, and undoes what it did.
+        var puttingBack: Bool { state == "running" && (isCancelled || steps.contains { $0.state == "failed" && $0.id != "proxy" }) }
+        /// It waits for its command to run on Dokploy's server.
+        var waitsForCommand: Bool { state == "running" && steps.contains { $0.id == "command" && ["pending", "running"].contains($0.state) } }
         /// Something it did still stands: domains it pointed here, apps it paused.
         var canMoveBack: Bool { (state == "switched" || state == "failed") && (domains.contains(where: \.switched) || !(stopped ?? []).isEmpty) }
     }
@@ -99,6 +114,8 @@ struct MoveEnvironment: Decodable, Sendable {
     var isBusy: Bool { cutover?.acts == true || copies.contains { $0.state == "running" } || commandOut() }
     /// It is waited for only so long.
     func commandOut(_ now: Date = .now) -> Bool { command.map { now < $0.expiresAt } == true }
+    /// A command was made since that one, on another device or by somebody else: only the last one works.
+    func replaces(_ expiresAt: Date) -> Bool { command.map { $0.expiresAt > expiresAt } == true }
 
     /// Each database, and each volume that can be copied, with how its copy stands.
     var data: [Move.Copying] {
@@ -111,10 +128,14 @@ struct MoveEnvironment: Decodable, Sendable {
         }
     }
 
-    /// How long the databases took last time: they are copied side by side, so as long as the slowest.
-    var lastCopyTook: TimeInterval? {
-        copies.filter { $0.state == "done" }.compactMap { c in c.finishedAt.flatMap { end in c.startedAt.map { end.timeIntervalSince($0) } } }.max()
+    /// How long the databases took last time: side by side, so as long as the slowest; from Dokploy one after the other.
+    func lastCopyTook(_ from: MoveSource) -> TimeInterval? {
+        let took = copies.filter { $0.state == "done" }.compactMap { c in c.finishedAt.flatMap { end in c.startedAt.map { end.timeIntervalSince($0) } } }
+        return from == .dokploy && !took.isEmpty ? took.reduce(0, +) : took.max()
     }
+
+    /// The databases and folders that a switch copies right now.
+    var copyingNow: [String] { data.filter { $0.state == "running" }.map(\.name) }
 }
 
 /// The move of one environment, read with the services it is about.
@@ -175,8 +196,9 @@ struct Move {
     let all: Int
     let well: Int
 
-    /// Nil while its services are not known yet.
-    init?(_ env: MoveEnvironment, _ canvas: [CanvasService], from: MoveSource = .railway, now: Date = .now) {
+    /// Nil while its services are not known yet. `switches`: the installation can switch from Dokploy; one from before
+    /// leaves the domains to the person.
+    init?(_ env: MoveEnvironment, _ canvas: [CanvasService], from: MoveSource = .railway, switches: Bool = true, now: Date = .now) {
         let ours = canvas.filter { s in env.services.contains { $0.serviceId == s.id } }
         guard !ours.isEmpty else { return nil }
         self.env = env
@@ -190,23 +212,30 @@ struct Move {
         well = all - rest.count
         domains = ours.flatMap { s in (s.domains ?? []).filter { $0.kind == "custom" }.map { OwnDomain(id: $0.id?.uuidString ?? $0.hostname, domain: $0, service: s.id) } }
 
-        let co = env.cutover, switched = co?.state == "switched"
+        let co = env.cutover, switched = co?.state == "switched", acting = co?.acts == true, failed = co?.state == "failed"
         // While a switch acts, failed or is done, what comes before it is behind the person.
-        let past = switched || co?.acts == true || co?.state == "failed"
+        let past = switched || acting || failed
         // The map is read a little after the move: right after a Move Back it still has the domains here.
         let justBack = co?.state == "moved-back" && co?.finishedAt.map { now.timeIntervalSince($0) < 60 } == true
+        // Somebody pointed the domains here, without a switch.
+        let here = !past && !justBack && !domains.isEmpty && domains.allSatisfy(\.here)
         let busy = rest.count > problems.count
 
+        let whole = data.allSatisfy { $0.state == "done" }
+        // Somebody copies, or did, apart from a switch: what is newer than one that ended is not its own.
+        let ended = co.map { $0.finishedAt ?? .distantFuture } ?? .distantPast
+        let copied = !acting && (waiting || data.contains { ($0.since ?? .distantPast) > ended })
+        // From Dokploy the switch copies too, with the one command it needs anyway: copying first is a choice.
+        let first = from == .railway || !switches || domains.isEmpty || here || copied || (co?.state == "running" ? co?.copied == true : whole)
+
         var list: [(step: Step, done: Bool)] = [(Step(id: .bring, title: "Import the project", state: .done), true)]
-        if !data.isEmpty {
-            list.append((Step(id: .data, title: "Copy the data", state: .done, result: Self.compared(env, from, data)), past || (!waiting && data.allSatisfy { $0.state == "done" })))
+        if !data.isEmpty, first {
+            list.append((Step(id: .data, title: "Copy the data", state: .done, result: Self.compared(env, from, data)), acting || switched || (failed && !copied) || (whole && !waiting)))
         }
         list.append((Step(id: .services, title: "Check the services", state: .done), past || (problems.isEmpty && !busy)))
-        // Only Railway's apps can be paused and its domains switched so far (ADR 0121).
-        if from == .railway, co != nil || !domains.isEmpty || !data.isEmpty {
-            let title = co?.state == "moving-back" ? "Move back to Railway" : domains.isEmpty ? "Copy the data a last time" : "Switch to Servera"
-            let there = switched ? Self.byHand(env, domains).isEmpty : !past && !justBack && !domains.isEmpty && domains.allSatisfy(\.here)
-            list.append((Step(id: .switch, title: title, state: .done, result: switched ? Result(at: co?.finishedAt) : nil), there))
+        if from == .railway || switches, co != nil || !domains.isEmpty || (from == .railway && !data.isEmpty) {
+            let title = co?.state == "moving-back" ? "Move back to \(from.name)" : domains.isEmpty ? "Copy the data a last time" : "Switch to Servera"
+            list.append((Step(id: .switch, title: title, state: .done, result: switched ? Result(at: co?.finishedAt) : nil), switched ? Self.byHand(env, domains).isEmpty : here))
         }
         list.append((Step(id: .finish, title: "Finish the move", state: .done), false))
 
@@ -223,7 +252,7 @@ struct Move {
         tone = switch steps[at].id {
         case .data: data.contains { $0.state == "failed" } ? .danger : waiting || data.contains { $0.state == "running" } ? .warning : nil
         case .services: broken ? .danger : busy ? .warning : nil
-        case .switch: co?.state == "failed" ? .danger : co?.acts == true ? .warning : nil
+        case .switch: failed && co?.isCancelled != true ? .danger : acting ? .warning : nil
         case .bring, .finish: nil
         }
     }
@@ -281,7 +310,7 @@ struct Move {
         return domains.filter { had.contains($0.id) && $0.domain.dns?.state != "proxied" }
     }
 
-    /// The addresses the services have here: their own domains still lead to Railway.
+    /// The addresses the services have here: their own domains still lead to where they come from.
     func triable(_ installation: Installation) -> [(id: UUID, name: String, url: URL)] {
         services.compactMap { s in
             guard let url = s.domains?.first(where: { $0.kind == "generated" })?.url(installation) else { return nil }
@@ -290,8 +319,8 @@ struct Move {
     }
 
     /// What counting on both sides found after the last copy. Railway's apps write on meanwhile, so a
-    /// difference is worth a look only once they were switched: until then it says when the copy was. Nothing
-    /// switches those on Dokploy, so there it is always told, with what was left out.
+    /// difference is worth a look only once they were switched: until then it says when the copy was. Of a copy
+    /// from Dokploy, which can be the only one, it is always told, with what was left out.
     private static func compared(_ env: MoveEnvironment, _ from: MoveSource, _ data: [Copying]) -> Result? {
         let items = ["postgres": ("row", "table"), "mysql": ("row", "table"), "mongo": ("document", "collection"), "redis": ("key", "")]
         let done = data.compactMap { d in env.copies.first { $0.id == d.id && $0.state == "done" }.map { (d, $0) } }
@@ -337,23 +366,32 @@ struct SwitchPlan: Decodable, Sendable {
         let records: [Record]?
         var id: UUID { domainId }
     }
+    /// Nil from an installation that switches from Railway alone.
+    let source: MoveSource?
     let apps: [String]
     let databases: [String]
     let domains: [Domain]
-    /// What stands in the way; it ends by itself.
+    /// What stands in the way.
     let blocker: String?
     let hasToken: Bool
+    /// All the data from Dokploy is here already.
+    let copied: Bool?
+
+    var from: MoveSource { source ?? .railway }
 
     /// Pausing keeps what is written during the copy; without a copy, or while a person changes records,
     /// it only costs.
-    var pausesAtFirst: Bool { !databases.isEmpty && !domains.contains { $0.mode == "manual" } }
+    func pausesAtFirst(copy: Bool = true) -> Bool { copy && !databases.isEmpty && !domains.contains { $0.mode == "manual" } }
+    /// Whether the switch needs the token, or Dokploy's key, typed again. `owes`: an earlier try could not start all
+    /// of the apps there again.
+    func needsToken(pause: Bool, owes: Bool) -> Bool { !hasToken && (pause || (from == .dokploy ? owes : !databases.isEmpty)) }
     /// The records that were reviewed: the server refuses when Cloudflare has others by now.
     var reviewed: [String: String] {
         Dictionary(domains.compactMap { d in d.mode == "cloudflare" ? d.plan.map { (d.domainId.uuidString.lowercased(), $0.hash) } : nil }, uniquingKeysWith: { a, _ in a })
     }
 
     struct Step: Identifiable {
-        enum Kind { case pause, copy, dns, certificate, proxy, hand }
+        enum Kind { case command, pause, copy, dns, certificate, proxy, hand }
         let id: Kind
         let title: String
         var note: String?
@@ -362,18 +400,26 @@ struct SwitchPlan: Decodable, Sendable {
     }
 
     /// What it does, in order, under the same names as while it runs.
-    func steps(pause: Bool, copyTook: TimeInterval?) -> [Step] {
+    func steps(pause: Bool, copyTook: TimeInterval?, copy: Bool = true) -> [Step] {
         let ours = domains.filter { $0.mode == "cloudflare" }, hand = domains.filter { $0.mode == "manual" }, proxied = ours.filter { $0.proxy == true }
-        let data = !databases.isEmpty
+        let data = !databases.isEmpty && copy
+        // From Dokploy nothing may have been copied before, or only some of it: that tells no time.
+        let unknown = data && from == .dokploy && (copied != true || copyTook == nil)
         var out: [Step] = []
+        if data, from == .dokploy { out.append(Step(id: .command, title: "Run one command on Dokploy’s server", note: "You get it next. Nothing stops before it runs")) }
         if !apps.isEmpty {
             // As long as the copy takes, and a minute for the records and their certificates.
-            let down = hand.isEmpty ? "Down for \(Self.about((data ? copyTook ?? 60 : 0) + (ours.isEmpty ? 0 : 60)))" : "Down until you have changed the records below"
+            let down = !hand.isEmpty ? "Down until you have changed the records below" : unknown ? "Down for as long as the copy takes"
+                : "Down for \(Self.about((data ? copyTook ?? 60 : 0) + (ours.isEmpty ? 0 : 60)))"
             let note = pause ? (!hand.isEmpty || !data ? down : "\(down), so that nothing written there is lost")
                 : data ? "No downtime, but what is written there meanwhile is left behind" : "No downtime"
-            out.append(Step(id: .pause, title: "Pause the apps on Railway", note: note))
+            out.append(Step(id: .pause, title: "Pause the apps on \(from.name)", note: note))
         }
-        if data { out.append(Step(id: .copy, title: "Copy the data a last time", note: "\(ImportWords.names(databases, max: 4)), with a backup of what is here first")) }
+        if !databases.isEmpty, !copy { out.append(Step(id: .copy, title: "Copy the data a last time", note: "What was written on \(from.name) since the last copy stays there")) }
+        if data {
+            out.append(Step(id: .copy, title: copied == true || from == .railway ? "Copy the data a last time" : "Copy the data",
+                            note: "\(ImportWords.names(databases, max: 4)), with a backup of what is here first"))
+        }
         if !ours.isEmpty {
             out.append(Step(id: .dns, title: "Point the domains here", domains: ours))
             out.append(Step(id: .certificate, title: "Wait for the certificates"))
@@ -386,7 +432,7 @@ struct SwitchPlan: Decodable, Sendable {
     }
 
     /// "about a minute", "about 12 minutes", "about 3 hours": as far as anyone can know.
-    private static func about(_ seconds: TimeInterval) -> String {
+    static func about(_ seconds: TimeInterval) -> String {
         let minutes = Int((seconds / 60).rounded())
         if minutes <= 1 { return "about a minute" }
         return minutes < 90 ? "about \(minutes) minutes" : "about \(Int((Double(minutes) / 60).rounded())) hours"
