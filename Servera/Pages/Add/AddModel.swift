@@ -45,6 +45,8 @@ final class AddModel {
     /// Asks for a file.
     var choosingFile = false
     var choosingFolder = false
+    /// Asks what an empty project is called.
+    var naming = false
     /// Counts the times the field should take the keyboard, and the times the list should show the row in view.
     var focuses = 0
     private(set) var follows = 0

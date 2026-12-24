@@ -82,6 +82,15 @@ struct ServerNode: Decodable, Sendable, Identifiable, Equatable {
         }
     }
 
+    /// How much of a measure is taken: cores, or bytes.
+    func used(_ measure: ServerMeasure) -> Double? {
+        switch measure {
+        case .cpu: capacity.flatMap { c in c.cpuPercent.flatMap { share in c.cpus.map { share / 100 * $0 } } }
+        case .memory: capacity?.memoryUsed
+        case .disk: diskUsed
+        }
+    }
+
     /// A free name for one more server.
     static func nextName(_ taken: [String]) -> String {
         var n = taken.count + 1
@@ -352,6 +361,8 @@ struct ServerContents: Decodable, Sendable, Equatable {
         let state: String
         let cpuPercent: Double
         let memoryBytes: Double
+        /// What its containers wrote outside its volumes.
+        let diskBytes: Double?
         let restarts: Int
     }
     struct Volume: Decodable, Sendable, Equatable {
@@ -378,6 +389,15 @@ struct ServerContents: Decodable, Sendable, Equatable {
         let name: String
         let cpuPercent: Double?
         let memoryBytes: Double?
+        let diskBytes: Double?
+    }
+    /// What takes the disk beside the volumes of services and what containers wrote.
+    struct Disk: Decodable, Sendable, Equatable {
+        let images: Double
+        let buildCache: Double
+        /// Servera's own data.
+        let system: Double
+        let otherVolumes: Double
     }
     /// What a build server builds now, for a service that runs on another.
     struct Build: Decodable, Sendable, Equatable {
@@ -409,6 +429,10 @@ struct ServerContents: Decodable, Sendable, Equatable {
     let services: [Service]
     let volumes: [Volume]
     let others: [Other]
+    /// Every container that is no service, by name. An older installation has only `others`.
+    let containers: [Other]?
+    /// Missing until the server has measured it, and from an older one.
+    let disk: Disk?
     /// What can no longer be put back once the server is gone.
     let deleted: [String]?
     /// Backups that have no copy elsewhere.
@@ -438,7 +462,9 @@ struct ServerContents: Decodable, Sendable, Equatable {
 struct ServerTaker: Identifiable {
     /// What a service's icon is made of.
     struct Look { let kind: String, template: String?, icon: String?, sourceType: String?, repo: String?, image: String? }
-    enum What { case service, volume, work, rest }
+    enum What { case service, volume, work, container, kept, rest }
+    /// The images: what can be freed is among them.
+    static let images = "images"
     let id: String
     let what: What
     let name: String
@@ -486,17 +512,31 @@ struct ServerTaker: Identifiable {
         var list = contents.services.map { s in
             let value = amount(s.cpuPercent, s.memoryBytes)
             return ServerTaker(id: "\(s.serviceId)\(s.environmentId)", what: .service, name: s.serviceName, of: belongs(s.projectName, s.environmentName), look: look(s),
-                               amount: value, figure: s.state == "exited" ? nil : figure(value), trouble: node.online ? wellness(s) : nil) { place in
-                place.enter(project: s.projectId, environment: s.environmentId)
-                place.service = s.serviceId
-            }
+                               amount: value, figure: s.state == "exited" ? nil : figure(value), trouble: node.online ? wellness(s) : nil) { $0.enter(s) }
         }
-        if !contents.others.isEmpty, node.online {
+        guard node.online else { return list.sorted { $0.name < $1.name } }
+        if let containers = contents.containers {
+            list += containers.map { c in
+                let value = amount(c.cpuPercent, c.memoryBytes)
+                return ServerTaker(id: "container \(c.name)", what: .container, name: c.name, amount: value, figure: figure(value))
+            }
+        } else if !contents.others.isEmpty {
             let all = contents.others.reduce(0) { $0 + amount($1.cpuPercent, $1.memoryBytes) }
             list.append(ServerTaker(id: "work", what: .work, name: "Builds and jobs", amount: all, figure: figure(all)))
         }
-        return list.sorted { $0.amount != $1.amount ? $0.amount > $1.amount : $0.name < $1.name }
+        list.sort(by: larger)
+        // Without the containers that are no service the rest would be theirs.
+        if contents.containers?.isEmpty == false, let used = node.used(measure) {
+            let rest = max(0, used - list.reduce(0) { $0 + $1.amount })
+            list.append(ServerTaker(id: "rest", what: .rest, name: "Outside containers", amount: rest, figure: figure(rest)))
+        }
+        return list
     }
+
+    private static func larger(_ a: ServerTaker, _ b: ServerTaker) -> Bool { a.amount != b.amount ? a.amount > b.amount : a.name < b.name }
+
+    /// What a container wrote is listed from here on: nearly every one writes a few kilobytes.
+    private static let worthARow = 1_048_576.0
 
     private static func volumes(_ node: ServerNode, _ contents: ServerContents) -> [ServerTaker] {
         var list = contents.volumes.map { v in
@@ -511,9 +551,24 @@ struct ServerTaker: Identifiable {
                                    place.volume = v.id
                                })
         }
-        .sorted { $0.amount > $1.amount }
+        for s in contents.services {
+            guard let wrote = s.diskBytes, wrote >= worthARow else { continue }
+            list.append(ServerTaker(id: "wrote \(s.serviceId)\(s.environmentId)", what: .service, name: s.serviceName, of: "\(belongs(s.projectName, s.environmentName)) · outside volumes",
+                                    look: look(s), amount: wrote, figure: Format.bytes(wrote)) { $0.enter(s) })
+        }
+        for c in contents.containers ?? [] {
+            guard let wrote = c.diskBytes, wrote >= worthARow else { continue }
+            list.append(ServerTaker(id: "wrote \(c.name)", what: .container, name: c.name, of: "outside volumes", amount: wrote, figure: Format.bytes(wrote)))
+        }
+        if let disk = contents.disk {
+            for (id, name, size) in [(images, "Images", disk.images), ("cache", "Build cache", disk.buildCache), ("system", "Servera’s own data", disk.system),
+                                     ("volumes", "Volumes of other software", disk.otherVolumes)] where size > 0 {
+                list.append(ServerTaker(id: id, what: .kept, name: name, amount: size, figure: Format.bytes(size)))
+            }
+        }
+        list.sort(by: larger)
         if let used = node.diskUsed {
-            let rest = max(0, used - contents.volumes.reduce(0) { $0 + $1.usedBytes })
+            let rest = max(0, used - list.reduce(0) { $0 + $1.amount })
             list.append(ServerTaker(id: "rest", what: .rest, name: "Everything else", amount: rest, figure: Format.bytes(rest)))
         }
         return list
@@ -530,6 +585,11 @@ extension Place {
         self.environment = environment
         projectPlace = .services
         servicePlace = .overview
+    }
+
+    fileprivate mutating func enter(_ s: ServerContents.Service) {
+        enter(project: s.projectId, environment: s.environmentId)
+        service = s.serviceId
     }
 }
 

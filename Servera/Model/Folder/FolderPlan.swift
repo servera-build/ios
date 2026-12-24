@@ -103,11 +103,14 @@ struct FolderPlace: Equatable, Sendable {
 }
 
 extension APIClient {
-    /// Whether this installation plans folders; nil when it did not say. One from before that knows no
-    /// such address, and a newer one says that it is not asked this way.
-    func plansFolders() async -> Bool? {
+    /// Whether this installation plans folders; nil when it did not say.
+    func plansFolders() async -> Bool? { await knows("/plans") }
+
+    /// Whether something can be sent to an address: an installation from before it knows no such address, and a
+    /// newer one says that it is not asked this way.
+    func knows(_ path: String) async -> Bool? {
         do {
-            let _: Data = try await get("/plans")
+            let _: Data = try await get(path)
             return true
         } catch let error as APIError {
             switch error.status {

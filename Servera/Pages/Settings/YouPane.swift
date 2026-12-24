@@ -14,12 +14,13 @@ struct YouPane: View {
     @State private var noPasskeys: Error?
     @State private var open: Opened?
     @State private var locked = false
-    @State private var changed = false
+    @State private var changed: Changed?
 
     private enum Opened: String, Identifiable {
-        case picture, password, twoStepOn, twoStepOff, codes
+        case picture, email, password, twoStepOn, twoStepOff, codes
         var id: Self { self }
     }
+    private enum Changed { case email, password }
 
     /// Fewer recovery codes than this, and it is time to make new ones.
     private static let fewCodes = 3
@@ -28,8 +29,10 @@ struct YouPane: View {
         Groups {
             if let user = session.user, security != nil || noSecurity != nil, devices != nil || noDevices != nil, passkeys != nil || noPasskeys != nil {
                 Pane {
+                    // The address has a row of its own where it can be changed.
+                    let address = user.name.isEmpty || security?.emailFixed != nil ? nil : user.email
                     Row(user.name.isEmpty ? user.email : user.name, lead: PersonPicture(name: user.name.isEmpty ? user.email : user.name, address: user.avatar),
-                        note: wide || user.name.isEmpty ? nil : user.email, value: wide && !user.name.isEmpty ? user.email : nil) { open = .picture }
+                        note: wide ? nil : address, value: wide ? address : nil) { open = .picture }
                     if inDashboard {
                         EmptyRow("Your password and second step are in the dashboard") { DashboardButton(pane: "you") }
                     } else { signIn(user) }
@@ -57,20 +60,11 @@ struct YouPane: View {
     @ViewBuilder
     private func signIn(_ user: Session.User) -> some View {
         let password = security?.password != false
+        if security?.emailFixed != nil {
+            Row("Email", value: changed == .email ? nil : user.email, action: { open = .email }) { ending(.email) }
+        }
         if password {
-            Row("Password", action: { open = .password }) {
-                HStack(spacing: 6) {
-                    if changed {
-                        Group {
-                            DrawnCheck(size: 14)
-                            Text("Changed").type(.body)
-                        }
-                        .foregroundStyle(.success)
-                        .transition(.opacity)
-                    }
-                    Chevron()
-                }
-            }
+            Row("Password", action: { open = .password }) { ending(.password) }
             SwitchRow("Two-step sign-in", isOn: Binding(get: { user.twoStep == true }, set: { open = $0 ? .twoStepOn : .twoStepOff }))
         }
         if password, user.twoStep == true {
@@ -88,19 +82,37 @@ struct YouPane: View {
         }
     }
 
+    /// Said for a moment at the end of the row whose dialog did it.
+    private func ending(_ what: Changed) -> some View {
+        HStack(spacing: 6) {
+            if changed == what {
+                Group {
+                    DrawnCheck(size: 14)
+                    Text("Changed").type(.body)
+                }
+                .foregroundStyle(.success)
+                .transition(.opacity)
+            }
+            Chevron()
+        }
+    }
+
+    private func tell(_ what: Changed) {
+        Task {
+            withAnimation(.surface) { changed = what }
+            await load()
+            try? await Task.sleep(for: .seconds(2.4))
+            withAnimation(.surface) { changed = nil }
+        }
+    }
+
     @ViewBuilder
     private func dialog(_ which: Opened) -> some View {
         switch which {
         case .picture:
             NamePictureDialog("Name and Picture", name: session.user?.name ?? "", address: session.user?.avatar, person: true, longest: 80, save: save)
-        case .password: PasswordDialog(passkeys: passkeys?.passkeys.isEmpty == false) {
-            Task {
-                withAnimation(.surface) { changed = true }
-                await load()
-                try? await Task.sleep(for: .seconds(2.4))
-                withAnimation(.surface) { changed = false }
-            }
-        }
+        case .email: EmailDialog(fixed: security?.emailFixed ?? "") { tell(.email) }
+        case .password: PasswordDialog(passkeys: passkeys?.passkeys.isEmpty == false) { tell(.password) }
         case .twoStepOn: TwoStepDialog(ask: .on, locked: $locked, changed: load)
         case .twoStepOff: TwoStepDialog(ask: .off, locked: $locked, changed: load)
         case .codes: TwoStepDialog(ask: .codes, locked: $locked, changed: load)

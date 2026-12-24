@@ -422,18 +422,25 @@ private struct ServerTakers: View {
         if let contents {
             let list = contents.reported || measure == .disk ? ServerTaker.of(node, contents, measure) : []
             let named = list.filter { $0.what != .rest }
-            let shown = all || named.count <= few + 1 ? named : Array(named.prefix(few))
+            // Old images are what goes first: the button stands with them, or with the rest where they are not told apart.
+            let frees = measure != .disk ? nil : list.contains { $0.id == ServerTaker.images } ? ServerTaker.images : "rest"
+            // Where the button stands is always in view.
+            let shown = all || named.count <= few + 1 ? named : named.enumerated().filter { $0.offset < few || $0.element.id == frees }.map(\.element)
             // Said above: nothing waits for it, or it is there to build.
             if !list.isEmpty || !contents.reported || !away && !node.builds {
                 Pane(list.isEmpty || !node.online && measure != .disk ? nil : measure.label) {
                     ForEach(shown) { taker in
-                        TextRow(title: Text(taker.name, of: taker.of), note: taker.trouble?.text, tone: taker.trouble?.tone, value: taker.figure, inLine: true,
-                                action: taker.open.map { open in { route.go(open) } }) { mark(taker) }
+                        if taker.id == frees { freeable(taker) } else {
+                            TextRow(title: Text(taker.name, of: taker.of), note: taker.trouble?.text, tone: taker.trouble?.tone, value: taker.figure, inLine: true,
+                                    action: taker.open.map { open in { route.go(open) } }) { mark(taker) }
+                        }
                     }
                     if shown.count < named.count {
                         ActionRow("Show \(named.count - shown.count) More", icon: .chevronDown) { withAnimation(.panel) { all = true } }
                     }
-                    ForEach(list.filter { $0.what == .rest }) { rest($0) }
+                    ForEach(list.filter { $0.what == .rest }) { taker in
+                        if taker.id == frees { freeable(taker) } else { TextRow(title: Text(taker.name, of: nil), value: taker.figure, inLine: true) { mark(taker) } }
+                    }
                     if list.isEmpty {
                         EmptyRow(contents.reported ? "Nothing runs here" : "What runs here shows \(node.online ? "in a moment" : "once it is back")")
                     }
@@ -449,7 +456,8 @@ private struct ServerTakers: View {
         }
     }
 
-    private func rest(_ taker: ServerTaker) -> some View {
+    /// What Free Up Space is about, with its button and what it freed.
+    private func freeable(_ taker: ServerTaker) -> some View {
         let said = freed.map { $0 > 0 ? "\(Format.bytes($0)) freed" : "Nothing to free" }
         return Group {
             if let free {
@@ -460,7 +468,6 @@ private struct ServerTakers: View {
                 TextRow(title: Text(taker.name, of: nil), value: said ?? taker.figure, inLine: true) { mark(taker) }
             }
         }
-        .help("Images, builds, logs and the system")
     }
 
     @ViewBuilder
@@ -468,7 +475,14 @@ private struct ServerTakers: View {
         if let s = taker.look {
             ServiceIcon(kind: s.kind, template: s.template, icon: s.icon, sourceType: s.sourceType, repo: s.repo, image: s.image, size: 24)
         } else {
-            Icon(taker.what == .work ? .hammer : taker.what == .rest ? .layers : .hardDrive).foregroundStyle(.fgMuted).frame(width: 24, height: 24)
+            let glyph: Icons = switch taker.what {
+            case .work: .hammer
+            case .container: .box
+            case .kept: .package
+            case .rest: .layers
+            case .service, .volume: .hardDrive
+            }
+            Icon(glyph).foregroundStyle(.fgMuted).frame(width: 24, height: 24)
         }
     }
 }

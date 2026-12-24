@@ -2,7 +2,7 @@ import Foundation
 
 /// The ways to start, in the one order they have everywhere, and what else people call each of them.
 enum AddChoice: String, CaseIterable, Sendable {
-    case git, folder, prompt, database, template, image, function, cron, bucket, compose, railway, empty
+    case git, folder, prompt, database, template, image, function, cron, bucket, compose, railway, dokploy, empty
 
     /// At home the last way to start with nothing is a project, in a project it is a service.
     func name(home: Bool) -> String {
@@ -17,6 +17,7 @@ enum AddChoice: String, CaseIterable, Sendable {
         case .bucket: "Bucket"
         case .compose: "Compose File"
         case .railway: "Move from Railway"
+        case .dokploy: "Move from Dokploy"
         case .empty: home ? "Empty Project" : "Empty Service"
         case .prompt: "Your AI Agent"
         }
@@ -33,7 +34,7 @@ enum AddChoice: String, CaseIterable, Sendable {
         case .cron: "schedule scheduled task timer periodic nightly hourly"
         case .bucket: "s3 storage object files uploads images minio r2"
         case .compose: "docker yaml yml stack import"
-        case .railway: "import migrate migration"
+        case .railway, .dokploy: "import migrate migration"
         case .empty: "blank nothing scratch"
         case .prompt: "claude cursor codex copilot gemini windsurf mcp vibe prompt"
         }

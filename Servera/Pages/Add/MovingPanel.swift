@@ -17,7 +17,7 @@ struct MovingPanel: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let migration = follow.migration, migration.finishedAt == nil, let env = migration.environments.first(where: { $0.environmentId == project.environmentID }),
-               let services = project.services, let move = Move(env, services) {
+               let services = project.services, let move = Move(env, services, from: migration.from) {
                 Group {
                     if wide { MovingCard(follow: follow, migration: migration, move: move) } else { MovingPill(follow: follow, migration: migration, move: move) }
                 }
@@ -93,6 +93,7 @@ final class MoveFollow {
 // MARK: - The pill and what it opens to
 
 private struct MovingTitle: View {
+    let from: MoveSource
     let move: Move
     /// Closed, it wears the mark of the step it is at.
     let marked: Bool
@@ -100,7 +101,7 @@ private struct MovingTitle: View {
     var body: some View {
         HStack(spacing: 10) {
             if marked, let tone = move.tone { StepMark(state: .now, tone: tone).transition(.scale.combined(with: .opacity)) }
-            Text("Moving from Railway").type(.body, .semibold).foregroundStyle(.fg)
+            Text("Moving from \(from.name)").type(.body, .semibold).foregroundStyle(.fg)
             Text("\(move.done) of \(move.steps.count)").type(.body).monospacedDigit().foregroundStyle(.fgMuted).contentTransition(.numericText())
         }
         .lineLimit(1)
@@ -121,7 +122,7 @@ private struct MovingCard: View {
             HStack(spacing: 0) {
                 Button { fold(!follow.open) } label: {
                     HStack(spacing: 8) {
-                        MovingTitle(move: move, marked: !follow.open)
+                        MovingTitle(from: migration.from, move: move, marked: !follow.open)
                         if follow.open { Spacer(minLength: 0) }
                     }
                     .padding(.leading, 16)
@@ -184,7 +185,7 @@ private struct MovingPill: View {
     var body: some View {
         Button { shown = true } label: {
             HStack(spacing: 8) {
-                MovingTitle(move: move, marked: true)
+                MovingTitle(from: migration.from, move: move, marked: true)
                 Icon(.chevronRight, size: 16).foregroundStyle(.fgMuted)
             }
             .padding(.leading, 16)
@@ -216,11 +217,11 @@ private struct StepsSheet: View {
 
     var body: some View {
         if let migration = follow.migration, migration.finishedAt == nil, let env = migration.environments.first(where: { $0.environmentId == project.environmentID }),
-           let services = project.services, let move = Move(env, services) {
+           let services = project.services, let move = Move(env, services, from: migration.from) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 4) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Moving from Railway").type(.title, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
+                        Text("Moving from \(migration.from.name)").type(.title, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                         Text("\(move.done) of \(move.steps.count)").type(.body).monospacedDigit().foregroundStyle(.fgMuted).contentTransition(.numericText())
                     }
                     Spacer(minLength: 0)
@@ -273,7 +274,7 @@ private struct MoveMenu: View {
             Menu {
                 if rights.switches, !move.domains.isEmpty, last?.state == .later { Button("Switch Now…") { asks.switching = true } }
                 if rights.manages, !acting, last?.state != .done, !move.databases.isEmpty, now != .data { Button("Copy the Data Again…") { asks.question = .copy } }
-                if now != .finish { Button("Open on Railway") { openURL(migration.address) } }
+                if now != .finish { Button("Open on \(migration.from.name)") { if let there = migration.address { openURL(there) } } }
                 if rights.manages, !acting, now != .finish {
                     Divider()
                     Button("Finish…") { asks.question = .finish }
@@ -288,10 +289,6 @@ private struct MoveMenu: View {
             .accessibilityLabel("More")
         }
     }
-}
-
-private extension Migration {
-    var address: URL { URL(string: "https://railway.com/project/\(railwayProjectId.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-"))) ?? "")/settings")! }
 }
 
 private struct MoveQuestions: ViewModifier {
@@ -309,7 +306,7 @@ private struct MoveQuestions: ViewModifier {
                 switch question {
                 case .copy: CopyQuestion(follow: follow, hasToken: migration.hasToken, move: move)
                 case .back: MoveBackQuestion(follow: follow, hasToken: migration.hasToken, move: move)
-                case .finish: FinishQuestion(follow: follow, name: migration.railwayProjectName, move: move)
+                case .finish: FinishQuestion(follow: follow, name: migration.name, from: migration.from, move: move)
                 }
             }
     }
@@ -358,18 +355,19 @@ private struct MoveBackQuestion: View {
 private struct FinishQuestion: View {
     let follow: MoveFollow
     let name: String
+    let from: MoveSource
     let move: Move
     @Environment(\.dismiss) private var dismiss
     @Environment(Toasts.self) private var toasts
 
     var body: some View {
         let elsewhere = move.domains.filter { !$0.here }.map(\.domain.hostname)
-        let first = elsewhere.isEmpty ? "" : "Visitors of \(ImportWords.names(elsewhere)) still go to Railway. "
-        QuestionFrame("Finish the Move?", text: "\(first)These steps\(move.env.cutover?.canMoveBack == true ? " and Move Back" : "") go away, and Servera forgets the Railway token. \(name) stays on Railway until you remove it.",
+        let first = elsewhere.isEmpty ? "" : "Visitors of \(ImportWords.names(elsewhere)) still go to \(from.name). "
+        QuestionFrame("Finish the Move?", text: "\(first)These steps\(move.env.cutover?.canMoveBack == true ? " and Move Back" : "") go away\(from == .railway ? ", and Servera forgets the Railway token" : ""). \(name) stays on \(from.name) until you remove it.",
                       action: "Finish", danger: false) {
             try await follow.finish()
             dismiss()
-            toasts.show("The move from Railway is finished")
+            toasts.show("The move from \(from.name) is finished")
         }
     }
 }
@@ -587,8 +585,8 @@ private struct MoveSteps: View {
                 Text(AttributedString("Cloudflare’s proxy could not be turned back on for ")
                     + sentence(move.withoutProxy.map { ($0.domain.hostname, "servera-service://\($0.service.uuidString)/networking") })).foregroundStyle(.warning).tint(Ink.fg.color())
             }
-            Text(AttributedString("Once \(migration.environments.count > 1 ? "every environment" : "everything") works here, remove ")
-                + name(migration.railwayProjectName, migration.address) + AttributedString(" on Railway so that it stops billing")).tint(Ink.fg.color())
+            Text(AttributedString("\(migration.from == .dokploy ? "Copy the data with a dump and point the domains here yourself. " : "")Once \(migration.environments.count > 1 ? "every environment" : "everything") works here, remove ")
+                + name(migration.name, migration.address) + AttributedString(" on \(migration.from.name)\(migration.from == .railway ? " so that it stops billing" : "")")).tint(Ink.fg.color())
         }
         .fixedSize(horizontal: false, vertical: true)
         if rights.manages {

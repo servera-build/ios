@@ -48,6 +48,8 @@ struct AccountSecurity: Decodable, Sendable, Equatable {
     let twoStep: Bool
     /// False for an account that an identity provider made: its second step is the provider's too.
     let password: Bool?
+    /// Why the address cannot be changed, empty when it can. An older installation has nothing to change it with.
+    let emailFixed: String?
     let recoveryCodesLeft: Int
     let sessions: [Browser]
     let providers: [Provider]?

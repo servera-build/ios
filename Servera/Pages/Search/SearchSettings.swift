@@ -37,6 +37,7 @@ enum SearchSettings {
             .init("You", "account profile me"),
             .init("Name and picture", "display name rename avatar photo image"),
             .init("Email", "mail address"),
+            .init("Email", "change email address"),
             .init("Password", "change password reset password"),
             .init("Two-step sign-in", "2fa two factor mfa totp authenticator otp security"),
             .init("Recovery codes", "two step backup codes", needs: .twoStep),

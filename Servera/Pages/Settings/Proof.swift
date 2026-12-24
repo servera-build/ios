@@ -107,12 +107,14 @@ struct IdentityFields: View {
     @Binding var identity: Identity
     var password = true
     var code = true
+    /// Nothing is asked before them.
+    var first = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if password {
                 FormField("Password", wants: identity.password.isEmpty ? "Enter your password" : nil) {
-                    Field("Password", text: $identity.password, secure: true, focusesFirst: true)
+                    Field("Password", text: $identity.password, secure: true, focusesFirst: first)
                         #if os(iOS)
                         .textContentType(.password)
                         #endif
@@ -120,7 +122,7 @@ struct IdentityFields: View {
             }
             if code {
                 FormField("Code from your app, or a recovery code", wants: identity.trimmed.code.isEmpty ? "Enter a code" : nil) {
-                    Field("Code", text: $identity.code, mono: true, focusesFirst: !password)
+                    Field("Code", text: $identity.code, mono: true, focusesFirst: first && !password)
                         .autocorrectionDisabled()
                         #if os(iOS)
                         .textInputAutocapitalization(.never)

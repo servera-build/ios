@@ -48,13 +48,16 @@ extension AddModel {
         return AddView(ask: ask, items: items)
     }
 
-    /// An older installation plans no folder; a Mac reads one for it (MacOlderDrop).
     private func offers(_ choice: AddChoice) -> Bool {
-        #if os(macOS)
-        true
-        #else
-        choice != .folder || model.plansFolders == true
+        switch choice {
+        // An older installation plans no folder; a Mac reads one for it (MacOlderDrop).
+        #if os(iOS)
+        case .folder: model.plansFolders == true
         #endif
+        // It calls an address somebody typed: only the installation's administrator does. The dashboard has the page.
+        case .dokploy: admin && model.movesDokploy == true
+        default: true
+        }
     }
 
     private func choice(_ choice: AddChoice, logos: Bool = false) -> AddItem {
@@ -69,7 +72,8 @@ extension AddModel {
         case .bucket: .work { try await self.makeBucket() }
         case .compose: .now { self.go(.compose) }
         case .railway: .now { self.railway() }
-        case .empty: .work { try await self.makeEmpty() }
+        case .dokploy: .open(installation.dashboardURL.appending(path: "import/dokploy"))
+        case .empty: home ? .now { self.naming = true } : .work { try await self.makeEmpty() }
         case .prompt: .now { self.go(.prompt) }
         }
         return AddItem(id: choice.rawValue, mark: .choice(choice), name: choice.name(home: home), hint: choice == .prompt ? "Claude Code, Cursor, Codex…" : nil, end: logos ? .logos(choice) : nil, act: act)

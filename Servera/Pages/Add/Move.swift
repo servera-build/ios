@@ -1,14 +1,38 @@
 import Foundation
 
-// A move from Railway as a person follows it: each step is read from how things are, none is ticked by
+// A move from Railway or Dokploy as a person follows it: each step is read from how things are, none is ticked by
 // hand (features/project/migration.ts).
 
 struct Migration: Decodable, Sendable {
     let environments: [MoveEnvironment]
     let finishedAt: Date?
     let hasToken: Bool
-    let railwayProjectId: String
-    let railwayProjectName: String
+    let from: MoveSource
+    /// The project there: its name, and where it is.
+    let name: String
+    let address: URL?
+
+    private enum Keys: String, CodingKey { case environments, finishedAt, hasToken, source, sourceUrl, sourceProjectId, sourceProjectName, railwayProjectId, railwayProjectName }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        environments = try c.decode([MoveEnvironment].self, forKey: .environments)
+        finishedAt = try c.decodeIfPresent(Date.self, forKey: .finishedAt)
+        hasToken = try c.decode(Bool.self, forKey: .hasToken)
+        // An older installation knows Railway alone.
+        from = try c.decodeIfPresent(MoveSource.self, forKey: .source) ?? .railway
+        name = try c.decodeIfPresent(String.self, forKey: .sourceProjectName) ?? c.decode(String.self, forKey: .railwayProjectName)
+        let id = try c.decodeIfPresent(String.self, forKey: .sourceProjectId) ?? c.decode(String.self, forKey: .railwayProjectId)
+        address = switch from {
+        case .railway: URL(string: "https://railway.com/project/\(id.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-"))) ?? "")/settings")
+        case .dokploy: try c.decodeIfPresent(String.self, forKey: .sourceUrl).flatMap(URL.init)
+        }
+    }
+}
+
+enum MoveSource: String, Decodable, Sendable {
+    case railway, dokploy
+    var name: String { self == .railway ? "Railway" : "Dokploy" }
 }
 
 struct MoveEnvironment: Decodable, Sendable {
@@ -116,7 +140,7 @@ struct Move {
     let well: Int
 
     /// Nil while its services are not known yet.
-    init?(_ env: MoveEnvironment, _ canvas: [CanvasService], now: Date = .now) {
+    init?(_ env: MoveEnvironment, _ canvas: [CanvasService], from: MoveSource = .railway, now: Date = .now) {
         let ours = canvas.filter { s in env.services.contains { $0.serviceId == s.id } }
         guard !ours.isEmpty else { return nil }
         self.env = env
@@ -141,7 +165,8 @@ struct Move {
         var list: [(step: Step, done: Bool)] = [(Step(id: .bring, title: "Import the project", state: .done), true)]
         if !databases.isEmpty { list.append((Step(id: .data, title: "Copy the data", state: .done, result: Self.compared(env)), past || databases.allSatisfy { $0.state == "done" })) }
         list.append((Step(id: .services, title: "Check the services", state: .done), past || (problems.isEmpty && !busy)))
-        if co != nil || !domains.isEmpty || !databases.isEmpty {
+        // Only Railway's apps can be paused and its domains switched so far (ADR 0121).
+        if from == .railway, co != nil || !domains.isEmpty || !databases.isEmpty {
             let title = co?.state == "moving-back" ? "Move back to Railway" : domains.isEmpty ? "Copy the data a last time" : "Switch to Servera"
             let there = switched ? Self.byHand(env, domains).isEmpty : !past && !justBack && !domains.isEmpty && domains.allSatisfy(\.here)
             list.append((Step(id: .switch, title: title, state: .done, result: switched ? Result(at: co?.finishedAt) : nil), there))

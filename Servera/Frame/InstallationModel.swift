@@ -26,6 +26,8 @@ final class InstallationModel {
     private(set) var version: HomeVersionInfo? { didSet { if version != oldValue { withMutation(keyPath: \.version) {} } } }
     /// Whether it plans a folder that is sent to it (ADR 0106); nil until it has said so.
     private(set) var plansFolders: Bool? { didSet { if plansFolders != oldValue { withMutation(keyPath: \.plansFolders) {} } } }
+    /// Whether it can move a project from Dokploy (ADR 0121 in the main repository).
+    private(set) var movesDokploy: Bool? { didSet { if movesDokploy != oldValue { withMutation(keyPath: \.movesDokploy) {} } } }
     /// Called when the installation no longer knows this device.
     @ObservationIgnored var signedOut: () -> Void = {}
     /// The projects that were opened here: coming back to one shows it at once, as it was.
@@ -167,6 +169,7 @@ final class InstallationModel {
 
     /// One from before that may have been updated since.
     func askFolders() async { if plansFolders != true { plansFolders = await client.plansFolders() ?? plansFolders } }
+    func askDokploy() async { if movesDokploy != true { movesDokploy = await client.knows("/import/dokploy") ?? movesDokploy } }
 
     func loadVersion() async { version = (try? await client.get("/system/version")) ?? version }
 

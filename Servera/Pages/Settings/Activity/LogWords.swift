@@ -112,6 +112,7 @@ enum LogWords {
         "service.changes.discard": "discarded the changes to {t}",
         "domain.create": "added {domain}",
         "domain.delete": "removed {domain}",
+        "domain.keep": "kept {t} open to everyone",
         "domain.cloudflare.apply": "set up {t} at Cloudflare",
         "domain.cloudflare.revert": "put back the Cloudflare records of {t}",
         "volume.delete": "deleted {volume}",
@@ -153,6 +154,7 @@ enum LogWords {
         "project.logo.delete": "removed the picture of {t}",
         "project.move": "moved {t} to another workspace",
         "project.import.railway": "imported {t} from Railway",
+        "project.import.dokploy": "imported {t} from Dokploy",
         "environment.create": "created {environment}",
         "environment.rename": "renamed an environment to {t}",
         "environment.delete": "deleted {environment}",
@@ -283,6 +285,7 @@ enum LogWords {
         case "registry.update": return "changed the registry \(d.text("registry"))"
         case "registry.delete": return "removed the registry \(d.text("registry"))"
         case "auth.login": return d.text("provider").isEmpty ? d.text("passkey").isEmpty ? "signed in" : "signed in with a passkey" : "signed in with \(d.text("provider"))"
+        case "auth.email.change": return "changed their email address from \(d.text("from")) to \(d.text("to"))"
         case "auth.passkey.add": return "added the passkey \(d.text("passkey"))"
         case "auth.passkey.rename": return "renamed the passkey \(d.text("was")) to \(d.text("passkey"))"
         case "auth.passkey.remove": return "removed the passkey \(d.text("passkey"))"

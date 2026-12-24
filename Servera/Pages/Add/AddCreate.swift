@@ -66,8 +66,8 @@ extension AddModel {
     }
 
     /// An empty service in a project; at home, an empty project.
-    func makeEmpty() async throws {
-        try await put(AddNames.random()) { at in self.home ? Filled() : Filled(services: try await self.add([AddNewService(name: "service")], at)) }
+    func makeEmpty(_ name: String = "") async throws {
+        try await put(name) { at in self.home ? Filled() : Filled(services: try await self.add([AddNewService(name: "service")], at)) }
     }
 
     // MARK: How

@@ -63,6 +63,18 @@ struct ServiceOverviewPage: View {
             Row(a.title, lead: Dot(.warning), note: a.ports?.count == 1 ? nil : a.detail, whole: true) {
                 WorkButton("Use Port \(port)", .secondary, .small, goesOn: item.next != nil) { try await project.use("networking.port", .number(Double(port)), for: item, deploys: item.pending == 0, route: route) }
             }
+        } else if a.kind == "open", session.canDeploy, let id = item.domains?.first(where: { $0.hostname == a.target })?.id {
+            // An address nothing had asked for, which an earlier version opened by itself: a person says whether it stays.
+            Row(a.title, lead: Dot(.warning), note: a.detail, whole: true) {
+                WorkButton("Keep", .ghost, .small) {
+                    try await project.client.patch("/domains/\(id.uuidString)", body: ["keep": true])
+                    await project.loadServices()
+                }
+                WorkButton("Remove", .secondary, .small) {
+                    try await project.client.delete("/domains/\(id.uuidString)")
+                    await project.loadServices()
+                }
+            }
         } else if a.tab == "variables", !session.canDeploy {
             // A viewer has no variables to be taken to.
             Row(a.title, lead: Dot(.warning), note: a.detail, whole: true)

@@ -32,6 +32,7 @@ extension AddChoice {
         case .bucket: .archive
         case .compose: .fileCode2
         case .railway: .trainFront
+        case .dokploy: .arrowRightLeft
         case .empty: .squareDashed
         case .prompt: .bot
         }
