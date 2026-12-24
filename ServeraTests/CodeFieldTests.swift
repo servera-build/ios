@@ -127,6 +127,19 @@ struct CodeFieldTests {
         func find(_ view: UIView) -> CodeView? { view as? CodeView ?? view.subviews.lazy.compactMap(find).first }
         return try #require(find(host.view))
     }
+    /// A hyphen at the end of a line would read as part of an address.
+    @Test func noHyphens() throws {
+        let address = "target.servera.internal"
+        func drawn(_ view: some View) throws -> Data {
+            try #require(ImageRenderer(content: view.font(.body.monospaced()).foregroundStyle(.black).frame(width: 150, alignment: .leading)).uiImage?.pngData())
+        }
+        let bare = try drawn(Text(verbatim: address).unhyphenated())
+        try #require(try drawn(Text(verbatim: address)) != bare, "this width asks for no hyphen")
+        #expect(try drawn(CodeText(address, .text)) == bare)
+        // As Review joins what runs with what will.
+        #expect(try drawn(Text(AttributedString("target.servera.") + AttributedString("internal")).unhyphenated()) == bare)
+    }
+
     /// The pill of changes waits behind a keyboard, not behind the bar an iPad shows beside real keys.
     @Test func keyboardCovers() {
         let screen = CGRect(x: 0, y: 0, width: 402, height: 874)

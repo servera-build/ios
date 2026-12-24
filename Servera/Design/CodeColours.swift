@@ -99,7 +99,8 @@ struct CodeText: View {
     var body: some View {
         let coloured = Syntax.coloured(text, lang, on: ground, breaks: breaks)
         let shown = Text(holds ? coloured.held : flat ? coloured.flat : coloured)
-        if breaks || holds { shown.accessibilityLabel(text) } else { shown }
+        // A hyphen at the end of a line would read as part of it.
+        Group { if breaks || holds { shown.accessibilityLabel(text) } else { shown } }.unhyphenated()
     }
 }
 
@@ -108,6 +109,14 @@ extension AttributedString {
     var held: AttributedString {
         var out = self
         while let hyphen = out.range(of: "-") { out.characters.replaceSubrange(hyphen, with: "\u{2011}") }
+        return out
+    }
+
+    /// The same with a colour for what has none. Texts are joined so, not by putting one into the words of another: those
+    /// have a language of their own, and with it hyphens (`unhyphenated`).
+    func inked(_ ink: Ink, on ground: Ground) -> AttributedString {
+        var out = self
+        out.mergeAttributes(AttributeContainer().foregroundColor(ink.color(on: ground)), mergePolicy: .keepCurrent)
         return out
     }
 
