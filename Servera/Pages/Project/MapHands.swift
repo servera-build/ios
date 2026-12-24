@@ -210,7 +210,15 @@ final class MapTouches: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        gesture is UIPanGestureRecognizer && other is UIPanGestureRecognizer && !(other.delegate is MapTouches) && !(other is UIScreenEdgePanGestureRecognizer)
+        if gesture is UIPinchGestureRecognizer { return Self.closesByPinching(other) }
+        return gesture is UIPanGestureRecognizer && other is UIPanGestureRecognizer && !(other.delegate is MapTouches) && !(other is UIScreenEdgePanGestureRecognizer)
+    }
+
+    /// A page that grew out of its card (`navigationTransition(.zoom)`) is closed by two fingers drawn
+    /// together, which on the map means farther away. SwiftUI has no switch for it, and its class is not
+    /// public: it is known by the name the system gives it.
+    static func closesByPinching(_ other: UIGestureRecognizer) -> Bool {
+        other.name?.hasSuffix("ZoomInteractiveDismissPinch") == true
     }
 }
 

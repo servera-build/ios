@@ -44,6 +44,34 @@ final class FrameUITests: Walk {
         waitUntilGone(button("back"), "Settings has a way back")
     }
 
+    /// The map's own hands: two fingers and one move it, and none of it leads out of the project, which
+    /// the system closes by the same gestures where a page grew out of its card.
+    func testTheMapKeepsItsGestures() {
+        open()
+        press("project-storefront")
+        let card = button("service-api")
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "the project did not open")
+        let map = app.windows.firstMatch
+        func width() -> CGFloat { Thread.sleep(forTimeInterval: 1); return card.exists ? card.frame.width : 0 }
+
+        var before = width()
+        // Farther away at once, then closer and farther again, slowly and quickly.
+        for (scale, velocity) in [(0.6, -1.0), (2.0, 2.0), (0.5, -1.0), (1.8, 6.0), (0.5, -8.0)] as [(CGFloat, CGFloat)] {
+            map.pinch(withScale: scale, velocity: velocity)
+            let now = width()
+            XCTAssertTrue(button("place-services").exists && now > 0, "a pinch to \(scale) closed the project")
+            XCTAssertTrue(scale < 1 ? now < before : now > before, "a pinch to \(scale) went from \(before) to \(now)")
+            before = now
+        }
+        let top = map.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.3)), was = card.frame.midY
+        top.press(forDuration: 0.02, thenDragTo: map.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)))
+        XCTAssertGreaterThan(width(), 0, "a finger drawn down closed the project")
+        XCTAssertGreaterThan(card.frame.midY, was, "a finger drawn down did not move the map")
+
+        swipeBack()
+        XCTAssertTrue(button("project-storefront").waitForExistence(timeout: 10), "a swipe from the edge no longer leads back")
+    }
+
     private func swipeBack() {
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5))
         from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
