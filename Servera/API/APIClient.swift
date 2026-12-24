@@ -133,13 +133,21 @@ struct APIClient: Sendable {
 
     /// The bytes at an address the installation gave, such as a project's logo.
     func data(at address: String) async throws -> Data {
-        guard let url = URL(string: address, relativeTo: server) else { throw APIError(status: 0, message: nil) }
-        var request = URLRequest(url: url)
-        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        guard let request = request(at: address) else { throw APIError(status: 0, message: nil) }
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw APIError(status: status, message: nil) }
         return data
+    }
+
+    /// A picture may be somewhere else: only the installation itself gets the token.
+    func request(at address: String) -> URLRequest? {
+        guard let url = URL(string: address, relativeTo: server)?.absoluteURL else { return nil }
+        var request = URLRequest(url: url)
+        if let token, url.scheme == server.scheme, url.host() == server.host(), url.port == server.port {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return request
     }
 
     /// Asks, and gives the answer as it came; a refusal is thrown in the installation's own words.

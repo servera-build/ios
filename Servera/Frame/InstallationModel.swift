@@ -100,12 +100,14 @@ final class InstallationModel {
     }
 
     func load() async {
+        let client = client
         do {
             let fresh: [ProjectSummary] = try await client.get("/projects")
             if fresh != projects { projects = fresh }
             failure = nil
             answeredAt = .now
-        } catch let error as APIError where error.signedOut {
+        // Asked without a token, as the Keychain gave none at that moment, the answer says nothing about this phone.
+        } catch let error as APIError where error.signedOut && client.token != nil {
             signedOut()
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
