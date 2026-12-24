@@ -242,6 +242,16 @@ expect(AddFind.repos(all.repos, "acme").map(\.fullName), ["acme/shop", "acme/api
 for (product, template) in ["notion": "outline", "airtable": "baserow", "zapier": "activepieces", "trello": "kanboard", "1password": "vaultwarden", "mailchimp": "listmonk", "bitly": "shlink", "supabase": "directus"] {
     expect(AddFind.templates(templates, product).contains { $0.key == template }, true, product)
 }
+// What the workspace saved stands before the installation's own, by its name and never by its ID.
+let shop = SavedTemplate(id: UUID(uuidString: "01A2835F-B0C4-7A52-9D1E-3F6A8C2B7E10")!, name: "WordPress", description: "", services: [.init(name: "blog"), .init(name: "db")], asks: [])
+expect(shop.listed.description, "blog, db", "what is in it says what it is")
+do {
+    var mine = all
+    mine.templates.insert(shop.listed, at: 0)
+    expect(AddFind.find("wordpress", in: mine, home: false).prefix(2).map(said), [shop.listed.key, "wordpress"], "the saved one first")
+    expect(AddFind.templates(mine.templates, "").first?.key, shop.listed.key, "first in the list")
+    expect(AddFind.templates(mine.templates, "01a2835f").map(\.key), [], "not by its ID")
+}
 let line = AddPattern(#"^[\p{Lu}\d].*[^,.:;]$"#)
 for t in templates {
     let short = AddFind.inShort(t)

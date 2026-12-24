@@ -110,6 +110,28 @@ for key, a in answers.items():
 # Asked only where a server is about to be removed, which the walk does not do: no name leads to one.
 for n in keep:
     out.setdefault(f"GET /api/v1/nodes/{n['id'].upper()}/names?", {"status": 200, "contentType": "application/json", "body": '{"names":[],"unread":[]}'})
+# Recorded before projects could be saved as templates: one that is saved, and what each project would be as one.
+def said(key, what):
+    out.setdefault(key, {"status": 200, "contentType": "application/json", "body": json.dumps(what, separators=(",", ":"))})
+def value(places, suggested, text=None):
+    v = {"places": [{"service": s, "key": k} for s, k in places], "secret": text is None, "suggested": suggested}
+    return v if text is None else dict(v, value=text)
+said("GET /api/v1/workspaces/01A2835F-8AB6-7120-A115-1B3C179D419F/templates?", [{
+    "id": "01a2835f-b0c4-7a52-9d1e-3f6a8c2b7e10", "name": "Shop", "description": "A storefront with its API, worker and databases", "createdAt": "2026-12-20T14:05:00Z",
+    "services": [{"name": "web", "kind": "app"}, {"name": "api", "kind": "app"}, {"name": "worker", "kind": "app"},
+                 {"name": "postgres", "kind": "database", "template": "postgres"}, {"name": "redis", "kind": "database", "template": "redis"}],
+    "asks": [{"id": "1", "key": "LICENSE_KEY", "secret": True, "for": []}, {"id": "2", "key": "SHOP_NAME", "secret": False, "for": ["api", "web"]}]}])
+postgres = {"name": "postgres", "kind": "database", "template": "postgres"}
+for project, environment, services, values in [
+    ("01A2835F-8ABB-71AE-BA42-734F77C3E087", "01A2835F-8ABB-71C3-90EE-8FAC8151CD1E",
+     [postgres, {"name": "redis", "kind": "database", "template": "redis"}] + [{"name": n, "kind": "app"} for n in ("api", "web", "worker")],
+     [value([("", "LICENSE_KEY")], "ask"), value([("api", "LOG_LEVEL")], "keep", "info"),
+      value([("postgres", "POSTGRES_PASSWORD")], "generate"), value([("redis", "REDIS_PASSWORD")], "generate"), value([("web", "API_URL")], "keep", "http://api.railway.internal")]),
+    ("01A2835F-A3CA-72A7-8C8D-D417E367AE40", "01A2835F-A3CA-72BD-BE9F-250757EE5905",
+     [postgres] + [{"name": n, "kind": "app"} for n in ("ingest", "nightly-report")], [value([("postgres", "POSTGRES_PASSWORD")], "generate")]),
+    ("01A2835F-A44A-780D-ACFB-7E41BAE7568D", "01A2835F-A44A-7827-A20C-0A38C307EA7E", [{"name": "site", "kind": "app"}], []),
+]:
+    said(f"GET /api/v1/projects/{project}/template?environment={environment}", {"services": services, "values": values})
 for k in list(out):
     if "srv_" in json.dumps(out[k]) and "prefix" not in json.dumps(out[k]):
         print("token-like text in", k)

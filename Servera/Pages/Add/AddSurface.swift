@@ -64,11 +64,12 @@ struct AddSurface: View {
 #if DEBUG
 private extension AddModel {
     /// For pictures without a hand on it: `-addStep database` opens on a step, `-addText "postgres 16"`
-    /// has something typed, and `-addKeyboard YES` brings a phone's keyboard.
+    /// has something typed, `-addEnter YES` presses Return, and `-addKeyboard YES` brings a phone's keyboard.
     func begins() {
         let given = UserDefaults.standard
         begin(given.string(forKey: "addStep"))
         if let text = given.string(forKey: "addText") { write(text) }
+        if given.bool(forKey: "addEnter") { enter() }
         if given.bool(forKey: "addKeyboard") { Task { try? await Task.sleep(for: .seconds(1)); focuses += 1 } }
     }
 }
@@ -131,6 +132,10 @@ private struct AddQuestions: View {
         // One view asks for one kind of thing.
         .background { Color.clear.fileImporter(isPresented: $add.choosingFolder, allowedContentTypes: UTType.folders) { if case .success(let url) = $0 { add.chose(folder: url) } } }
         .dialog(isPresented: $add.naming, size: .small) { NameProjectDialog(add: add) }
+        .dialog(item: $add.asking) { AskedValuesDialog(add: add, template: $0) }
+        .dialog(item: $add.deleting, size: .small) { template in
+            DeleteTemplateDialog(template: template) { if let workspace = add.workspace { try await add.shelf.delete(template, from: workspace.id) } }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("add")
     }
@@ -240,6 +245,7 @@ private struct AddTemplateCard: View {
                 Text(template.name).type(.title, .semibold).foregroundStyle(.fg).padding(.top, 20)
                 Text(template.description).type(.body).lineSpacing(4).foregroundStyle(.fgMuted).padding(.top, 6)
                 VStack(alignment: .leading, spacing: 4) {
+                    if let saved = template.saved, !saved.description.isEmpty { Text(saved.parts) }
                     if let license = template.license { Text(license) }
                     if let website = template.website, let url = URL(string: website) {
                         Link(destination: url) { Text(Self.short(website)) }.buttonStyle(.plain)

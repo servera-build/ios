@@ -9,7 +9,8 @@ import SwiftUI
 /// - `-at "/projects/<id>?service=<id>&tab=logs"` opens a place, by its address in the dashboard; a
 ///   project or a service may be named instead of numbered: `/projects/shop?service=api`.
 /// - `-show search|add|state|shortcuts|connect` opens one of them over it, `-show review` the changes that
-///   wait, `-show zoom` the map's zoom buttons, and `-show stop|delete` the question about the service it stands at.
+///   wait, `-show save-template` Save as Template on a project's `/settings/general`, `-show templates` the saved
+///   ones on `/settings/people`, `-show zoom` the map's zoom buttons, and `-show stop|delete` the question about the service it stands at.
 /// - `-folder '{"shop":{"index.html":"<h1>Hello</h1>"}}'` puts what is written there online, as if it had been
 ///   dropped where `-at` stands (FolderHost): a folder is an object, an archive `"base64:…"`.
 /// - `-look light|dark` keeps the app in one appearance.

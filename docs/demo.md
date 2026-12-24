@@ -45,6 +45,6 @@ When the screens ask for something new, record the demo again on a development i
    names and e-mail addresses become the demo's, passwords in connection strings become
    `demo-password`, only online servers stay, and a server shows only the demo's services. Where Servera
    runs is kept without any move of it, and no name leads to a server (`/nodes/<id>/names`, which the walk
-   never asks for).
+   never asks for). The saved template, and what each project would be as one, are written there too.
 6. Look for anything personal before committing: `grep -iE 'localhost|@example|<your names>'`
    on the file should find nothing.

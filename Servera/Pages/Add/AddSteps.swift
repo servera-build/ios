@@ -50,7 +50,7 @@ struct AddItem: Identifiable {
     /// What pressing it does: at once here, somewhere else for a while, or a page in the browser.
     enum Act { case now(@MainActor () -> Void), work(@MainActor () async throws -> Void), open(URL) }
 
-    let id: String
+    var id: String
     var mark: Mark?
     /// What Return does, said before the name: "Deploy", "Create".
     var verb: String?
@@ -71,6 +71,8 @@ struct AddItem: Identifiable {
     let act: Act
     /// Reads ahead what pressing it will need.
     var ahead: (@MainActor () -> Void)?
+    /// Asks whether it should be deleted, for who may.
+    var delete: (@MainActor () -> Void)?
 }
 
 /// What a step shows under the field.

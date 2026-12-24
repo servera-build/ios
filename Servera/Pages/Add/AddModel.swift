@@ -47,6 +47,9 @@ final class AddModel {
     var choosingFolder = false
     /// Asks what an empty project is called.
     var naming = false
+    /// The saved template whose missing values are asked for, and the one that would be deleted.
+    var asking: SavedTemplate?
+    var deleting: SavedTemplate?
     /// Counts the times the field should take the keyboard, and the times the list should show the row in view.
     var focuses = 0
     private(set) var follows = 0
@@ -84,6 +87,15 @@ final class AddModel {
     var frame: Frame { trail[trail.count - 1] }
     var said: String { frame.file ?? frame.text }
     var repos: AddReading<[AddRepo]> { shelf.repos[workspace?.id] ?? AddReading() }
+    /// Everything that can be named has answered, or said why not.
+    var ready: Bool {
+        // What the workspace saved comes first in the list, so whose it is has to be known.
+        if workspace == nil, session.user == nil, patient { return false }
+        return shelf.ready(workspace?.id)
+    }
+    var problem: String? { shelf.problem(workspace?.id) }
+    /// Whether the person may delete what the workspace saved.
+    var keepsTemplates: Bool { ["owner", "admin"].contains(workspace?.role) }
     var isFirst: Bool { trail.count == 1 }
     /// Nothing is in the field.
     var isEmpty: Bool { frame.text.isEmpty && frame.file == nil }
@@ -99,11 +111,17 @@ final class AddModel {
 
     /// Reads what there is to add, and gives up waiting for the repositories before anything is offered.
     func run() async {
-        async let all: Void = shelf.readAll()
+        async let all: Void = readAll()
         async let repos: Void = shelf.readRepos(workspace?.id)
         async let github: Void = admin ? shelf.readGitHub() : ()
         async let patience: Void = losePatience()
         _ = await (all, repos, github, patience)
+    }
+
+    func readAll() async {
+        async let all: Void = shelf.readAll()
+        async let saved: Void = shelf.readSaved(workspace?.id)
+        _ = await (all, saved)
     }
 
     private func losePatience() async {

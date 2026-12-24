@@ -61,6 +61,13 @@ extension AddModel {
         try await put(template.name) { at in try await self.deploying(self.client.call("POST", "/projects/\(at.project)/stacks/\(template.key)"), at) }
     }
 
+    /// A project the workspace saved, with the values it was saved without.
+    func makeSaved(_ template: SavedTemplate, _ given: [String: String] = [:]) async throws {
+        try await put(template.name) { at in
+            try await self.deploying(self.client.call("POST", "/projects/\(at.project)/templates/\(template.id)", body: ["answers": template.answers(given)]), at)
+        }
+    }
+
     func makeCompose(_ name: String, _ content: String) async throws {
         try await put(name) { at in try await self.deploying(self.client.call("POST", "/projects/\(at.project)/compose", body: ["content": content]), at) }
     }
@@ -122,6 +129,7 @@ extension AddModel {
             route.arrive(at: HomeCreated(projectID: id, environmentID: environment, serviceID: service), on: filled.place, deployment: filled.deployment)
         }
         if here() {
+            asking = nil
             done()
             go()
         } else {

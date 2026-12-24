@@ -21,6 +21,40 @@ struct AddTemplate: Decodable, Sendable, Hashable {
     var icon: String?
     var license: String?
     var website: String?
+    /// It is no template of the installation but one a workspace saved.
+    var saved: SavedTemplate?
+}
+
+/// A project a workspace saved to create again (GET /workspaces/{id}/templates).
+struct SavedTemplate: Decodable, Sendable, Hashable, Identifiable {
+    struct Service: Decodable, Sendable, Hashable { let name: String }
+    /// A value it was saved without.
+    struct Ask: Decodable, Sendable, Hashable, Identifiable {
+        let id: String
+        let key: String
+        let secret: Bool
+        /// The services that use it; none for a shared variable.
+        let `for`: [String]
+
+        var hint: String { `for`.isEmpty ? "For every service" : "For \(`for`.joined(separator: ", "))" }
+    }
+    let id: UUID
+    let name: String
+    let description: String
+    let services: [Service]
+    let asks: [Ask]
+
+    static let category = "Your Templates"
+
+    var parts: String { services.map(\.name).joined(separator: ", ") }
+    /// What is said of it: its own words, or what is in it.
+    var about: String { description.isEmpty ? parts : description }
+
+    /// As one of the list of templates.
+    var listed: AddTemplate { AddTemplate(key: id.uuidString.lowercased(), name: name, description: about, category: Self.category, saved: self) }
+
+    /// What is sent when it is used: the server wants an answer to each, and an empty one can be set later.
+    func answers(_ given: [String: String]) -> [String: String] { Dictionary(asks.map { ($0.id, given[$0.id] ?? "") }) { $1 } }
 }
 
 /// A repository the workspace's Git accounts can deploy (GET /git/repos).

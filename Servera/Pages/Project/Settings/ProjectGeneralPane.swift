@@ -9,8 +9,11 @@ struct ProjectGeneralPane<Content: View>: View {
     @State private var moving = false
     @State private var deleting = false
     @State private var recent = false
+    @State private var saving = false
     /// How much of it can be put back; nil until that is known.
     @State private var gone: Int?
+
+    private var shelf: AddShelf { .of(project.installation) }
 
     var body: some View {
         if let details = project.project {
@@ -23,6 +26,8 @@ struct ProjectGeneralPane<Content: View>: View {
                     if admin { NameRow(project: project, name: details.name) } else { Row("Name", value: details.name) }
                     if admin || details.logo != nil { PictureRow(project: project, logo: details.logo, admin: admin) }
                     if !elsewhere.isEmpty { Row("Workspace", value: here?.name) { moving = true } }
+                    // An older installation cannot save one.
+                    if admin, shelf.savesTemplates == true { ActionRow("Save as Template…") { saving = true } }
                 }
                 content
                 // Whole or not at all: nothing in it moves when the count arrives.
@@ -34,6 +39,13 @@ struct ProjectGeneralPane<Content: View>: View {
                 }
             }
             .dialog(isPresented: $moving, size: .small) { MoveProjectDialog(project: project, name: details.name, from: here?.name, to: elsewhere) }
+            .dialog(isPresented: $saving, size: .large) { SaveTemplateDialog(project: project, workspace: details.workspaceId, name: details.name) }
+            .task(id: admin) {
+                if admin, shelf.savesTemplates != true { await shelf.readSaved(details.workspaceId) }
+                #if DEBUG
+                if UserDefaults.standard.string(forKey: "show") == "save-template" { saving = true }
+                #endif
+            }
             .dialog(isPresented: $deleting, size: .small) { DeleteProjectDialog(project: project.id, name: details.name) }
             .dialog(isPresented: $recent, size: .large) { RecentlyDeletedDialog(project: project.id) }
             .task(id: recent) {

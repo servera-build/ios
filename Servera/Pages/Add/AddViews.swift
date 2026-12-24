@@ -39,11 +39,11 @@ extension AddModel {
     private var start: AddView {
         let ask = "Paste a link, or say what you need"
         if typed.isEmpty { return AddView(ask: ask, items: AddChoice.allCases.filter(offers).map { choice($0, logos: true) }) }
-        let found = shelf.ready ? find(said) : []
-        if !shelf.ready || (repos.pending && patient && !AddFind.isCertain(said, found.first)) { return AddView(ask: ask, waiting: true) }
+        let found = ready ? find(said) : []
+        if !ready || (repos.pending && patient && !AddFind.isCertain(said, found.first)) { return AddView(ask: ask, waiting: true) }
         let items = found.prefix(30).flatMap(items)
-        if let problem = shelf.problem, !AddFind.isCertain(said, found.first) {
-            return AddView(ask: ask, items: [again { await self.shelf.readAll() }] + items, note: .init(text: problem, bad: true))
+        if let problem, !AddFind.isCertain(said, found.first) {
+            return AddView(ask: ask, items: [again { await self.readAll() }] + items, note: .init(text: problem, bad: true))
         }
         return AddView(ask: ask, items: items)
     }
@@ -95,8 +95,9 @@ extension AddModel {
             return [AddItem(id: "database:\(database.key):\(version ?? "")", mark: .database(database), verb: "Create", name: [database.name, version].compactMap { $0 }.joined(separator: " "),
                             act: .work { try await self.makeDatabase(database, version) })]
         case .template(let template):
-            return [AddItem(id: "template:\(template.key)", mark: .template(template.icon), verb: "Deploy", name: template.name, hint: AddFind.inShort(template),
-                            act: .work { try await self.makeTemplate(template) })]
+            var item = self.item(template)
+            (item.id, item.verb, item.hint, item.small) = ("template:\(template.key)", "Deploy", item.small, nil)
+            return [item]
         case .function(let runtime):
             return [AddItem(id: "function:\(runtime.key)", mark: .choice(.function), verb: "Write a", name: "\(runtime.name) Function", act: .now { self.go(.starter(runtime)) })]
         case .prompt: return [prompt()]
@@ -251,8 +252,8 @@ extension AddModel {
     /// The rows of something the server lists; when it could not be read, or none fits, why.
     private func listed(_ ask: String, _ items: [AddItem], templates: [AddTemplate]? = nil) -> AddView {
         if !items.isEmpty { return AddView(ask: ask, items: items, templates: templates) }
-        if !shelf.ready { return AddView(ask: ask, waiting: true, templates: templates) }
-        if let problem = shelf.problem { return AddView(ask: ask, items: [again { await self.shelf.readAll() }], note: .init(text: problem, bad: true)) }
+        if !ready { return AddView(ask: ask, waiting: true, templates: templates) }
+        if let problem { return AddView(ask: ask, items: [again { await self.readAll() }], note: .init(text: problem, bad: true)) }
         return AddView(ask: ask, note: .init(text: "Nothing here is called “\(typed)”"), templates: templates)
     }
 
@@ -270,10 +271,12 @@ extension AddModel {
     }
 
     /// What the most people look for comes first; a new category stands at the end until it is given a place.
-    private static let categories = ["Publishing", "Automation", "Analytics", "Communication", "Productivity", "AI", "Content", "Developer tools", "Monitoring", "Security", "Business", "Marketing", "Design", "Finance", "Media"]
+    private static let categories = [SavedTemplate.category, "Publishing", "Automation", "Analytics", "Communication", "Productivity", "AI", "Content", "Developer tools", "Monitoring", "Security", "Business", "Marketing", "Design", "Finance", "Media"]
 
     private var template: AddView {
-        let all = shelf.templates.data ?? []
+        let all = shelf.templates(workspace?.id)
+        // What the workspace saved stands first: nothing is offered in its place while it is on its way.
+        guard ready else { return AddView(ask: "Which app?", waiting: true, templates: all) }
         let named = !typed.isEmpty
         let found = named ? AddFind.templates(all, said) : all.sorted { a, b in
             let (x, y) = (Self.categories.firstIndex(of: a.category) ?? .max, Self.categories.firstIndex(of: b.category) ?? .max)
@@ -282,9 +285,18 @@ extension AddModel {
             return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
         return listed("Which app?", found.enumerated().map { i, t in
-            AddItem(id: t.key, mark: .template(t.icon), name: t.name, small: AddFind.inShort(t), heading: !named && (i == 0 || found[i - 1].category != t.category) ? t.category : nil,
-                    act: .work { try await self.makeTemplate(t) })
+            var item = self.item(t)
+            if !named, i == 0 || found[i - 1].category != t.category { item.heading = t.category }
+            return item
         }, templates: found)
+    }
+
+    private func item(_ t: AddTemplate) -> AddItem {
+        guard let saved = t.saved else { return AddItem(id: t.key, mark: .template(t.icon), name: t.name, small: AddFind.inShort(t), act: .work { try await self.makeTemplate(t) }) }
+        let act: AddItem.Act = saved.asks.isEmpty ? .work { try await self.makeSaved(saved) } : .now { self.asking = saved }
+        var item = AddItem(id: t.key, mark: .template(nil), name: t.name, small: saved.about, act: act)
+        if keepsTemplates { item.delete = { self.deleting = saved } }
+        return item
     }
 
     private var image: AddView {

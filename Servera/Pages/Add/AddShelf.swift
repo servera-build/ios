@@ -11,6 +11,10 @@ final class AddShelf {
     private(set) var github = AddReading<AddGitHub>()
     /// By workspace: each has Git accounts of its own.
     private(set) var repos: [UUID?: AddReading<[AddRepo]>] = [:]
+    /// The templates each workspace saved.
+    private(set) var saved: [UUID: AddReading<[SavedTemplate]>] = [:]
+    /// Whether projects can be saved as templates here; nil until that is known.
+    private(set) var savesTemplates: Bool?
     /// Changes with everything read, for what is worked out from it.
     private(set) var revision = 0
 
@@ -31,11 +35,16 @@ final class AddShelf {
     private var client: APIClient { installation.client() }
 
     /// The databases, templates and languages have answered, or said why not.
-    var ready: Bool { !databases.pending && !templates.pending && !runtimes.pending }
-    var problem: String? { databases.error ?? templates.error ?? runtimes.error }
+    func ready(_ workspace: UUID?) -> Bool {
+        !databases.pending && !templates.pending && !runtimes.pending && workspace.map { saved[$0]?.pending == false } ?? true
+    }
+    func problem(_ workspace: UUID?) -> String? { databases.error ?? templates.error ?? runtimes.error ?? workspace.flatMap { saved[$0]?.error } }
+
+    /// What the workspace saved itself comes first.
+    func templates(_ workspace: UUID?) -> [AddTemplate] { (workspace.flatMap { saved[$0]?.data } ?? []).map(\.listed) + (templates.data ?? []) }
 
     func catalogue(_ workspace: UUID?) -> AddCatalogue {
-        AddCatalogue(databases: databases.data ?? [], templates: templates.data ?? [], repos: repos[workspace]?.data ?? [], runtimes: runtimes.data ?? [])
+        AddCatalogue(databases: databases.data ?? [], templates: templates(workspace), repos: repos[workspace]?.data ?? [], runtimes: runtimes.data ?? [])
     }
 
     private func read<T: Decodable & Sendable>(_ path: String, query: [String: String] = [:], into keep: @MainActor (Result<T, Error>) -> Void) async {
@@ -62,6 +71,27 @@ final class AddShelf {
         async let b: Void = read("/stacks") { self.templates = Self.kept(self.templates, $0) }
         async let c: Void = read("/functions/runtimes") { self.runtimes = Self.kept(self.runtimes, $0) }
         _ = await (a, b, c)
+    }
+
+    func readSaved(_ workspace: UUID?) async {
+        guard let workspace else { return }
+        await read("/workspaces/\(workspace.uuidString)/templates") { (now: Result<[SavedTemplate], Error>) in
+            // An installation from before projects could be saved as templates.
+            if case .failure(let error as APIError) = now, error.status == 404 {
+                self.savesTemplates = false
+                self.saved[workspace] = AddReading(data: [])
+                return
+            }
+            if case .success = now { self.savesTemplates = true }
+            self.saved[workspace] = Self.kept(self.saved[workspace] ?? AddReading(), now)
+        }
+    }
+
+    func delete(_ template: SavedTemplate, from workspace: UUID) async throws {
+        // Somebody else may have deleted it a moment ago.
+        do { try await client.delete("/workspaces/\(workspace.uuidString)/templates/\(template.id.uuidString)") } catch let error as APIError where error.status == 404 {}
+        saved[workspace]?.data?.removeAll { $0.id == template.id }
+        revision += 1
     }
 
     /// The repositories, unless they were read a moment ago.

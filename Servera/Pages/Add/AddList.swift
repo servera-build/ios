@@ -76,6 +76,7 @@ struct AddList: View {
         AddRow(item: item, lit: lit, busy: add.busy == item.id, problem: add.failed.flatMap { $0.id == item.id ? $0.text : nil } ?? item.problem, hint: item.hint ?? (beside || wide && view.templates != nil ? nil : item.small)) {
             add.choose(item)
         }
+        .modifier(Deletes(name: item.name, delete: item.delete))
         .id(item.id)
         .accessibilityAddTraits(selected && lit ? .isSelected : [])
         .onContinuousHover { phase in if case .active = phase, pointer.moved { add.point(at: item.id) } }
@@ -85,6 +86,22 @@ struct AddList: View {
             try? await Task.sleep(for: .milliseconds(250))
             if !Task.isCancelled { ahead() }
         }
+    }
+}
+
+/// What the workspace made itself can be deleted where it is listed: a long press, or a right click.
+private struct Deletes: ViewModifier {
+    let name: String
+    let delete: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let delete {
+            content
+                #if os(iOS)
+                .contentShape(.contextMenuPreview, .rect(cornerRadius: Corner.menu, style: .continuous))
+                #endif
+                .contextMenu { Button("Delete \(name)…", role: .destructive, action: delete) }
+        } else { content }
     }
 }
 

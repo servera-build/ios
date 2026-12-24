@@ -202,7 +202,7 @@ private struct WorkspaceRows: View {
     @State private var open: Opened?
 
     private enum Opened: String, Identifiable {
-        case edit, delete
+        case edit, templates, delete
         var id: Self { self }
     }
 
@@ -221,11 +221,19 @@ private struct WorkspaceRows: View {
                     }
                 }
             }
+            if session.isWorkspaceAdmin, !templates.isEmpty { Row("Templates", value: Format.count(templates.count)) { open = .templates } }
             if session.isAdmin { Row("Sign-In") { route.open(settings: .signIn) } }
             if session.isWorkspaceAdmin { Row("Activity Log") { route.open(settings: .activity) } }
         }
+        .task {
+            if session.isWorkspaceAdmin { await shelf.readSaved(workspace.id) }
+            #if DEBUG
+            if UserDefaults.standard.string(forKey: "show") == "templates" { open = .templates }
+            #endif
+        }
         .dialog(item: $open) { which in
             switch which {
+            case .templates: TemplatesDialog(workspace: workspace.id, shelf: shelf)
             case .edit: NamePictureDialog("Name and Picture", name: workspace.name, address: workspace.logo, longest: 60, save: save)
             case .delete:
                 QuestionFrame("Delete \(workspace.name)?", text: "Everyone in it loses it. It cannot be put back.", action: "Delete", typing: workspace.name) {
@@ -237,6 +245,9 @@ private struct WorkspaceRows: View {
             }
         }
     }
+
+    private var shelf: AddShelf { .of(model.installation) }
+    private var templates: [SavedTemplate] { shelf.saved[workspace.id]?.data ?? [] }
 
     /// What the server would refuse is said before anybody asks.
     private var kept: String? {

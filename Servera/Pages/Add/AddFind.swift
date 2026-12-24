@@ -229,7 +229,8 @@ enum AddFind {
     private static let kept = Kept()
 
     private static func entry(_ t: AddTemplate) -> Entry {
-        kept.entry("template:\(t.key):\(t.description)") { Entry(names: [fold(t.name), fold(t.key)], words: fold(t.category), about: fold(purpose(t.description))) }
+        // The key of a saved one is an ID, which nobody types.
+        kept.entry("template:\(t.key):\(t.name):\(t.description)") { Entry(names: t.saved == nil ? [fold(t.name), fold(t.key)] : [fold(t.name)], words: fold(t.category), about: fold(purpose(t.description))) }
     }
     private static func entry(_ d: AddDatabase) -> Entry {
         kept.entry("database:\(d.key)") {

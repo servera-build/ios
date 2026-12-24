@@ -169,6 +169,12 @@ first question to the last. It stands in four places, on what its host gives it:
   holds them to its test cases. The first row says what Return will do.
 - **A step** (`AddStep`) is shown by one `AddView` and leads one step closer; Back returns to what was
   typed. `AddModel` moves, `AddViews` words, `AddCreate` makes and deploys and opens what it made.
+- **What the workspace saved** (Save as Template… in a project's General) stands first in the templates,
+  under Your Templates, and the list waits for it, so that Return never takes what stood first a moment
+  before. Values it was saved without are asked for (`AskedValuesDialog`): a secret is not shown, also
+  not when it has several lines, and an empty one is an answer too. An admin deletes it with a long press
+  or a right click, or in People under Templates. An installation from before them answers 404: then there
+  are none, and no Save as Template….
 - **By keys** without leaving the field: arrows, ⌘ with an arrow, Page Up and Down, Return, Delete in
   an empty field and Escape go back.
 - **What was begun stays** when a phone is folded or turned, or a window becomes narrow: the page and
@@ -384,6 +390,9 @@ A development build opens any page without a person:
 | `-at "/projects/storefront?service=api&tab=logs"` | Opens a place by the dashboard's address; names work too |
 | `-at "/servers/<id>#move-servera"` | A server's page with the question whether Servera moves there |
 | `-show search`, `add`, `state`, `shortcuts`, `deleted`, `connect`, `new-workspace` or `sign-out` | Opens that |
+| `-show save-template` | On `-at "/projects/storefront/settings/general"`: Save as Template |
+| `-show templates` | On `-at "/settings/people"`: the workspace's saved templates |
+| `-addStep template`, `-addText "shop"`, `-addEnter YES` | In Add: opens on a step, has that typed, presses Return on the first row |
 | `-cookie "needs=many"` | Sent with every request, for a server of made-up data |
 | `-folder '{"shop":{"index.html":"<h1>Hello</h1>"}}'` | Puts that folder online, as if it had been dropped where `-at` stands |
 | `-look dark` | iPhone: the dark appearance |

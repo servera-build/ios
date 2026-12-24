@@ -253,18 +253,7 @@ private struct FolderValue: View {
                 if let apps { Text(apps).type(.caption).foregroundStyle(.fgSubtle).multilineTextAlignment(.trailing) }
             }
             .accessibilityHidden(true)
-            if text.contains(where: \.isNewline) {
-                TextArea(variable.name, text: $text, mono: true, lines: 5...5, lang: .value)
-            } else if variable.secret == true {
-                FolderLine(label: variable.name, text: $text, prompt: variable.value ?? "", asked: asked, paste: paste, enter: enter)
-            } else {
-                CodeLine(label: variable.name, text: $text, lang: .value, prompt: variable.value ?? "", onSubmit: enter) { pasted in
-                    guard pasted.trimmingCharacters(in: .whitespacesAndNewlines).contains(where: \.isNewline) else { return false }
-                    paste(pasted)
-                    return true
-                }
-                .environment(\.asked, asked)
-            }
+            ValueField(label: variable.name, text: $text, secret: variable.secret == true, prompt: variable.value ?? "", asked: asked, paste: paste, enter: enter)
             if let hint = variable.hint { Text(Self.linked(FolderQuestions.hint(hint))).type(.caption).foregroundStyle(.fgSubtle).tint(Ink.fg.color(on: .over)).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -277,23 +266,5 @@ private struct FolderValue: View {
         link.link = url
         link.underlineStyle = .single
         return AttributedString(hint[..<match.range.lowerBound]) + link + AttributedString(hint[match.range.upperBound...])
-    }
-}
-
-/// The field of a secret.
-private struct FolderLine: View {
-    let label: String
-    @Binding var text: String
-    var prompt = ""
-    var asked = 0
-    let paste: (String) -> Void
-    let enter: () -> Void
-    @State private var focused = false
-
-    var body: some View {
-        PasteLine(label: label, text: $text, prompt: prompt, secure: true, asked: asked, focus: { focused = $0 }, paste: paste, enter: enter)
-            .padding(.horizontal, 14)
-            .frame(minHeight: Size.field)
-            .modifier(FieldGround(focused: focused))
     }
 }
