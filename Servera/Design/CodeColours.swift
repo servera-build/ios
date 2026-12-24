@@ -84,29 +84,38 @@ struct CodeText: View {
     var breaks = false
     /// A command that is copied by eye: it goes on in the next line between its words, not at a hyphen in one.
     var holds = false
+    /// Its lines after one another, where there is room for one.
+    var flat = false
     @Environment(\.ground) private var ground
 
-    init(_ text: String, _ lang: Syntax.Lang, breaks: Bool = false, holds: Bool = false) {
+    init(_ text: String, _ lang: Syntax.Lang, breaks: Bool = false, holds: Bool = false, flat: Bool = false) {
         self.text = text
         self.lang = lang
         self.breaks = breaks
         self.holds = holds
+        self.flat = flat
     }
 
     var body: some View {
         let coloured = Syntax.coloured(text, lang, on: ground, breaks: breaks)
-        let shown = Text(holds ? coloured.held : coloured)
-        if breaks || holds { shown.accessibilityLabel(text) } else { shown }
+        let shown = Text(holds ? coloured.held : flat ? coloured.inOneLine : coloured)
+        // A hyphen at the end of a line would read as part of it.
+        Group { if breaks || holds { shown.accessibilityLabel(text) } else { shown } }.unhyphenated()
     }
 }
 
 extension AttributedString {
     /// `String.inOneLine` for a text that has its colours already: a comment in it ends where its line did.
     var inOneLine: AttributedString {
-        var out = self
-        while let gap = out.range(of: #"\s*\R\s*"#, options: .regularExpression) {
-            let ends = gap.lowerBound == out.startIndex || gap.upperBound == out.endIndex
-            out.characters.replaceSubrange(gap, with: ends ? "" : " ")
+        let all = characters
+        guard all.contains(where: \.isNewline) else { return self }
+        var out = AttributedString(), at = startIndex
+        while let first = all[at...].firstIndex(where: { !$0.isWhitespace }) {
+            let end = all[first...].firstIndex(where: \.isNewline) ?? endIndex
+            let last = all[first..<end].lastIndex { !$0.isWhitespace } ?? first
+            if !out.characters.isEmpty { out += AttributedString(" ") }
+            out += AttributedString(self[first...last])
+            at = end
         }
         return out
     }
@@ -115,6 +124,14 @@ extension AttributedString {
     var held: AttributedString {
         var out = self
         while let hyphen = out.range(of: "-") { out.characters.replaceSubrange(hyphen, with: "\u{2011}") }
+        return out
+    }
+
+    /// The same with a colour for what has none. Texts are joined so, not by putting one into the words of another: those
+    /// have a language of their own, and with it hyphens (`unhyphenated`).
+    func inked(_ ink: Ink, on ground: Ground) -> AttributedString {
+        var out = self
+        out.mergeAttributes(AttributeContainer().foregroundColor(ink.color(on: ground)), mergePolicy: .keepCurrent)
         return out
     }
 }
@@ -210,6 +227,8 @@ struct CodeInput: View {
     var breaks = false
     /// What stays of the line breaks in what is pasted.
     var keeps = CodeField.Breaks.all
+    /// It is typed in ASCII, as an address is, though its language is a value's.
+    var ascii = false
     @Binding var focused: Bool
     /// Return, where it is the field's own to use; in a field where that begins a line, with ⌘ or Control.
     var onSubmit: (() -> Void)?
@@ -226,7 +245,7 @@ struct CodeInput: View {
     var body: some View {
         CodeField(text: $text, kind: .code(lang), label: label, handle: handle, step: step, size: size, line: line,
                   heights: height(lines.lowerBound)...height(line ? lines.lowerBound : lines.upperBound),
-                  breaks: breaks, escapes: onEscape != nil, keeps: keeps, runs: breaks && onSubmit != nil, onFocus: { has = $0; focused = $0 }, onPaste: onPaste, onKey: { key in
+                  breaks: breaks, escapes: onEscape != nil, keeps: keeps, ascii: ascii, runs: breaks && onSubmit != nil, onFocus: { has = $0; focused = $0 }, onPaste: onPaste, onKey: { key in
             switch key {
             case .enter where !breaks:
                 if let onSubmit { onSubmit() } else { pressReturn() }

@@ -258,7 +258,7 @@ struct Row<Trail: View, Lead: View>: View {
     @ViewBuilder
     private var worth: some View {
         if let value, !valueUnder {
-            CodeText(value, lang ?? .text).type(lang == nil ? .body : .caption, mono: lang != nil).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
+            CodeText(value, lang ?? .text, flat: true).type(lang == nil ? .body : .caption, mono: lang != nil).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit().lineLimit(1).truncationMode(.middle)
         }
     }
 
@@ -276,7 +276,7 @@ struct Row<Trail: View, Lead: View>: View {
                     }
                 }
                 if let value, valueUnder {
-                    CodeText(whole && lang == nil ? value.breaking(at: size) : value, lang ?? .text, breaks: whole && lang != nil).type(size.isAccessibilitySize ? .body : .caption, mono: lang != nil).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit()
+                    CodeText(whole && lang == nil ? value.breaking(at: size) : value, lang ?? .text, breaks: whole && lang != nil, flat: !whole).type(size.isAccessibilitySize ? .body : .caption, mono: lang != nil).foregroundStyle(valueTone?.ink ?? .fgMuted).monospacedDigit()
                         .lineLimit(whole ? nil : 3).fixedSize(horizontal: false, vertical: whole)
                 }
                 if let note {

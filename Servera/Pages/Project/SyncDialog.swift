@@ -273,8 +273,9 @@ private struct SyncPartView: View {
             let mono = row.code
             let unset = ChangeWords.unset(row.path ?? ""), lang = row.path.flatMap(ChangeWords.lang) ?? .text
             let now = row.now.map { Syntax.coloured($0, lang, on: ground).inOneLine } ?? AttributedString(unset), next = row.next.map { Syntax.coloured($0, lang, on: ground).inOneLine } ?? AttributedString(unset)
-            Text("\(Text(now + AttributedString(" → ")).foregroundStyle(.fgMuted))\(Text(next).foregroundStyle(row.next == nil ? .fgMuted : .fg))")
+            Text((now + AttributedString(" → ")).inked(.fgMuted, on: ground) + next.inked(row.next == nil ? .fgMuted : .fg, on: ground))
                 .type(mono ? .caption : .body, mono: mono)
+                .unhyphenated()
         }
     }
 }

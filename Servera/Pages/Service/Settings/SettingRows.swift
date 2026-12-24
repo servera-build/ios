@@ -220,7 +220,7 @@ struct SettingField: View {
     var unit: String?
     /// What is typed into a shell or read by a machine.
     var mono = false
-    /// A command: it wraps, and the field grows with it.
+    /// A command or an address: it wraps, and the field grows with it.
     var long = false
     /// A text of several lines: Return begins one, and it saves when it is left or with ⌘ or Control and Return.
     var lines = false
@@ -324,7 +324,7 @@ struct SettingField: View {
         return HStack(alignment: .center, spacing: 0) {
             if let mark { mark.padding(.trailing, 10) }
             if let code {
-                CodeInput(label: title, text: Binding(get: { draft ?? value }, set: take), lang: code, prompt: example ?? prompt, lines: 1...18, breaks: lines, focused: $coding,
+                CodeInput(label: title, text: Binding(get: { draft ?? value }, set: take), lang: code, prompt: example ?? prompt, lines: 1...18, breaks: lines, ascii: long, focused: $coding,
                           onSubmit: { leave(); commit() }, onEscape: putBack, onTab: commit)
                     .padding(.vertical, 9)
             } else {
@@ -351,18 +351,36 @@ struct SettingField: View {
         .padding(.leading, 14)
         .padding(.trailing, steps != nil || !offers.isEmpty || menu != nil ? 4 : 14)
         .frame(minHeight: Size.field)
+        // Beside a text that wraps it would take some of the width: the lines would break anew, and the page jump.
+        .overlay(alignment: .topTrailing) {
+            if code != nil, saving != nil || saved {
+                let ground = Rectangle().fill(focused ? .bg : .field)
+                progress.frame(height: Size.field - 6)
+                    .padding(.leading, 20)
+                    .background { ground.mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.5)], startPoint: .leading, endPoint: .trailing)) }
+                    .padding(.vertical, 3)
+                    .padding(.trailing, 8)
+                    .transition(.opacity)
+            }
+        }
         .contentShape(.rect)
         .onTapGesture { if code == nil { typing = true } else { coding = true } }
         .modifier(FieldGround(focused: focused, wrong: problem != nil))
     }
 
+    /// That it is being saved, or was.
     @ViewBuilder
-    private var end: some View {
+    private var progress: some View {
         if saving != nil {
             Spinner(size: 14).foregroundStyle(.fgMuted).padding(.horizontal, 6).accessibilityLabel("Saving")
-        } else if saved {
+        } else {
             DrawnCheck(size: 16).foregroundStyle(.success).padding(.horizontal, 6).accessibilityElement().accessibilityLabel("Saved")
-        } else if let unit {
+        }
+    }
+
+    @ViewBuilder
+    private var end: some View {
+        if code == nil, saving != nil || saved { progress } else if let unit {
             Text(unit).type(.body).foregroundStyle(.fgSubtle).padding(.leading, 8)
         }
         if let steps {

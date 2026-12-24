@@ -103,18 +103,21 @@ struct CodeFieldTests {
     @Test func aValueIsTypedOnAnyKeyboard() throws {
         for lang in [Syntax.Lang.value, .text] { #expect(try coloured("", lang).keyboardType == .default) }
         #expect(try coloured("", .shell).keyboardType == .asciiCapable)
+        // An address is coloured as a value, and typed as a command.
+        #expect(try coloured("", .value, ascii: true).keyboardType == .asciiCapable)
     }
 
     private struct Holder: View {
         @State var text: String
         let lang: Syntax.Lang
         let line: Bool
+        let ascii: Bool
         @State private var focused = false
-        var body: some View { CodeInput(label: "Command", text: $text, lang: lang, line: line, focused: $focused).frame(width: 320) }
+        var body: some View { CodeInput(label: "Command", text: $text, lang: lang, line: line, ascii: ascii, focused: $focused).frame(width: 320) }
     }
 
-    private func coloured(_ text: String, _ lang: Syntax.Lang, line: Bool = false) throws -> CodeView {
-        let host = UIHostingController(rootView: Holder(text: text, lang: lang, line: line))
+    private func coloured(_ text: String, _ lang: Syntax.Lang, line: Bool = false, ascii: Bool = false) throws -> CodeView {
+        let host = UIHostingController(rootView: Holder(text: text, lang: lang, line: line, ascii: ascii))
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = host
@@ -124,6 +127,27 @@ struct CodeFieldTests {
         func find(_ view: UIView) -> CodeView? { view as? CodeView ?? view.subviews.lazy.compactMap(find).first }
         return try #require(find(host.view))
     }
+    /// A hyphen at the end of a line would read as part of an address.
+    @Test func noHyphens() throws {
+        let address = "target.servera.internal"
+        func drawn(_ view: some View) throws -> Data {
+            try #require(ImageRenderer(content: view.font(.body.monospaced()).foregroundStyle(.black).frame(width: 150, alignment: .leading)).uiImage?.pngData())
+        }
+        let bare = try drawn(Text(verbatim: address).unhyphenated())
+        try #require(try drawn(Text(verbatim: address)) != bare, "this width asks for no hyphen")
+        #expect(try drawn(CodeText(address, .text)) == bare)
+        // As Review joins what runs with what will.
+        #expect(try drawn(Text(AttributedString("target.servera.") + AttributedString("internal")).unhyphenated()) == bare)
+    }
+
+    /// The pill of changes waits behind a keyboard, not behind the bar an iPad shows beside real keys.
+    @Test func keyboardCovers() {
+        let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+        #expect(ScreenKeyboard.covers(CGRect(x: 0, y: 573, width: 402, height: 301), of: screen))
+        #expect(!ScreenKeyboard.covers(CGRect(x: 0, y: 805, width: 402, height: 69), of: screen))
+        #expect(!ScreenKeyboard.covers(CGRect(x: 0, y: 874, width: 402, height: 301), of: screen))
+    }
+
     /// A window lives as long as it is held.
     private static var windows: [UIWindow] = []
 }

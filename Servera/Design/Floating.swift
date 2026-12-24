@@ -226,6 +226,27 @@ private struct FitsWindow: ViewModifier {
 }
 #endif
 
+/// The keyboard on the screen. A Mac has none.
+enum ScreenKeyboard {
+    /// Whether it takes a part of the page. With real keys an iPad shows only a low bar of shortcuts, or nothing.
+    static func covers(_ frame: CGRect, of screen: CGRect) -> Bool { frame.intersection(screen).height > 120 }
+}
+
+extension View {
+    /// Says when the keyboard on the screen comes and goes.
+    func onKeyboard(_ perform: @escaping (Bool) -> Void) -> some View {
+        #if os(iOS)
+        onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+            guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let screen = note.object as? UIScreen else { return }
+            perform(ScreenKeyboard.covers(frame, of: screen.bounds))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in perform(false) }
+        #else
+        self
+        #endif
+    }
+}
+
 #if os(iOS)
 /// The system keeps the words that are typed over the keyboard, but not the field round them.
 private struct FieldOverKeyboard: ViewModifier {
@@ -495,12 +516,11 @@ final class Toasts {
     }
 
     /// Pills that float at the foot of a page: toasts show above them where they would cover one.
-    private var pills: Set<UUID> = []
-    var above: CGFloat { pills.isEmpty ? 0 : 56 }
+    /// By their height: a phone's is taller than a Mac's, and grows with the text.
+    private var pills: [UUID: CGFloat] = [:]
+    var above: CGFloat { pills.values.max().map { $0 + 16 } ?? 0 }
 
-    func pill(_ id: UUID, shows: Bool) {
-        if shows { pills.insert(id) } else if pills.contains(id) { pills.remove(id) }
-    }
+    func pill(_ id: UUID, shows height: CGFloat?) { if pills[id] != height { pills[id] = height } }
 
     @discardableResult
     func show(_ text: String, tone: Tone = .success, stays: Bool = false, lasts: Double? = nil, news: Bool = false, action: String? = nil, perform: (() -> Void)? = nil) -> UUID {

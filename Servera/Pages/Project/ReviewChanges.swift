@@ -163,9 +163,10 @@ struct ReviewChanges: View {
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var size
 
     private var mayDeploy: Bool { session.reads(project) }
-    private var title: String { only.flatMap { id in project.item(id)?.service.name }.map { "Changes to \($0)" } ?? "Review Changes" }
+    private var title: String { only.flatMap { id in project.item(id)?.service.name }.map { "Changes to \(size.isAccessibilitySize ? $0.breaking : $0)" } ?? "Review Changes" }
 
     var body: some View {
         if let review {
@@ -429,16 +430,16 @@ private struct ReviewRow: View {
     private var long: some View {
         if case .values(let now, let next, let unset, let code, let lang) = change.say {
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(value(now, or: unset, code: code, lang, .fgMuted))\(arrow)")
-                value(next, or: unset, code: code, lang, .fg)
+                Text(value(now, or: unset, code: code, lang, .fgMuted) + arrow)
+                Text(value(next, or: unset, code: code, lang, .fg))
             }
-            .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).unhyphenated()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken(now ?? unset, next ?? unset))
         } else { says }
     }
 
-    private var arrow: Text { Text(verbatim: "\u{a0}→ ").foregroundStyle(.fgSubtle) }
+    private var arrow: AttributedString { AttributedString("\u{a0}→ ").inked(.fgSubtle, on: ground) }
     private func spoken(_ now: String, _ next: String) -> String { "\(now) to \(next)" }
 
     @ViewBuilder
@@ -446,15 +447,17 @@ private struct ReviewRow: View {
         switch change.say {
         case .word(let word): Text(word).type(.body).foregroundStyle(.fgMuted)
         case .values(let now, let next, let unset, let code, let lang):
-            Text("\(value(now, or: unset, code: code, lang, .fgMuted))\(arrow)\(value(next, or: unset, code: code, lang, .fg))")
-                .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            Text(value(now, or: unset, code: code, lang, .fgMuted) + arrow + value(next, or: unset, code: code, lang, .fg))
+                .type(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).unhyphenated()
                 .accessibilityLabel(spoken(now ?? unset, next ?? unset))
         }
     }
 
-    private func value(_ value: String?, or unset: String, code: Bool, _ lang: Syntax.Lang?, _ ink: Ink) -> Text {
-        guard let value else { return Text(unset).foregroundStyle(.fgMuted) }
-        return Text(Syntax.coloured(value, lang ?? .text, on: ground).inOneLine).font(.step(code ? .caption : .body, mono: code)).foregroundStyle(ink)
+    private func value(_ value: String?, or unset: String, code: Bool, _ lang: Syntax.Lang?, _ ink: Ink) -> AttributedString {
+        guard let value else { return AttributedString(unset).inked(.fgMuted, on: ground) }
+        var text = Syntax.coloured(value, lang ?? .text, on: ground, breaks: code).inOneLine.inked(ink, on: ground)
+        text.font = .step(code ? .caption : .body, mono: code)
+        return text
     }
 }
 

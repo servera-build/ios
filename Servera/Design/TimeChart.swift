@@ -160,9 +160,7 @@ struct TimeChart: View {
                     if case .active(let p) = phase { point(p, plot) } else { leave() }
                 }
                 #else
-                .gesture(LongPressGesture(minimumDuration: 0.15).sequenced(before: DragGesture(minimumDistance: 0))
-                    .onChanged { if case .second(true, let drag?) = $0 { point(drag.location, plot) } }
-                    .onEnded { _ in leave() })
+                .gesture(HoldAndSlide { p in if let p { point(p, plot) } else { leave() } })
                 .sensoryFeedback(.selection, trigger: clock.chart == id ? clock.at : nil) { $1 != nil }
                 #endif
             }
@@ -437,3 +435,26 @@ private struct Described: AXChartDescriptorRepresentable {
         })
     }
 }
+
+#if os(iOS)
+/// A finger held on a chart reads it, and slides along; one that moves at once scrolls the page. SwiftUI's
+/// own long press with a drag after it keeps the page from scrolling wherever a chart is.
+struct HoldAndSlide: UIGestureRecognizerRepresentable {
+    /// Where it is, and nil once it is lifted.
+    let at: (CGPoint?) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let hold = UILongPressGestureRecognizer()
+        hold.minimumPressDuration = 0.15
+        return hold
+    }
+
+    func handleUIGestureRecognizerAction(_ hold: UILongPressGestureRecognizer, context: Context) {
+        switch hold.state {
+        case .began, .changed: at(context.converter.localLocation)
+        case .ended, .cancelled, .failed: at(nil)
+        default: break
+        }
+    }
+}
+#endif

@@ -170,6 +170,11 @@ struct SyntaxTests {
         #expect(body.inOneLine == String(flowed.characters))
         func colour(_ part: String, _ text: AttributedString) -> Color? { text.range(of: part).flatMap { text[$0].foregroundColor } }
         for part in ["PART", "\"n\"", "3"] { #expect(colour(part, flowed) == colour(part, plain)) }
+        // Empty lines and tabs go with the break, spaces inside a line stay, and what has no break stays as it is.
+        for text in ["{ \"a\": \"x  y\",\r\n\n\t\"b\": 1\n}", "\n\n a\n", "a\n", "\n", "a  b", ""] {
+            #expect(String(Syntax.coloured(text, .value, on: .over).inOneLine.characters) == text.inOneLine)
+        }
+        #expect("{ \"a\": \"x  y\",\r\n\n\t\"b\": 1\n}".inOneLine == "{ \"a\": \"x  y\", \"b\": 1 }")
         // A comment ends where its line did.
         let command = Syntax.coloured("npm ci # first\nnpm start", .shell, on: .page).inOneLine
         #expect(String(command.characters) == "npm ci # first npm start")

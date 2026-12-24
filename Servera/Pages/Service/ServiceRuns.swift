@@ -81,10 +81,12 @@ struct CronRuns: View {
 
     private struct Asked: Equatable { let item: UUID, times: Int }
 
+    private var runs: Bool { answer?.runs.contains { $0.status == "running" } == true }
+
     /// Soon while one runs, and right after the next one is due.
     private var pause: Double {
         guard let answer else { return 5 }
-        if answer.runs.contains(where: { $0.status == "running" }) { return 2 }
+        if runs { return 2 }
         return min(30, max(1.5, (answer.nextRunAt?.timeIntervalSinceNow ?? 30) + 1.5))
     }
 
