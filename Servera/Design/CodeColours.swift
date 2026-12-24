@@ -84,18 +84,21 @@ struct CodeText: View {
     var breaks = false
     /// A command that is copied by eye: it goes on in the next line between its words, not at a hyphen in one.
     var holds = false
+    /// Its lines after one another, where there is room for one.
+    var flat = false
     @Environment(\.ground) private var ground
 
-    init(_ text: String, _ lang: Syntax.Lang, breaks: Bool = false, holds: Bool = false) {
+    init(_ text: String, _ lang: Syntax.Lang, breaks: Bool = false, holds: Bool = false, flat: Bool = false) {
         self.text = text
         self.lang = lang
         self.breaks = breaks
         self.holds = holds
+        self.flat = flat
     }
 
     var body: some View {
         let coloured = Syntax.coloured(text, lang, on: ground, breaks: breaks)
-        let shown = Text(holds ? coloured.held : coloured)
+        let shown = Text(holds ? coloured.held : flat ? coloured.flat : coloured)
         if breaks || holds { shown.accessibilityLabel(text) } else { shown }
     }
 }
@@ -107,6 +110,24 @@ extension AttributedString {
         while let hyphen = out.range(of: "-") { out.characters.replaceSubrange(hyphen, with: "\u{2011}") }
         return out
     }
+
+    /// The same with its lines after one another, as a row says it. It has its colours before that: a comment ends with its line.
+    var flat: AttributedString {
+        var out = self
+        while let end = out.characters.firstIndex(where: \.isNewline) {
+            let all = out.characters
+            var from = end, to = all.index(after: end)
+            while from > all.startIndex, all[all.index(before: from)].isWhitespace { from = all.index(before: from) }
+            while to < all.endIndex, all[to].isWhitespace { to = all.index(after: to) }
+            out.characters.replaceSubrange(from..<to, with: " ")
+        }
+        return out
+    }
+}
+
+extension String {
+    /// Its lines after one another, as a row says them.
+    var flat: String { contains(where: \.isNewline) ? replacing(/\s*\R\s*/, with: " ") : self }
 }
 
 // MARK: - In a text view
@@ -193,6 +214,8 @@ struct CodeInput: View {
     var breaks = false
     /// What stays of the line breaks in what is pasted.
     var keeps = CodeField.Breaks.all
+    /// It is typed in ASCII, as an address is, though its language is a value's.
+    var ascii = false
     @Binding var focused: Bool
     /// Return, where it is the field's own to use; in a field where that begins a line, with ⌘ or Control.
     var onSubmit: (() -> Void)?
@@ -214,8 +237,6 @@ struct CodeInput: View {
             case .enter where !breaks:
                 if let onSubmit { onSubmit() } else { pressReturn() }
                 return true
-    /// It is typed in ASCII, as an address is, though its language is a value's.
-    var ascii = false
             case .run where breaks:
                 onSubmit?()
                 return onSubmit != nil

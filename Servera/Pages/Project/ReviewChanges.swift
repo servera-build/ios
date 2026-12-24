@@ -454,7 +454,7 @@ private struct ReviewRow: View {
 
     private func value(_ value: String?, or unset: String, code: Bool, _ lang: Syntax.Lang?, _ ink: Ink) -> Text {
         guard let value else { return Text(unset).foregroundStyle(.fgMuted) }
-        return Text(Syntax.coloured(value, lang ?? .text, on: ground)).font(.step(code ? .caption : .body, mono: code)).foregroundStyle(ink)
+        return Text(Syntax.coloured(value, lang ?? .text, on: ground).flat).font(.step(code ? .caption : .body, mono: code)).foregroundStyle(ink)
     }
 }
 

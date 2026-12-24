@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Testing
 @testable import Servera
 
@@ -147,6 +147,28 @@ struct RequestTests {
         #expect(["url", "method", "headers", "body", "retries", "timeoutSeconds"].map { ChangeWords.label("source.request.\($0)") } == ["URL", "Method", "Headers", "Body", "Retries", "Timeout"])
         #expect(["method", "headers", "body", "retries", "timeoutSeconds"].map { ChangeWords.unset("source.request.\($0)") } == ["GET", "None", "None", "0", "30 s"])
         #expect(ChangeWords.value("source.request.timeoutSeconds", .number(60)) == "60 s")
+    }
+
+    /// A row has one line: a body of several stands in it whole, with the colours it has in its field.
+    @Test func inOneLine() {
+        let body = "{\n  \"a\": \"x  y\", // no\r\n\n\t\"b\": 1\n}", flat = "{ \"a\": \"x  y\", // no \"b\": 1 }"
+        #expect(body.flat == flat)
+        #expect("a  b".flat == "a  b")
+        for ground in [Ground.page, .over] {
+            let coloured = Syntax.coloured(body, .json, on: ground), one = coloured.flat
+            #expect(String(one.characters) == flat)
+            func ink(_ text: AttributedString, _ part: String) -> Color? { text.range(of: part).flatMap { text[$0].foregroundColor } }
+            #expect(ink(one, "\"b\"") != nil)
+            for part in ["\"a\"", "\"x  y\"", "\"b\"", "1"] { #expect(ink(one, part) == ink(coloured, part)) }
+        }
+        #expect(String(AttributedString("no end\n").flat.characters) == "no end ")
+    }
+
+    /// The end of a job's deployment is not announced: what is under way is looked at as often as without announcements.
+    @Test func followed() {
+        #expect(LiveChanges.pace(3, busy: true) == 3)
+        #expect(LiveChanges.pace(3, busy: false) == 60)
+        #expect(LiveChanges.pace(30, busy: false) == 120)
     }
 
     /// A long one is cut, and beside another it begins shortly before they differ.
