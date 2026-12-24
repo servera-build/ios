@@ -169,7 +169,8 @@ final class InstallationModel {
 
     /// One from before that may have been updated since.
     func askFolders() async { if plansFolders != true { plansFolders = await client.plansFolders() ?? plansFolders } }
-    func askDokploy() async { if movesDokploy != true { movesDokploy = await client.knows("/import/dokploy") ?? movesDokploy } }
+    /// The demo has no dashboard to open for it.
+    func askDokploy() async { if !installation.isDemo, movesDokploy != true { movesDokploy = await client.knows("/import/dokploy") ?? movesDokploy } }
 
     func loadVersion() async { version = (try? await client.get("/system/version")) ?? version }
 

@@ -54,7 +54,8 @@ struct EmailDialog: View {
                     }
                     .onChange(of: address) { failure = nil }
                     IdentityFields(identity: $identity, code: session.user?.twoStep == true, first: false)
-                        .onChange(of: identity) { if !ofAddress { failure = nil } }
+                        // Not where the spent code was taken out of its field.
+                        .onChange(of: identity) { was, now in if !ofAddress, now.password != was.password || !now.code.isEmpty { failure = nil } }
                     if let failure, !ofAddress { Problem(failure) }
                 }
             } footer: {
@@ -64,10 +65,10 @@ struct EmailDialog: View {
         }
     }
 
-    /// The installation's words are about the address: not when its email server failed, which are about that one's.
+    /// The installation's words are about the new address, not about the email server's.
     private var ofAddress: Bool {
-        guard let failure = failure as? APIError, failure.status == 409 || failure.status == 422 else { return false }
-        return failure.said.contains("address")
+        guard let words = failure?.said else { return false }
+        return words.contains("address") && !words.contains("server's address")
     }
 
     private func change() async {
