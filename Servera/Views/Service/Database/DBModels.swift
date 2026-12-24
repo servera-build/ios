@@ -295,6 +295,15 @@ struct DBMySQLVersion: Decodable, Sendable {
     let support: DBSupportWindow?
 }
 
+struct DBMongoVersion: Decodable, Sendable {
+    let version: String
+    let image: String?
+    /// The release whose format the data is in: older than the server's until its upgrade is finished.
+    let compatibility: String
+    let upgrades: [String]
+    let support: DBSupportWindow?
+}
+
 struct DBStandby: Decodable, Sendable {
     struct Voter: Decodable, Sendable, Hashable {
         let nodeId: String

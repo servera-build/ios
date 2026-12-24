@@ -18,7 +18,10 @@ struct VersionRows: View {
     private var rows: some View {
         switch settings.version {
         case .postgres(let v) where settings.running: PostgresVersion(settings: settings, version: v)
-        case .mysql(let v) where settings.running: MySQLVersion(settings: settings, version: v)
+        case .mysql(let v) where settings.running: InPlaceVersion(settings: settings, upgrade: InPlaceUpgrade(v))
+        case .mongo(let v) where settings.running:
+            InPlaceVersion(settings: settings, upgrade: InPlaceUpgrade(v))
+            FinishUpgrade(settings: settings, version: v)
         case .redis(let v) where settings.running: RedisVersion(settings: settings, version: v)
         case .some where settings.running: VersionRow(settings: settings) { EmptyView() }
         default:
@@ -365,39 +368,40 @@ private struct RebuildAsk: View {
     }
 }
 
-// MARK: - MySQL and Redis
+// MARK: - MySQL, MongoDB and Redis
 
-private struct MySQLVersion: View {
+/// MySQL, MariaDB and MongoDB upgrade on the data they have: the newer server opens it.
+private struct InPlaceVersion: View {
     let settings: DatabaseSettings
-    let version: DBMySQLVersion
+    let upgrade: InPlaceUpgrade
     @State private var open = false
     @Environment(Session.self) private var session
 
     var body: some View {
         VersionRow(settings: settings) {
-            if session.isWorkspaceAdmin, !version.upgrades.isEmpty, settings.imageWaits == nil { Button("Upgrade…") { open = true }.buttonStyle(.pill(.secondary, .small)) }
+            if session.isWorkspaceAdmin, !upgrade.upgrades.isEmpty, settings.imageWaits == nil { Button("Upgrade…") { open = true }.buttonStyle(.pill(.secondary, .small)) }
         }
-        .dialog(isPresented: $open) { MySQLUpgrade(settings: settings, version: version) }
+        .dialog(isPresented: $open) { InPlaceUpgradeDialog(settings: settings, upgrade: upgrade) }
     }
 }
 
-private struct MySQLUpgrade: View {
+private struct InPlaceUpgradeDialog: View {
     let settings: DatabaseSettings
-    let version: DBMySQLVersion
+    let upgrade: InPlaceUpgrade
     @State private var picked: String?
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let to = picked ?? version.upgrades.first ?? ""
-        DialogFrame("Upgrade to \(version.product) \(to)") {
+        let to = picked ?? upgrade.upgrades.first ?? ""
+        DialogFrame("Upgrade to \(upgrade.product) \(to)") {
             VStack(alignment: .leading, spacing: 24) {
-                if version.upgrades.count > 1 {
+                if upgrade.upgrades.count > 1 {
                     VStack(spacing: 8) {
-                        ForEach(version.upgrades, id: \.self) { v in Choice("\(version.product) \(v)", badge: v == version.upgrades.first ? "Newest" : nil, on: v == to) { picked = v } }
+                        ForEach(upgrade.upgrades, id: \.self) { v in Choice("\(upgrade.product) \(v)", badge: v == upgrade.upgrades.first ? "Newest" : nil, on: v == to) { picked = v } }
                     }
                 }
-                NumberedSteps(steps: ["Nothing changes until you deploy it.", "Then it is backed up first.", "It restarts on \(version.product) \(to) and converts its data.", "The only way back is that backup, in a new database."])
+                NumberedSteps(steps: upgrade.steps(to: to))
                 if let failure { Trouble(failure) }
             }
         } footer: {
@@ -408,6 +412,27 @@ private struct MySQLUpgrade: View {
                 do { try await settings.updateImage(to: to); dismiss() } catch { failure = error.localizedDescription }
             }
             .dialogButton()
+        }
+    }
+}
+
+/// After an upgrade MongoDB keeps its data as the older release has it, until it is told that all is well.
+private struct FinishUpgrade: View {
+    let settings: DatabaseSettings
+    let version: DBMongoVersion
+    @State private var asking = false
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        if let to = version.unfinished, settings.imageWaits == nil {
+            Row("Upgrade to \(to)", note: "You can go back to \(version.compatibility) until you finish it. Do that once your apps work.") {
+                if session.isWorkspaceAdmin { Button("Finish…") { asking = true }.buttonStyle(.pill(.secondary, .small)) }
+            }
+            .confirm("Finish the Upgrade to \(to)?", isPresented: $asking,
+                     text: "Its data moves to the format of \(to), and MongoDB \(version.compatibility) can no longer open it. Nothing restarts.", action: "Finish", danger: false) {
+                try await owner("Finish the upgrade of \(settings.service.name)")
+                try await settings.finishUpgrade()
+            }
         }
     }
 }

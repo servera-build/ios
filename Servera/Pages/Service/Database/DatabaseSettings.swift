@@ -2,16 +2,17 @@ import SwiftUI
 
 /// What a running database says it is.
 enum DatabaseVersion: Decodable, Sendable {
-    case postgres(DBPGVersion), redis(DBRedisVersion), mysql(DBMySQLVersion), other(Plain)
+    case postgres(DBPGVersion), redis(DBRedisVersion), mysql(DBMySQLVersion), mongo(DBMongoVersion), other(Plain)
 
     struct Plain: Decodable, Sendable { let version: String; let image: String?; let support: DBSupportWindow? }
-    private enum Keys: String, CodingKey { case targets, flavor, modules }
+    private enum Keys: String, CodingKey { case targets, flavor, modules, compatibility }
 
     init(from decoder: Decoder) throws {
         let keys = try decoder.container(keyedBy: Keys.self)
         if keys.contains(.targets) { self = .postgres(try DBPGVersion(from: decoder)) }
         else if keys.contains(.flavor) { self = .mysql(try DBMySQLVersion(from: decoder)) }
         else if keys.contains(.modules) { self = .redis(try DBRedisVersion(from: decoder)) }
+        else if keys.contains(.compatibility) { self = .mongo(try DBMongoVersion(from: decoder)) }
         else { self = .other(try Plain(from: decoder)) }
     }
 
@@ -21,6 +22,7 @@ enum DatabaseVersion: Decodable, Sendable {
         case .postgres(let v): "PostgreSQL \(v.version)"
         case .redis(let v): "\(v.server == "redis" ? "Redis" : "Valkey") \(v.version)"
         case .mysql(let v): "\(v.product) \(v.version)"
+        case .mongo(let v): "MongoDB \(v.version)"
         case .other(let v): "MongoDB \(v.version)"
         }
     }
@@ -30,6 +32,7 @@ enum DatabaseVersion: Decodable, Sendable {
         case .postgres(let v): v.image
         case .redis(let v): v.image
         case .mysql(let v): v.image
+        case .mongo(let v): v.image
         case .other(let v): v.image
         }
     }
@@ -39,6 +42,7 @@ enum DatabaseVersion: Decodable, Sendable {
         case .postgres(let v): v.support
         case .redis(let v): v.support
         case .mysql(let v): v.support
+        case .mongo(let v): v.support
         case .other(let v): v.support
         }
     }
@@ -46,6 +50,37 @@ enum DatabaseVersion: Decodable, Sendable {
 
 extension DBMySQLVersion {
     var product: String { flavor == "mariadb" ? "MariaDB" : "MySQL" }
+}
+
+extension DBMongoVersion {
+    /// "9.0" while the data of a MongoDB 9.0.9 is still in an older format: the upgrade to finish.
+    var unfinished: String? {
+        let series = version.split(separator: ".").prefix(2).joined(separator: ".")
+        return compatibility == series ? nil : series
+    }
+}
+
+/// An upgrade on the data as it is: what it can go to, and what the deploy does after the backup.
+struct InPlaceUpgrade: Sendable {
+    let product: String
+    let upgrades: [String]
+    let does: @Sendable (_ to: String) -> [String]
+
+    init(_ v: DBMySQLVersion) {
+        let product = v.product
+        self.product = product
+        upgrades = v.upgrades
+        does = { ["It restarts on \(product) \($0) and converts its data.", "The only way back is that backup, in a new database."] }
+    }
+
+    init(_ v: DBMongoVersion) {
+        let now = v.compatibility
+        product = "MongoDB"
+        upgrades = v.upgrades
+        does = { ["It restarts on MongoDB \($0), with its data as it is.", "You can go back to \(now) until you finish the upgrade."] }
+    }
+
+    func steps(to: String) -> [String] { ["Nothing changes until you deploy it.", "Then it is backed up first."] + does(to) }
 }
 
 struct DatabasePooling: Codable, Sendable, Equatable {
@@ -180,11 +215,18 @@ final class DatabaseSettings {
         asked += 1
     }
 
-    /// The same database in a newer image, or MySQL in a later version: both wait for a deploy.
+    /// The same database in a newer image, or MySQL and MongoDB in a later version: both wait for a deploy.
     func updateImage(to version: String? = nil) async throws {
         struct Update: Encodable { let version: String? }
         try await project.client.send("POST", "\(path)/database/update-image", query: project.query, body: Update(version: version))
         await project.loadServices()
+    }
+
+    /// Moves a MongoDB's data to the format of the release that runs: the one before cannot open it any more.
+    func finishUpgrade() async throws {
+        struct Ask: Encodable { let action: String }
+        let _: DBActionResult = try await call("POST", "database/actions", Ask(action: "finish-upgrade"))
+        again()
     }
 
     func rebuild(version: String?, image: String?, keep: Bool) async throws -> DBRebuild {
