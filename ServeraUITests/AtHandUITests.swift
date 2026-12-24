@@ -53,6 +53,29 @@ final class AtHandUITests: XCTestCase {
         field.typeText("automatic\n")
     }
 
+    /// What a project's card has when it is held.
+    @MainActor
+    func testProjectMenu() throws {
+        let app = launch()
+        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'project-'")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 10))
+        let name = String(tile.identifier.dropFirst("project-".count))
+        tile.press(forDuration: 1)
+        for word in ["Open", "Settings", "Delete Project…"] { XCTAssertTrue(app.buttons[word].waitForExistence(timeout: 5), word) }
+        shot(app, "project-menu")
+        app.buttons["Delete Project…"].tap()
+        XCTAssertTrue(app.staticTexts["Delete \(name)?"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot(app, "project-menu-delete")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["Delete \(name)?"].waitForNonExistence(timeout: 5))
+        tile.press(forDuration: 1)
+        app.collectionViews.buttons["Settings"].tap() // the bar has one too
+        XCTAssertTrue(app.staticTexts["General"].waitForExistence(timeout: 10) || app.buttons["General"].exists)
+        sleep(1)
+        shot(app, "project-menu-settings")
+    }
+
     @MainActor
     func testMenus() throws {
         let app = launch()

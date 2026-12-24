@@ -34,7 +34,7 @@ struct ProjectGeneralPane<Content: View>: View {
                 }
             }
             .dialog(isPresented: $moving, size: .small) { MoveProjectDialog(project: project, name: details.name, from: here?.name, to: elsewhere) }
-            .dialog(isPresented: $deleting, size: .small) { DeleteProjectDialog(project: project, name: details.name) }
+            .dialog(isPresented: $deleting, size: .small) { DeleteProjectDialog(project: project.id, name: details.name) }
             .dialog(isPresented: $recent, size: .large) { RecentlyDeletedDialog(project: project.id) }
             .task(id: recent) {
                 let list: DeletedList? = try? await project.client.get("/deleted")
@@ -52,6 +52,7 @@ extension Session {
     func administers(_ project: ProjectModel) -> Bool { ["owner", "admin"].contains(role(in: project)) }
     /// May delete it.
     func owns(_ project: ProjectModel) -> Bool { role(in: project) == "owner" }
+    func owns(_ project: ProjectSummary) -> Bool { workspaces.first { $0.id == project.workspaceId }?.role == "owner" }
     /// May change what runs in it.
     func deploys(in project: ProjectModel) -> Bool { role(in: project).map { $0 != "viewer" } ?? false }
 }
@@ -342,8 +343,8 @@ extension InstallationModel {
 
 /// Deletes a project, which can be put back for a while (ADR 0100). When a database cannot be backed
 /// up first, nothing is deleted, and the dialog says why and offers to go on without that backup.
-private struct DeleteProjectDialog: View {
-    let project: ProjectModel
+struct DeleteProjectDialog: View {
+    let project: UUID
     let name: String
     @Environment(InstallationModel.self) private var model
     @Environment(Route.self) private var route
@@ -360,7 +361,7 @@ private struct DeleteProjectDialog: View {
                               text: WayBack.notBackedUp + (back == .none ? WayBack.lost : back.words),
                               details: failure, action: "Delete Without Backup") { try await delete(skipping: true) }
             } else {
-                QuestionFrame("Delete \(name)?", text: model.whatStops(in: project.id) + back.words,
+                QuestionFrame("Delete \(name)?", text: model.whatStops(in: project) + back.words,
                               action: "Delete", typing: back == .none ? name : nil) { try await delete(skipping: false) }
             }
         }
@@ -370,8 +371,8 @@ private struct DeleteProjectDialog: View {
     private func delete(skipping: Bool) async throws {
         struct Confirmed: Encodable, Sendable { let confirmName: String; let skipFinalBackup: Bool }
         do {
-            try await model.deleting(project.id) {
-                try await project.client.send("DELETE", "/projects/\(project.id.uuidString)", body: Confirmed(confirmName: name, skipFinalBackup: skipping))
+            try await model.deleting(project) {
+                try await model.installation.client().send("DELETE", "/projects/\(project.uuidString)", body: Confirmed(confirmName: name, skipFinalBackup: skipping))
             }
         } catch let error as APIError where error.noFinalBackup != nil {
             withAnimation(.panel) { failure = error.noFinalBackup }
@@ -379,7 +380,7 @@ private struct DeleteProjectDialog: View {
         }
         dismiss()
         route.home()
-        model.sayDeleted(project.id, name: name, keeps: back != .none, toasts: toasts)
+        model.sayDeleted(project, name: name, keeps: back != .none, toasts: toasts)
         await model.load()
     }
 }

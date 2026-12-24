@@ -92,7 +92,9 @@ private struct ProjectTile: View {
     @Environment(Toasts.self) private var toasts
     @Environment(\.isWide) private var wide
     @Environment(\.zoomCards) private var cards
+    @Environment(Session.self) private var session
     @State private var hovered = false
+    @State private var deleting = false
 
     var body: some View {
         let note = ProjectNote(project)
@@ -128,11 +130,18 @@ private struct ProjectTile: View {
         .onHover { hovered = $0 }
         .animation(.surface, value: hovered)
         .contextMenu {
-            Button(project.favorite == true ? "Remove from Favorites" : "Add to Favorites", action: toggleStar)
+            Button("Open", action: open)
             #if os(macOS)
             OpenInWindow(place: Place(project: project.id))
             #endif
+            Button(project.favorite == true ? "Remove from Favorites" : "Add to Favorites", action: toggleStar)
+            Button("Settings") { route.open(project: project.id, at: .settings) }
+            if session.owns(project) {
+                Divider()
+                Button("Delete Project…", role: .destructive) { deleting = true }
+            }
         }
+        .dialog(isPresented: $deleting, size: .small) { DeleteProjectDialog(project: project.id, name: project.name) }
     }
 
     private func open() { route.open(project: project.id) }
