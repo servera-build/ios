@@ -53,8 +53,8 @@ struct ChangesPill: View {
             }
         }
         .animation(.panel, value: says == nil)
-        .onChange(of: says == nil, initial: true) { toasts.pill(id, shows: says != nil) }
-        .onDisappear { toasts.pill(id, shows: false) }
+        .onChange(of: says == nil ? nil : size.height, initial: true) { _, height in toasts.pill(id, shows: height) }
+        .onDisappear { toasts.pill(id, shows: nil) }
         .task(id: says == nil) {
             guard says == nil, size != .zero else { guards = false; return }
             guards = true

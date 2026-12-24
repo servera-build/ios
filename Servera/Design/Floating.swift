@@ -495,12 +495,11 @@ final class Toasts {
     }
 
     /// Pills that float at the foot of a page: toasts show above them where they would cover one.
-    private var pills: Set<UUID> = []
-    var above: CGFloat { pills.isEmpty ? 0 : 56 }
+    /// By their height: a phone's is taller than a Mac's, and grows with the text.
+    private var pills: [UUID: CGFloat] = [:]
+    var above: CGFloat { pills.values.max().map { $0 + 16 } ?? 0 }
 
-    func pill(_ id: UUID, shows: Bool) {
-        if shows { pills.insert(id) } else if pills.contains(id) { pills.remove(id) }
-    }
+    func pill(_ id: UUID, shows height: CGFloat?) { if pills[id] != height { pills[id] = height } }
 
     @discardableResult
     func show(_ text: String, tone: Tone = .success, stays: Bool = false, lasts: Double? = nil, news: Bool = false, action: String? = nil, perform: (() -> Void)? = nil) -> UUID {
