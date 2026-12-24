@@ -129,6 +129,9 @@ on in one (`inOneLine`), and is coloured before that: a comment ends with its li
 keyboard without emoji, an address too (`ascii`). On the Mac each field of code has its own undo: text views
 share their window's, and ⌘Z would change a field that was left and saved.
 
+A text view or field of the system's own that is given its text by the page asks `Echo` before it puts it in:
+while someone types fast, an update can come with the text of a letter ago.
+
 Glass is for what floats over moving things: menus, the pill of places. Everything else is opaque.
 
 ## Text
