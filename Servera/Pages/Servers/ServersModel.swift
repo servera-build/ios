@@ -172,6 +172,13 @@ final class ServersModel {
         await load()
     }
 
+    /// Makes it a build server, or an ordinary one again. What it builds and for whom is said only of a build server.
+    func build(_ node: ServerNode, on: Bool) async throws {
+        try await client.patch("/nodes/\(node.id.uuidString)", body: ["buildServer": on])
+        await load()
+        await loadContents(node.id)
+    }
+
     /// Everything that can move by itself goes to the other servers, and nothing new comes here.
     func moveAway(from node: ServerNode) async throws -> ServerMoved {
         let moved: ServerMoved = try await client.call("POST", "/nodes/\(node.id.uuidString)/drain")

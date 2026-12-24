@@ -9,6 +9,8 @@ struct ServerChoice: Decodable, Sendable, Identifiable {
     let online: Bool?
     let schedulable: Bool?
     let `public`: Bool?
+    /// It builds for the others (ADR 0120).
+    let buildServer: Bool?
     let capacity: Capacity?
 
     var isBehindRouter: Bool { `public` == false }
@@ -18,7 +20,7 @@ struct ServerChoice: Decodable, Sendable, Identifiable {
         if online == false { return ("Offline", true) }
         if schedulable == false, !admin { return ("Takes no new services", true) }
         let all = capacity?.memoryBytes ?? 0
-        let hints = [isBehindRouter ? "Behind a router" : nil, schedulable == false ? "Takes no new services" : nil,
+        let hints = [isBehindRouter ? "Behind a router" : nil, schedulable == false ? buildServer == true ? "Build server" : "Takes no new services" : nil,
                      all > 0 ? "\(Format.bytes(all - (capacity?.memoryUsed ?? 0))) of \(Format.bytes(all)) free" : nil].compactMap { $0 }
         return (hints.isEmpty ? nil : hints.joined(separator: " · "), false)
     }

@@ -565,7 +565,7 @@ enum ChangeWords {
         "source.request.retries": "Retries", "source.request.timeoutSeconds": "Timeout",
         "source.runtime": "Runtime", "source.runtimeVersion": "Runtime version", "source.mode": "Runs", "source.bundle": "Code",
         "build.builder": "Builder", "build.dockerfilePath": "Dockerfile path", "build.buildCommand": "Build command",
-        "build.staticDir": "Directory to serve", "build.spaFallback": "Single-page app",
+        "build.staticDir": "Directory to serve", "build.spaFallback": "Single-page app", "build.buildServer": "Build on a build server",
         "deploy.startCommand": "Start command", "deploy.user": "User", "deploy.workingDir": "Working directory", "deploy.shmSizeMB": "Shared memory",
         "deploy.preDeployCommand": "Pre-deploy command", "deploy.healthcheckPath": "Health check path", "deploy.healthcheckTimeout": "Health check timeout",
         "deploy.healthcheckCommand": "Health check command", "deploy.liveness": "Keep checking", "deploy.restartPolicy": "Restart policy",
@@ -598,7 +598,7 @@ enum ChangeWords {
     }
 
     /// The server sends an unset one as null, which for them means off.
-    private static let switches: Set = ["source.autoDeploy", "source.waitForCI", "build.spaFallback", "deploy.liveness"]
+    private static let switches: Set = ["source.autoDeploy", "source.waitForCI", "build.spaFallback", "build.buildServer", "deploy.liveness"]
 
     /// What a choice is called where it is set. Where leaving it alone is a choice too, that has a name.
     private static let choices = [

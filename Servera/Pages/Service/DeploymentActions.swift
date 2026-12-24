@@ -82,14 +82,14 @@ extension ProjectModel {
         return await began(try await again(held, ["unchecked": "true"]), item, route)
     }
 
-    /// Sends requests to the port a service listens on, and deploys that; where other changes wait
+    /// Changes one setting, such as the port a service listens on, and deploys that; where other changes wait
     /// already, their deployment takes it along.
     @discardableResult
-    func use(port: Int, for item: CanvasService, deploys: Bool = true, route: Route) async throws -> Deployment? {
+    func use(_ path: String, _ value: JSONValue, for item: CanvasService, deploys: Bool = true, route: Route) async throws -> Deployment? {
         #if os(iOS)
         if deploys { guard await OwnerCheck.confirm("Deploy \(item.service.name)") else { return nil } }
         #endif
-        try await client.changeConfig(of: item.id, query: query) { $0["networking.port"] = .number(Double(port)) }
+        try await client.changeConfig(of: item.id, query: query) { $0[path] = value }
         guard deploys else { await loadServices(); return nil }
         return try await begin(item, route: route)
     }
@@ -111,7 +111,7 @@ extension Route {
         case .place(_, let place, let section, let target): open(service: service, at: place, section: section, target: target)
         case .pane(_, let pane): open(settings: pane)
         case .servers: home(.servers)
-        case .latest, .port, .checks: break
+        case .latest, .port, .ownServer, .checks: break
         }
     }
 }
@@ -142,7 +142,8 @@ struct FixButton: View {
         } else if session.canDeploy {
             switch fix {
             case .latest: WorkButton(fix.label, .primary) { if let started = try await project.act(.latest, on: nil, of: item, route: route) { await began(started) } }
-            case .port(let port): WorkButton(fix.label, .primary) { if let started = try await project.use(port: port, for: item, route: route) { await began(started) } }
+            case .port(let port): WorkButton(fix.label, .primary) { if let started = try await project.use("networking.port", .number(Double(port)), for: item, route: route) { await began(started) } }
+            case .ownServer: WorkButton(fix.label, .primary) { if let started = try await project.use("build.buildServer", .bool(false), for: item, route: route) { await began(started) } }
             default: Button(fix.label) { route.open(fix, of: item.id) }.buttonStyle(.pill(.primary))
             }
         }

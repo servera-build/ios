@@ -7,11 +7,22 @@ struct SourceSettings: View {
     var body: some View {
         switch settings["source.type"].string ?? "" {
         case "code": FunctionSource()
-        case "repo": RepositorySource()
+        case "repo": BuiltSource { RepositorySource(servers: $0) }
         case "image": ImageSource()
         case "http": RequestSource()
-        default: NoSource()
+        default: BuiltSource { NoSource(servers: $0) }
         }
+    }
+}
+
+/// What is built can be built on another server, where one is there for that.
+private struct BuiltSource<Content: View>: View {
+    @ViewBuilder let content: ([ServerChoice]) -> Content
+    @Environment(ServiceSettings.self) private var settings
+    @State private var servers: [ServerChoice] = []
+
+    var body: some View {
+        content(servers).task { servers = (try? await settings.client.get("/nodes")) ?? servers }
     }
 }
 
@@ -23,6 +34,7 @@ enum SourceQuestion: String, Identifiable {
 
 /// Nothing is connected: what can be. Files deployed from someone's computer need nothing more.
 private struct NoSource: View {
+    let servers: [ServerChoice]
     @Environment(ServiceSettings.self) private var settings
     @State private var asking: SourceQuestion?
 
@@ -35,7 +47,7 @@ private struct NoSource: View {
                 Row("Use an Image…", lead: Image("brand-docker").resizable().scaledToFit().frame(width: 20, height: 20)) { asking = .image }
             }
             if uploaded {
-                Advanced(BuildSetting.rows(settings)) { BuildSetting(id: $0) }
+                Advanced(BuildSetting.rows(settings), brings: BuildSetting.brings) { BuildSetting(id: $0, servers: servers) }
             }
         }
         .modifier(SourceDialogs(asking: $asking, name: ""))
@@ -43,6 +55,7 @@ private struct NoSource: View {
 }
 
 private struct RepositorySource: View {
+    let servers: [ServerChoice]
     @Environment(ServiceSettings.self) private var settings
 
     var body: some View {
@@ -53,8 +66,8 @@ private struct RepositorySource: View {
             if settings["source.autoDeploy"].bool == true {
                 SwitchSetting("source.waitForCI", hint: "A push whose checks fail is not deployed.")
             }
-            Advanced(BuildSetting.rows(settings) + [("source.watchPaths", settings.isSet("source.watchPaths"))]) { id in
-                if id == "source.watchPaths" { WatchPathsSetting() } else { BuildSetting(id: id) }
+            Advanced(BuildSetting.rows(settings) + [("source.watchPaths", settings.isSet("source.watchPaths"))], brings: BuildSetting.brings) { id in
+                if id == "source.watchPaths" { WatchPathsSetting() } else { BuildSetting(id: id, servers: servers) }
             }
         }
         // Checks are only waited for where a push deploys.
@@ -166,13 +179,16 @@ private struct BranchSetting: View {
 /// building can be told.
 private struct BuildSetting: View {
     let id: String
+    let servers: [ServerChoice]
     @Environment(ServiceSettings.self) private var settings
 
     @MainActor
     static func rows(_ settings: ServiceSettings) -> [(id: String, set: Bool)] {
         [("source.rootDir", settings.isSet("source.rootDir")),
-         ("build.builder", ["build.builder", "build.buildCommand", "build.dockerfilePath", "build.staticDir", "build.spaFallback"].contains { settings.isSet($0) })]
+         ("build.builder", SettingRules.build.contains { settings.isSet($0) })]
     }
+
+    static let brings = ["build.buildServer": "build.builder"]
 
     private static let builders = [
         SettingChoice(id: "automatic", label: "Automatic", hint: "The Dockerfile if there is one, otherwise Railpack."),
@@ -196,6 +212,9 @@ private struct BuildSetting: View {
                 TextSetting("build.dockerfilePath", hint: "From the root directory.", prompt: "Dockerfile", check: SettingCheck.inside, mono: true)
             default:
                 TextSetting("build.buildCommand", hint: "Used in place of the command Railpack finds.", prompt: "Automatic", mono: true, long: true)
+            }
+            if SettingRules.offersBuildServer(settings.config ?? .null, servers) {
+                SwitchSetting("build.buildServer", hint: "Its image is then copied to the server it runs on.")
             }
         }
     }

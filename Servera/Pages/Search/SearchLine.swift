@@ -72,6 +72,8 @@ struct SearchWorld {
     var twoStep = false
     var projects: [ProjectSummary] = []
     var servers: [(id: UUID, name: String)] = []
+    /// One of the servers builds for the others.
+    var buildServer = false
     var workspaces: [Session.Workspace] = []
     var workspace: UUID?
     /// The other installations this device knows.

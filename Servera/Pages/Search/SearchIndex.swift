@@ -72,13 +72,14 @@ struct SearchIndex {
     }
 
     /// Of a service in another project it is not known whether its function keeps running: most do not.
-    private static func kind(of s: ServicePreview, _ live: CanvasService?) -> SearchSettings.Kind {
+    private static func kind(of s: ServicePreview, _ live: CanvasService?, buildServer: Bool) -> SearchSettings.Kind {
         let deploy = live?.config?.deploy, code = s.sourceType == "code"
         let cron = live == nil ? s.state?.is == "scheduled" : deploy?.cronSchedule?.isEmpty == false
         let worker = code && live?.config?.source?.mode == "worker"
         return .init(kind: s.kind, template: s.template, source: s.sourceType, standby: live?.service.standbyOf != nil, cron: cron, worker: worker,
                      serverless: code && !cron && !worker && (live == nil || deploy?.scale != nil),
-                     volume: live?.volumes.map { !$0.isEmpty } ?? (s.volume == true || s.volumes?.isEmpty == false))
+                     volume: live?.volumes.map { !$0.isEmpty } ?? (s.volume == true || s.volumes?.isEmpty == false),
+                     buildServer: buildServer || live?.config?.build?.buildServer == true)
     }
 
     private static func to(_ project: UUID, _ environment: UUID? = nil, _ change: (inout Place) -> Void = { _ in }) -> SearchLine.Lead {
@@ -112,7 +113,7 @@ struct SearchIndex {
             }
             for s in p.preview ?? [] {
                 let live = open ? w.services.first { $0.id == s.id } : nil
-                let kind = kind(of: s, live)
+                let kind = kind(of: s, live, buildServer: w.buildServer)
                 let name = live?.service.name ?? s.name, words = words(s), last = seen(w, .service, s.id.uuidString), itself = s.id == w.at.service
                 let called = called(kind)
                 hosts.append(Host(id: s.id, name: name, words: words, near: itself ? here : open ? around - 5 + last / 12 : last / 4,

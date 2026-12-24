@@ -2,16 +2,15 @@ import SwiftUI
 
 /// What a server's menu, or a problem on its page, opens.
 enum ServerQuestion: String, Identifiable {
-    case details, move, home, remove
+    case details, move, home, endBuilds, remove
     var id: Self { self }
 }
 
 /// What can be done with a server, behind ⋯.
 struct ServerMenuItems: View {
     let node: ServerNode
-    /// There are servers besides this one.
-    let several: Bool
-    /// One of them can take its services now.
+    let uses: [ServerUse]
+    /// Another server can take its services now.
     let canMove: Bool
     /// Servera itself can move to it.
     let canBeHome: Bool
@@ -22,7 +21,7 @@ struct ServerMenuItems: View {
     /// Offered where there is no list to add one to.
     let add: (() -> Void)?
     let free: () -> Void
-    let take: (Bool) async -> Void
+    let use: (ServerUse) async -> Void
     @Environment(Route.self) private var route
 
     var body: some View {
@@ -33,8 +32,8 @@ struct ServerMenuItems: View {
                 if behind { Button("Update…") { route.open(settings: .updates) } }
             }
             Section {
-                if several || !node.schedulable {
-                    Button(node.schedulable ? "Stop Taking New Services" : "Take New Services") { Task { await take(!node.schedulable) } }
+                ForEach(uses, id: \.self) { use in
+                    Button(use.label) { Task { await self.use(use) } }
                 }
                 if canMove { Button("Move Services…") { ask(.move) } }
                 if canBeHome { Button("Move Servera Here…") { ask(.home) } }
@@ -106,7 +105,21 @@ struct ServerDetails: View {
     }
 }
 
-// MARK: - Move, remove
+// MARK: - Builds, move, remove
+
+/// It is the last build server, and services are set to use one.
+struct ServerEndBuilds: View {
+    let node: ServerNode
+    let servers: ServersModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        QuestionFrame("Stop Using \(node.name) as Build Server?", text: node.buildsLost(servers.list ?? [], servers.contents[node.id]), action: "Stop", danger: false) {
+            try await servers.build(node, on: false)
+            dismiss()
+        }
+    }
+}
 
 /// Everything on a server moves to another one, its data with it. Off one that is away only what keeps none, and so
 /// at an installation from before the data could go along.
@@ -211,6 +224,9 @@ struct ServerRemove: View {
                     }
                 }
             } content: {
+                if let lost = node.buildsLost(servers.list ?? [], contents) {
+                    Text(lost).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true)
+                }
                 // A name that leads to a server stops with it.
                 if !node.joining, !node.leads, servers.namesAsked.contains(node.id) {
                     let names = servers.names[node.id]

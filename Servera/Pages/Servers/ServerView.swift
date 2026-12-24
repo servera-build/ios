@@ -85,11 +85,12 @@ struct ServerView: View {
         }
         if let emptying = contents?.emptying { EmptyingRows(node: node, emptying: emptying, volumes: contents?.volumes ?? [], servers: servers) }
         if let emptied { EmptiedRow(node: node, emptying: emptied, names: servers.names[node.id], home: servers.home) { asking = .remove } }
-        ServerWrong(node: node, now: now, contents: contents, found: wrong, named: wide || !pushed, canMove: canMove,
+        ServerWrong(node: node, servers: servers.list ?? [], now: now, contents: contents, found: wrong, named: wide || !pushed, canMove: canMove,
                     leaving: emptied != nil || contents?.emptying?.runs == true, freeing: freeing,
                     free: { free() }, move: { asking = .move }, take: { try await servers.take(node, new: true) })
         if !away {
             ServerMeters(node: node, client: servers.client, answers: now.answers, found: wrong, chosen: Binding(get: { chosen }, set: { choose($0) }))
+            if node.builds, let contents { ServerBuilding(contents: contents) }
         }
         ServerTakers(node: node, contents: contents, failure: servers.contentsFailure[node.id], away: away, measure: by ?? (ofDisk || onlyData ? .disk : .memory),
                      freeing: freeing, freed: freed, free: offer) { await servers.loadContents(node.id) }
@@ -102,6 +103,7 @@ struct ServerView: View {
         case .details: ServerDetails(node: node)
         case .move: ServerMove(node: node, servers: servers)
         case .home: MoveHomeQuestion(node: node, servers: servers)
+        case .endBuilds: ServerEndBuilds(node: node, servers: servers)
         case .remove: ServerRemove(node: node, servers: servers, canMove: canMove) { route.home(.servers) }
         }
     }
@@ -111,6 +113,17 @@ struct ServerView: View {
             chosen = measure
             by = measure
         }
+    }
+
+    private func use(_ use: ServerUse) async {
+        do {
+            switch use {
+            case .open, .close: try await servers.take(node, new: use == .open)
+            case .build: try await servers.build(node, on: true)
+            case .endBuilds(asks: true): asking = .endBuilds
+            case .endBuilds(asks: false): try await servers.build(node, on: false)
+            }
+        } catch { toasts.fail(error) }
     }
 
     private func free() {
@@ -150,10 +163,8 @@ struct ServerView: View {
                 }
                 Spacer(minLength: 0)
             }
-            Menu { ServerMenuItems(node: node, several: !others.isEmpty, canMove: canMove, canBeHome: node.canBeHome(servers.home), behind: servers.behind(node), ask: { asking = $0 }, command: { commanding = true },
-                                   add: others.isEmpty ? add : nil, free: free) { new in
-                do { try await servers.take(node, new: new) } catch { toasts.fail(error) }
-            } } label: {
+            Menu { ServerMenuItems(node: node, uses: node.uses(several: !others.isEmpty, lost: node.buildsLost(others, servers.contents[node.id])), canMove: canMove, canBeHome: node.canBeHome(servers.home), behind: servers.behind(node), ask: { asking = $0 }, command: { commanding = true },
+                                   add: others.isEmpty ? add : nil, free: free) { await use($0) } } label: {
                 Icon(.ellipsis).foregroundStyle(.fg).frame(width: Size.button, height: Size.button)
             }
             .menuIndicator(.hidden)
@@ -227,6 +238,7 @@ private struct CopiedText: View {
 /// What is wrong, worst first, each with the button that mends it. Most servers have none of it.
 private struct ServerWrong: View {
     let node: ServerNode
+    let servers: [ServerNode]
     let now: ServerStanding
     let contents: ServerContents?
     let found: [ServerTrouble]
@@ -244,8 +256,8 @@ private struct ServerWrong: View {
 
     var body: some View {
         let away = !node.online && !now.busy
-        let paused = node.online && !node.schedulable && !leaving
-        let meanwhile = node.meanwhile(contents, canMove: canMove)
+        let paused = node.online && !node.schedulable && !node.builds && !leaving
+        let meanwhile = node.meanwhile(contents, canMove: canMove, servers: servers)
         // What can move leaves a server with a public address by itself.
         let waits = canMove && node.behindRouter && contents?.services.isEmpty == false
         if away && (named || meanwhile != nil) || paused || !found.isEmpty {
@@ -273,7 +285,7 @@ private struct ServerWrong: View {
         case .disk, .diskSoon: FreeButton(node: node, working: freeing, free: free)
         case .version: Button("Update…") { route.open(settings: .updates) }.buttonStyle(.pill(.secondary, .small))
         case .failingDisk, .raid: if canMove { elsewhere }
-        case .mesh, .memory: EmptyView()
+        case .mesh, .memory, .builds: EmptyView()
         }
     }
 }
@@ -358,6 +370,28 @@ private struct ServerMeters: View {
     }
 }
 
+// MARK: - What it builds
+
+/// What a build server builds now, each leading to its deployment.
+private struct ServerBuilding: View {
+    let contents: ServerContents
+    @Environment(Route.self) private var route
+
+    var body: some View {
+        let building = contents.building ?? []
+        Ticking(every: building.isEmpty ? 60 : 1) { now in
+            Pane("Building") {
+                ForEach(building, id: \.deploymentId) { b in
+                    TextRow(title: Text(b.serviceName, of: b.of), value: Format.stopwatch(now.timeIntervalSince(b.startedAt)), action: { route.go(b.open) }) {
+                        ServiceIcon(kind: b.serviceKind, template: b.serviceTemplate, icon: b.serviceIcon, sourceType: b.sourceType, repo: b.repo, image: b.image, size: 24)
+                    }
+                }
+                if building.isEmpty { EmptyRow(contents.buildsNothing) }
+            }
+        }
+    }
+}
+
 // MARK: - What runs on it
 
 /// What takes the measure, the largest first, each leading to its service.
@@ -382,8 +416,8 @@ private struct ServerTakers: View {
             let list = contents.reported || measure == .disk ? ServerTaker.of(node, contents, measure) : []
             let named = list.filter { $0.what != .rest }
             let shown = all || named.count <= few + 1 ? named : Array(named.prefix(few))
-            // Said above: nothing waits for it.
-            if !list.isEmpty || !away || !contents.reported {
+            // Said above: nothing waits for it, or it is there to build.
+            if !list.isEmpty || !contents.reported || !away && !node.builds {
                 Pane(list.isEmpty || !node.online && measure != .disk ? nil : measure.label) {
                     ForEach(shown) { taker in
                         TextRow(title: Text(taker.name, of: taker.of), note: taker.trouble?.text, tone: taker.trouble?.tone, value: taker.figure, inLine: true,

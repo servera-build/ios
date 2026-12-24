@@ -312,6 +312,10 @@ struct ServiceConfig: Decodable, Sendable {
         /// Whether pages in a browser may use it.
         var cors: Bool?
     }
+    struct Build: Decodable, Sendable {
+        /// It is built on a build server (ADR 0120).
+        let buildServer: Bool?
+    }
     struct Networking: Decodable, Sendable {
         let port: Int?
         let aliases: [String]?
@@ -334,6 +338,7 @@ struct ServiceConfig: Decodable, Sendable {
         let extensions: [String]?
     }
     let source: Source?
+    let build: Build?
     let deploy: Deploy?
     let networking: Networking?
     var bucket: Bucket?
