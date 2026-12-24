@@ -11,6 +11,8 @@ struct InstallationFrame: View {
     @State private var terminals = TermSessions()
     @State private var toasts = Toasts()
     @State private var width: CGFloat = 0
+    /// The room as the system last gave it, which is not always the room someone looks at (`resize`).
+    @State private var given: CGFloat = 0
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
     #if os(macOS)
@@ -88,12 +90,22 @@ struct InstallationFrame: View {
             pages
         }
             .background { Rectangle().fill(.bg).ignoresSafeArea() }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { given = $0; resize() }
+            .onChange(of: phase) { resize() }
             .modifier(FrameDialogs(wide: wide))
             .modifier(ToastLayer(corner: wide, page: true))
             #if os(macOS)
             .modifier(MacWindowParts())
             #endif
+    }
+
+    /// In the background the system lays the window out in other sizes to take its pictures: on an iPhone
+    /// Duo for the screen that is off. The frame does not follow there. Going from a phone's pages to a wide
+    /// window's takes the pages apart, and those of the stack are then read once more without what they
+    /// share, which ends the app. It takes the size it is given when it comes back.
+    private func resize() {
+        guard phase != .background || width == 0, width != given else { return }
+        width = given
     }
 
     @ViewBuilder
