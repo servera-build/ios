@@ -127,6 +127,14 @@ struct CodeFieldTests {
         func find(_ view: UIView) -> CodeView? { view as? CodeView ?? view.subviews.lazy.compactMap(find).first }
         return try #require(find(host.view))
     }
+    /// The pill of changes waits behind a keyboard, not behind the bar an iPad shows beside real keys.
+    @Test func keyboardCovers() {
+        let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+        #expect(ScreenKeyboard.covers(CGRect(x: 0, y: 573, width: 402, height: 301), of: screen))
+        #expect(!ScreenKeyboard.covers(CGRect(x: 0, y: 805, width: 402, height: 69), of: screen))
+        #expect(!ScreenKeyboard.covers(CGRect(x: 0, y: 874, width: 402, height: 301), of: screen))
+    }
+
     /// A window lives as long as it is held.
     private static var windows: [UIWindow] = []
 }
