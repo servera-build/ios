@@ -5,6 +5,18 @@
     <link>https://github.com/servera-build/ios/releases</link>
     <language>en</language>
     <item>
+      <title>Servera 1.10 (15)</title>
+      <pubDate>Thu, 24 Dec 2026 09:30:01 GMT</pubDate>
+      <sparkle:version>15</sparkle:version>
+      <sparkle:shortVersionString>1.10</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.10-15</sparkle:fullReleaseNotesLink>
+      <description sparkle:descriptionFormat="markdown"><![CDATA[- **Build on a server of its own.** Choose Use as Build Server in another server's menu, and turn on Build on a build server in a service's Source settings. It is built there, and your apps keep the processor and memory of the server they run on. Needs Servera v0.1.0-rc.50 on your server.
+- **See what a build server is doing.** Its page lists what it is building, and for how long.
+- **A failed build says what to do.** When no build server is there, online or fitting, the service says which, with a button that helps where there is one.]]></description>
+      <enclosure url="https://github.com/servera-build/ios/releases/download/mac-v1.10-15/Servera.dmg" length="76504511" type="application/octet-stream" sparkle:edSignature="e2Vk64jAEaBuThe9eRCH45E65d8HP1UbYvmPWjHoxXAwPIJTGpSKjb1TJEIi5j/wBowC5fBj43LLxGKBuN2MBg=="/>
+    </item>
+    <item>
       <title>Servera 1.9 (14)</title>
       <pubDate>Thu, 24 Dec 2026 02:34:09 GMT</pubDate>
       <sparkle:version>14</sparkle:version>
