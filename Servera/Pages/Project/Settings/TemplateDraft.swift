@@ -5,6 +5,11 @@ struct TemplateDraft: Decodable, Sendable {
     enum Use: String, Codable, Sendable {
         case keep, generate, ask
 
+        /// A suggestion this app does not know: asking saves nothing and makes nothing up.
+        init(from decoder: Decoder) throws {
+            self = Use(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .ask
+        }
+
         var label: String {
             switch self {
             case .keep: "Keep"

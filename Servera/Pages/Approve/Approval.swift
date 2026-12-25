@@ -3,7 +3,15 @@ import Foundation
 /// What an agent or a script wants to do and waits for a person's yes to (ADR 0108 in
 /// servera-build/servera; GET /approvals/{id}).
 struct Approval: Decodable, Sendable, Identifiable, Equatable {
-    enum State: String, Decodable, Sendable { case waiting, allowed, refused, expired }
+    enum State: String, Decodable, Sendable {
+        case waiting, allowed, refused, expired
+        /// A newer installation says something this app does not know. It does not wait for an answer any more.
+        case unknown
+
+        init(from decoder: Decoder) throws {
+            self = State(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
+    }
 
     let id: UUID
     var state: State
@@ -62,6 +70,7 @@ extension Approval {
         case .allowed: "Allowed"
         case .refused: "Not Allowed"
         case .expired: "Nobody Answered"
+        case .unknown: "No Longer Waiting"
         }
     }
 
@@ -82,6 +91,7 @@ extension Approval {
     func outcome(here: Bool, _ now: Date = .now) -> String {
         let wanted = "\(asker) wanted to \(what)."
         if state == .expired { return "\(wanted) It was refused, and nothing was changed." }
+        if state == .unknown { return wanted }
         let on = decidedOn.flatMap { $0.isEmpty ? nil : " on \($0)" } ?? ""
         let who = here ? nil : "\(wanted) \(decidedBy.flatMap { $0.isEmpty ? nil : $0 } ?? "Someone") answered\(on)\(decidedAt.map { ", \(Format.ago($0, now: now))" } ?? "")."
         return [who, follows(now)].compactMap(\.self).joined(separator: " ")

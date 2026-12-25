@@ -9,7 +9,14 @@ struct ListedVariable: Decodable, Sendable, Equatable {
 
 /// What a variable is since the last deploy.
 struct VariableChange: Decodable, Sendable, Equatable {
-    enum Kind: String, Decodable, Sendable { case added, edited, removed }
+    enum Kind: String, Decodable, Sendable {
+        case added, edited, removed
+
+        /// Whatever else a newer installation says, the variable is not what it was.
+        init(from decoder: Decoder) throws {
+            self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .edited
+        }
+    }
     let key: String
     let change: Kind
     var by: String?

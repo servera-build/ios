@@ -25,14 +25,24 @@ struct Migration: Decodable, Sendable {
         let id = try c.decodeIfPresent(String.self, forKey: .sourceProjectId) ?? c.decode(String.self, forKey: .railwayProjectId)
         address = switch from {
         case .railway: URL(string: "https://railway.com/project/\(id.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-"))) ?? "")/settings")
-        case .dokploy: try c.decodeIfPresent(String.self, forKey: .sourceUrl).flatMap(URL.init)
+        case .dokploy, .other: try c.decodeIfPresent(String.self, forKey: .sourceUrl).flatMap(URL.init)
         }
     }
 }
 
-enum MoveSource: String, Decodable, Sendable {
+enum MoveSource: Decodable, Sendable, Equatable {
     case railway, dokploy
-    var name: String { self == .railway ? "Railway" : "Dokploy" }
+    /// A place this app was not told about: the page says its name, and the dashboard has the steps.
+    case other(String)
+
+    init(from decoder: Decoder) throws {
+        let id = try decoder.singleValueContainer().decode(String.self)
+        self = switch id { case "railway": .railway; case "dokploy": .dokploy; default: .other(id) }
+    }
+
+    var name: String {
+        switch self { case .railway: "Railway"; case .dokploy: "Dokploy"; case .other(let id): id.capitalized }
+    }
     /// What a token is asked for once the project is here: Dokploy's key stops and starts the apps.
     var tokenNote: String { "\(self == .dokploy ? "It needs the right to deploy. " : "")Used for this, and not kept" }
 }
