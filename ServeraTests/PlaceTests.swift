@@ -166,4 +166,19 @@ struct PlaceTests {
         #expect(try place("\(Self.at)/settings/access").fartherOnPhone == Place(project: Self.project, projectPlace: .settings))
     }
     #endif
+
+    #if os(iOS)
+    /// A pane under another is a page over that one's: on the way back the one that leaves is still itself, and the
+    /// one under it is the page that was there.
+    @Test func panesOnAPhone() {
+        var place = Place()
+        (place.home, place.pane) = (.settings, .administrators)
+        let under = Step.steps(to: place)
+        #expect(under == [.pane(.people), .pane(.administrators)])
+        under.last?.leave(&place)
+        #expect(place.pane == .people && Step.steps(to: place) == [.pane(.people)])
+        Step.steps(to: place).last?.leave(&place)
+        #expect(place.pane == nil && Step.steps(to: place) == [])
+    }
+    #endif
 }

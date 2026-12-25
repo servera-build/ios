@@ -75,7 +75,9 @@ extension FullPage: Identifiable {
 /// One page of the stack above the first. What it shows is in the route: going from one service to
 /// the next changes the page in place.
 enum Step: Hashable {
-    case server, pane, parentPane, project, projectPane, near, open, deployment, terminal
+    case server, project, projectPane, near, open, deployment, terminal
+    /// A page of Settings, by its name: one under another is a page over that one's, and leaves as itself.
+    case pane(SettingsPane)
     /// An extension's first page, and each one opened from there.
     case extensionHome, extensionPage(Int)
 
@@ -93,8 +95,8 @@ enum Step: Hashable {
         } else if place.home == .servers, place.server != nil {
             steps.append(.server)
         } else if place.home == .settings, let pane = place.pane {
-            if pane.parent != nil { steps.append(.parentPane) }
-            steps.append(.pane)
+            if let parent = pane.parent { steps.append(.pane(parent)) }
+            steps.append(.pane(pane))
             if pane == .extensions, place.extensionID != nil {
                 steps.append(.extensionHome)
                 steps += (place.extensionPages ?? []).indices.map(Step.extensionPage)
@@ -108,8 +110,7 @@ enum Step: Hashable {
         case .server:
             place.server = nil
             place.section = nil
-        case .pane: place.pane = place.pane?.parent
-        case .parentPane: place.pane = nil
+        case .pane(let pane): place.pane = pane.parent
         case .extensionHome, .extensionPage: place.closeExtension()
         case .project: place.leaveProject()
         case .projectPane:
@@ -142,8 +143,7 @@ private struct StepPage: View {
     private func content(_ place: Place) -> some View {
         switch step {
         case .server: if let server = place.server { ServerPage(server: server) }
-        case .pane: if let pane = place.pane { SettingsPanePage(pane: pane) }
-        case .parentPane: if let pane = place.pane?.parent { SettingsPanePage(pane: pane) }
+        case .pane(let pane): SettingsPanePage(pane: pane)
         case .extensionHome: if let id = place.extensionID { ExtensionPage(id: id, page: Place.firstPage) }
         case .extensionPage(let at):
             if let id = place.extensionID, let pages = place.extensionPages, pages.indices.contains(at) { ExtensionPage(id: id, page: pages[at]).id(pages[at]) }

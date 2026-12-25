@@ -154,17 +154,17 @@ struct ExtensionTests {
     #if os(iOS)
     @Test func steps() {
         let id = UUID()
-        #expect(Step.steps(to: Place(extensionID: id, page: nil)) == [.pane, .extensionHome])
+        #expect(Step.steps(to: Place(extensionID: id, page: nil)) == [.pane(.extensions), .extensionHome])
         var place = Place(extensionID: id, page: "a")
-        #expect(Step.steps(to: place) == [.pane, .extensionHome, .extensionPage(0)])
+        #expect(Step.steps(to: place) == [.pane(.extensions), .extensionHome, .extensionPage(0)])
         // The one it lies under goes between.
         place.lies("a", under: "list")
-        #expect(Step.steps(to: place) == [.pane, .extensionHome, .extensionPage(0), .extensionPage(1)])
+        #expect(Step.steps(to: place) == [.pane(.extensions), .extensionHome, .extensionPage(0), .extensionPage(1)])
         Step.extensionPage(1).leave(&place)
         #expect(place.extensionPages == ["list"])
         Step.extensionPage(0).leave(&place)
         Step.extensionHome.leave(&place)
-        #expect(Step.steps(to: place) == [.pane])
+        #expect(Step.steps(to: place) == [.pane(.extensions)])
     }
     #endif
 
