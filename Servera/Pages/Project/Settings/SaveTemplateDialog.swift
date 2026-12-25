@@ -96,9 +96,10 @@ struct SaveTemplateDialog: View {
         (draft, unread) = (nil, nil)
         do {
             let found: TemplateDraft = try await project.client.get("/projects/\(project.id.uuidString)/template", query: ["environment": environment.uuidString])
+            guard self.environment == environment else { return } // another one was chosen while it was asked for again
             withAnimation(.panel) { draft = found }
         } catch {
-            if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
+            if error is CancellationError || (error as? URLError)?.code == .cancelled || self.environment != environment { return }
             withAnimation(.panel) { unread = error.said }
         }
     }
@@ -115,7 +116,8 @@ struct SaveTemplateDialog: View {
         } catch {
             withAnimation(.surface) { problem = error.said }
             // A variable may have been added meanwhile: the list is read again, and what was chosen stays.
-            if let now: TemplateDraft = try? await project.client.get("/projects/\(project.id.uuidString)/template", query: ["environment": environment.uuidString]) { self.draft = now }
+            if let now: TemplateDraft = try? await project.client.get("/projects/\(project.id.uuidString)/template", query: ["environment": environment.uuidString]),
+               self.environment == environment { self.draft = now }
         }
     }
 }
