@@ -170,6 +170,8 @@ struct PushPayload: Decodable, Sendable {
             if type.hasPrefix("backup.") { items.append(URLQueryItem(name: "tab", value: "backups")) }
         } else if project == nil, let node {
             items.append(URLQueryItem(name: "at", value: "/servers/\(node)"))
+        } else if type == "platform.administrators" {
+            items.append(URLQueryItem(name: "at", value: "/settings/administrators"))
         }
         c.queryItems = items
         return c.url?.absoluteString ?? ""

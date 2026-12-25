@@ -51,6 +51,8 @@ final class Session {
     private(set) var baseDomain: String? { didSet { if baseDomain != oldValue { withMutation(keyPath: \.baseDomain) {} } } }
     /// How the outside reaches it (ADR 0099); "none" while it is private.
     private(set) var door: String? { didSet { if door != oldValue { withMutation(keyPath: \.door) {} } } }
+    /// The installation is new enough to show its administrators (ADR 0128); nil until an administrator's app has asked.
+    private(set) var knowsAdministrators: Bool? { didSet { if knowsAdministrators != oldValue { withMutation(keyPath: \.knowsAdministrators) {} } } }
     /// Nobody else is in the workspace in view; nil until it is known.
     private(set) var alone: Bool? { didSet { if alone != oldValue { withMutation(keyPath: \.alone) {} } } }
     @ObservationIgnored private var following: Task<Void, Never>?
@@ -103,6 +105,7 @@ final class Session {
         }
         door = me.door
         if workspace?.id != workspaceID { workspaceID = workspace?.id }
+        if isAdmin, knowsAdministrators != true { knowsAdministrators = await client.knows("/settings/administrators") ?? knowsAdministrators }
         struct People: Decodable, Sendable {
             struct Person: Decodable, Sendable {}
             let members: [Person]?

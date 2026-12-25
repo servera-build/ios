@@ -15,6 +15,7 @@ struct PushWordsTests {
         ("node.online", "Online · fra1", "🟢 fra1 is back online.", "fra1 is online again", "fra1 is back online."),
         ("monitor.triggered", "Triggered · api", "🔴 High CPU on api (shop/production): cpu is 0.9 (above 0.8)", "High CPU on api", "shop · cpu is 0.9 (above 0.8)"),
         ("monitor.resolved", "Resolved · api", "🟢 Resolved: High CPU on api (shop/staging)", "High CPU on api is over", "shop, staging"),
+        ("platform.administrators", "Administrators changed", "Ada made Bob an administrator of this installation.", "Administrators changed", "Ada made Bob an administrator of this installation."),
         // Nothing this knows: as it came, without the sign before it.
         ("test", "Test", "Notifications from this installation reach this device.", "Test", "Notifications from this installation reach this device."),
         // An installation that already says it so.
@@ -49,18 +50,20 @@ struct PushWordsTests {
         #expect(words.body == "\(begins)\(Format.time(at, seconds: false)). Servera can open them again.")
     }
 
-    /// A tap opens where it is mended: the server, or the service's deployments.
+    /// A tap opens where it is mended: the server, the service's deployments, or the administrators.
     @Test func link() throws {
         let installation = UUID(), one = UUID(), two = UUID()
         func place(_ type: String, _ ids: String) throws -> Destination {
             let payload = try JSONDecoder().decode(PushPayload.self, from: Data("""
-            {"v":1,"type":"\(type)","severity":"critical","title":"","body":"","installation":"\(installation)",\(ids)}
+            {"v":1,"type":"\(type)","severity":"critical","title":"","body":"","installation":"\(installation)"\(ids.isEmpty ? "" : ",\(ids)")}
             """.utf8))
             return try #require(URL(string: payload.link).flatMap(Destination.init))
         }
         let server = try place("node.offline", "\"node\":\"\(one)\"")
         #expect(server.address.flatMap { URL(string: $0) }.flatMap(Place.init(address:))?.server == one)
         let service = try place("deployment.failed", "\"project\":\"\(one)\",\"service\":\"\(two)\",\"node\":\"\(one)\"")
+        let people = try place("platform.administrators", "")
+        #expect(Place(people) == Place(home: .settings, pane: .administrators))
         #expect(service.address == nil && service.serviceID == two && service.tab == .deployments)
     }
 }

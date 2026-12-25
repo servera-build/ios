@@ -222,6 +222,7 @@ private struct WorkspaceRows: View {
                 }
             }
             if session.isWorkspaceAdmin, !templates.isEmpty { Row("Templates", value: Format.count(templates.count)) { open = .templates } }
+            if session.isAdmin, session.knowsAdministrators == true { Row("Administrators") { route.open(settings: .administrators) } }
             if session.isAdmin { Row("Sign-In") { route.open(settings: .signIn) } }
             if session.isWorkspaceAdmin { Row("Activity Log") { route.open(settings: .activity) } }
         }

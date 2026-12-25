@@ -121,6 +121,36 @@ struct InstallationSettingsTests {
         #expect(LogWords.alone(try entry("widget.create", "widget", "x")) == "Created the widget x")
     }
 
+    @Test func administratorEntries() throws {
+        let ada = UUID(), bob = UUID()
+        func says(_ action: String, _ whom: UUID, _ person: String) throws -> String {
+            LogWords.sentence(try read(#"{"id":"\#(UUID())","at":"2026-01-02T03:04:05Z","actor":{"id":"\#(ada)","kind":"user","name":"Ada"},"action":"signin.administrator.\#(action)","targetKind":"user","targetId":"\#(whom)","person":"\#(person)"}"#))
+        }
+        #expect(try says("add", bob, "Bob") == "made Bob an administrator of the installation")
+        #expect(try says("add", bob, "") == "made someone an administrator of the installation")
+        #expect(try says("remove", bob, "Bob") == "removed Bob as an administrator of the installation")
+        #expect(try says("remove", ada, "Ada") == "stopped being an administrator of the installation")
+    }
+
+    // MARK: Administrators
+
+    /// One who has to stay says why.
+    @Test func administrators() throws {
+        func person(_ name: String, _ more: String = "") -> String { #"{"userId":"\#(UUID())","name":"\#(name)","email":"\#(name.lowercased())@example.com"\#(more)}"# }
+        let all: SetAdministrators = try read("{\"administrators\":[\(person("Ada", #","needed":true"#)),\(person("Bob", #","disabled":true"#))],\"people\":[\(person(""))]}")
+        #expect(all.administrators.map { PeopleRules.kept($0, of: 2) } == ["Nobody else has a password or a passkey", nil])
+        #expect(PeopleRules.kept(all.administrators[0], of: 1) == "The only administrator")
+        #expect(all.administrators[1].disabled == true && all.people[0].who == "@example.com")
+    }
+
+    /// The demo has two of them, and somebody who could be one.
+    @Test func demoAdministrators() throws {
+        let body = try #require(DemoAnswers.shared.answer(URLRequest(url: Demo.server.appending(path: "/api/v1/settings/administrators")))?.body)
+        let all: SetAdministrators = try read(body)
+        #expect(all.administrators.count == 2 && all.people.count == 1)
+        #expect(all.administrators.contains { $0.email == Demo.installation.userEmail })
+    }
+
     @Test func passkeyEntries() throws {
         func entry(_ action: String, _ data: String) throws -> LogEntry {
             try read(#"{"id":"\#(UUID())","at":"2026-01-02T03:04:05Z","actor":{"kind":"user","name":"Ada"},"action":"\#(action)","targetKind":"user","data":\#(data)}"#)

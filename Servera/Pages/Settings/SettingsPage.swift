@@ -12,7 +12,7 @@ struct SettingsPage: View {
         SettingsFrame(SettingsPane.words(for: session).map { ($0, $0.label) }, selection: Binding(
             get: { wide ? place.pane?.parent ?? place.pane : nil },
             set: { route.open(settings: $0) })) { pane in
-                // Tokens and Agents open from You, Sign-In and the Activity Log from People.
+                // Tokens and Agents open from You, Administrators, Sign-In and the Activity Log from People.
                 if let inner = place.pane, inner.parent == pane {
                     Closer(inner.label) { route.open(settings: pane) } content: { PaneContent(pane: inner) }
                 } else {
@@ -75,6 +75,7 @@ struct PaneContent: View {
         case .people: PeoplePane()
         case .updates: UpdatesPane()
         case .agents: AgentsPane()
+        case .administrators: AdministratorsPane()
         case .signIn: SignInPane()
         case .activity: ActivityPane()
         case .thisMac: ThisMacPane()

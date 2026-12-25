@@ -61,10 +61,10 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 }
 
-/// The panes of Settings. Agents and Tokens belong to You, Sign-In and the Activity Log to People:
+/// The panes of Settings. Agents and Tokens belong to You, Administrators, Sign-In and the Activity Log to People:
 /// they open from there, one step further in.
 enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
-    case you, notifications, backups, domains, sources, people, updates, agents
+    case you, notifications, backups, domains, sources, people, updates, agents, administrators
     case signIn = "sign-in"
     case activity
     /// The server this Mac is (ADR 0099).
@@ -85,7 +85,7 @@ enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
     var parent: SettingsPane? {
         switch self {
         case .agents: .you
-        case .signIn, .activity: .people
+        case .administrators, .signIn, .activity: .people
         default: nil
         }
     }

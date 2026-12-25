@@ -214,6 +214,8 @@ expect(at("password"), "Password · You > you")
 expect(at("smtp"), "Email server · Notifications > notifications")
 expect(at("gitlab"), "Git servers · Sources > sources")
 expect(at("audit"), "Activity Log · Settings > activity")
+expect(at("superuser"), "Administrators · Settings > administrators")
+expect(at("add administrator"), "Add Administrator… · Administrators > administrators")
 expect(at("settings"), "Settings > settings")
 expect(at("servers"), "Servers > servers")
 expect(top("memory", inApi), ["Memory limit · api"])
@@ -302,6 +304,7 @@ let member = with(home) { $0.admin = false; $0.role = "member"; $0.servers = [];
 expect(top("smtp", member), [])
 expect(!top("servers", member).contains("Servers"))
 expect(!top("new workspace", member).contains("New Workspace…"))
+expect(top("superuser", member), [])
 expect(top("2fa", member), ["Two-step sign-in · You"])
 // What only an admin or an owner can do is offered to them alone, and recovery codes to who has some
 do {

@@ -76,6 +76,10 @@ enum SearchSettings {
             .init("Workspace", "name and picture rename logo icon", needs: .admin),
             .init("Delete Workspace…", "remove workspace", needs: .owner),
         ],
+        .administrators: [
+            .init("Administrators", "admins superuser root installation servers"),
+            .init("Add Administrator…", "make admin promote"),
+        ],
         .signIn: [
             .init("Sign-In", "login authentication security"),
             .init("Add Provider", "identity providers sso single sign on oidc saml openid google okta entra azure microsoft keycloak"),

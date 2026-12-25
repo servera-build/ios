@@ -334,6 +334,13 @@ dashboard's; `ServerNode` decides them without a view.
   while it is on.
 - **An installation without build servers** sends none of this, and nothing of it is shown.
 
+## Administrators
+
+Settings → People → **Administrators** (ADR 0128 in the main repository) is there for administrators, once the server
+knows it (`Session.knowsAdministrators`). To add or remove one, a paired app confirms the password first (`Proof`).
+Whoever removes themselves is led back to People, and what is an administrator's goes with the session that is read
+again. The notification *Administrators changed* opens the page: it says no place of its own, so `PushPayload.link` does.
+
 ## A question of an agent
 
 An agent that asks first (ADR 0108 in the main repository) waits on `/approve/<id>`, one page with the

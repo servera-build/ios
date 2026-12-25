@@ -473,6 +473,6 @@ extension SettingsPane {
     /// Every pane this person may open, the ones inside another included.
     @MainActor
     static func open(to session: Session) -> [SettingsPane] {
-        words(for: session) + [.agents] + (session.isAdmin ? [.signIn] : []) + (session.isWorkspaceAdmin ? [.activity] : [])
+        words(for: session) + [.agents] + (session.isAdmin && session.knowsAdministrators == true ? [.administrators] : []) + (session.isAdmin ? [.signIn] : []) + (session.isWorkspaceAdmin ? [.activity] : [])
     }
 }

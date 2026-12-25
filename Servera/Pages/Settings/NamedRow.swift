@@ -158,10 +158,10 @@ struct FactsMenu<Content: View>: View {
     var body: some View {
         RowMenu(label) {
             #if os(macOS)
-            Section { ForEach(facts, id: \.self) { Text($0) } }
+            if !facts.isEmpty { Section { ForEach(facts, id: \.self) { Text($0) } } }
             content
             #else
-            Section { content } header: { Text(facts.joined(separator: "\n")) }
+            if facts.isEmpty { content } else { Section { content } header: { Text(facts.joined(separator: "\n")) } }
             #endif
         }
     }
