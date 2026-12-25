@@ -104,29 +104,28 @@ private struct RemovePasskey: View {
     let changed: () async -> Void
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @State private var proof: Proof?
     @State private var identity = Identity()
-    @State private var failure: Error?
+    @State private var failure: String?
 
     var body: some View {
         DialogFrame("Remove \(key.name)?", text: "It cannot sign you in any more. Browsers that signed in with it are signed out.") {
-            VStack(alignment: .leading, spacing: 20) {
-                IdentityFields(identity: $identity, code: session.user?.twoStep == true)
-                if let failure { Problem(failure) }
-            }
-            .onChange(of: identity) { failure = nil }
+            OwnerFields(identity: $identity, failure: failure)
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Remove", .danger) { await remove() }
         }
+        .modifier(Asking(proof: $proof))
+        .onChange(of: identity) { failure = nil }
     }
 
     private func remove() async {
         failure = nil
         do {
-            try await session.client.send("DELETE", "/account/passkeys/\(key.id.uuidString)", body: identity.trimmed)
+            try await proof?.run { try await session.client.send("DELETE", "/account/passkeys/\(key.id.uuidString)", body: identity.trimmed) }
             dismiss()
             await changed()
-        } catch { failure = error }
+        } catch is CancellationError {} catch { failure = error.said }
     }
 }
 

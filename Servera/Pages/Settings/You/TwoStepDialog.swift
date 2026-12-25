@@ -129,42 +129,42 @@ private struct SetUpTwoStep: View {
     }
 }
 
-/// The password and a current code, for what a stolen phone must not be able to do.
+/// Who it is, for what a stolen phone must not be able to do.
 private struct ConfirmTwoStep: View {
     let turnsOff: Bool
     let done: ([String]?) -> Void
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @State private var proof: Proof?
     @State private var identity = Identity()
-    @State private var failure: Error?
+    @State private var failure: String?
 
     var body: some View {
         DialogFrame(turnsOff ? "Turn Off Two-Step Sign-In?" : "New Recovery Codes",
                     text: turnsOff ? "Your password alone signs you in again. Your browsers are signed out." : "The codes you have now stop working.") {
-            VStack(alignment: .leading, spacing: 20) {
-                IdentityFields(identity: $identity)
-                if let failure { Problem(failure) }
-            }
+            OwnerFields(identity: $identity, failure: failure, code: true)
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton(turnsOff ? "Turn Off" : "Make New Codes", turnsOff ? .danger : .primary) { await run() }
                 .keyboardShortcut(.defaultAction)
         }
+        .modifier(Asking(proof: $proof))
     }
 
     private func run() async {
+        guard let proof else { return }
         failure = nil
         let sent = identity.trimmed
         do {
             if turnsOff {
-                try await session.client.send("POST", "/me/two-step/disable", body: sent)
+                try await proof.run { try await session.client.send("POST", "/me/two-step/disable", body: sent) }
                 dismiss()
                 done(nil)
             } else {
-                let made: Codes = try await session.client.call("POST", "/me/two-step/recovery-codes", body: sent)
+                let made: Codes = try await proof.run { try await session.client.call("POST", "/me/two-step/recovery-codes", body: sent) }
                 done(made.recoveryCodes)
             }
-        } catch { failure = error }
+        } catch is CancellationError {} catch { failure = error.said }
     }
 }
 

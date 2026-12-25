@@ -187,15 +187,15 @@ struct UpdatesPane: View {
         switch ask {
         case .upgrade:
             if let release = v.latest {
-                UpgradeQuestion(title: "Update to \(Version.plain(release.version))?", text: scope(u)) { proof in
-                    try await session.client.send("POST", "/system/upgrade", body: Start(version: release.version, password: proof.password, code: proof.code))
+                UpgradeQuestion(title: "Update to \(Version.plain(release.version))?", text: scope(u)) { who in
+                    try await session.client.send("POST", "/system/upgrade", body: Start(version: release.version, password: who.password, code: who.code))
                     await started()
                 }
             }
         case .servers:
             let one: String? = if case .behind(let servers) = at, servers.count == 1 { servers[0].name } else { nil }
-            UpgradeQuestion(title: "Update \(one ?? "the servers") to \(Version.plain(v.current))?", text: "Apps keep running.") { proof in
-                try await session.client.send("POST", "/system/upgrade/nodes", body: proof)
+            UpgradeQuestion(title: "Update \(one ?? "the servers") to \(Version.plain(v.current))?", text: "Apps keep running.") { who in
+                try await session.client.send("POST", "/system/upgrade/nodes", body: who)
                 await started()
             }
         case .news:

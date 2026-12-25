@@ -1,30 +1,29 @@
 import SwiftUI
 
-/// A question the password answers: what will happen, then the password, then the act.
+/// What will happen, who asks for it, then the act.
 struct UpgradeQuestion: View {
     let title: String
     let text: String
     /// Closes the dialog itself, once the page shows what it started.
-    let run: (OwnerProof) async throws -> Void
+    let run: (Identity) async throws -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var proof = OwnerProof()
+    @State private var proof: Proof?
+    @State private var identity = Identity()
     @State private var failure: String?
 
     var body: some View {
         DialogFrame(title, text: text) {
-            VStack(alignment: .leading, spacing: 20) {
-                OwnerFields(proof: $proof)
-                RedLine(failure)
-            }
+            OwnerFields(identity: $identity, failure: failure)
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Update", .primary) {
                 failure = nil
-                do { try await run(proof) } catch { withAnimation(.surface) { failure = error.said.asSentence } }
+                do { try await proof?.run { try await run(identity.trimmed) } } catch is CancellationError {} catch { withAnimation(.surface) { failure = error.said.asSentence } }
             }
             .keyboardShortcut(.defaultAction)
         }
-        .onChange(of: proof) { failure = nil }
+        .modifier(Asking(proof: $proof))
+        .onChange(of: identity) { failure = nil }
     }
 }
 
@@ -73,7 +72,8 @@ struct AutoUpdateDialog: View {
     /// What it was opened for stays, also while the answer comes in and the dialog goes.
     @State private var on: Bool
     @State private var hours: AutoHours
-    @State private var proof = OwnerProof()
+    @State private var proof: Proof?
+    @State private var identity = Identity()
     @State private var failure: String?
 
     init(version: String, auto: SetUpgrade.Auto?, changed: @escaping () async -> Void) {
@@ -88,15 +88,15 @@ struct AutoUpdateDialog: View {
         DialogFrame(on ? "Update Window" : "Update Automatically", text: parts.count == 2 ? "Servera installs \(parts[0]).\(parts[1]).x by itself, with a backup first. \(parts[0]).\(parts[1] + 1) waits for you." : nil) {
             VStack(alignment: .leading, spacing: 20) {
                 HoursFields(hours: $hours)
-                OwnerFields(proof: $proof, focuses: false)
-                RedLine(failure)
+                OwnerFields(identity: $identity, failure: failure, first: false)
             }
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton(on ? "Save" : "Turn On", .primary) { await save() }
                 .keyboardShortcut(.defaultAction)
         }
-        .onChange(of: proof) { failure = nil }
+        .modifier(Asking(proof: $proof))
+        .onChange(of: identity) { failure = nil }
     }
 
     /// Without a window it is turned off, which is no risk: it asks for nothing.
@@ -105,10 +105,11 @@ struct AutoUpdateDialog: View {
     private func save() async {
         failure = nil
         do {
-            try await session.client.send("PUT", "/system/upgrade/auto", body: Request(window: hours, password: proof.password, code: proof.code))
+            let who = identity.trimmed
+            try await proof?.run { try await session.client.send("PUT", "/system/upgrade/auto", body: Request(window: hours, password: who.password, code: who.code)) }
             await changed()
             dismiss()
-        } catch { withAnimation(.surface) { failure = error.said.asSentence } }
+        } catch is CancellationError {} catch { withAnimation(.surface) { failure = error.said.asSentence } }
     }
 }
 

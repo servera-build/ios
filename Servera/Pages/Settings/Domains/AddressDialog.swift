@@ -293,13 +293,14 @@ private struct CancelMove: View {
     }
 }
 
-/// The move itself: what happens, and the password that lets it.
+/// The move itself: what happens, and who lets it.
 private struct MoveStep: View {
     let domains: InstallationDomains
     let changed: (InstallationDomains?) async -> Void
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
-    @State private var proof = OwnerProof()
+    @State private var proof: Proof?
+    @State private var identity = Identity()
     @State private var told = false
     @State private var servers = 1
     @State private var failure: String?
@@ -321,14 +322,14 @@ private struct MoveStep: View {
                             WantsLine("I added it", told ? nil : "Add it there first") { PickList { TickLine("I added it", on: told) { told.toggle() } } }
                         }
                     }
-                    OwnerFields(proof: $proof, focuses: !tellFirst)
-                    RedLine(failure)
+                    OwnerFields(identity: $identity, failure: failure, first: !tellFirst)
                 }
             } footer: {
                 CancelMove(changed: changed)
                 Button("Not Now") { dismiss() }.dialogButton(leaves: true)
                 WorkButton("Move", .primary) { await commit() }.keyboardShortcut(.defaultAction)
             }
+            .modifier(Asking(proof: $proof))
             .task { if panelMoves, let nodes: [Empty] = try? await session.client.get("/nodes") { servers = nodes.count } }
         }
     }
@@ -352,12 +353,15 @@ private struct MoveStep: View {
     private struct Commit: Encodable, Sendable { let password: String; let code: String; let signInReady: Bool }
 
     private func commit() async {
+        guard let proof else { return }
         failure = nil
+        let who = identity.trimmed
         do {
-            let d: InstallationDomains = try await session.client.post("/settings/domains/move/commit",
-                                                                       body: Commit(password: proof.password, code: proof.code, signInReady: told))
+            let d: InstallationDomains = try await proof.run {
+                try await session.client.post("/settings/domains/move/commit", body: Commit(password: who.password, code: who.code, signInReady: told))
+            }
             dismiss()
             await changed(d)
-        } catch { failure = error.said }
+        } catch is CancellationError {} catch { failure = error.said }
     }
 }

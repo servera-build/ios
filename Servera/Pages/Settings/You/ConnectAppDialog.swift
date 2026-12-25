@@ -58,6 +58,6 @@ struct ConnectAppDialog: View {
         failure = nil
         do {
             code = try await proof.run { try await session.client.call("POST", "/account/devices/pairing") }
-        } catch is CancellationError { if !Task.isCancelled { failure = APIError(status: 0, message: "The code needs your password.") } } catch { failure = error }
+        } catch is CancellationError { if !Task.isCancelled { failure = APIError(status: 0, message: "The code needs you to confirm it is you.") } } catch { failure = error }
     }
 }

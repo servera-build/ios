@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// What opens or closes the way to every backup asks for its person's password first (ADR 0079 in the
-/// main repository); the device then stays confirmed for ten minutes.
+/// What opens or closes the way to every backup asks who its person is first (ADR 0079 in the main
+/// repository); the device then stays confirmed for ten minutes.
 @MainActor
 @Observable
 final class IdentityGate {
@@ -55,40 +55,12 @@ struct Identified<Content: View>: View {
                 .keyboardShortcut(.defaultAction)
             }
         } else if gate.asking {
-            IdentityQuestion(gate: gate, twoStep: session.user?.twoStep == true, client: session.client)
+            IdentityQuestion(password: nil) { error in
+                gate.answer(error)
+                // What was asked for is under way: the question stays until it is done.
+                while error == nil, gate.asking { do { try await Task.sleep(for: .milliseconds(100)) } catch { return } }
+            }
+            .onDisappear { gate.answer(CancellationError()) }
         } else { content }
-    }
-}
-
-private struct IdentityQuestion: View {
-    let gate: IdentityGate
-    let twoStep: Bool
-    let client: APIClient
-    @State private var identity = Identity()
-    @State private var failure: String?
-    @State private var confirmed = false
-
-    var body: some View {
-        DialogFrame("Confirm It Is You", text: "It counts for ten minutes, on this device.") {
-            VStack(alignment: .leading, spacing: 20) {
-                IdentityFields(identity: $identity, code: twoStep)
-                RedLine(failure)
-            }
-            .onChange(of: identity) { failure = nil }
-        } footer: {
-            Button("Cancel") { gate.answer(CancellationError()) }.dialogButton(leaves: true).disabled(confirmed)
-            WorkButton("Confirm", .primary) {
-                do { try await client.send("POST", "/me/confirm", body: identity.trimmed) } catch {
-                    failure = error.said
-                    return
-                }
-                confirmed = true
-                gate.answer()
-                // What was asked for is under way: this stays until it is done.
-                while gate.asking { try await Task.sleep(for: .milliseconds(100)) }
-            }
-            .keyboardShortcut(.defaultAction)
-        }
-        .onDisappear { if !confirmed { gate.answer(CancellationError()) } }
     }
 }
