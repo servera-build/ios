@@ -126,12 +126,42 @@ struct ExtensionTests {
         #expect(try JSONDecoder().decode(Place.self, from: JSONEncoder().encode(place)) == place)
     }
 
+    /// A page opened by its address goes back to the one it lies under, and that one to its own; one that somebody
+    /// came to goes back to where they came from.
+    @Test func under() {
+        let id = UUID()
+        var place = Place(extensionID: id, page: "error.e1.trace")
+        place.lies("error.e1.trace", under: "error.e1")
+        #expect(place.extensionPages == ["error.e1", "error.e1.trace"])
+        // Read again, it says the same.
+        place.lies("error.e1.trace", under: "error.e1")
+        #expect(place.extensionPages == ["error.e1", "error.e1.trace"])
+        place.closeExtension()
+        place.lies("error.e1", under: "older")
+        #expect(place.extensionPages == ["older", "error.e1"])
+        place.closeExtension()
+        place.lies("older", under: "home")
+        #expect(place.extensionPages == ["older"])
+        place.closeExtension()
+        #expect(place == Place(extensionID: id, page: nil))
+
+        place.turn(to: "incident.1")
+        place.lies("incident.1", under: "past")
+        #expect(place.extensionPages == ["incident.1"])
+        #expect(place.farther == Place(extensionID: id, page: nil))
+    }
+
     #if os(iOS)
     @Test func steps() {
         let id = UUID()
         #expect(Step.steps(to: Place(extensionID: id, page: nil)) == [.pane, .extensionHome])
         var place = Place(extensionID: id, page: "a")
         #expect(Step.steps(to: place) == [.pane, .extensionHome, .extensionPage(0)])
+        // The one it lies under goes between.
+        place.lies("a", under: "list")
+        #expect(Step.steps(to: place) == [.pane, .extensionHome, .extensionPage(0), .extensionPage(1)])
+        Step.extensionPage(1).leave(&place)
+        #expect(place.extensionPages == ["list"])
         Step.extensionPage(0).leave(&place)
         Step.extensionHome.leave(&place)
         #expect(Step.steps(to: place) == [.pane])

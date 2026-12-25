@@ -95,6 +95,8 @@ final class Route {
     /// What the full page in view has in hand. It outlasts the view, which is made anew when a phone unfolds
     /// or a window changes from narrow to wide.
     @ObservationIgnored var work: AnyObject?
+    /// The page of an extension that is drawn anew in another place of the stack.
+    @ObservationIgnored var handed: ExtensionScreen?
     /// What was begun in Add, by where it stands, for the same reason.
     @ObservationIgnored var begun: [String: AddModel] = [:]
     /// A Compose file that was dropped, for the import page to start with.
@@ -119,7 +121,7 @@ final class Route {
     // MARK: Ways
 
     func home(_ to: HomePlace = .projects) {
-        go { $0.leaveProject(); $0.page = nil; $0.server = nil; $0.pane = nil; $0.extensionID = nil; $0.extensionPages = nil; $0.home = to }
+        go { $0.leaveProject(); $0.page = nil; $0.server = nil; $0.pane = nil; $0.leaveExtension(); $0.home = to }
     }
 
     func open(project id: UUID, environment: UUID? = nil, at place: ProjectPlace = .services) {
@@ -171,7 +173,7 @@ final class Route {
     func open(deployment id: UUID) { go { $0.servicePlace = .deployments; $0.deployment = id } }
 
     func open(settings pane: SettingsPane?) {
-        go { $0.leaveProject(); $0.page = nil; $0.server = nil; $0.home = .settings; $0.pane = pane; $0.extensionID = nil; $0.extensionPages = nil }
+        go { $0.leaveProject(); $0.page = nil; $0.server = nil; $0.home = .settings; $0.pane = pane; $0.leaveExtension() }
     }
 
     func open(extension id: UUID) { go(to: Place(extensionID: id, page: nil)) }

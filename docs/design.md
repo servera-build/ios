@@ -356,7 +356,8 @@ Installing, updating and removing stay in the dashboard, and a row leads there.
   so and leads back.
 - **Ways out**: a link opens the browser and carries the arrow that says so; a service or deployment opens in the app.
 - **Back** goes to the page someone came from. A page opened by its address, `/settings/extensions/<id>/<page>`, goes
-  back to the one it is under, on a phone to the extension's first.
+  back to the one it is under, on a phone too: once the page is read, the one it names is put beneath it
+  (`Place.lies`), and the arrow and the swipe both lead there.
 
 `ExtensionTests` reads the server's own pages (`ServeraTests/ExtensionPages/`, copies of `internal/extui/testdata/pages`
 there) and writes each as text from the parts it is drawn from; it has to equal the server's outline.

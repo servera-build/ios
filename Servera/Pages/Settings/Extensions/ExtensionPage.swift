@@ -33,7 +33,7 @@ private struct ExtensionStage: View {
     private var isLeaving: Bool { screen.ext?.isLeaving == true }
 
     var body: some View {
-        Closer(screen.ext?.name ?? route.names[screen.id] ?? "Extension", back: back) {
+        Closer(screen.ext?.name ?? route.names[screen.id] ?? "Extension", back: { route.go { $0.closeExtension() } }) {
             if screen.isGone {
                 EmptyState("This extension is not installed") { Button("All Extensions") { route.open(settings: .extensions) }.buttonStyle(.pill(.primary)) }
             } else if let ext = screen.ext, ext.isLeaving {
@@ -59,10 +59,19 @@ private struct ExtensionStage: View {
             while !Task.isCancelled {
                 await screen.load()
                 if let name = screen.ext?.name, route.names[screen.id] != name { route.names[screen.id] = name }
+                lies()
                 await LiveChanges.wait(live, seconds: 10, busy: !screen.working.isEmpty)
             }
         }
         .readsAgain(screen.load)
+        .onAppear {
+            if screen.ext == nil, let read = route.handed, read.id == screen.id, read.page == screen.page {
+                screen.takes(read)
+                route.handed = nil
+            }
+            screen.isInView = true
+        }
+        .onDisappear { screen.isInView = false }
         .modifier(ExtensionAsks(screen: screen, follow: follow))
     }
 
@@ -74,13 +83,17 @@ private struct ExtensionStage: View {
         }
     }
 
-    /// To the page this one was opened from, else to the one it lies under.
-    private func back() {
-        route.go { place in
-            let under = screen.view?.under
-            place.closeExtension()
-            if place.extensionID != nil, place.extensionPages == nil, let under { place.turn(to: under) }
-        }
+    /// The page this one goes back to is put under it, without a word: a phone's stack makes this one anew over
+    /// that, so what was read goes with it.
+    private func lies() {
+        guard let view = screen.view, route.place.extensionID == screen.id else { return }
+        var place = route.place
+        place.lies(screen.page, under: view.under)
+        guard place != route.place else { return }
+        if place.extensionPages != route.place.extensionPages { route.handed = screen }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { route.settle { $0 = place } }
     }
 
     private func follow(_ way: ExtUI.Open.Way) {

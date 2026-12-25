@@ -139,6 +139,8 @@ struct Place: Hashable, Codable, Sendable {
     /// in view, none is the first.
     var extensionID: UUID?
     var extensionPages: [String]?
+    /// The first of them was opened by its address: the page it lies under goes before it once it says which.
+    var extensionByAddress: Bool?
     var page: FullPage?
 
     var project: UUID?
@@ -228,10 +230,19 @@ extension Place {
         projectPane = nil
     }
 
+    mutating func leaveExtension() { (extensionID, extensionPages, extensionByAddress) = (nil, nil, nil) }
+
     /// One page of an extension less, or without another one the extension.
     mutating func closeExtension() {
         if extensionPages?.popLast() == nil { extensionID = nil }
-        if extensionPages?.isEmpty == true { extensionPages = nil }
+        if extensionPages?.isEmpty ?? true { (extensionPages, extensionByAddress) = (nil, nil) }
+    }
+
+    /// The page in view says which one it lies under. Opened by its address it has nothing before it yet, so the
+    /// way back would miss that one.
+    mutating func lies(_ page: String, under: String?) {
+        guard extensionByAddress == true, extensionPages == [page] else { return }
+        if let under, under != Self.firstPage, under != page { extensionPages = [under, page] } else { extensionByAddress = nil }
     }
 
     /// Another page of the extension. One that is already on the way is gone back to.
@@ -239,15 +250,17 @@ extension Place {
         var pages = extensionPages ?? []
         if page == Self.firstPage { pages = [] } else if let at = pages.firstIndex(of: page) { pages.removeSubrange((at + 1)...) } else { pages.append(page) }
         extensionPages = pages.isEmpty ? nil : pages
+        if pages.isEmpty { extensionByAddress = nil }
     }
 
     static let firstPage = "home"
 
-    /// An extension's page.
+    /// An extension's page, by its address.
     init(extensionID: UUID, page: String?) {
         self.init()
         (home, pane, self.extensionID) = (.settings, .extensions, extensionID)
         if let page { turn(to: page) }
+        if extensionPages != nil { extensionByAddress = true }
     }
 
     private var here: String { "\((service ?? project)?.uuidString ?? "")/\(service == nil ? projectPlace.rawValue : servicePlace.rawValue)" }

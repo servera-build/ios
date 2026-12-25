@@ -65,6 +65,9 @@ final class ExtensionScreen {
         } catch { if !Task.isCancelled { failure = error.said } }
     }
 
+    /// Begins with what another one read.
+    func takes(_ read: ExtensionScreen) { (ext, view) = (read.ext, read.view) }
+
     func show(_ now: ExtUI.Page) { if now != view { view = now } }
 
     func isWorking(_ button: ExtUI.Button) -> Bool { working.contains(button.id) }
