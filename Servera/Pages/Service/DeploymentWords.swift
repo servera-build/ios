@@ -367,6 +367,12 @@ extension Deployment {
             problem.fix = nil
             return problem
         }
+        // A serverless function has no restart policy: it runs while requests come.
+        if sourceType == "code", problem.fix == Self.restart, config?["deploy.scale"].isNull == false {
+            var problem = problem
+            problem.fix = nil
+            return problem
+        }
         guard case .place(_, _, let section, let target) = problem.fix, sourceType != "repo" else { return problem }
         // Files deployed from a computer have this one of the build's settings too.
         guard target == "build.buildServer" ? !sourceType.isEmpty : section == "build" else { return problem }
@@ -388,6 +394,7 @@ extension Deployment {
     private static func settings(_ label: String, _ section: String, _ target: String? = nil) -> DeployProblem.Fix { .place(label, .settings, section: section, target: target) }
     private static let build = settings("Build Settings", "build"), from = settings("Source Settings", "source"), port = settings("Change Port", "networking")
     private static let start = settings("Change Start Command", "deploy", "deploy.startCommand"), command = settings("Set Start Command", "deploy", "deploy.startCommand"), prepare = settings("Change Pre-Deploy Command", "deploy", "deploy.preDeployCommand")
+    private static let restart = settings("Change Restart Policy", "deploy", "deploy.restartPolicy")
     private static let memory = settings("Raise Memory", "scale"), check = settings("Change Health Check", "deploy", "deploy.healthcheckPath")
     private static let variables = DeployProblem.Fix.place("Edit Variables", .variables), access = DeployProblem.Fix.pane("Give Access", .sources), registries = DeployProblem.Fix.pane("Sources", .sources)
 
@@ -490,6 +497,7 @@ extension Deployment {
         }),
         (#"^deployment failed: not healthy before timeout: ([\s\S]*?)(?:; it last printed: ([\s\S]+))?$"#, { DeployProblem(title: "It was not ready in time", detail: sentence($0[1]), line: $0[2], fix: check) }),
         (#"^deployment did not become healthy in time"#, { _ in DeployProblem(title: "It was not ready in time", fix: check) }),
+        (#"^exited with code 0\b"#, { _ in DeployProblem(title: "It stopped by itself", detail: "It ended without an error, so it was not started again.", fix: restart) }),
         (#"^exited with code (\d+)"#, { DeployProblem(title: "It stopped by itself", detail: exit($0[1])) }),
         (#"^not responding to its health check"#, { _ in DeployProblem(title: "It stopped answering its health check") }),
         (#"^CI failed(?:: ([\s\S]+))?$"#, { m in

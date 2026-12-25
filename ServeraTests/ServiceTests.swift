@@ -61,6 +61,17 @@ struct ServiceTests {
         #expect(listed?.fix?.label == "Change Start Command" && listed?.detail == "Nothing in it keeps running.")
     }
 
+    /// One that ended without an error is told to start again where that is set; a serverless function has no such row.
+    @Test func endedWithoutAnError() throws {
+        func problem(_ config: String, _ detail: String = "exited with code 0") throws -> DeployProblem? { try deployment("crashed", detail, #""config": \#(config)"#).problem }
+        let ended = try problem(#"{"source": {"type": "repo"}}"#)
+        #expect(ended?.title == "It stopped by itself" && ended?.detail == "It ended without an error, so it was not started again.")
+        #expect(ended?.fix == .place("Change Restart Policy", .settings, section: "deploy", target: "deploy.restartPolicy"))
+        #expect(try problem(#"{"source": {"type": "code"}}"#)?.fix?.label == "Change Restart Policy")
+        #expect(try problem(#"{"source": {"type": "code"}, "deploy": {"scale": {}}}"#)?.fix == nil)
+        #expect(try problem(#"{"source": {"type": "repo"}}"#, "exited with code 143")?.detail == "Exit code 143.")
+    }
+
     /// A deployment is called after what it brought, one that brought nothing after how it came about, and
     /// one that puts an older one back after that one, however often it was put back already.
     @Test func titles() throws {
