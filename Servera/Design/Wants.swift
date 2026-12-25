@@ -103,7 +103,11 @@ struct TakesAsked: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: asked) { _, now in if now > 0 { focused = true } }
+            .onChange(of: asked) { _, now in
+                guard now > 0 else { return }
+                // One that has the keyboard already may be scrolled away: it comes back into view only by taking it anew.
+                if focused { focused = false; Task { focused = true } } else { focused = true }
+            }
             .onChange(of: text) { wants?.forget() }
     }
 }
