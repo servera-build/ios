@@ -5,13 +5,14 @@ import SwiftUI
 struct SettingsPage: View {
     @Environment(Route.self) private var route
     @Environment(Session.self) private var session
+    @Environment(InstallationModel.self) private var model
     @Environment(\.isWide) private var wide
 
     var body: some View {
         let place = route.seen(at: 0)
         SettingsFrame(SettingsPane.words(for: session).map { ($0, $0.label) }, selection: Binding(
             get: { wide ? place.pane?.parent ?? place.pane : nil },
-            set: { route.open(settings: $0) }), showing: [place.pane?.rawValue, place.extensionID?.uuidString, place.extensionPages?.last]) { pane in
+            set: { route.open(settings: $0) }), showing: [place.pane?.rawValue, place.extensionID?.uuidString, place.extensionPages?.last], updates: model.needs?.updates ?? []) { pane in
                 // Tokens and Agents open from You; Administrators, Sign-In and the Activity Log from People.
                 if let inner = place.pane, inner.parent == pane {
                     Closer(inner.label) { route.open(settings: pane) } content: { PaneContent(pane: inner) }

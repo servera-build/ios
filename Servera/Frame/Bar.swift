@@ -338,6 +338,8 @@ struct PlaceWords: View {
     struct Word: Identifiable, Equatable {
         let id: String
         let label: String
+        /// An update can be taken there.
+        var update = false
     }
 
     let words: [Word]
@@ -413,6 +415,7 @@ struct PlaceWords: View {
                         .foregroundStyle(on ? .fg : .fgMuted)
                         .lineLimit(1)
                         .fixedSize()
+                        .updateMark(word.update)
                         .padding(.horizontal, air)
                         .frame(height: floats ? 40 : 36)
                         .background {
@@ -480,7 +483,7 @@ struct Places {
             }
         } else {
             // Servers are the installation's: its administrator's place (ADR 0042).
-            words = HomePlace.allCases.filter { $0 != .servers || session.isAdmin }.map { .init(id: $0.rawValue, label: $0.label) }
+            words = HomePlace.allCases.filter { $0 != .servers || session.isAdmin }.map { .init(id: $0.rawValue, label: $0.label, update: $0 == .settings && model.needs?.updates.isEmpty == false) }
             current = place.home.rawValue
             level = "home"
             choose = { id in

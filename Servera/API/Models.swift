@@ -249,6 +249,12 @@ struct NeedsList: Decodable, Sendable, Equatable {
 
     /// Tables that disappeared.
     var lost: [Need] { rows.filter { $0.id.hasPrefix("tables:") } }
+
+    /// The panes of Settings where an update can be taken. Put aside in the list (Not Now), it is not marked either.
+    var updates: Set<SettingsPane> {
+        func has(_ kinds: String...) -> Bool { rows.contains { row in kinds.contains { row.id.hasPrefix($0 + ":") } } }
+        return Set([has("update", "upgrade-failed") ? .updates : nil, has("extension-update") ? .extensions : nil].compactMap(\.self))
+    }
 }
 
 extension NeedsList {

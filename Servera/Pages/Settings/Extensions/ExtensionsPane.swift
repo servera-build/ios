@@ -28,8 +28,8 @@ struct ExtensionsPane: View {
         Pane {
             ForEach(extensions) { ext in
                 let fine = ext.tone == .success
-                // What is not right is said in place of what it does.
-                Row(ext.name, lead: Dot(ext.tone, busy: ext.busy), note: !fine ? ext.label : ext.about.isEmpty ? nil : ext.about, value: fine ? ext.label : nil) { route.open(extension: ext.id) }
+                // What is not right is said in place of what it does; that it runs, by the green dot alone when there is an update.
+                Row(ext.name, lead: Dot(ext.tone, busy: ext.busy), note: !fine ? ext.label : ext.about.isEmpty ? nil : ext.about, value: ext.update != nil ? "Update" : fine ? ext.label : nil) { route.open(extension: ext.id) }
                     .unreviewed(!ext.standing.reviewed)
                     .accessibilityIdentifier("extension-\(ext.name)")
             }

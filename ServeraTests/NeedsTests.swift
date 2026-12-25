@@ -47,6 +47,18 @@ struct NeedsTests {
         #expect(try leads(#"{"label":"Set Up","url":"/settings/backups","place":"settings"}"#)?.pane == .backups)
     }
 
+    /// Settings marks the panes where an update waits; what else an extension says is no update.
+    @Test func updates() throws {
+        func updates(_ ids: String...) throws -> Set<SettingsPane> {
+            let rows = ids.map { #"{"id":"\#($0)","rank":"idea","title":"x","snoozable":true,"action":{"label":"Open","url":"/settings/extensions"}}"# }
+            return try APIClient.decode(NeedsList.self, from: #"{"state":"fine","count":0,"facts":[],"rows":[\#(rows.joined(separator: ","))]}"#).updates
+        }
+        #expect(try updates("extension:1:line", "extension-silent:1:2", "no-channel").isEmpty)
+        #expect(try updates("extension-update:1@0.1.1") == [.extensions])
+        #expect(try updates("update:v1.0.0", "extension-update:1@0.1.1") == [.updates, .extensions])
+        #expect(try updates("upgrade-failed:v1.0.0") == [.updates])
+    }
+
     /// Tables that disappeared (ADR 0107) are one event, and its sentence says when.
     @Test func lostTables() throws {
         let at = Calendar.current.date(bySettingHour: 0, minute: 2, second: 0, of: .now)!

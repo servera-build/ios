@@ -90,15 +90,18 @@ struct SettingsFrame<ID: Hashable, Content: View>: View {
     @Binding var selection: ID?
     /// What the chosen one shows, where that changes without another one being chosen.
     var showing: AnyHashable?
+    /// Those that have an update to take.
+    var updates: Set<ID>
     @ViewBuilder var content: (ID) -> Content
     @Environment(\.isWide) private var wide
     @Environment(\.isTight) private var tight
     @Namespace private var space
 
-    init(_ items: [(id: ID, label: String)], selection: Binding<ID?>, showing: AnyHashable? = nil, @ViewBuilder content: @escaping (ID) -> Content) {
+    init(_ items: [(id: ID, label: String)], selection: Binding<ID?>, showing: AnyHashable? = nil, updates: Set<ID> = [], @ViewBuilder content: @escaping (ID) -> Content) {
         self.items = items.map { Item(id: $0.id, label: $0.label) }
         _selection = selection
         self.showing = showing
+        self.updates = updates
         self.content = content
     }
 
@@ -116,6 +119,7 @@ struct SettingsFrame<ID: Hashable, Content: View>: View {
                                 Text(item.label)
                                     .type(.body, .medium)
                                     .foregroundStyle(item.id == current ? .fg : .fgMuted)
+                                    .updateMark(updates.contains(item.id))
                                     .padding(.horizontal, 14)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .frame(height: 36)
@@ -135,10 +139,20 @@ struct SettingsFrame<ID: Hashable, Content: View>: View {
         } else {
             Page {
                 Pane {
-                    ForEach(items) { item in Row(item.label) { selection = item.id } }
+                    ForEach(items) { item in Row(item.label, value: updates.contains(item.id) ? "Update" : nil) { selection = item.id } }
                 }
             }
         }
+    }
+}
+
+extension View {
+    /// A word that leads to an update carries a small dot. It takes no room, so that nothing moves when it comes.
+    func updateMark(_ on: Bool) -> some View {
+        overlay(alignment: .topTrailing) {
+            if on { Circle().fill(.change).frame(width: 6, height: 6).offset(x: 6, y: 2) }
+        }
+        .accessibilityValue(on ? "Update available" : "")
     }
 }
 
