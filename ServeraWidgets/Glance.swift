@@ -117,6 +117,17 @@ enum GlanceLoader {
         let count: Int
         let rows: [Need]
         let facts: [Fact]
+
+        private enum Keys: CodingKey { case state, count, rows, facts }
+
+        /// One row it cannot read is left out: the trouble in the others is still said.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            state = try c.decode(String.self, forKey: .state)
+            count = try c.decode(Int.self, forKey: .count)
+            rows = try c.decode(Each<Need>.self, forKey: .rows).items
+            facts = c.each(.facts)
+        }
     }
 
     private struct Project: Decodable { let id: UUID; let name: String; let failing: Int }
