@@ -177,10 +177,15 @@ struct APIClient: Sendable {
         return try await OnePress.shared.send(what + [request.httpBody ?? Data()]) { [request] in try await answer(to: request) }
     }
 
+    private static func waits(_ request: URLRequest) -> Bool {
+        request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems?.contains { $0.name == "wait" } == true
+    }
+
     private func answer(to request: URLRequest) async throws -> (Data, HTTPURLResponse?) {
         let (data, response): (Data, URLResponse)
         // A question is answered at once; the system waits a minute before it calls that a silence.
-        let late = request.httpMethod == "GET" ? Task { [server] in
+        // One that waits for something to happen (`wait`) is silent for as long as it said.
+        let late = request.httpMethod == "GET" && !Self.waits(request) ? Task { [server] in
             try await Task.sleep(for: .seconds(10))
             Silence.heard(from: server)
         } : nil
@@ -195,7 +200,7 @@ struct APIClient: Sendable {
         if Silence.statuses.contains(status) { Silence.heard(from: server) }
         guard (200..<300).contains(status) else {
             let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
-            throw APIError(status: status, message: body?.error, code: body?.code)
+            throw APIError(status: status, message: body?.error, code: body?.code, body: data)
         }
         return (data, response as? HTTPURLResponse)
     }
