@@ -60,7 +60,8 @@ extension ExtensionScreen {
     func run(_ button: ExtUI.Button, input: [String: JSONValue]? = nil, _ toasts: Toasts, _ follow: (ExtUI.Open.Way) -> Void) async -> ExtensionPressing.End? {
         let end = await press(button, input: input)
         if case .done(let say, let open)? = end {
-            if let say { toasts.show(say) }
+            // Elsewhere, and never in a dialog of ours, it says whose words these are.
+            if let say { if isInView { toasts.show(say) } else { toasts.show([ext?.name, say].compactMap { $0 }.joined(separator: ": "), news: true) } }
             // Who has gone on, or closed what was asked, is not taken away from where they are.
             if let open, open != page, isInView, !button.asks || asking?.id == button.id { follow(.page(open)) }
         } else if !isInView, let why = said[button.spot]?.text { toasts.fail([ext?.name, why].compactMap { $0 }.joined(separator: ": ")) }
@@ -147,6 +148,8 @@ struct ExtensionDialog: View {
         case .changed?:
             if let now = screen.view?.button(like: button) {
                 for field in now.fields where typed[field.id] == nil { typed[field.id] = field.typed }
+                // What is confirmed next is what stands here now.
+                row = screen.view?.row(of: now)
                 button = now
             } else {
                 screen.asking = nil

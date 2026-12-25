@@ -165,7 +165,7 @@ struct TimeTicks {
 
     /// The times an axis of a width names and where the middle of each stands: under its moment, but
     /// never over the end, nor further before the start than there is room. One that had to move and
-    /// would now touch the next one is left out.
+    /// would now touch the next one is left out, and over many weeks each that has no room.
     static func marks(from: Date, until: Date, width: CGFloat, room: CGFloat = 0, scale: CGFloat = 1, measure: (String) -> CGFloat) -> [Mark] {
         guard until > from, width > 0 else { return [] }
         // However wide it is, eight are enough to read any moment off.
@@ -175,9 +175,12 @@ struct TimeTicks {
             let own = CGFloat(date.timeIntervalSince(from) / until.timeIntervalSince(from)) * width
             return (name: name, half: half, own: own, x: max(half - room, min(own, width - half)))
         }
-        return all.indices.filter { i in
-            all[i].x == all[i].own || [i - 1, i + 1].filter(all.indices.contains).allSatisfy { abs(all[i].x - all[$0].x) > all[i].half + all[$0].half + 8 }
-        }.map { Mark(name: all[$0].name, x: all[$0].x) }
+        let apart = CGFloat(ticks.step / until.timeIntervalSince(from)) * width
+        let every = max(1, Int((((all.map(\.half).max() ?? 0) * 2 + 8) / apart).rounded(.up)))
+        let kept = all.enumerated().filter { $0.offset % every == 0 }.map(\.element)
+        return kept.indices.filter { i in
+            kept[i].x == kept[i].own || [i - 1, i + 1].filter(kept.indices.contains).allSatisfy { abs(kept[i].x - kept[$0].x) > kept[i].half + kept[$0].half + 8 }
+        }.map { Mark(name: kept[$0].name, x: kept[$0].x) }
     }
 
     /// What a round time is called on an axis: the clock, or the day where one begins.

@@ -166,6 +166,28 @@ struct ExtensionTests {
         #expect(place.farther == Place(extensionID: id, page: nil))
     }
 
+    /// Two pages that lie under each other: the way back still ends.
+    @Test func underEachOther() {
+        let id = UUID()
+        var place = Place(extensionID: id, page: "a")
+        place.lies("a", under: "b")
+        #expect(place.extensionPages == ["b", "a"])
+        place.closeExtension()
+        place.lies("b", under: "a")
+        #expect(place.extensionPages == ["b"])
+        place.closeExtension()
+        #expect(place == Place(extensionID: id, page: nil))
+    }
+
+    /// Over months not every week has room for its day.
+    @Test func monthsOfTicks() {
+        let from = Date(timeIntervalSince1970: 1_782_000_000)
+        for days in [90.0, 500, 3500] {
+            let marks = TimeTicks.marks(from: from, until: from + days * 86400, width: 234) { _ in 33 }
+            #expect(marks.count > 1 && zip(marks, marks.dropFirst()).allSatisfy { $1.x - $0.x > 40 }, "\(days)")
+        }
+    }
+
     #if os(iOS)
     @Test func steps() {
         let id = UUID()
