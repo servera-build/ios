@@ -5,6 +5,18 @@
     <link>https://github.com/servera-build/ios/releases</link>
     <language>en</language>
     <item>
+      <title>Servera 1.15 (20)</title>
+      <pubDate>Fri, 25 Dec 2026 08:03:50 GMT</pubDate>
+      <sparkle:version>20</sparkle:version>
+      <sparkle:shortVersionString>1.15</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.15-20</sparkle:fullReleaseNotesLink>
+      <description sparkle:descriptionFormat="markdown"><![CDATA[- **Lost tables of MySQL and MariaDB.** When tables disappear, the database's page says so and opens them again, as it does for Postgres. This needs Servera v0.1.0-rc.55 on your server.
+- **A Compose file says what it leaves behind.** Keys that Servera does not know are named before anything is made.
+- **Ready for later servers.** A value that this version does not know no longer keeps a page from opening.]]></description>
+      <enclosure url="https://github.com/servera-build/ios/releases/download/mac-v1.15-20/Servera.dmg" length="77617279" type="application/octet-stream" sparkle:edSignature="22kZoWpPvllae4rKXCSUuatLWrv1WXKJFGumTz1epAINyZXgXbTgRPaCpBB6nSErq1+caidIWBpfdMcJU69LCA=="/>
+    </item>
+    <item>
       <title>Servera 1.14 (19)</title>
       <pubDate>Fri, 25 Dec 2026 05:07:05 GMT</pubDate>
       <sparkle:version>19</sparkle:version>
