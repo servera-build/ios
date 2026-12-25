@@ -11,6 +11,6 @@ sed '/^extension CanvasService/,$d' Servera/Pages/Service/ServiceActions.swift |
 cp tools/search/main.swift "$out/main.swift"
 swiftc -O -swift-version 6 -o "$out/check" "$out/main.swift" "$out/ServiceActions.swift" "$out/ProjAPI.swift" \
   Servera/Pages/Search/{SearchRank,SearchLine,SearchIndex,SearchSettings,SearchVisits}.swift Servera/API/{Models,JSONValue}.swift \
-  Shared/{Words,Format}.swift Servera/Frame/Place.swift Servera/Design/Icons.generated.swift 2>&1 | { grep -E "error" || true; }
+  Shared/{Words,Format,Each}.swift Servera/Frame/Place.swift Servera/Design/Icons.generated.swift 2>&1 | { grep -E "error" || true; }
 cp Shared/words.json "$out/"
 "$out/check"
