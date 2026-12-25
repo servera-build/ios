@@ -364,6 +364,8 @@ Installing, updating and removing stay in the dashboard, and a row leads there.
 
 `ExtensionTests` reads the server's own pages (`ServeraTests/ExtensionPages/`, copies of `internal/extui/testdata/pages`
 there) and writes each as text from the parts it is drawn from; it has to equal the server's outline.
+`ExtensionUITests` walks the demo's extension and presses its buttons: the demo refuses each, and says so where it was
+pressed.
 
 ## A question of an agent
 
