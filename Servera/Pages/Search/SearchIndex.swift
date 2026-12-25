@@ -113,7 +113,7 @@ struct SearchIndex {
             }
             for s in p.preview ?? [] {
                 let live = open ? w.services.first { $0.id == s.id } : nil
-                let kind = kind(of: s, live, buildServer: w.buildServer)
+                let kind = kind(of: s, live, buildServer: w.buildServer || open && w.addsBuildServers)
                 let name = live?.service.name ?? s.name, words = words(s), last = seen(w, .service, s.id.uuidString), itself = s.id == w.at.service
                 let called = called(kind)
                 hosts.append(Host(id: s.id, name: name, words: words, near: itself ? here : open ? around - 5 + last / 12 : last / 4,

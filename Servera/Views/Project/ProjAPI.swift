@@ -8,6 +8,8 @@ import Foundation
 struct ProjDetail: Decodable, Sendable {
     let project: ProjProject
     let environments: [ProjEnvironment]
+    /// An extension adds build servers for it when a build waits (ADR 0133 of the server).
+    let addsBuildServers: Bool?
 }
 
 struct ProjProject: Decodable, Sendable, Hashable {

@@ -201,9 +201,9 @@ enum SettingRules {
     /// How it is built: rows that stand together, open as soon as one of these is set.
     static let build = ["build.builder", "build.buildCommand", "build.dockerfilePath", "build.staticDir", "build.spaFallback", "build.buildServer"]
 
-    /// Whether building on a build server is offered: there is one, or it is set.
-    static func offersBuildServer(_ config: JSONValue, _ servers: [ServerChoice]) -> Bool {
-        isOn("build.buildServer", config["build.buildServer"]) || servers.contains { $0.buildServer == true }
+    /// Whether building on a build server is offered: there is one, an extension adds them for the project, or it is set.
+    static func offersBuildServer(_ config: JSONValue, _ servers: [ServerChoice], added: Bool = false) -> Bool {
+        added || isOn("build.buildServer", config["build.buildServer"]) || servers.contains { $0.buildServer == true }
     }
 
     /// Whether a switch is on; one that is on by itself needs nobody to say so.

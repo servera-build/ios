@@ -218,7 +218,7 @@ private struct BuildSetting: View {
             default:
                 TextSetting("build.buildCommand", hint: "Used in place of the command Railpack finds.", prompt: "Automatic", mono: true, long: true)
             }
-            if SettingRules.offersBuildServer(settings.config ?? .null, servers) {
+            if SettingRules.offersBuildServer(settings.config ?? .null, servers, added: settings.project.addsBuildServers) {
                 SwitchSetting("build.buildServer", hint: "Its image is then copied to the server it runs on.")
             }
         }

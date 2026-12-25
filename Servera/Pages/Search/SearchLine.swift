@@ -74,6 +74,8 @@ struct SearchWorld {
     var servers: [(id: UUID, name: String)] = []
     /// One of the servers builds for the others.
     var buildServer = false
+    /// An extension adds some for the open project.
+    var addsBuildServers = false
     var workspaces: [Session.Workspace] = []
     var workspace: UUID?
     /// The other installations this device knows.

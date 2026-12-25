@@ -227,6 +227,7 @@ do {
 expect(top("dockerfile", inApi), ["Dockerfile path · api"])
 expect(find("build server", inApi).lines.map(says).filter { $0.hasPrefix("Build on") }, [])
 expect(top("build server", with(inApi) { $0.buildServer = true }), ["Build on a build server · api"])
+expect(top("build server", with(inApi) { $0.addsBuildServers = true }), ["Build on a build server · api"])
 expect(top("domain", inApi, 2), ["Domains · api", "Domains · Settings"])
 expect(top("settings", inApi, 2), ["Settings · api", "Settings · storefront"])
 expect(top("settings", map), ["Settings · storefront"])

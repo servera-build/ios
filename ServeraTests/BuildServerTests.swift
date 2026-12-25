@@ -174,6 +174,7 @@ struct BuildServerTests {
         #expect(try !SettingRules.offersBuildServer(.object([:]), []) && !SettingRules.offersBuildServer(.object([:]), [ordinary, choice("")]))
         #expect(try SettingRules.offersBuildServer(.object([:]), [ordinary, choice(#","buildServer":true"#)]))
         #expect(SettingRules.offersBuildServer(set, []))
+        #expect(SettingRules.offersBuildServer(.object([:]), [], added: true))
         #expect(SettingRules.build.contains { SettingRules.isSet(set, $0) })
         #expect(!SettingRules.isSet(.object(["build": .object(["buildServer": .bool(false)])]), "build.buildServer"))
     }
@@ -222,6 +223,10 @@ struct BuildServerTests {
         ("copy the image from fsn1: the server it runs on is offline", "The image could not be copied from fsn1", "The server it runs on is offline.", nil),
         ("copy the image from fsn1: it was removed. Deploy again", "The image could not be copied from fsn1", "It was removed. Deploy again.", nil),
         ("the disk of fsn1 is full. Make room on it, then deploy again", "The disk of fsn1 is full", "Make room on it, then deploy again.", "Servers"),
+        ("the disk of the build server cx33-1 is full: choose a larger kind on the page of its extension, then deploy again", "The disk of cx33-1 is full", "Choose a larger kind on the page of its extension, then deploy again.", nil),
+        ("Temporary Build Servers adds no build server: no cx33 is free in nbg1", "Temporary Build Servers adds no build server", "No cx33 is free in nbg1.", "Build on Its Own Server"),
+        ("Temporary Build Servers did not add a build server within 5 minutes", "Temporary Build Servers did not add a build server", nil, "Build on Its Own Server"),
+        ("the build server of Temporary Build Servers did not connect within 10 minutes", "The build server of Temporary Build Servers did not connect", nil, "Build on Its Own Server"),
         ("fsn1: the server is offline", "fsn1 does not answer", nil, nil),
         ("fsn1: the agent restarted", "fsn1 does not answer", nil, nil),
     ] as [(String, String, String?, String?)])
@@ -269,5 +274,16 @@ struct BuildServerTests {
         let entry: LogEntry = try read(#"{"id":"\#(UUID())","at":"2026-01-02T03:04:05Z","actor":{"kind":"user","name":"Ada"},"action":"node.update","targetKind":"node","targetName":"hel1","data":\#(data)}"#)
         #expect(LogWords.sentence(entry) == says)
         #expect(LogWords.details(entry).facts.isEmpty)
+    }
+
+    @Test(arguments: [
+        ("extension.install", #"{"version":"0.1.0"}"#, "installed the extension Builders 0.1.0"), ("extension.update", #"{"version":"0.2.0"}"#, "updated the extension Builders to 0.2.0"),
+        ("extension.back", "{}", "went back to the version before of the extension Builders"), ("extension.remove", "{}", "removed the extension Builders"),
+        ("extension.press", #"{"button":"Resolve","row":"TypeError"}"#, "pressed Resolve on TypeError in Builders"),
+        ("extension.server.add", #"{"server":"cx33-1"}"#, "added the build server cx33-1 for Builders"), ("extension.server.remove", #"{"server":"cx33-1"}"#, "removed the build server cx33-1 of Builders"),
+    ])
+    func extensions(_ action: String, _ data: String, _ says: String) throws {
+        let entry: LogEntry = try read(#"{"id":"\#(UUID())","at":"2026-01-02T03:04:05Z","actor":{"kind":"user","name":"Ada"},"action":"\#(action)","targetKind":"extension","targetName":"Builders","data":\#(data)}"#)
+        #expect(LogWords.sentence(entry) == says)
     }
 }

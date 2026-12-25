@@ -64,7 +64,7 @@ struct LogKind: Identifiable {
         LogKind(id: "signins", label: "Sign-ins and accounts", actions: "auth,user,device,scim,setup", installation: true),
         LogKind(id: "tokens", label: "Agents and tokens", actions: "token,approval"),
         LogKind(id: "servers", label: "Servers", actions: "node", installation: true),
-        LogKind(id: "settings", label: "Settings and updates", actions: "settings,system,installation,control_plane,notification_channel,signin,git,github,registry"),
+        LogKind(id: "settings", label: "Settings and updates", actions: "settings,system,installation,control_plane,notification_channel,signin,git,github,registry,extension"),
     ]
 }
 
@@ -220,6 +220,12 @@ enum LogWords {
         "github.app.manifest": "started setting up the GitHub App",
         "github.app.create": "connected the GitHub App",
         "github.app.disconnect": "disconnected the GitHub App",
+        "extension.development": "connected the extension {t} in development",
+        "extension.change": "changed the extension {t}",
+        "extension.leave": "asked the extension {t} to clean up and leave",
+        "extension.remove": "removed the extension {t}",
+        "extension.restore": "put back the extension {t}",
+        "extension.purge": "deleted the extension {t} for good",
     ]
 
     /// What depends on what the entry recorded; nil: the table above has it.
@@ -316,6 +322,14 @@ enum LogWords {
             // One that takes new services again is no build server any more: that needs no words of its own.
             guard d.values["schedulable"] != .bool(true), let builds = d.values["buildServer"]?.bool else { return "opened {t} to new services" }
             return builds ? "made {t} a build server" : "made {t} an ordinary server"
+        case "extension.variables":
+            return d.on("removed") ? "took \(d.text("key")) of \(d.text("extension")) out of {t}" : "gave {t} \(d.text("key")) for \(d.text("extension"))"
+        case "extension.press": return "pressed \(d.text("button"))\(d.text("row").isEmpty ? "" : " on \(d.text("row"))") in {t}"
+        case "extension.install": return "installed the extension {t}\(d.text("version").isEmpty ? "" : " \(d.text("version"))")"
+        case "extension.update": return "updated the extension {t}\(d.text("version").isEmpty ? "" : " to \(d.text("version"))")"
+        case "extension.back": return "went back to \(or(d.text("version"), "the version before")) of the extension {t}"
+        case "extension.server.add": return "added the build server \(d.text("server")) for {t}"
+        case "extension.server.remove": return "removed the build server \(d.text("server")) of {t}"
         case "notification_channel.create": return "turned on notifications by \(channels[d.text("kind")] ?? d.text("kind"))"
         case "system.upgrade": return "updated Servera to \(d.text("to"))"
         case "system.upgrade_nodes": return "updated the servers to \(d.text("to"))"
@@ -397,7 +411,7 @@ enum LogWords {
     /// What a token may do, by its role, in the words it was made with.
     private static let access = ["viewer": "Read only", "member": "Deploy", "admin": "Full"]
     /// Yes or no of these is what the sentence says.
-    private static let said: Set = ["approval.ask asker", "approval.ask token", "token.update asks", "automatic", "buildServer", "dismissed", "install", "new", "on", "protected", "providersOnly", "proxied", "schedulable"]
+    private static let said: Set = ["approval.ask asker", "approval.ask token", "token.update asks", "automatic", "buildServer", "dismissed", "install", "new", "on", "protected", "providersOnly", "proxied", "schedulable", "signedOut"]
 
     /// What else an entry recorded: a line for each fact its sentence does not say, and what is no
     /// line (a service's settings) as it is stored.

@@ -404,6 +404,10 @@ extension Deployment {
     private static let rules: [Rule] = [
         (#"^the server's disk is full"#, { _ in DeployProblem(title: "The server's disk is full", detail: "Make room on it, then deploy again.", fix: .servers) }),
         (#"^the disk of (\S+) is full"#, { DeployProblem(title: "The disk of \($0[1] ?? "") is full", detail: "Make room on it, then deploy again.", fix: .servers) }),
+        (#"^the disk of the build server (\S+) is full"#, { DeployProblem(title: "The disk of \($0[1] ?? "") is full", detail: "Choose a larger kind on the page of its extension, then deploy again.") }),
+        (#"^(.+?) adds no build server: ([\s\S]*)$"#, { DeployProblem(title: "\($0[1] ?? "") adds no build server", detail: sentence($0[2]), fix: .ownServer) }),
+        (#"^(.+) did not add a build server within"#, { DeployProblem(title: "\($0[1] ?? "") did not add a build server", fix: .ownServer) }),
+        (#"^the build server of (.+) did not connect within"#, { DeployProblem(title: "The build server of \($0[1] ?? "") did not connect", fix: .ownServer) }),
         (#"^there is no build server"#, { _ in DeployProblem(title: "There is no build server", fix: .ownServer) }),
         (#"^no build server is online"#, { _ in DeployProblem(title: "No build server is online", detail: "Deploy again when one is back.", fix: settings("Build Settings", "source", "build.buildServer")) }),
         (#"^no build server has the processor of (\S+) \((\w+)\)"#, { DeployProblem(title: "No build server fits \($0[1] ?? "")", detail: "\($0[1] ?? "") is \($0[2] ?? "").", fix: .ownServer) }),

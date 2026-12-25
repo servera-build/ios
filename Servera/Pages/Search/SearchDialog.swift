@@ -116,6 +116,7 @@ struct SearchDialog: View {
             let project = model.open(id)
             w.environments = project.environments
             w.services = project.services ?? []
+            w.addsBuildServers = project.addsBuildServers
             if let summary = model.project(id), w.at.environment == SearchIndex.opening(summary)?.id { w.at.environment = nil }
         }
         w.doings = { [model, session] at in

@@ -10,6 +10,8 @@ final class ProjectModel {
     /// The project and its environments, once read.
     private(set) var project: ProjProject? { didSet { if project != oldValue { withMutation(keyPath: \.project) {} } } }
     private(set) var environments: [ProjEnvironment] = [] { didSet { if environments != oldValue { withMutation(keyPath: \.environments) {} } } }
+    /// Whether an extension adds build servers for it.
+    private(set) var addsBuildServers = false
     /// The environment asked for; without one, the one a project opens with.
     var wanted: UUID? { didSet { if wanted != oldValue { switched() } } }
     private(set) var services: [CanvasService]? { didSet { withMutation(keyPath: \.services) {} } }
@@ -85,6 +87,7 @@ final class ProjectModel {
             let detail = try await client.projDetail(id)
             project = detail.project
             environments = detail.environments
+            if addsBuildServers != (detail.addsBuildServers == true) { addsBuildServers.toggle() }
             await loadServices()
         } catch let error as APIError where error.status == 404 || error.status == 403 {
             gone = true
