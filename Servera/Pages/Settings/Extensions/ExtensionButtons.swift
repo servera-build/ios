@@ -175,7 +175,7 @@ private struct ExtensionField: View {
                     .keyboardType(field.least.map { $0 >= 0 } == true ? .decimalPad : .numbersAndPunctuation)
                     #endif
                     .frame(maxWidth: 160)
-            case "lines": TextArea(field.label, text: $typed)
+            case "lines": TextArea(field.label, text: $typed, wrong: error != nil)
             case "switch":
                 Toggle(isOn: Binding(get: { typed == "true" }, set: { typed = $0 ? "true" : "" })) { Text(field.label) }.toggleStyle(.design).labelsHidden().accessibilityLabel(field.label)
             case "choice":

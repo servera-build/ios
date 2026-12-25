@@ -93,17 +93,20 @@ struct TextArea: View {
     var lines: ClosedRange<Int> = 3...12
     /// The language it is coloured in as it is typed.
     var lang: Syntax.Lang?
+    var wrong = false
     @FocusState private var focused: Bool
     @State private var coding = false
     @Environment(\.asked) private var asked
 
-    init(_ label: String, text: Binding<String>, prompt: String = "", mono: Bool = false, lines: ClosedRange<Int> = 3...12, lang: Syntax.Lang? = nil) {
+    init(_ label: String, text: Binding<String>, prompt: String = "", mono: Bool = false, lines: ClosedRange<Int> = 3...12, lang: Syntax.Lang? = nil,
+         wrong: Bool = false) {
         self.label = label
         _text = text
         self.prompt = prompt
         self.mono = mono
         self.lines = lines
         self.lang = lang
+        self.wrong = wrong
     }
 
     var body: some View {
@@ -113,7 +116,7 @@ struct TextArea: View {
                 .padding(.vertical, 11)
                 .contentShape(.rect)
                 .onTapGesture { coding = true }
-                .modifier(FieldGround(focused: coding, wrong: asked > 0))
+                .modifier(FieldGround(focused: coding, wrong: wrong || asked > 0))
         } else { plain }
     }
 
@@ -127,7 +130,7 @@ struct TextArea: View {
             .focused($focused)
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .modifier(FieldGround(focused: focused, wrong: asked > 0))
+            .modifier(FieldGround(focused: focused, wrong: wrong || asked > 0))
             #if os(macOS)
             .modifier(ReturnBeginsLine(on: focused))
             #endif

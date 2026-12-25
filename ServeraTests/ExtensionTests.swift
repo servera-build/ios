@@ -66,6 +66,21 @@ struct ExtensionTests {
         #expect(list[0].standing.reviewed && !list[1].standing.reviewed && !list[1].answers && list[1].tone == .neutral)
     }
 
+    /// The bar of a phone marks the pages under the first one. One that is being removed says it itself, on every page.
+    @Test @MainActor func marked() throws {
+        func ext(_ name: String, _ more: String) throws -> InstalledExtension {
+            try APIClient.decode(InstalledExtension.self, from: #"{"id":"01a28400-1e55-7a10-8c3e-9b1f2f6f0f3f","name":"\#(name)"\#(more)}"#)
+        }
+        let route = Route()
+        route.names(try ext("Bare", ""))
+        #expect(route.unreviewed.count == 1 && route.names.values.first == "Bare")
+        route.names(try ext("Bare", #","state":"leaving""#))
+        #expect(route.unreviewed.isEmpty)
+        route.names(try ext("Bare", ""))
+        route.names(try ext("Read", #","standing":{"reviewed":true,"from":"github.com/a/b"}"#))
+        #expect(route.unreviewed.isEmpty)
+    }
+
     /// The link of a row leads into the browser; anything that is not one leads nowhere.
     @Test(arguments: [("{\"page\":\"a\"}", true), ("{\"url\":\"https://a.example\"}", true), ("{\"url\":\"javascript:alert(1)\"}", false), ("{\"url\":\"servera://open\"}", false), ("{}", false)])
     func ways(json: String, leads: Bool) throws {
