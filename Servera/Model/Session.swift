@@ -55,6 +55,8 @@ final class Session {
     private(set) var knowsAdministrators: Bool? { didSet { if knowsAdministrators != oldValue { withMutation(keyPath: \.knowsAdministrators) {} } } }
     /// Nobody else is in the workspace in view; nil until it is known.
     private(set) var alone: Bool? { didSet { if alone != oldValue { withMutation(keyPath: \.alone) {} } } }
+    /// When it was last read.
+    @ObservationIgnored private var asked: Date?
     @ObservationIgnored private var following: Task<Void, Never>?
     var workspaceID: UUID? {
         didSet {
@@ -80,9 +82,14 @@ final class Session {
     var role: String { workspace?.role ?? "viewer" }
     var isWorkspaceAdmin: Bool { role == "owner" || role == "admin" }
 
+    /// Worth asking for again: another administrator gives and takes that role, and an update brings what an older one did not know.
+    var isOld: Bool { user == nil || isAdmin && knowsAdministrators == false || asked.map { $0.timeIntervalSinceNow < -60 } ?? true }
+
     func load() async {
+        asked = .now
         let me: Me
         do { me = try await client.get("/me") } catch {
+            asked = nil
             if !Task.isCancelled { failure = error.localizedDescription }
             return
         }
@@ -112,7 +119,8 @@ final class Session {
         }
         guard let id = workspace?.id else { alone = true; return }
         let people: People? = try? await client.get("/workspaces/\(id.uuidString)/members")
-        alone = (people?.members?.count ?? 1) < 2
+        // What was not answered changes nothing that is known.
+        if people != nil || alone == nil { alone = (people?.members?.count ?? 1) < 2 }
     }
 
     /// Asks until all it made at Cloudflare is gone: that takes seconds, or an internet that comes back.

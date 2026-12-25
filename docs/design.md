@@ -339,7 +339,9 @@ dashboard's; `ServerNode` decides them without a view.
 Settings → People → **Administrators** (ADR 0128 in the main repository) is there for administrators, once the server
 knows it (`Session.knowsAdministrators`). To add or remove one, a paired app confirms the password first (`Proof`).
 Whoever removes themselves is led back to People, and what is an administrator's goes with the session that is read
-again. The notification *Administrators changed* opens the page: it says no place of its own, so `PushPayload.link` does.
+again. Somebody else gives and takes the role too: the session is also read again when a connection comes back after a
+minute (`Session.isOld`), when somebody without the role opens the page, and when the server refuses. The notification
+*Administrators changed* opens the page: it says no place of its own, so `PushPayload.link` does.
 
 ## A question of an agent
 

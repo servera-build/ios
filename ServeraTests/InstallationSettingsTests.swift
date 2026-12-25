@@ -151,6 +151,14 @@ struct InstallationSettingsTests {
         #expect(all.administrators.contains { $0.email == Demo.installation.userEmail })
     }
 
+    /// The role comes and goes elsewhere: who this is is asked for again, though not with every connection.
+    @Test @MainActor func sessionGrowsOld() async {
+        let session = Session(installation: Demo.installation)
+        #expect(session.isOld)
+        await session.load()
+        #expect(session.isAdmin && session.knowsAdministrators == true && !session.isOld)
+    }
+
     @Test func passkeyEntries() throws {
         func entry(_ action: String, _ data: String) throws -> LogEntry {
             try read(#"{"id":"\#(UUID())","at":"2026-01-02T03:04:05Z","actor":{"kind":"user","name":"Ada"},"action":"\#(action)","targetKind":"user","data":\#(data)}"#)

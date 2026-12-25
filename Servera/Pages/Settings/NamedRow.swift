@@ -80,7 +80,7 @@ struct NamedRow<Lead: View, Trail: View>: View {
                     }
                 }
                 if let note {
-                    Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted).lineLimit(type.isAccessibilitySize ? 6 : wide ? 1 : 3)
+                    Text(wide ? note : note.breaking).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted).lineLimit(type.isAccessibilitySize ? 6 : wide ? 1 : 3)
                 }
                 if let value, type.isAccessibilitySize {
                     Text(value).type(.caption).foregroundStyle(valueTone?.ink ?? .fgMuted)

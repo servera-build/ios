@@ -59,8 +59,8 @@ struct PaneContent: View {
     @Environment(Session.self) private var session
 
     var body: some View {
-        // A link can lead to a pane that is not this person's.
-        if session.user != nil, pane.parent == nil, pane != .thisMac, !SettingsPane.words(for: session).contains(pane) {
+        // A link can lead to a pane that is not this person's. People says itself what somebody in no workspace has there.
+        if session.user != nil, pane.parent == nil, pane != .thisMac, pane != .people, !SettingsPane.words(for: session).contains(pane) {
             EmptyState(pane == .sources ? "Viewers cannot open this" : "Only administrators can open this")
         } else { content }
     }
