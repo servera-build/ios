@@ -184,6 +184,8 @@ struct Row<Trail: View, Lead: View>: View {
     private var valueTone: Tone?
     /// The language its value is written in, where that is code.
     private var lang: Syntax.Lang?
+    /// It is an extension whose code Servera has not read.
+    private var isUnreviewed = false
     let trail: Trail
     let lead: Lead
     @Environment(\.isWide) private var wide
@@ -267,9 +269,10 @@ struct Row<Trail: View, Lead: View>: View {
             if Lead.self != EmptyView.self { lead }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
-                    Text(whole ? title.breaking(at: size) : title).type(.body, .medium).foregroundStyle(.fg).lineLimit(isWhole ? nil : size.isAccessibilitySize ? 4 : note == nil && wide ? 1 : 2).truncationMode(.tail)
+                    Text(whole ? title.breaking(at: size) : title).type(.body, .medium).foregroundStyle(.fg).lineLimit(isWhole ? nil : size.isAccessibilitySize ? 4 : isUnreviewed ? 4 : note == nil && wide ? 1 : 2).truncationMode(.tail)
                         .unhyphenated(whole && !title.contains(" "))
                         .fixedSize(horizontal: false, vertical: isWhole)
+                    if isUnreviewed { StandingMark(reviewed: false, size: 16, says: true).padding(.leading, -10) }
                     if noteUnderBoth {
                         Spacer(minLength: 0).layoutPriority(-1)
                         worth
@@ -313,6 +316,13 @@ extension Row {
     func code(_ lang: Syntax.Lang?) -> Self {
         var row = self
         row.lang = lang
+        return row
+    }
+
+    /// The amber sign after its name.
+    func unreviewed(_ is: Bool) -> Self {
+        var row = self
+        row.isUnreviewed = `is`
         return row
     }
 }

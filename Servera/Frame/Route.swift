@@ -89,6 +89,12 @@ final class Route {
 
     /// What the things in view are called, for the bar: a page that reads one says its name here.
     var names: [UUID: String] = [:]
+    /// The extensions among them whose code Servera has not read: the bar marks their pages.
+    var unreviewed: Set<UUID> = []
+    func names(_ ext: InstalledExtension) {
+        if names[ext.id] != ext.name { names[ext.id] = ext.name }
+        if unreviewed.contains(ext.id) == ext.standing.reviewed { if ext.standing.reviewed { unreviewed.remove(ext.id) } else { unreviewed.insert(ext.id) } }
+    }
     /// What Escape does on the page in view, where it is not the way out: a step back in it, or
     /// nothing while something typed there would be lost.
     var escape: (() -> Void)?

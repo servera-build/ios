@@ -38,6 +38,7 @@ struct BarPath: View {
                 if place.page == .newProject { WorkspaceMenu().givesWay(.last) }
             } else if !wide, let title {
                 PathLabel(title).givesWay(.last)
+                if let id = place.extensionID, place.extensionPages != nil, route.unreviewed.contains(id) { StandingMark(reviewed: false, size: 18, says: true).padding(.trailing, 8) }
             } else if let id = place.project {
                 PathNames(project: model.open(id), name: name(of: model.open(id)), place: place)
             } else {

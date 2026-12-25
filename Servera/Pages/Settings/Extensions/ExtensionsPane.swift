@@ -30,6 +30,7 @@ struct ExtensionsPane: View {
                 let fine = ext.tone == .success
                 // What is not right is said in place of what it does.
                 Row(ext.name, lead: Dot(ext.tone, busy: ext.busy), note: !fine ? ext.label : ext.about.isEmpty ? nil : ext.about, value: fine ? ext.label : nil) { route.open(extension: ext.id) }
+                    .unreviewed(!ext.standing.reviewed)
                     .accessibilityIdentifier("extension-\(ext.name)")
             }
             if extensions.isEmpty { EmptyRow("Nothing installed yet") }
@@ -41,7 +42,7 @@ struct ExtensionsPane: View {
         do {
             let now = (try await session.client.get("/extensions") as Each<InstalledExtension>).items
             if now != found { found = now }
-            for ext in now where route.names[ext.id] != ext.name { route.names[ext.id] = ext.name }
+            for ext in now { route.names(ext) }
             failure = nil
         } catch { if !Task.isCancelled { failure = error.said } }
     }
@@ -52,13 +53,12 @@ struct Leaves: View {
     var body: some View { Icon(.arrowUpRight, size: 16).foregroundStyle(.fgSubtle).padding(.trailing, -4).accessibilityLabel("Opens in the browser") }
 }
 
-/// Whether Servera has read an extension's code, and at a press what that means.
-struct StandingLine: View {
-    let standing: InstalledExtension.Standing
-    /// In a dialog, whose question it is stands before it.
-    var name: String?
-    @State private var explains = false
-    @State private var pointed: Task<Void, Never>?
+/// The blue seal or the amber sign.
+struct StandingMark: View {
+    let reviewed: Bool
+    let size: CGFloat
+    /// Where no word beside it says the same.
+    var says = false
     #if !os(macOS)
     @ScaledMetric(relativeTo: .body) private var scale = 1
     #else
@@ -66,10 +66,28 @@ struct StandingLine: View {
     #endif
 
     var body: some View {
+        Group { if reviewed { Seal(size: size * min(scale, 1.4)) } else { Icon(.triangleAlert, size: size).foregroundStyle(.warning) } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(reviewed ? "Reviewed by Servera" : "Not reviewed")
+            .accessibilityHidden(!says)
+            // Beside words it stands at the middle of their first line.
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 * scale }
+    }
+}
+
+/// Whether Servera has read an extension's code, and at a press what that means.
+struct StandingLine: View {
+    let standing: InstalledExtension.Standing
+    /// In a dialog, whose question it is stands before it.
+    var name: String?
+    @State private var explains = false
+    @State private var pointed: Task<Void, Never>?
+
+    var body: some View {
         Button { pointed?.cancel(); explains.toggle() } label: {
             HStack(spacing: 8) {
-                Group { if standing.reviewed { Seal(size: 20 * min(scale, 1.4)) } else { Icon(.triangleAlert, size: 20).foregroundStyle(.warning) } }
-                (Text(name.map { "\($0)  " } ?? "").foregroundStyle(.fg) + Text(standing.words).foregroundStyle(standing.reviewed ? (name == nil ? .fg : .fgMuted) : .warning))
+                StandingMark(reviewed: standing.reviewed, size: 20)
+                (Text(name.map { "\($0)  " } ?? "").foregroundStyle(.fg) + Text(standing.reviewed ? standing.words : "Not\u{A0}reviewed").foregroundStyle(standing.reviewed ? (name == nil ? .fg : .fgMuted) : .warning))
                     .type(.body, .medium).multilineTextAlignment(.leading)
                 Icon(.info, size: 16).foregroundStyle(standing.reviewed ? .fgSubtle : .warning)
                     .popover(isPresented: $explains, arrowEdge: .top) {
@@ -104,7 +122,12 @@ struct StandingWords: View {
 
     var body: some View {
         Group {
-            if standing.reviewed { Text("We read the code of this version. A new version is reviewed again before you are offered it.") } else {
+            if standing.reviewed {
+                Text("We read the code of this version. A new version is reviewed again before you are offered it.")
+            } else if standing.from.isEmpty {
+                // One in development comes from no address.
+                Text("Nobody at Servera has read this code.")
+            } else {
                 Text("Nobody at Servera has read this code. Install it only if you trust who made it: \(Text(standing.from.breaking).foregroundStyle(.fg).fontWeight(.medium))")
             }
         }

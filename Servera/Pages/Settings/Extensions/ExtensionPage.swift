@@ -33,7 +33,7 @@ private struct ExtensionStage: View {
     private var isLeaving: Bool { screen.ext?.isLeaving == true }
 
     var body: some View {
-        Closer(screen.ext?.name ?? route.names[screen.id] ?? "Extension", back: { route.go { $0.closeExtension() } }) {
+        Closer(screen.ext?.name ?? route.names[screen.id] ?? "Extension", unreviewed: !isFirst && !isLeaving && screen.ext?.standing.reviewed == false, back: { route.go { $0.closeExtension() } }) {
             if screen.isGone {
                 EmptyState("This extension is not installed") { Button("All Extensions") { route.open(settings: .extensions) }.buttonStyle(.pill(.primary)) }
             } else if let ext = screen.ext, ext.isLeaving {
@@ -58,7 +58,7 @@ private struct ExtensionStage: View {
         .task {
             while !Task.isCancelled {
                 await screen.load()
-                if let name = screen.ext?.name, route.names[screen.id] != name { route.names[screen.id] = name }
+                if let ext = screen.ext { route.names(ext) }
                 lies()
                 await LiveChanges.wait(live, seconds: 10, busy: !screen.working.isEmpty)
             }

@@ -48,12 +48,15 @@ private struct BeginsAtTop: ViewModifier {
 /// A step inside a page: its name, with the way back before it.
 struct Closer<Content: View>: View {
     let title: String
+    /// An extension Servera has not read: its name carries the sign.
+    var unreviewed = false
     let back: () -> Void
     @ViewBuilder var content: Content
     @Environment(\.isWide) private var wide
 
-    init(_ title: String, back: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+    init(_ title: String, unreviewed: Bool = false, back: @escaping () -> Void, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.unreviewed = unreviewed
         self.back = back
         self.content = content()
     }
@@ -65,6 +68,7 @@ struct Closer<Content: View>: View {
                 HStack(spacing: 6) {
                     IconButton(.chevronLeft, "Back", size: 20, action: back)
                     Text(title).type(.subtitle, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
+                    if unreviewed { StandingMark(reviewed: false, size: 18, says: true).padding(.leading, 2) }
                 }
                 // The mark stands where the text under it starts.
                 .padding(.leading, (20 - max(Size.button, Size.target)) / 2)

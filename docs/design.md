@@ -342,7 +342,10 @@ Installing, updating and removing stay in the dashboard, and a row leads there.
 
 - **Whose page it is, is said by us.** On its first page and in every question of its buttons (`StandingLine`): the
   blue seal and "Reviewed by Servera", or an amber sign and "Not reviewed". A tap says what that means, on a Mac and
-  with a pointer so does resting on it.
+  with a pointer so does resting on it. Where that line does not stand, in the list and on the pages under the first,
+  one that nobody read has the small amber sign beside its name.
+- **A question of a row's button names the row** (`DialogFrame(about:)`), also when the row goes while it stands open:
+  "Remove" alone would not say what.
 - **Reading** (`ExtUI` in `ExtensionModels.swift`): block by block and row by row (`Each`), kinds and tones as plain
   text, so what this version cannot read costs that part and not the page. A kind it does not know says "This needs a
   newer version of the app". A button that lost one of its fields is left out: it would ask for less than it needs.
