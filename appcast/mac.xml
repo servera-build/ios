@@ -5,6 +5,20 @@
     <link>https://github.com/servera-build/ios/releases</link>
     <language>en</language>
     <item>
+      <title>Servera 1.16 (21)</title>
+      <pubDate>Fri, 25 Dec 2026 15:08:00 GMT</pubDate>
+      <sparkle:version>21</sparkle:version>
+      <sparkle:shortVersionString>1.16</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.16-21</sparkle:fullReleaseNotesLink>
+      <description sparkle:descriptionFormat="markdown"><![CDATA[- **Apps on this Mac stay away from your VPN's network too.** The Mac's helper now counts every network the Mac is on as yours, also one whose addresses are not private ones.
+- **Deleting a lot of data works again.** The app waits for the last backup instead of giving up after a minute.
+- **A folder leaves out what Git leaves out on a Mac.** A `.gitignore` line counts in upper and in lower case.
+- **A command written as a list** shows as the start command of a service.
+- **Emptying a server never goes to another one than you chose,** and a question on an extension's page is about what stands there now.]]></description>
+      <enclosure url="https://github.com/servera-build/ios/releases/download/mac-v1.16-21/Servera.dmg" length="77683656" type="application/octet-stream" sparkle:edSignature="X6E2qRBcn4MuoZqqihxWLjf6PVf/zxS6XwGGuZbkk4UUjp5NGlzYi54DihT88UNMXStcJI9dO/URxKb4e8xECg=="/>
+    </item>
+    <item>
       <title>Servera 1.15 (20)</title>
       <pubDate>Fri, 25 Dec 2026 08:03:50 GMT</pubDate>
       <sparkle:version>20</sparkle:version>
