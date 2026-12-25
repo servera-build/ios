@@ -64,7 +64,7 @@ enum ServicePlace: String, CaseIterable, Codable, Sendable, Identifiable {
 /// The panes of Settings. Agents and Tokens belong to You, Sign-In and the Activity Log to People:
 /// they open from there, one step further in.
 enum SettingsPane: String, CaseIterable, Codable, Sendable, Identifiable {
-    case you, notifications, backups, domains, sources, people, updates, agents
+    case you, notifications, backups, domains, sources, extensions, people, updates, agents
     case signIn = "sign-in"
     case activity
     /// The server this Mac is (ADR 0099).
@@ -135,6 +135,10 @@ struct Place: Hashable, Codable, Sendable {
     var server: UUID?
     /// The pane of Settings: without one, its first, or on a phone the list of them.
     var pane: SettingsPane?
+    /// The extension that is open in its pane, and the pages of it on the way from its first one: the last is
+    /// in view, none is the first.
+    var extensionID: UUID?
+    var extensionPages: [String]?
     var page: FullPage?
 
     var project: UUID?
@@ -190,6 +194,7 @@ extension Place {
         }
         if project != nil { place.leaveProject(); return place }
         if server != nil { place.server = nil; place.section = nil; return place }
+        if extensionID != nil { place.closeExtension(); return place }
         if let pane, let parent = pane.parent { place.pane = parent; return place }
         return nil
     }
@@ -221,6 +226,28 @@ extension Place {
         project = nil
         environment = nil
         projectPane = nil
+    }
+
+    /// One page of an extension less, or without another one the extension.
+    mutating func closeExtension() {
+        if extensionPages?.popLast() == nil { extensionID = nil }
+        if extensionPages?.isEmpty == true { extensionPages = nil }
+    }
+
+    /// Another page of the extension. One that is already on the way is gone back to.
+    mutating func turn(to page: String) {
+        var pages = extensionPages ?? []
+        if page == Self.firstPage { pages = [] } else if let at = pages.firstIndex(of: page) { pages.removeSubrange((at + 1)...) } else { pages.append(page) }
+        extensionPages = pages.isEmpty ? nil : pages
+    }
+
+    static let firstPage = "home"
+
+    /// An extension's page.
+    init(extensionID: UUID, page: String?) {
+        self.init()
+        (home, pane, self.extensionID) = (.settings, .extensions, extensionID)
+        if let page { turn(to: page) }
     }
 
     private var here: String { "\((service ?? project)?.uuidString ?? "")/\(service == nil ? projectPlace.rawValue : servicePlace.rawValue)" }
@@ -292,6 +319,7 @@ extension Place {
         case "settings":
             home = .settings
             pane = (parts.count > 1 ? parts[1] : url.fragment()).flatMap(SettingsPane.init(address:))
+            if pane == .extensions, parts.count > 2, let id = UUID(uuidString: parts[2]) { self = Place(extensionID: id, page: parts.count > 3 ? parts[3] : nil) }
         case "new", "welcome": page = .newProject
         case "import":
             page = parts.count > 1 && parts[1] == "railway" ? .importRailway : .importCompose(project: id("project"))

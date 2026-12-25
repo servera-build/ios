@@ -19,6 +19,7 @@ enum DSIcons: String, CaseIterable, Sendable {
     case arrowUp
     case arrowUpRight
     case badge
+    case badgeCheck
     case barcode
     case bell
     case binary
@@ -264,6 +265,7 @@ enum DSIcons: String, CaseIterable, Sendable {
         case .arrowUp: [.path("m5 12 7-7 7 7"), .path("M12 19V5")]
         case .arrowUpRight: [.path("M7 7h10v10"), .path("M7 17 17 7")]
         case .badge: [.path("M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76")]
+        case .badgeCheck: [.path("M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76"), .path("m16 9-5.5 5.5L8 12")]
         case .barcode: [.path("M3 5v14"), .path("M8 5v14"), .path("M12 5v14"), .path("M17 5v14"), .path("M21 5v14")]
         case .bell: [.path("M10.268 21a2 2 0 0 0 3.464 0"), .path("M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326")]
         case .binary: [.rect(14, 14, 4, 6, 2), .rect(6, 4, 4, 6, 2), .path("M6 20h4"), .path("M14 10h4"), .path("M6 14h2v6"), .path("M14 4h2v6")]

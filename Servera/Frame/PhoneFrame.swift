@@ -76,6 +76,8 @@ extension FullPage: Identifiable {
 /// the next changes the page in place.
 enum Step: Hashable {
     case server, pane, parentPane, project, projectPane, near, open, deployment, terminal
+    /// An extension's first page, and each one opened from there.
+    case extensionHome, extensionPage(Int)
 
     static func steps(to place: Place) -> [Step] {
         var steps: [Step] = []
@@ -93,6 +95,10 @@ enum Step: Hashable {
         } else if place.home == .settings, let pane = place.pane {
             if pane.parent != nil { steps.append(.parentPane) }
             steps.append(.pane)
+            if pane == .extensions, place.extensionID != nil {
+                steps.append(.extensionHome)
+                steps += (place.extensionPages ?? []).indices.map(Step.extensionPage)
+            }
         }
         return steps
     }
@@ -104,6 +110,7 @@ enum Step: Hashable {
             place.section = nil
         case .pane: place.pane = place.pane?.parent
         case .parentPane: place.pane = nil
+        case .extensionHome, .extensionPage: place.closeExtension()
         case .project: place.leaveProject()
         case .projectPane:
             place.projectPane = nil
@@ -137,6 +144,9 @@ private struct StepPage: View {
         case .server: if let server = place.server { ServerPage(server: server) }
         case .pane: if let pane = place.pane { SettingsPanePage(pane: pane) }
         case .parentPane: if let pane = place.pane?.parent { SettingsPanePage(pane: pane) }
+        case .extensionHome: if let id = place.extensionID { ExtensionPage(id: id, page: Place.firstPage) }
+        case .extensionPage(let at):
+            if let id = place.extensionID, let pages = place.extensionPages, pages.indices.contains(at) { ExtensionPage(id: id, page: pages[at]).id(pages[at]) }
         case .project:
             if let id = place.project {
                 let project = model.open(id)

@@ -119,7 +119,7 @@ final class Route {
     // MARK: Ways
 
     func home(_ to: HomePlace = .projects) {
-        go { $0.leaveProject(); $0.page = nil; $0.server = nil; $0.pane = nil; $0.home = to }
+        go { $0.leaveProject(); $0.page = nil; $0.server = nil; $0.pane = nil; $0.extensionID = nil; $0.extensionPages = nil; $0.home = to }
     }
 
     func open(project id: UUID, environment: UUID? = nil, at place: ProjectPlace = .services) {
@@ -171,8 +171,10 @@ final class Route {
     func open(deployment id: UUID) { go { $0.servicePlace = .deployments; $0.deployment = id } }
 
     func open(settings pane: SettingsPane?) {
-        go { $0.leaveProject(); $0.page = nil; $0.server = nil; $0.home = .settings; $0.pane = pane }
+        go { $0.leaveProject(); $0.page = nil; $0.server = nil; $0.home = .settings; $0.pane = pane; $0.extensionID = nil; $0.extensionPages = nil }
     }
+
+    func open(extension id: UUID) { go(to: Place(extensionID: id, page: nil)) }
 
     /// `asking`: whether Servera itself moves there.
     func open(server id: UUID, asking: Bool = false) {

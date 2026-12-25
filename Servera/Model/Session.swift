@@ -49,6 +49,8 @@ final class Session {
     private(set) var workspaces: [Workspace] = [] { didSet { if workspaces != oldValue { withMutation(keyPath: \.workspaces) {} } } }
     private(set) var invitations: [Invitation] = [] { didSet { if invitations != oldValue { withMutation(keyPath: \.invitations) {} } } }
     private(set) var baseDomain: String? { didSet { if baseDomain != oldValue { withMutation(keyPath: \.baseDomain) {} } } }
+    /// The installation is new enough for extensions (ADR 0129); nil until an administrator's app has asked.
+    private(set) var knowsExtensions: Bool? { didSet { if knowsExtensions != oldValue { withMutation(keyPath: \.knowsExtensions) {} } } }
     /// How the outside reaches it (ADR 0099); "none" while it is private.
     private(set) var door: String? { didSet { if door != oldValue { withMutation(keyPath: \.door) {} } } }
     /// Nobody else is in the workspace in view; nil until it is known.
@@ -89,6 +91,7 @@ final class Session {
         workspaces = me.workspaces ?? []
         invitations = me.invitations ?? []
         baseDomain = me.baseDomain
+        if isAdmin { knowsExtensions = await client.knows("/extensions") ?? knowsExtensions }
         // Published, from here or in a browser, or private again: what is opened and copied follows.
         if installation.local != nil {
             struct Named: Decodable, Sendable { let panelUrl: String }

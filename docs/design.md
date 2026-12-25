@@ -334,6 +334,29 @@ dashboard's; `ServerNode` decides them without a view.
   while it is on.
 - **An installation without build servers** sends none of this, and nothing of it is shown.
 
+## Extensions
+
+An extension (ADR 0129 in the main repository) says what its page holds as data; the page is ours, drawn from the
+parts above. Settings has **Extensions** for administrators, once the server knows them (`Session.knowsExtensions`).
+Installing, updating and removing stay in the dashboard, and a row leads there.
+
+- **Whose page it is, is said by us.** On its first page and in every question of its buttons (`StandingLine`): the
+  blue seal and "Reviewed by Servera", or an amber sign and "Not reviewed". A tap says what that means, on a Mac and
+  with a pointer so does resting on it.
+- **Reading** (`ExtUI` in `ExtensionModels.swift`): block by block and row by row (`Each`), kinds and tones as plain
+  text, so what this version cannot read costs that part and not the page. A kind it does not know says "This needs a
+  newer version of the app". A button that lost one of its fields is left out: it would ask for less than it needs.
+- **A press** (`ExtensionPressing`, `ExtensionScreen`) has a key and is sent once. While nobody answered, pressing again
+  with the same answers keeps the key, so nothing is done twice. After a while it says "Still working on it". What came of
+  it is said where it was pressed: in the question, under the row, under the heading.
+- **An extension that does not answer** keeps its last page, with "Last heard from …" over it and its buttons off.
+- **Ways out**: a link opens the browser and carries the arrow that says so; a service or deployment opens in the app.
+- **Back** goes to the page someone came from. A page opened by its address, `/settings/extensions/<id>/<page>`, goes
+  back to the one it is under, on a phone to the extension's first.
+
+`ExtensionTests` reads the server's own pages (`ServeraTests/ExtensionPages/`, copies of `internal/extui/testdata/pages`
+there) and writes each as text from the parts it is drawn from; it has to equal the server's outline.
+
 ## A question of an agent
 
 An agent that asks first (ADR 0108 in the main repository) waits on `/approve/<id>`, one page with the

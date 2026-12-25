@@ -4,12 +4,15 @@ import SwiftUI
 /// both ends clear the bar and the places at the foot, which it scrolls under.
 struct Page<Content: View>: View {
     var width: PageWidth = .column
+    /// What is in view in it: something else begins at its top.
+    var showing: AnyHashable?
     @ViewBuilder var content: Content
     @Environment(\.isWide) private var wide
     @Environment(Toasts.self) private var toasts: Toasts?
 
-    init(_ width: PageWidth = .column, @ViewBuilder content: () -> Content) {
+    init(_ width: PageWidth = .column, showing: AnyHashable? = nil, @ViewBuilder content: () -> Content) {
         self.width = width
+        self.showing = showing
         self.content = content()
     }
 
@@ -23,9 +26,22 @@ struct Page<Content: View>: View {
                 .padding(.bottom, 48 + (toasts?.above ?? 0))
                 .frame(maxWidth: .infinity)
         }
+        .modifier(BeginsAtTop(showing: showing))
         .scrollDismissesKeyboard(.interactively)
         .scrollIndicators(.automatic)
         .background(.bg)
+    }
+}
+
+/// Something else in the same page is read from its top.
+private struct BeginsAtTop: ViewModifier {
+    let showing: AnyHashable?
+    @State private var position = ScrollPosition()
+
+    func body(content: Content) -> some View {
+        if showing == nil { content } else {
+            content.scrollPosition($position).onChange(of: showing) { position.scrollTo(edge: .top) }
+        }
     }
 }
 
@@ -68,14 +84,17 @@ struct SettingsFrame<ID: Hashable, Content: View>: View {
 
     let items: [Item]
     @Binding var selection: ID?
+    /// What the chosen one shows, where that changes without another one being chosen.
+    var showing: AnyHashable?
     @ViewBuilder var content: (ID) -> Content
     @Environment(\.isWide) private var wide
     @Environment(\.isTight) private var tight
     @Namespace private var space
 
-    init(_ items: [(id: ID, label: String)], selection: Binding<ID?>, @ViewBuilder content: @escaping (ID) -> Content) {
+    init(_ items: [(id: ID, label: String)], selection: Binding<ID?>, showing: AnyHashable? = nil, @ViewBuilder content: @escaping (ID) -> Content) {
         self.items = items.map { Item(id: $0.id, label: $0.label) }
         _selection = selection
+        self.showing = showing
         self.content = content
     }
 
@@ -85,7 +104,7 @@ struct SettingsFrame<ID: Hashable, Content: View>: View {
             Page { content(only.id) }
         } else if wide {
             let current = selection ?? items.first?.id
-            Page(.frame) {
+            Page(.frame, showing: showing) {
                 HStack(alignment: .top, spacing: tight ? 40 : 56) {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(items) { item in

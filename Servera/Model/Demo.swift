@@ -34,6 +34,10 @@ final class DemoAnswers: @unchecked Sendable {
         let body: String?
         let base64: String?
         let stream: Bool?
+        /// How far it is in the past, where it is not as old as the recording.
+        fileprivate(set) var shift: TimeInterval?
+
+        private enum CodingKeys: CodingKey { case status, contentType, body, base64, stream }
     }
 
     static let shared = DemoAnswers()
@@ -54,7 +58,7 @@ final class DemoAnswers: @unchecked Sendable {
         let file = Bundle.main.url(forResource: "demo", withExtension: "json")
             .flatMap { try? Data(contentsOf: $0) }
             .flatMap { try? decoder.decode(File.self, from: $0) }
-        answers = Dictionary((file?.answers ?? [:]).map { ($0.key.lowercased(), $0.value) }) { first, _ in first }
+        answers = Dictionary((file?.answers ?? [:]).map { ($0.key.lowercased(), $0.value) }) { first, _ in first }.merging(Self.written(decoder)) { _, written in written }
         var byPath: [String: [(query: Set<String>, answer: Answer)]] = [:]
         for (key, answer) in answers.sorted(by: { $0.key < $1.key }) where answer.status == 200 {
             let parts = key.split(separator: "?", maxSplits: 1)
@@ -62,6 +66,22 @@ final class DemoAnswers: @unchecked Sendable {
         }
         self.byPath = byPath
         shift = file.map { Date().timeIntervalSince($0.recordedAt) } ?? 0
+    }
+
+    /// What no installation could be recorded with: its extension, written by hand by path.
+    private static func written(_ decoder: JSONDecoder) -> [String: Answer] {
+        struct File: Decodable {
+            let recordedAt: Date
+            let answers: [String: JSONValue]
+        }
+        guard let url = Bundle.main.url(forResource: "demo-extensions", withExtension: "json"), let data = try? Data(contentsOf: url),
+              let file = try? decoder.decode(File.self, from: data) else { return [:] }
+        return Dictionary(uniqueKeysWithValues: file.answers.compactMap { path, value in
+            guard let body = try? JSONEncoder().encode(value) else { return nil }
+            var answer = Answer(status: 200, contentType: "application/json", body: String(decoding: body, as: UTF8.self), base64: nil, stream: nil)
+            answer.shift = Date().timeIntervalSince(file.recordedAt)
+            return ("get /api/v1\(path)?", answer)
+        })
     }
 
     var version: String {
@@ -116,8 +136,9 @@ final class DemoAnswers: @unchecked Sendable {
 
     /// The answer's text with every time in it moved to now: a deploy recorded "2 minutes ago"
     /// stays two minutes ago, and a chart of the last hour has its points.
-    func shifted(_ text: String) -> String {
-        guard shift > 60 else { return text }
+    func shifted(_ text: String, by shift: TimeInterval? = nil) -> String {
+        let shift = shift ?? self.shift
+        guard abs(shift) > 60 else { return text }
         let pattern = #/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})/#
         let plain = ISO8601DateFormatter()
         let fraction = ISO8601DateFormatter()
@@ -150,7 +171,7 @@ final class DemoProtocol: URLProtocol, @unchecked Sendable {
         }
         let body: Data
         if let text = answer.body {
-            body = Data(DemoAnswers.shared.shifted(text).utf8)
+            body = Data(DemoAnswers.shared.shifted(text, by: answer.shift).utf8)
         } else {
             body = answer.base64.flatMap { Data(base64Encoded: $0) } ?? Data()
         }

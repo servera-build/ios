@@ -12,6 +12,8 @@ is never kept across launches and turns on no notifications; a widget shows it a
 app makes to that address is answered from `Servera/Demo/demo.json`: answers recorded on a real
 installation, keyed by method, path and query. No screen knows it is in the demo.
 
+- The example extension, Errors, is written by hand in `demo-extensions.json`, in the same shape, with a time of its
+  own. Recording again leaves it alone; the services and deployments its rows open must be in `demo.json`.
 - Times in an answer move forward by how long ago it was recorded, so a deploy made "45 minutes
   ago" stays 45 minutes ago and a chart of the last day has its points.
 - A query the recording did not see (another time range) gets that path's closest recorded answer,

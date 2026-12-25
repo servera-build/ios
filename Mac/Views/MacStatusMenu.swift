@@ -79,7 +79,7 @@ private struct MacStatusSection: View {
                 }
             }
             ForEach(rows.prefix(Self.most)) { need in
-                MacMenuButton(id: "\(installation.id) \(need.id)") { open(URL(string: need.action.url).flatMap(Place.init(address:)) ?? Place(), false) } label: {
+                MacMenuButton(id: "\(installation.id) \(need.id)") { open(need.action.leads ?? Place(), false) } label: {
                     MacStatusRow(dot: Dot(need.rank == "broken" ? .danger : .warning), title: need.says, notes: notes(need))
                 }
             }

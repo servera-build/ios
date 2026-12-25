@@ -133,6 +133,22 @@ struct WalkTests {
         }
     }
 
+    /// An extension, one of its pages, and the way back: each draws something of its own, and each begins at its top.
+    @Test func extensionPages() async throws {
+        let (window, route) = try await window()
+        await home(route)
+        let body = try #require(DemoAnswers.shared.answer(URLRequest(url: Demo.server.appending(path: "/api/v1/extensions")))?.body)
+        struct Named: Decodable { let id: UUID }
+        let id = try #require(JSONDecoder().decode([Named].self, from: Data(body.utf8)).first).id
+        try await arrives("the extensions", window) { route.open(settings: .extensions) }
+        try await arrives("the extension", window) { route.open(extension: id) }
+        try await arrives("one error", window) { route.go { $0.turn(to: "error.e1") } }
+        #expect(route.names[id] == "Errors")
+        try await arrives("the extension again", window) { route.farther() }
+        try await arrives("the extensions again", window) { route.farther() }
+        #expect(route.place.extensionID == nil && route.place.pane == .extensions)
+    }
+
     @Test func overThePage() async throws {
         let (window, route) = try await window()
         await home(route)

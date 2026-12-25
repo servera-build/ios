@@ -69,6 +69,9 @@ enum SearchSettings {
             .init("Git servers", "gitlab gitea forgejo bitbucket"),
             .init("Container registries", "docker hub ghcr registry private images credentials"),
         ],
+        .extensions: [
+            .init("Extensions", "plugins addons add-ons integrations apps errors"),
+        ],
         .people: [
             .init("People", "users workspace", "team"),
             .init("Members", "team users roles owner admin viewer remove leave"),

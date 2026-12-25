@@ -204,6 +204,15 @@ struct NeedsList: Decodable, Sendable, Equatable {
             let label: String
             /// The same place in the dashboard.
             let url: String
+            /// The page of an extension it leads to, where the place is one (ADR 0129).
+            var extensionId: UUID?
+            var page: String?
+
+            /// Where the app goes for it.
+            var leads: Place? {
+                guard let extensionId else { return URL(string: url).flatMap(Place.init(address:)) }
+                return Place(extensionID: extensionId, page: page)
+            }
         }
         let id: String
         /// broken, waiting or idea.
@@ -240,6 +249,28 @@ struct NeedsList: Decodable, Sendable, Equatable {
 
     /// Tables that disappeared.
     var lost: [Need] { rows.filter { $0.id.hasPrefix("tables:") } }
+}
+
+extension NeedsList {
+    private enum Keys: CodingKey { case state, count, rows, facts, checkedAt }
+
+    /// One row it cannot read is left out: the trouble in the others is still said.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        self.init(state: try c.decode(String.self, forKey: .state), count: try c.decode(Int.self, forKey: .count),
+                  rows: try c.decode(Each<Need>.self, forKey: .rows).items, facts: c.each(.facts), checkedAt: c.maybe(.checkedAt))
+    }
+}
+
+extension NeedsList.Need.Action {
+    private enum Keys: CodingKey { case label, url, place, extensionId, page }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        self.init(label: try c.decode(String.self, forKey: .label), url: try c.decode(String.self, forKey: .url))
+        guard c.maybe(.place) == "extension" else { return }
+        (extensionId, page) = (c.maybe(.extensionId), c.maybe(.page))
+    }
 }
 
 extension NeedsList.Need {

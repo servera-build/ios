@@ -11,10 +11,12 @@ struct SettingsPage: View {
         let place = route.seen(at: 0)
         SettingsFrame(SettingsPane.words(for: session).map { ($0, $0.label) }, selection: Binding(
             get: { wide ? place.pane?.parent ?? place.pane : nil },
-            set: { route.open(settings: $0) })) { pane in
+            set: { route.open(settings: $0) }), showing: [place.pane?.rawValue, place.extensionID?.uuidString, place.extensionPages?.last]) { pane in
                 // Tokens and Agents open from You, Sign-In and the Activity Log from People.
                 if let inner = place.pane, inner.parent == pane {
                     Closer(inner.label) { route.open(settings: pane) } content: { PaneContent(pane: inner) }
+                } else if pane == .extensions, wide, let id = place.extensionID {
+                    ExtensionPage(id: id, page: place.extensionPages?.last ?? Place.firstPage).id([id.uuidString, place.extensionPages?.last])
                 } else {
                     PaneContent(pane: pane)
                 }
@@ -41,6 +43,7 @@ struct SettingsPanePage: View {
 @Observable
 final class PullToRead {
     @ObservationIgnored fileprivate(set) var read: (() async -> Void)?
+    func reads() async { await read?() }
 }
 
 private struct ReadsAgain: ViewModifier {
@@ -60,7 +63,9 @@ struct PaneContent: View {
 
     var body: some View {
         // A link can lead to a pane that is not this person's.
-        if session.user != nil, pane.parent == nil, pane != .thisMac, !SettingsPane.words(for: session).contains(pane) {
+        if pane == .extensions, session.isAdmin {
+            ExtensionsPane()
+        } else if session.user != nil, pane.parent == nil, pane != .thisMac, !SettingsPane.words(for: session).contains(pane) {
             EmptyState(pane == .sources ? "Viewers cannot open this" : "Only administrators can open this")
         } else { content }
     }
@@ -72,6 +77,7 @@ struct PaneContent: View {
         case .backups: InstallationBackupsPane()
         case .domains: DomainsPane()
         case .sources: SourcesPane()
+        case .extensions: ExtensionsPane()
         case .people: PeoplePane()
         case .updates: UpdatesPane()
         case .agents: AgentsPane()
@@ -91,6 +97,7 @@ extension SettingsPane {
             guard pane.parent == nil else { return false }
             switch pane {
             case .backups, .domains, .updates: return session.isAdmin
+            case .extensions: return session.isAdmin && session.knowsExtensions == true
             case .sources: return session.isAdmin || (member && session.role != "viewer")
             case .people: return member
             case .thisMac:

@@ -375,13 +375,16 @@ struct ActionRow<End: View>: View {
     let title: String
     var icon: Icons?
     var danger = false
+    /// How wide the marks of the rows over it are, so that its words stand under their names.
+    var mark: CGFloat = 20
     let action: () -> Void
     @ViewBuilder var end: End
 
-    init(_ title: String, icon: Icons? = nil, danger: Bool = false, action: @escaping () -> Void, @ViewBuilder end: () -> End) {
+    init(_ title: String, icon: Icons? = nil, danger: Bool = false, mark: CGFloat = 20, action: @escaping () -> Void, @ViewBuilder end: () -> End) {
         self.title = title
         self.icon = icon
         self.danger = danger
+        self.mark = mark
         self.action = action
         self.end = end()
     }
@@ -390,8 +393,7 @@ struct ActionRow<End: View>: View {
         HStack(spacing: 0) {
             Button(action: action) {
                 HStack(spacing: 16) {
-                    // As wide as the marks of the rows over it, so that its words stand under their names.
-                    if let icon { Icon(icon).frame(width: 20) }
+                    if let icon { Icon(icon).frame(width: mark) }
                     Text(title).type(.body, .medium)
                     Spacer(minLength: 0)
                 }
@@ -408,8 +410,8 @@ struct ActionRow<End: View>: View {
 }
 
 extension ActionRow where End == EmptyView {
-    init(_ title: String, icon: Icons? = nil, danger: Bool = false, action: @escaping () -> Void) {
-        self.init(title, icon: icon, danger: danger, action: action) { EmptyView() }
+    init(_ title: String, icon: Icons? = nil, danger: Bool = false, mark: CGFloat = 20, action: @escaping () -> Void) {
+        self.init(title, icon: icon, danger: danger, mark: mark, action: action) { EmptyView() }
     }
 }
 

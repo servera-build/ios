@@ -57,7 +57,8 @@ struct BarPath: View {
         }
         if place.distance == 1 { return place.projectPlace == .settings ? place.projectPane?.label : nil }
         if let server = place.server { return route.names[server] ?? "Server" }
-        return place.home == .settings ? place.pane?.label : nil
+        guard place.home == .settings, let pane = place.pane else { return nil }
+        return place.extensionID.map { route.names[$0] ?? "Extension" } ?? pane.label
     }
 
     private func name(of project: ProjectModel) -> String { project.project?.name ?? model.project(project.id)?.name ?? "" }

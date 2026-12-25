@@ -25,6 +25,28 @@ struct NeedsTests {
         #expect(list.word.label == "1 needs you")
     }
 
+    /// A row it cannot read, of a newer server, does not hide the trouble in the others.
+    @Test func oneBadRow() throws {
+        let row = #"{"id":"down:api","rank":"broken","title":"api is down","snoozable":false,"action":{"label":"View Logs","url":"/projects"}}"#
+        let list = try APIClient.decode(NeedsList.self, from: """
+        {"state":"needs","count":3,"checkedAt":"soon","facts":[{"id":"x"},{"id":"services","text":"All online","fresh":true}],
+         "rows":[{"id":"odd","rank":"broken","title":"No action"},\(row),"?"]}
+        """)
+        #expect(list.rows.map(\.id) == ["down:api"] && list.facts.map(\.id) == ["services"] && list.count == 3)
+        // An answer that is no list at all is still a failure, and not "All fine".
+        #expect(throws: DecodingError.self) { try APIClient.decode(NeedsList.self, from: #"{"state":"needs","count":1,"facts":[],"rows":{}}"#) }
+    }
+
+    /// What an extension put into the list leads to its page (ADR 0129).
+    @Test func ofAnExtension() throws {
+        let id = UUID()
+        func leads(_ action: String) throws -> Place? { try APIClient.decode(NeedsList.Need.Action.self, from: action).leads }
+        let own = #""label":"Open","url":"/settings/extensions","extensionId":"\#(id.uuidString.lowercased())""#
+        #expect(try leads(#"{\#(own),"place":"extension","page":"error.e1"}"#) == Place(extensionID: id, page: "error.e1"))
+        #expect(try leads(#"{\#(own),"place":"extension"}"#) == Place(extensionID: id, page: nil))
+        #expect(try leads(#"{"label":"Set Up","url":"/settings/backups","place":"settings"}"#)?.pane == .backups)
+    }
+
     /// Tables that disappeared (ADR 0107) are one event, and its sentence says when.
     @Test func lostTables() throws {
         let at = Calendar.current.date(bySettingHour: 0, minute: 2, second: 0, of: .now)!
