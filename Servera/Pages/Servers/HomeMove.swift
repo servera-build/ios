@@ -9,6 +9,7 @@ struct MoveHomeQuestion: View {
     let servers: ServersModel
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @State private var proof: Proof?
     @State private var identity = Identity()
     @State private var check: HomeCheck?
     /// Why it could not be looked at, or the old copy not be deleted.
@@ -20,19 +21,21 @@ struct MoveHomeQuestion: View {
         Group {
             if let check, check.clear {
                 QuestionFrame("Move Servera to \(node.name)?", text: check.question, action: "Move", danger: false) {
-                    try await servers.moveHome(to: node, identity)
+                    guard let proof else { return }
+                    try await proof.run { try await servers.moveHome(to: node, identity) }
                     dismiss()
                 } content: {
                     if let opens {
                         Text("Your apps and the dashboard then open to everyone at \(Text(verbatim: size.isAccessibilitySize || opens.count > 20 ? opens.breaking : opens).fontWeight(.medium).foregroundStyle(.fg)). The dashboard asks for a sign-in.")
                             .type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                     }
-                    IdentityFields(identity: $identity, code: session.user?.twoStep == true)
+                    OwnerFields(identity: $identity)
                 }
             } else {
                 notYet
             }
         }
+        .modifier(Asking(proof: $proof))
         .task { await look() }
     }
 

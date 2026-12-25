@@ -105,6 +105,8 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        let urls = urls.filter { !PasskeyConfirmation.isAnswer($0) }
+        guard !urls.isEmpty else { return }
         MacWindows.shared.ensureMain()
         for url in urls { MacLinks.shared.handle(url, model: model) }
     }

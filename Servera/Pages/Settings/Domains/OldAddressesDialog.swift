@@ -11,7 +11,8 @@ struct OldAddressesDialog: View {
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var step = Step.list
-    @State private var proof = OwnerProof()
+    @State private var proof: Proof?
+    @State private var identity = Identity()
     @State private var typed = ""
     @State private var failure: String?
 
@@ -39,6 +40,7 @@ struct OldAddressesDialog: View {
                               action: "Retire", path: "retire", name: old.panel, danger: true)
                 }
             }
+            .modifier(Asking(proof: $proof))
             .takesOnePress(step)
             .transition(.opacity)
             .animation(.surface, value: step)
@@ -76,11 +78,10 @@ struct OldAddressesDialog: View {
                     let written = typed.trimmingCharacters(in: .whitespaces)
                     FormField("Type \(name) to confirm", wants: written == name ? nil : written.isEmpty ? "Type the name" : "That is another name") { Field("Name", text: $typed, focusesFirst: true).addressWords() }
                 }
-                OwnerFields(proof: $proof, focuses: !danger)
-                RedLine(failure)
+                OwnerFields(identity: $identity, failure: failure, first: !danger)
             }
         } footer: {
-            Button("Back") { (step, proof, typed, failure) = (.list, OwnerProof(), "", nil) }.dialogButton()
+            Button("Back") { (step, identity, typed, failure) = (.list, Identity(), "", nil) }.dialogButton()
             WorkButton(action, danger ? .danger : .primary) { await run(path, name) }
         }
     }
@@ -88,8 +89,9 @@ struct OldAddressesDialog: View {
     private struct Request: Encodable, Sendable { let password: String; let code: String; let to: String?; let name: String? }
 
     private func run(_ path: String, _ name: String) async {
+        guard let proof else { return }
         failure = nil
-        let retire = path == "retire"
+        let retire = path == "retire", who = identity.trimmed
         do {
             if retire {
                 do { try await follow() } catch {
@@ -97,11 +99,12 @@ struct OldAddressesDialog: View {
                     return
                 }
             }
-            let d: InstallationDomains = try await session.client.post("/settings/domains/\(path)",
-                                                                       body: Request(password: proof.password, code: proof.code, to: retire ? nil : name, name: retire ? name : nil))
+            let d: InstallationDomains = try await proof.run {
+                try await session.client.post("/settings/domains/\(path)", body: Request(password: who.password, code: who.code, to: retire ? nil : name, name: retire ? name : nil))
+            }
             dismiss()
             await changed(d)
-        } catch { failure = error.said }
+        } catch is CancellationError {} catch { failure = error.said }
     }
 }
 

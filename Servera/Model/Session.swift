@@ -15,6 +15,8 @@ final class Session {
         let admin: Bool?
         /// Their picture's address (ADR 0084), or nil: the initials show instead.
         let avatar: String?
+        /// A passkey of theirs confirms a risky step from here (ADR 0130). An older installation does not say.
+        let confirmsWithPasskey: Bool?
     }
 
     struct Workspace: Decodable, Sendable, Identifiable, Hashable {

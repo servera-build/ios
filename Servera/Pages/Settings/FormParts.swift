@@ -249,37 +249,6 @@ extension FoldRow where Lead == EmptyView {
     }
 }
 
-/// The owner at hand: the password, and a current code when two-step sign-in is on.
-struct OwnerProof: Encodable, Sendable, Equatable {
-    var password = ""
-    var code = ""
-}
-
-struct OwnerFields: View {
-    @Binding var proof: OwnerProof
-    var focuses = true
-    @Environment(Session.self) private var session
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            FormField("Password", wants: proof.password.isEmpty ? "Enter your password" : nil) {
-                Field("Password", text: $proof.password, secure: true, focusesFirst: focuses)
-                    #if os(iOS)
-                    .textContentType(.password)
-                    #endif
-            }
-            if session.user?.twoStep == true {
-                FormField("Code from your app, or a recovery code", wants: proof.code.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter a code" : nil) {
-                    Field("Code", text: $proof.code, mono: true).plainWords()
-                        #if os(iOS)
-                        .textContentType(.oneTimeCode)
-                        #endif
-                }
-            }
-        }
-    }
-}
-
 extension View {
     /// An address, a token, a name: nothing a keyboard should correct or capitalize.
     func plainWords() -> some View {

@@ -278,6 +278,24 @@ page, its card's menu, the Mac's menu bar, Search. Only what the person may do i
 answers where it was pressed; what cannot be taken back asks first and says what is lost and what stays.
 On a phone an action that changes what is online asks for Face ID, if the person wants it to.
 
+## Confirming who it is
+
+What changes how an installation runs or how someone signs in asks for the owner (ADR 0079 in the main
+repository), and that holds for ten minutes on the device. There is one way to ask, `Proof`: the request is
+sent, the installation answers `confirm_identity`, **Confirm It Is You** opens, and the request goes again.
+`IdentityGate` is the same question in the place of a dialog's content.
+
+- **A passkey confirms** where the account has one that works here (`confirmsWithPasskey`, ADR 0130). It
+  belongs to the dashboard's address, which an app cannot name as its own, so the dashboard's page asks for it in
+  the system's web sheet and hands back a code that only this app can use (`PasskeyConfirmation`). **Use
+  Password Instead** is always there. Closing the sheet changes nothing.
+- **A dialog that sends the password along** (`OwnerFields`) has no field then: its own button goes on.
+- **Changing the password or the email address, adding a passkey and turning two-step sign-in off** keep asking for the password: these
+  are the ways into the account.
+- **Where the sheet cannot open the dashboard**, and with a server from before this, it is the password.
+- **Whether a passkey confirms** is read again when the app comes back to the front. A question that is open
+  keeps the way it began with, and turns to the password when the server has no passkey for it any more.
+
 ## Lost tables
 
 A Postgres database whose tables disappeared (ADR 0107) says so in one line under its state: what went and
