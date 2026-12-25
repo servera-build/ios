@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 import Testing
 @testable import Servera
@@ -35,3 +36,4 @@ struct HereTests {
         #expect(await becomes(false))
     }
 }
+#endif
