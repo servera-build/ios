@@ -49,7 +49,6 @@ Five Mac rules worth knowing before changing the frame:
 - **Links go to the main window in front.** The scenes take no external events
   (`handlesExternalEvents(matching: [])`); the app delegate hands every URL to `MacLinks`, which
   opens a main window when none is open, and only the front one follows it.
-
 - **What waits is laid out before a window gets another size** (`MacWindows.laysOutFirst`). A size that a window
   manager gives in the moment a page arrives was taken for a part of that animation: SwiftUI sized the window on by
   itself, thousands of points wide, until AppKit ended the app. Dragging an edge and zooming never did that.
