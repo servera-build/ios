@@ -17,6 +17,10 @@ final class ExtensionScreen {
     private(set) var failure: String?
     /// It is no longer installed, or never was.
     private(set) var isGone = false
+    /// The extension is there, this page of it is not: not sent yet, or taken away.
+    private(set) var isMissing = false
+    /// Off once somebody has gone on to another page: what comes of a press is told there, and leads nowhere.
+    @ObservationIgnored var isInView = true
     /// The buttons at work, by their id.
     private(set) var working: Set<String> = []
     private(set) var said: [String: Said] = [:]
@@ -53,7 +57,9 @@ final class ExtensionScreen {
         }
         do {
             show(try await asked)
-            failure = nil
+            (failure, isMissing) = (nil, false)
+        } catch let error as APIError where error.status == 404 {
+            (view, failure, isMissing) = (nil, nil, true)
         } catch { if !Task.isCancelled { failure = error.said } }
     }
 

@@ -30,11 +30,16 @@ private struct ExtensionStage: View {
     init(id: UUID, page: String, client: APIClient) { _screen = State(initialValue: ExtensionScreen(id, page: page, client: client)) }
 
     private var isFirst: Bool { screen.page == Place.firstPage }
+    private var isLeaving: Bool { screen.ext?.isLeaving == true }
 
     var body: some View {
         Closer(screen.ext?.name ?? route.names[screen.id] ?? "Extension", back: back) {
             if screen.isGone {
                 EmptyState("This extension is not installed") { Button("All Extensions") { route.open(settings: .extensions) }.buttonStyle(.pill(.primary)) }
+            } else if let ext = screen.ext, ext.isLeaving {
+                ExtensionWaits(ext: ext) { manage(ext) }
+            } else if screen.isMissing, let ext = screen.ext {
+                if isFirst { ExtensionWaits(ext: ext) { manage(ext) } } else { EmptyState("This page is not here any more") }
             } else {
                 Loaded(screen.view, failure: screen.failure, retry: screen.load) { view in
                     // How long ago something was goes on while nothing changes.
@@ -83,6 +88,29 @@ private struct ExtensionStage: View {
         case .page(let page): route.go { $0.turn(to: page) }
         case .link(let url): openURL(url)
         case .place(let place): route.follow(place)
+        }
+    }
+}
+
+/// An extension that has not sent its first page yet, as while it starts, or that is being removed: how it is
+/// stands there instead.
+private struct ExtensionWaits<Manage: View>: View {
+    let ext: InstalledExtension
+    @ViewBuilder let manage: Manage
+    @Environment(\.isWide) private var wide
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 40) {
+            VStack(alignment: .leading, spacing: 24) {
+                StandingLine(standing: ext.standing)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Dot(ext.tone, busy: ext.busy, size: 10).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 8 }
+                    Text(ext.label).type(.heading, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            .padding(.leading, wide ? 4 : 0)
+            manage
         }
     }
 }

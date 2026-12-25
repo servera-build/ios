@@ -56,10 +56,12 @@ struct ExtensionTests {
 
     @Test func installed() throws {
         let list = try APIClient.decode(Each<InstalledExtension>.self, from: """
-        [{"id":"01a28400-1e55-7a10-8c3e-9b1f2f6f0f3f","name":"Errors","standing":{"reviewed":true,"from":"github.com/a/b"},"tone":"success","label":"Running","answers":true,"heardAt":null},
-         {"name":"No id"},{"id":"01a28400-1e55-7a10-8c3e-9b1f2f6f0f40","name":"Bare","tone":"plaid"}]
+        [{"id":"01a28400-1e55-7a10-8c3e-9b1f2f6f0f3f","name":"Errors","standing":{"reviewed":true,"from":"github.com/a/b"},"tone":"success","label":"Running","answers":true,"state":"installed","heardAt":null},
+         {"name":"No id"},{"id":"01a28400-1e55-7a10-8c3e-9b1f2f6f0f40","name":"Bare","tone":"plaid"},{"id":"01a28400-1e55-7a10-8c3e-9b1f2f6f0f41","name":"Off","answers":true,"state":"leaving"}]
         """).items
-        #expect(list.map(\.name) == ["Errors", "Bare"])
+        #expect(list.map(\.name) == ["Errors", "Bare", "Off"])
+        // It still answers while it is removed, and takes no press.
+        #expect(list.map(\.isLeaving) == [false, false, true])
         // What does not say that it was reviewed was not, and what does not say that it answers does not.
         #expect(list[0].standing.reviewed && !list[1].standing.reviewed && !list[1].answers && list[1].tone == .neutral)
     }
@@ -68,6 +70,36 @@ struct ExtensionTests {
     @Test(arguments: [("{\"page\":\"a\"}", true), ("{\"url\":\"https://a.example\"}", true), ("{\"url\":\"javascript:alert(1)\"}", false), ("{\"url\":\"servera://open\"}", false), ("{}", false)])
     func ways(json: String, leads: Bool) throws {
         #expect((try APIClient.decode(ExtUI.Open.self, from: json).way != nil) == leads)
+    }
+
+    private final class Answers: URLProtocol {
+        nonisolated(unsafe) static var page: (status: Int, body: String) = (404, #"{"error":"no such page"}"#)
+        override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "extensions.test" }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() {}
+        override func startLoading() {
+            let url = request.url!
+            let answer = url.path().contains("/pages/") ? Self.page : (200, #"{"id":"01a28400-1e55-7a10-8c3e-9b1f2f6f0f3f","name":"Errors","tone":"neutral","label":"Starting"}"#)
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: answer.0, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(answer.1.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    /// A page the extension has not sent yet, or took away, is not a failure of the app.
+    @MainActor
+    @Test func pageThatIsNotThere() async throws {
+        URLProtocol.registerClass(Answers.self)
+        defer { URLProtocol.unregisterClass(Answers.self) }
+        let screen = try ExtensionScreen(#require(Self.errors), page: "home", client: APIClient(server: #require(URL(string: "https://extensions.test")), token: "t"))
+        await screen.load()
+        #expect(screen.isMissing && !screen.isGone && screen.failure == nil && screen.ext?.label == "Starting")
+        Answers.page = (200, #"{"page":"home","title":"Errors"}"#)
+        await screen.load()
+        #expect(!screen.isMissing && screen.view?.title == "Errors")
+        Answers.page = (404, #"{"error":"no such page"}"#)
+        await screen.load()
+        #expect(screen.isMissing && screen.view == nil)
     }
 
     // MARK: Places

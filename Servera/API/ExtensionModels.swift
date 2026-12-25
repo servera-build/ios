@@ -25,9 +25,11 @@ struct InstalledExtension: Decodable, Sendable, Identifiable, Equatable {
     let heardAt: Date?
     /// Off when it has not been heard from: its pages stay, its buttons do nothing.
     let answers: Bool
+    /// Being removed: it takes back what it made, and nothing can be pressed on it any more.
+    let isLeaving: Bool
     let update: Update?
 
-    private enum Keys: CodingKey { case id, name, about, version, standing, tone, busy, label, heardAt, answers, update }
+    private enum Keys: CodingKey { case id, name, about, version, standing, tone, busy, label, heardAt, answers, state, update }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -42,6 +44,7 @@ struct InstalledExtension: Decodable, Sendable, Identifiable, Equatable {
         label = c.maybe(.label) ?? ""
         heardAt = c.maybe(.heardAt)
         answers = c.maybe(.answers) ?? false
+        isLeaving = c.maybe(.state) == "leaving"
         update = c.maybe(.update)
     }
 }
