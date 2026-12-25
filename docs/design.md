@@ -290,11 +290,20 @@ sent, the installation answers `confirm_identity`, **Confirm It Is You** opens, 
   the system's web sheet and hands back a code that only this app can use (`PasskeyConfirmation`). **Use
   Password Instead** is always there. Closing the sheet changes nothing.
 - **A dialog that sends the password along** (`OwnerFields`) has no field then: its own button goes on.
-- **Changing the password or the email address, adding a passkey and turning two-step sign-in off** keep asking for the password: these
-  are the ways into the account.
+- **Changing the password or the email address, adding a passkey and turning two-step sign-in off** keep asking for
+  the password: these are the ways into the account.
 - **Where the sheet cannot open the dashboard**, and with a server from before this, it is the password.
-- **Whether a passkey confirms** is read again when the app comes back to the front. A question that is open
-  keeps the way it began with, and turns to the password when the server has no passkey for it any more.
+- **A question that is open** keeps the way it began with, also when the person is read again under it, and turns to the
+  password when the server has no passkey for it any more.
+
+## Who is signed in
+
+`Session` is what `GET /me` says: who it is, what they may do, whether a passkey confirms. An administrator's also asks
+which pages the server knows. Every screen reads it from there. It is read at the start, after what changes it, when the
+server refuses what it allowed, and again for what changes elsewhere (`Session.loadAgain`): another administrator gives
+or takes the role, a browser adds or removes a passkey, an update brings pages. That is when the app comes back to the
+front, when a connection comes back after a minute, and when somebody without the role opens **Administrators**. Of two
+readings at once the later one counts.
 
 ## Lost tables
 
@@ -316,7 +325,7 @@ is emptied from its own. The words and the steps are the dashboard's (`web/src/f
 decides them without a view, as `home.ts` does, `HomeMove.swift` and `Emptying.swift` show them.
 
 - **Move Servera Here…** checks first. What stands in the way is a list with **Check Again**, or **Delete Old
-  Copy** where that is all; otherwise the same dialog asks for the password, and says where an installation
+  Copy** where that is all; otherwise the same dialog asks who it is, and says where an installation
   nobody could reach opens to everyone. The address of a server opens it with
   `#move-servera`, which is how the dialog a server joined with leads to it.
 - **Three steps stand on both servers' pages.** In the middle one nobody answers, or a 503 that says so. That is
@@ -352,6 +361,13 @@ dashboard's; `ServerNode` decides them without a view.
   while it is on.
 - **An installation without build servers** sends none of this, and nothing of it is shown.
 
+## Administrators
+
+Settings → People → **Administrators** (ADR 0128 in the main repository) is there for administrators, once the server
+knows it (`Session.knowsAdministrators`). To add or remove one asks who it is (`Proof`). Whoever removes themselves is
+led back to People, and what is an administrator's goes with the role, also when somebody else takes it. The
+notification *Administrators changed* opens the page: it says no place of its own, so `PushPayload.link` does.
+
 ## Extensions
 
 An extension (ADR 0129 in the main repository) says what its page holds as data; the page is ours, drawn from the
@@ -384,15 +400,6 @@ Installing, updating and removing stay in the dashboard, and a row leads there.
 there) and writes each as text from the parts it is drawn from; it has to equal the server's outline.
 `ExtensionUITests` walks the demo's extension and presses its buttons: the demo refuses each, and says so where it was
 pressed.
-
-## Administrators
-
-Settings → People → **Administrators** (ADR 0128 in the main repository) is there for administrators, once the server
-knows it (`Session.knowsAdministrators`). To add or remove one, a paired app confirms the password first (`Proof`).
-Whoever removes themselves is led back to People, and what is an administrator's goes with the session that is read
-again. Somebody else gives and takes the role too: the session is also read again when a connection comes back after a
-minute (`Session.isOld`), when somebody without the role opens the page, and when the server refuses. The notification
-*Administrators changed* opens the page: it says no place of its own, so `PushPayload.link` does.
 
 ## A question of an agent
 

@@ -50,7 +50,8 @@ struct InstallationFrame: View {
         .task { model.signedOut = { app.forget(installation.id) } }
         .task { await session.load() }
         // Started without a network, or back after a while: the installation answers now, so it can say who this is.
-        .task(id: live.connected) { if live.connected, session.isOld { await session.load() } }
+        .task(id: live.connected) { if live.connected { await session.loadAgain(after: 60) } }
+        .whenBack { await session.loadAgain() }
         #if DEBUG
         .task { if route.place.question == nil { await DebugStart.follow(route, model) } }
         #endif
@@ -64,8 +65,6 @@ struct InstallationFrame: View {
         // A page that ends the app as it opens is not come back to again (WindowPlaces).
         .task { if (try? await Task.sleep(for: .seconds(3))) != nil { keepPlace() } }
         .onChange(of: route.place.project) { if route.place.project == nil { terminals.closeAll() } }
-        // A passkey, a second step: the browser may have added or removed one meanwhile.
-        .whenBack { await session.load() }
         #if os(macOS)
         .onChange(of: live.revision) { LiveNotifier.shared.poke() }
         .onChange(of: route.place.question == nil) { if asks, route.place == Place() { dismiss() } }

@@ -154,9 +154,46 @@ struct InstallationSettingsTests {
     /// The role comes and goes elsewhere: who this is is asked for again, though not with every connection.
     @Test @MainActor func sessionGrowsOld() async {
         let session = Session(installation: Demo.installation)
-        #expect(session.isOld)
+        #expect(session.isOld(after: 60))
         await session.load()
-        #expect(session.isAdmin && session.knowsAdministrators == true && !session.isOld)
+        #expect(session.isAdmin && session.knowsAdministrators == true && session.knowsExtensions == true)
+        #expect(!session.isOld(after: 60) && !session.isOld(after: 2) && session.isOld(after: -1))
+    }
+
+    /// Two readings at once, as when the app comes back while something is being done: the later one counts,
+    /// whichever is answered first.
+    @Test @MainActor func laterReadingCounts() async {
+        URLProtocol.registerClass(SlowFirst.self)
+        defer { URLProtocol.unregisterClass(SlowFirst.self) }
+        let session = Session(installation: Installation(id: UUID(), server: URL(string: "https://slowfirst.test")!, deviceID: UUID(), userName: "", userEmail: "", version: ""))
+        async let first: Void = session.load()
+        try? await Task.sleep(for: .milliseconds(100))
+        async let second: Void = session.load()
+        _ = await (first, second)
+        #expect(session.user?.name == "Second")
+        #expect(session.failure == nil)
+    }
+
+    /// Answers /me slowly the first time, at once the second, and nothing else.
+    private final class SlowFirst: URLProtocol {
+        nonisolated(unsafe) static var turns = 0
+        override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "slowfirst.test" }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() {}
+        override func startLoading() {
+            let me = request.url!.path().hasSuffix("/me")
+            if me { Self.turns += 1 }
+            let first = me && Self.turns == 1
+            let answer = HTTPURLResponse(url: request.url!, statusCode: me ? 200 : 404, httpVersion: nil, headerFields: [:])!
+            let body = Data((me ? #"{"user":{"id":"\#(UUID())","email":"a@b.c","name":"\#(first ? "First" : "Second")"}}"# : "{}").utf8)
+            nonisolated(unsafe) let own = self
+            // On another thread: the second is not to wait for the first.
+            DispatchQueue.global().asyncAfter(deadline: .now() + (first ? 0.6 : 0)) {
+                own.client?.urlProtocol(own, didReceive: answer, cacheStoragePolicy: .notAllowed)
+                own.client?.urlProtocol(own, didLoad: body)
+                own.client?.urlProtocolDidFinishLoading(own)
+            }
+        }
     }
 
     @Test func passkeyEntries() throws {

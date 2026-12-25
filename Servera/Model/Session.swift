@@ -53,14 +53,16 @@ final class Session {
     private(set) var baseDomain: String? { didSet { if baseDomain != oldValue { withMutation(keyPath: \.baseDomain) {} } } }
     /// The installation is new enough for extensions (ADR 0129); nil until an administrator's app has asked.
     private(set) var knowsExtensions: Bool? { didSet { if knowsExtensions != oldValue { withMutation(keyPath: \.knowsExtensions) {} } } }
-    /// How the outside reaches it (ADR 0099); "none" while it is private.
-    private(set) var door: String? { didSet { if door != oldValue { withMutation(keyPath: \.door) {} } } }
     /// The installation is new enough to show its administrators (ADR 0128); nil until an administrator's app has asked.
     private(set) var knowsAdministrators: Bool? { didSet { if knowsAdministrators != oldValue { withMutation(keyPath: \.knowsAdministrators) {} } } }
+    /// How the outside reaches it (ADR 0099); "none" while it is private.
+    private(set) var door: String? { didSet { if door != oldValue { withMutation(keyPath: \.door) {} } } }
     /// Nobody else is in the workspace in view; nil until it is known.
     private(set) var alone: Bool? { didSet { if alone != oldValue { withMutation(keyPath: \.alone) {} } } }
-    /// When it was last read.
+    /// When it was last asked for; nil when that failed.
     @ObservationIgnored private var asked: Date?
+    /// How often it was asked for, and which of those was answered last.
+    @ObservationIgnored private var turns = (asked: 0, answered: 0)
     @ObservationIgnored private var following: Task<Void, Never>?
     var workspaceID: UUID? {
         didSet {
@@ -86,23 +88,44 @@ final class Session {
     var role: String { workspace?.role ?? "viewer" }
     var isWorkspaceAdmin: Bool { role == "owner" || role == "admin" }
 
-    /// Worth asking for again: another administrator gives and takes that role, and an update brings what an older one did not know.
-    var isOld: Bool { user == nil || isAdmin && knowsAdministrators == false || asked.map { $0.timeIntervalSinceNow < -60 } ?? true }
+    /// What changes elsewhere: another administrator gives and takes that role, a browser adds and removes a passkey, an
+    /// update brings pages. So it is read again when the app comes back to the front, and when a connection comes back
+    /// after a minute. After a while away both happen at once, and one reading is enough.
+    func loadAgain(after seconds: TimeInterval = 2) async { if isOld(after: seconds) { await load() } }
 
+    func isOld(after seconds: TimeInterval) -> Bool {
+        guard let asked else { return true }
+        let lacks = user == nil || isAdmin && (knowsAdministrators == false || knowsExtensions == false)
+        return -asked.timeIntervalSinceNow > (lacks ? min(2, seconds) : seconds)
+    }
+
+    /// Reads it now: something was just done that changes it, or the installation refused what it allowed.
     func load() async {
         asked = .now
+        turns.asked += 1
+        let turn = turns.asked
         let me: Me
         do { me = try await client.get("/me") } catch {
+            guard turn == turns.asked else { return }
             asked = nil
             if !Task.isCancelled { failure = error.localizedDescription }
             return
         }
+        // One that was asked for later knows more.
+        guard turn > turns.answered else { return }
+        turns.answered = turn
         failure = nil
         user = me.user
         workspaces = me.workspaces ?? []
         invitations = me.invitations ?? []
         baseDomain = me.baseDomain
-        if isAdmin { knowsExtensions = await client.knows("/extensions") ?? knowsExtensions }
+        if isAdmin {
+            async let extensions = knowsExtensions == true ? true : client.knows("/extensions")
+            async let administrators = knowsAdministrators == true ? true : client.knows("/settings/administrators")
+            let known = await (extensions, administrators)
+            knowsExtensions = known.0 ?? knowsExtensions
+            knowsAdministrators = known.1 ?? knowsAdministrators
+        }
         // Published, from here or in a browser, or private again: what is opened and copied follows.
         if installation.local != nil {
             struct Named: Decodable, Sendable { let panelUrl: String }
@@ -117,7 +140,6 @@ final class Session {
         }
         door = me.door
         if workspace?.id != workspaceID { workspaceID = workspace?.id }
-        if isAdmin, knowsAdministrators != true { knowsAdministrators = await client.knows("/settings/administrators") ?? knowsAdministrators }
         struct People: Decodable, Sendable {
             struct Person: Decodable, Sendable {}
             let members: [Person]?

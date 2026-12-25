@@ -297,7 +297,6 @@ struct UnknownPerson: View {
             Group {
                 if let failure = session.failure { PageError(failure, retry: session.load) } else { SkeletonRows(3, marks: true) }
             }
-            .whenBack(session.load)
         }
     }
 }

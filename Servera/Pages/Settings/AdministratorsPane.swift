@@ -117,7 +117,7 @@ struct AdministratorsPane: View {
     private func load() async {
         guard !leaves else { return }
         // They may have become one since: a notification that says so leads here.
-        if session.user != nil, !session.isAdmin { return await readSession() }
+        if session.user != nil, !session.isAdmin { return await toItsEnd { await session.loadAgain() } }
         do {
             let all: SetAdministrators = try await session.client.get("/settings/administrators")
             withAnimation(found == nil ? nil : .panel) { found = all }
@@ -125,11 +125,11 @@ struct AdministratorsPane: View {
         } catch {
             guard !Task.isCancelled else { return }
             // Somebody else took the role: what is an administrator's goes.
-            if (error as? APIError)?.status == 403 { await readSession() }
+            if (error as? APIError)?.status == 403 { await toItsEnd { await session.load() } }
             if found == nil { failure = error }
         }
     }
 
-    /// To its end, also when this page is left before.
-    private func readSession() async { await Task { await session.load() }.value }
+    /// Also when this page is left before.
+    private func toItsEnd(_ work: @escaping () async -> Void) async { await Task { await work() }.value }
 }
