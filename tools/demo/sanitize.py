@@ -132,6 +132,14 @@ for project, environment, services, values in [
     ("01A2835F-A44A-780D-ACFB-7E41BAE7568D", "01A2835F-A44A-7827-A20C-0A38C307EA7E", [{"name": "site", "kind": "app"}], []),
 ]:
     said(f"GET /api/v1/projects/{project}/template?environment={environment}", {"services": services, "values": values})
+# Who administers the installation: the demo's user and somebody else, and one who could. Never whom the
+# development installation has.
+me = json.loads(out["GET /api/v1/me?"]["body"])["user"]
+out.pop("GET /api/v1/settings/administrators?", None)
+said("GET /api/v1/settings/administrators?", {
+    "administrators": [{"userId": me["id"], "name": me["name"], "email": me["email"]},
+                       {"userId": "01a2835f-b7d2-7c18-8e4a-5d0c9b3f6a21", "name": "Sam Rivera", "email": "sam@acme.example"}],
+    "people": [{"userId": "01a2835f-b7e9-7f63-a2b5-1c8e4d7a9032", "name": "Robin Chen", "email": "robin@acme.example"}]})
 for k in list(out):
     if "srv_" in json.dumps(out[k]) and "prefix" not in json.dumps(out[k]):
         print("token-like text in", k)

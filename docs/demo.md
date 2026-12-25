@@ -20,6 +20,7 @@ installation, keyed by method, path and query. No screen knows it is in the demo
   and a project's logs only the lines of the services and with the words asked for.
 - `WalkTests.demoAnswersEverything` opens every page and fails with what the demo has no answer for.
 - A live stream (logs) plays what was recorded and stays open, as a quiet one would.
+- Who administers the installation is made up by `sanitize.py`: two people, and one who could be added.
 - Anything that would change something (POST, PUT, PATCH, DELETE) answers 403 with "This is a
   demo: nothing in it changes." The screens show it as they show any refusal.
 - The terminal has no container to reach: a small shell answers a few commands (`ls`, `ps`, `env`,

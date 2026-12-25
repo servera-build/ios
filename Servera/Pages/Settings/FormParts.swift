@@ -156,6 +156,7 @@ struct TickLine: View {
     /// One of several, instead of any of them.
     var one = false
     let press: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
 
     init(_ title: String, note: String? = nil, value: String? = nil, on: Bool, one: Bool = false, press: @escaping () -> Void) {
         self.title = title
@@ -171,7 +172,7 @@ struct TickLine: View {
             HStack(spacing: 14) {
                 mark
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(2)
+                    Text(title).type(.body, .medium).foregroundStyle(.fg).lineLimit(type.isAccessibilitySize ? 5 : 2)
                     if let note { Text(note).type(.caption).foregroundStyle(.fgMuted) }
                 }
                 .multilineTextAlignment(.leading)

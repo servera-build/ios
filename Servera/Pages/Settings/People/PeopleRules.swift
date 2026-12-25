@@ -27,6 +27,11 @@ enum PeopleRules {
     static func sharedNames(_ members: [SetMember]) -> Set<String> {
         Set(Dictionary(grouping: members.map(\.name).filter { !$0.isEmpty }) { $0 }.filter { $0.value.count > 1 }.keys)
     }
+
+    /// Why an administrator cannot stop being one.
+    static func kept(_ person: SetPerson, of administrators: Int) -> String? {
+        person.needed != true ? nil : administrators == 1 ? "The only administrator" : "Nobody else has a password or a passkey"
+    }
 }
 
 extension SetMember {

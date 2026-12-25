@@ -29,6 +29,25 @@ struct SetMember: Decodable, Sendable, Identifiable, Equatable {
     var id: UUID { userId }
 }
 
+/// Who administers the installation, and everybody else who has an account (ADR 0128).
+struct SetAdministrators: Decodable, Sendable {
+    let administrators: [SetPerson]
+    let people: [SetPerson]
+}
+
+struct SetPerson: Decodable, Sendable, Identifiable, Equatable {
+    let userId: UUID
+    let name: String
+    let email: String
+    let avatar: String?
+    /// The identity provider shut them out.
+    let disabled: Bool?
+    /// Nobody else could sign in without a provider: they stay.
+    let needed: Bool?
+    var id: UUID { userId }
+    var who: String { name.isEmpty ? email : name }
+}
+
 struct SetInvite: Decodable, Sendable, Identifiable, Equatable {
     let id: UUID
     let email: String

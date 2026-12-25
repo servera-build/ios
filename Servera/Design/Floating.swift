@@ -316,9 +316,10 @@ extension View {
             .modifier(SaidOnce(open: isPresented.wrappedValue))
     }
 
-    func dialog<Item: Identifiable>(item: Binding<Item?>, size: DialogSize = .medium, locked: Bool = false,
+    /// `closed` is called once it is gone from the screen.
+    func dialog<Item: Identifiable>(item: Binding<Item?>, size: DialogSize = .medium, locked: Bool = false, closed: (() -> Void)? = nil,
                                     @ViewBuilder content: @escaping (Item) -> some View) -> some View {
-        sheet(item: item) { content($0).modifier(DialogSurface(size: size, locked: locked)) }
+        sheet(item: item, onDismiss: closed) { content($0).modifier(DialogSurface(size: size, locked: locked)) }
             .modifier(SaidOnce(open: item.wrappedValue != nil))
     }
 

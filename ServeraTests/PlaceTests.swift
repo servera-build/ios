@@ -101,7 +101,7 @@ struct PlaceTests {
 
     /// The way back from everywhere ends at every project, never twice at the same place.
     @Test func farther() throws {
-        let from = ["/settings/tokens", "/settings/activity", "/servers/\(Self.other)", "/new", "\(Self.at)/settings/access", "\(Self.at)/logs",
+        let from = ["/settings/tokens", "/settings/administrators", "/settings/activity", "/servers/\(Self.other)", "/new", "\(Self.at)/settings/access", "\(Self.at)/logs",
                     "\(Self.at)?service=\(Self.service)&tab=terminal", "\(Self.at)?service=\(Self.service)&deployment=\(Self.other)",
                     "\(Self.at)?service=\(Self.service)&tab=settings&section=networking", "\(Self.at)?volume=\(Self.other)"]
         for address in from {
@@ -160,6 +160,7 @@ struct PlaceTests {
         let pane = try place("/settings/tokens")
         #expect(pane.fartherOnPhone?.pane == .you)
         #expect(pane.fartherOnPhone?.fartherOnPhone == Place(home: .settings))
+        #expect(try place("/settings/administrators").fartherOnPhone?.pane == .people)
         // The settings of a service are one page: a part of them is no step.
         #expect(try place("\(Self.at)?service=\(Self.service)&section=networking").fartherOnPhone?.distance == 1)
         #expect(try place("\(Self.at)/settings/access").fartherOnPhone == Place(project: Self.project, projectPlace: .settings))

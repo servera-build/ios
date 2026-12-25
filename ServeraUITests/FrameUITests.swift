@@ -110,7 +110,7 @@ final class FrameUITests: Walk {
             press("back", "\(pane) has no way back")
             waitUntilGone(button("back"), "back from \(pane) did not lead to Settings")
         }
-        for pane in ["agents", "sign-in", "activity"] {
+        for pane in ["agents", "administrators", "sign-in", "activity"] {
             open("/settings/\(pane)")
             XCTAssertTrue(button("back").waitForExistence(timeout: 10), "\(pane) did not open")
             assertOwn("settings-\(pane)", since: [])

@@ -80,7 +80,7 @@ struct NamedRow<Lead: View, Trail: View>: View {
                     }
                 }
                 if let note {
-                    Text(note).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted).lineLimit(type.isAccessibilitySize ? 6 : wide ? 1 : 3)
+                    Text(wide ? note : note.breaking).type(.caption).foregroundStyle(tone?.ink ?? .fgMuted).lineLimit(type.isAccessibilitySize ? 6 : wide ? 1 : 3)
                 }
                 if let value, type.isAccessibilitySize {
                     Text(value).type(.caption).foregroundStyle(valueTone?.ink ?? .fgMuted)
@@ -158,10 +158,10 @@ struct FactsMenu<Content: View>: View {
     var body: some View {
         RowMenu(label) {
             #if os(macOS)
-            Section { ForEach(facts, id: \.self) { Text($0) } }
+            if !facts.isEmpty { Section { ForEach(facts, id: \.self) { Text($0) } } }
             content
             #else
-            Section { content } header: { Text(facts.joined(separator: "\n")) }
+            if facts.isEmpty { content } else { Section { content } header: { Text(facts.joined(separator: "\n")) } }
             #endif
         }
     }

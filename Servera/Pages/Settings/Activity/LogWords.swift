@@ -29,6 +29,7 @@ struct LogEntry: Decodable, Sendable, Identifiable, Equatable {
     let actor: LogActor
     let action: String
     let targetKind: String
+    let targetId: UUID?
     let targetName: String?
     let project: String?
     /// Whom it was done to.
@@ -326,6 +327,9 @@ enum LogWords {
         case "git.connection.token": return "replaced the token of \(git[d.text("kind")] ?? "a Git server")"
         case "git.connection.delete": return "disconnected \(git[d.text("kind")] ?? "a Git server")"
         case "github.account.approve": return "let \(d.text("account")) use the GitHub App"
+        case "signin.administrator.add": return "made \(person ?? "someone") an administrator of the installation"
+        case "signin.administrator.remove":
+            return e.targetId != nil && e.targetId == e.actor.id ? "stopped being an administrator of the installation" : "removed \(person ?? "someone") as an administrator of the installation"
         case "signin.policy": return d.on("providersOnly") ? "left passwords to administrators" : "let everyone use a password"
         case "signin.provider.save": return d.on("new") ? "added \(d.text("name")) for signing in" : "changed how people sign in with \(d.text("name"))"
         case "signin.provider.delete": return d.text("name").isEmpty ? "removed a way to sign in" : "removed \(d.text("name")) from signing in"
