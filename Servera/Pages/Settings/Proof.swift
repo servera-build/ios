@@ -218,11 +218,13 @@ struct OwnerFields: View {
     var code: Bool?
     /// Nothing is asked before them.
     var first = true
+    /// Off for what changes a way into the account: that takes the password only.
+    var passkey = true
     @Environment(Session.self) private var session
     @State private var opened = FirstWay()
 
     var body: some View {
-        let way = opened(session.user, known: nil)
+        let way = passkey ? opened(session.user, known: nil) : .password
         if way == .password || failure != nil {
             VStack(alignment: .leading, spacing: 20) {
                 if way == .password { IdentityFields(identity: $identity, code: code ?? (session.user?.twoStep == true), first: first) }

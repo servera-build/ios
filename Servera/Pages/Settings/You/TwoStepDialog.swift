@@ -142,7 +142,7 @@ private struct ConfirmTwoStep: View {
     var body: some View {
         DialogFrame(turnsOff ? "Turn Off Two-Step Sign-In?" : "New Recovery Codes",
                     text: turnsOff ? "Your password alone signs you in again. Your browsers are signed out." : "The codes you have now stop working.") {
-            OwnerFields(identity: $identity, failure: failure, code: true)
+            OwnerFields(identity: $identity, failure: failure, code: true, passkey: !turnsOff)
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton(turnsOff ? "Turn Off" : "Make New Codes", turnsOff ? .danger : .primary) { await run() }

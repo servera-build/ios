@@ -290,7 +290,7 @@ sent, the installation answers `confirm_identity`, **Confirm It Is You** opens, 
   the system's web sheet and hands back a code that only this app can use (`PasskeyConfirmation`). **Use
   Password Instead** is always there. Closing the sheet changes nothing.
 - **A dialog that sends the password along** (`OwnerFields`) has no field then: its own button goes on.
-- **Changing the password or the email address and adding a passkey** keep asking for the password: these
+- **Changing the password or the email address, adding a passkey and turning two-step sign-in off** keep asking for the password: these
   are the ways into the account.
 - **Where the sheet cannot open the dashboard**, and with a server from before this, it is the password.
 - **Whether a passkey confirms** is read again when the app comes back to the front. A question that is open
