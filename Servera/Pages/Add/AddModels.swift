@@ -113,14 +113,17 @@ struct AddComposePreview: Decodable, Sendable {
         struct Variable: Decodable, Sendable { let name: String; var required: Bool? }
         var services: [Service]
         var variables: [Variable]?
+        var notes: [String]?
 
         /// What a file may ask for and Servera answers in its own way; a host's folder becomes a volume,
         /// unless it brings settings.
-        private static let answered = AddPattern(#"^(?:container_name|healthcheck|routing labels|extra_hosts and dns|platform|sysctls and ulimits|network_mode: (?!host)|host directory (?!.* /(?:etc|usr|docker-entrypoint)))"#)
+        private static let answered = AddPattern(#"^(?:[A-Z_]+ |container_name|label_file|healthcheck|routing labels|extra_hosts and dns|platform|sysctls and ulimits|network_mode: (?!host)|host directory (?!.* /(?:etc|usr|docker-entrypoint)))"#)
 
         /// Whether a person should see the plan first: a value is missing, or something would not come along.
         var needsALook: Bool {
             (variables ?? []).contains { $0.required == true } || services.contains { ($0.notCarried ?? []).contains { !Self.answered.fits("\($0.what) \($0.why)") } }
+                // Of the file as a whole, only its networks have their answer here.
+                || (notes ?? []).contains { !$0.hasPrefix("Networks: ") }
         }
     }
     let content: String

@@ -24,6 +24,8 @@ struct ComposePlan: Decodable, Sendable {
     let services: [ComposeService]
     let variables: [Variable]
     let skipped: [Skipped]?
+    /// About the file as a whole: its networks, and the x-servera keys the installation does not know.
+    var notes: [String]?
 }
 
 struct ComposeService: Decodable, Sendable, Identifiable {
@@ -121,7 +123,7 @@ extension ComposeService.Note {
     /// Whether it is missed: a file, a second port, a volume that was shared. The rest (a container's
     /// name, a network) has its answer on Servera.
     var isMissed: Bool {
-        Pattern.has(#"^(env_file|port \d|file |directory |command: |the Docker socket|privileged|cap_add|devices|secrets and configs|network_mode: host|volumes_from|volume \S+ shared|user: |working_dir: |the image's entrypoint|\w+=)"#, what)
+        Pattern.has(#"^(env_file|extends: |pre_start|port \d|file |directory |command: |the Docker socket|privileged|cap_add|devices|secrets and configs|network_mode: host|volumes_from|volume \S+ shared|user: |working_dir: |the image's entrypoint|x-servera\.|\w+=)"#, what)
             // A directory that gets no volume in its place, or one of settings, which does not fill by itself.
             || (what.hasPrefix("host directory ") && (!isVolume || Pattern.has(" /(etc|usr|docker-entrypoint)", why)))
     }
@@ -133,7 +135,9 @@ extension ComposeService.Note {
     var short: String {
         if let shared = Pattern.first(#"^volume (\S+) shared "#, what)?[1] { return "\(shared) is not shared" }
         if let key = Pattern.first(#"^(\w+)="#, what)?[1] { return "\(key) needs a new value" }
+        if what.hasPrefix("extends: ") { return "What it takes from \(what.dropFirst(9)) stays behind" }
         if what.hasPrefix("command: ") { return "Its command stays behind" }
+        if what == "the image's entrypoint" { return "Check its start command" }
         // A file is called what it is called; everything else starts the sentence.
         let file = Pattern.first(#"^(?:file|host directory|directory) .*?([^/]+)/?$"#, what)?[1]
         let name = file ?? Pattern.replace(#"^(user|working_dir): .*"#, in: Pattern.replace("^cap_add: ", in: what, with: ""), with: "$1").sentenceStart
@@ -143,7 +147,7 @@ extension ComposeService.Note {
 
 extension String {
     /// Starts a sentence; a key of a file stays as it is written there.
-    var sentenceStart: String { Pattern.has(#"^\w*_\w*\b"#, self) ? self : prefix(1).uppercased() + dropFirst() }
+    var sentenceStart: String { Pattern.has(#"^(\w*_\w*\b|x-servera\.)"#, self) ? self : prefix(1).uppercased() + dropFirst() }
     var isBlank: Bool { allSatisfy(\.isWhitespace) }
 }
 

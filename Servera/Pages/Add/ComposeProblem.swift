@@ -37,7 +37,8 @@ struct ComposeProblem {
         return ComposeRemark(line: spot.line, text: rest)
     }
 
-    /// What of a sound file does not come along: services of a profile, and what it includes.
+    /// What of a sound file does not come along: services of a profile, what it includes, and what only another
+    /// Servera knows.
     func leftOut(_ plan: ComposePlan) -> [ComposeRemark] {
         let names = (plan.skipped ?? []).map(\.name)
         var out: [ComposeRemark] = []
@@ -50,6 +51,9 @@ struct ComposeProblem {
             out.append(ComposeRemark(line: file.line(of: "services.\(first).profiles"), text: text))
         }
         if let line = file.find({ $0.hasPrefix("include:") }) { out.append(ComposeRemark(line: line, text: "The files this one includes are not imported.")) }
+        for note in plan.notes ?? [] {
+            if let key = Pattern.first(#"^(x-servera\.[^:]+): "#, note)?[1] { out.append(ComposeRemark(line: file.line(of: key), text: note)) }
+        }
         return out
     }
 
