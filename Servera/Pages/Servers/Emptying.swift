@@ -16,8 +16,10 @@ struct ServerEmpty: View {
     }
 
     var body: some View {
-        let takers = takers, to = takers.first { $0.id == chosen } ?? takers.first
-        QuestionFrame(takers.count == 1 ? "Move Everything to \(takers[0].name)?" : "Move Everything From \(node.name)?",
+        // One that was chosen and went away is waited for: another never takes its place unasked.
+        let takers = takers, to = chosen == nil ? takers.first : takers.first { $0.id == chosen }
+        let only = takers.count == 1 ? to : nil
+        QuestionFrame(only.map { "Move Everything to \($0.name)?" } ?? "Move Everything From \(node.name)?",
                       text: "Services with data go one after the other, and each is away while its data is copied. Nothing new starts here.",
                       action: "Move", danger: false, ready: to != nil) {
             guard let to else { return }
@@ -25,7 +27,7 @@ struct ServerEmpty: View {
             guard try await servers.empty(node, to: to) else { throw CancellationError() }
             dismiss()
         } content: {
-            if takers.count > 1 {
+            if only == nil, !takers.isEmpty {
                 VStack(spacing: 8) {
                     ForEach(takers) { server in
                         Choice(server.name, badge: server.publicAddress, on: server.id == to?.id) { withAnimation(.surface) { chosen = server.id } }
