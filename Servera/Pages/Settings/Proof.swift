@@ -11,11 +11,11 @@ final class Proof {
         let id = UUID()
         /// Known already, because the form had it: only the code is missing.
         let password: String?
-        /// Nil: confirmed.
-        fileprivate let answer: (Error?) -> Void
     }
 
     fileprivate(set) var ask: Ask?
+    /// What goes on with the answer: nil is confirmed.
+    @ObservationIgnored private var waiting: [CheckedContinuation<Error?, Never>] = []
     private let session: Session
 
     init(_ session: Session) { self.session = session }
@@ -26,17 +26,23 @@ final class Proof {
             if let password, session.user?.twoStep != true {
                 try await session.client.confirm(Identity(password: password))
             } else {
-                let refused: Error? = await withCheckedContinuation { waiting in ask = Ask(password: password) { waiting.resume(returning: $0) } }
+                // Asked already for something else: the answer counts for both.
+                let refused: Error? = await withCheckedContinuation {
+                    waiting.append($0)
+                    if ask == nil { ask = Ask(password: password) }
+                }
                 if let refused { throw refused }
             }
             return try await work()
         }
     }
 
-    func close(_ refused: Error? = CancellationError()) {
-        guard let open = ask else { return }
-        ask = nil
-        open.answer(refused)
+    /// Ends the question that is open, or only `asked`: one that is over closes no other.
+    func close(_ refused: Error? = CancellationError(), _ asked: Ask? = nil) {
+        guard let open = ask, asked == nil || asked?.id == open.id else { return }
+        let all = waiting
+        (ask, waiting) = (nil, [])
+        for one in all { one.resume(returning: refused) }
     }
 }
 
@@ -52,7 +58,11 @@ struct Asking: ViewModifier {
         content
             .onAppear { if proof == nil { proof = Proof(session) } }
             .dialog(item: Binding(get: { here ? proof?.ask : nil }, set: { if $0 == nil, here { proof?.close() } }), size: .small) { ask in
-                if let proof { IdentityQuestion(password: ask.password) { proof.close($0) } }
+                if let proof {
+                    IdentityQuestion(password: ask.password) { proof.close($0, ask) }
+                        // Gone with the page it was asked on.
+                        .onDisappear { proof.close(CancellationError(), ask) }
+                }
             }
     }
 }
@@ -81,8 +91,9 @@ struct IdentityQuestion: View {
     /// The dashboard's page is open over the app.
     @State private var opened: UUID?
     @State private var confirmed = false
+    @State private var first = FirstWay()
 
-    private var way: Way { byPassword ? .password : Way(session.user, known: password) }
+    private var way: Way { byPassword ? .password : first(session.user, known: password) }
 
     var body: some View {
         DialogFrame("Confirm It Is You", text: "It counts for ten minutes, on this device.") {
@@ -123,7 +134,7 @@ struct IdentityQuestion: View {
         #endif
     }
 
-    private var otherWay: some View { WorkButton("Use Password Instead", .ghost) { usePassword() } }
+    private var otherWay: some View { WorkButton("Use Password Instead", .ghost) { usePassword() }.disabled(confirmed) }
 
     @ViewBuilder
     private var buttons: some View {
@@ -150,6 +161,17 @@ struct IdentityQuestion: View {
     private func usePassword(_ why: Error? = nil) {
         opened = nil
         withAnimation(.panel) { (byPassword, failure) = (true, why) }
+        guard let why else { return }
+        say(why)
+        // What was known of the passkeys is not so any more.
+        Task { await session.load() }
+    }
+
+    /// VoiceOver is at a button or a field, and would not come by the line that says it.
+    private func say(_ error: Error) {
+        var words = AttributedString(error.said)
+        words.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(words).post()
     }
 
     private func confirm(_ work: () async throws -> Void) async {
@@ -157,11 +179,25 @@ struct IdentityQuestion: View {
         do { try await work() } catch is CancellationError { return } catch let error as PasskeyConfirmation.Unusable { return usePassword(error) } catch {
             if Task.isCancelled { return }
             // The password is the form's below: it says there that it is wrong.
-            if password != nil, error.localizedDescription.contains("password") { await answer(error) } else { failure = error }
+            if password != nil, error.localizedDescription.contains("password") { await answer(error) } else {
+                failure = error
+                say(error)
+            }
             return
         }
         confirmed = true
         await answer(nil)
+    }
+}
+
+/// The way it opened with stays, also when the account is read again under what is being typed.
+private final class FirstWay {
+    private var way: IdentityQuestion.Way?
+
+    func callAsFunction(_ user: Session.User?, known password: String?) -> IdentityQuestion.Way {
+        let first = way ?? .init(user, known: password)
+        way = first
+        return first
     }
 }
 
@@ -183,14 +219,10 @@ struct OwnerFields: View {
     /// Nothing is asked before them.
     var first = true
     @Environment(Session.self) private var session
-    @State private var opened = Opened()
-
-    /// What it opened with stays, also when the account changes under it.
-    private final class Opened { var way: IdentityQuestion.Way? }
+    @State private var opened = FirstWay()
 
     var body: some View {
-        let way = opened.way ?? .init(session.user, known: nil)
-        let _ = opened.way = way
+        let way = opened(session.user, known: nil)
         if way == .password || failure != nil {
             VStack(alignment: .leading, spacing: 20) {
                 if way == .password { IdentityFields(identity: $identity, code: code ?? (session.user?.twoStep == true), first: first) }

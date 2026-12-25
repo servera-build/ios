@@ -61,7 +61,7 @@ struct PasskeyConfirmationTests {
     // MARK: The link back
 
     @Test(arguments: [("servera://confirmed?code=abc", "abc"), ("servera://confirmed?x=1&code=a-_b", "a-_b"), ("servera://confirmed?code=", nil),
-                      ("servera://confirmed", nil), ("servera://pair?code=abc", nil), ("https://confirmed?code=abc", nil), ("other://confirmed?code=abc", nil)])
+                      ("servera://confirmed", nil), ("SERVERA://Confirmed?code=abc", "abc"), ("servera://pair?code=abc", nil), ("https://confirmed?code=abc", nil), ("other://confirmed?code=abc", nil)])
     func link(_ address: String, _ code: String?) throws {
         #expect(PasskeyConfirmation.code(in: try #require(URL(string: address))) == code)
     }
@@ -83,6 +83,7 @@ struct PasskeyConfirmationTests {
                       // Localhost is another computer there.
                       ("http://localhost:4080/confirm#x", "http://192.168.1.20:4080", false),
                       ("http://acme.localhost:4081/confirm#x", "https://servera.example.com", false),
+                      ("http://localhost:4080/confirm#x", "http://127.example.com", false),
                       // No browser has passkeys there.
                       ("http://192.168.1.20:4080/confirm#x", "http://192.168.1.20:4080", false),
                       ("servera://pair?url=x", "https://servera.example.com", false), ("file:///etc/passwd", "http://127.0.0.1", false)])
@@ -184,6 +185,51 @@ struct PasskeyConfirmationTests {
         await #expect(throws: CancellationError.self) { try await proof.run { times += 1; throw refused } }
         await answering.value
         #expect(times == 1 && proof.ask == nil)
+    }
+
+    /// Two that ask at once are answered at once, and each goes on once.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func oneAnswerForTwo(_ confirmed: Bool) async throws {
+        let proof = proof()
+        var times = [0, 0]
+        func work(_ n: Int) -> Task<Bool, Never> {
+            Task {
+                do { try await proof.run { times[n] += 1; if times[n] == 1 { throw refused } } } catch { return false }
+                return true
+            }
+        }
+        let first = work(0)
+        while proof.ask == nil { await Task.yield() }
+        let asked = proof.ask?.id, second = work(1)
+        while times[1] == 0 { await Task.yield() }
+        for _ in 0..<20 { await Task.yield() }
+        #expect(proof.ask?.id == asked)
+        proof.close(confirmed ? nil : CancellationError())
+        let went = (await first.value, await second.value)
+        #expect(went == (confirmed, confirmed))
+        #expect(times == (confirmed ? [2, 2] : [1, 1]) && proof.ask == nil)
+    }
+
+    /// A question that was left, and whose answer comes after all, does not answer the next one.
+    @Test(.timeLimit(.minutes(1))) func aLateAnswer() async throws {
+        let proof = proof()
+        func ask() async throws -> (Proof.Ask, Task<Bool, Never>) {
+            var times = 0
+            let work = Task {
+                do { try await proof.run { times += 1; if times == 1 { throw refused } } } catch { return false }
+                return true
+            }
+            while proof.ask == nil { await Task.yield() }
+            return (try #require(proof.ask), work)
+        }
+        let (left, first) = try await ask()
+        proof.close()
+        #expect(await first.value == false)
+        let (open, second) = try await ask()
+        proof.close(nil, left)
+        #expect(proof.ask?.id == open.id)
+        proof.close(nil, open)
+        #expect(await second.value)
+        proof.close(CancellationError(), open)
     }
 
     /// Anything else that is refused asks nothing.

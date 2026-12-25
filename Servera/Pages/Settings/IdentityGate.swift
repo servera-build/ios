@@ -20,6 +20,7 @@ final class IdentityGate {
             }
             withAnimation(.panel) { asking = true }
             defer { withAnimation(.panel) { asking = false } }
+            answer(CancellationError())
             try await withCheckedThrowingContinuation { waiting = $0 }
             try await work()
         }

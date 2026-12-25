@@ -293,6 +293,8 @@ sent, the installation answers `confirm_identity`, **Confirm It Is You** opens, 
 - **Changing the password or the email address and adding a passkey** keep asking for the password: these
   are the ways into the account.
 - **Where the sheet cannot open the dashboard**, and with a server from before this, it is the password.
+- **Whether a passkey confirms** is read again when the app comes back to the front. A question that is open
+  keeps the way it began with, and turns to the password when the server has no passkey for it any more.
 
 ## Lost tables
 

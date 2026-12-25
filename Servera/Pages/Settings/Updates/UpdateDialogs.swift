@@ -17,8 +17,9 @@ struct UpgradeQuestion: View {
         } footer: {
             Button("Cancel") { dismiss() }.dialogButton(leaves: true)
             WorkButton("Update", .primary) {
+                guard let proof else { return }
                 failure = nil
-                do { try await proof?.run { try await run(identity.trimmed) } } catch is CancellationError {} catch { withAnimation(.surface) { failure = error.said.asSentence } }
+                do { try await proof.run { try await run(identity.trimmed) } } catch is CancellationError {} catch { withAnimation(.surface) { failure = error.said.asSentence } }
             }
             .keyboardShortcut(.defaultAction)
         }
@@ -103,10 +104,11 @@ struct AutoUpdateDialog: View {
     struct Request: Encodable, Sendable { var window: AutoHours?, password: String?, code: String? }
 
     private func save() async {
+        guard let proof else { return }
         failure = nil
         do {
             let who = identity.trimmed
-            try await proof?.run { try await session.client.send("PUT", "/system/upgrade/auto", body: Request(window: hours, password: who.password, code: who.code)) }
+            try await proof.run { try await session.client.send("PUT", "/system/upgrade/auto", body: Request(window: hours, password: who.password, code: who.code)) }
             await changed()
             dismiss()
         } catch is CancellationError {} catch { withAnimation(.surface) { failure = error.said.asSentence } }

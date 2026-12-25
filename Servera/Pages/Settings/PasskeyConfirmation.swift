@@ -24,7 +24,7 @@ struct PasskeyConfirmation: Sendable {
     }
 
     /// One the system hands to the app itself is an answer nobody waits for: only the sheet's own counts.
-    static func isAnswer(_ link: URL) -> Bool { link.scheme == scheme && link.host() == "confirmed" }
+    static func isAnswer(_ link: URL) -> Bool { link.scheme?.lowercased() == scheme && link.host()?.lowercased() == "confirmed" }
 
     /// Whether the sheet can ask at that address. Browsers use passkeys over HTTPS or on the computer itself,
     /// and a name under localhost is the server only for an app on the same computer.
@@ -38,7 +38,7 @@ struct PasskeyConfirmation: Sendable {
 
     private static func isLocal(_ url: URL) -> Bool {
         guard let host = url.host()?.lowercased() else { return false }
-        return host == "localhost" || host.hasSuffix(".localhost") || host.hasPrefix("127.") || host == "::1"
+        return host == "localhost" || host.hasSuffix(".localhost") || host.wholeMatch(of: /127(\.\d{1,3}){3}/) != nil || host == "::1"
     }
 
     private static func text(_ data: Data) -> String {

@@ -120,9 +120,10 @@ private struct RemovePasskey: View {
     }
 
     private func remove() async {
+        guard let proof else { return }
         failure = nil
         do {
-            try await proof?.run { try await session.client.send("DELETE", "/account/passkeys/\(key.id.uuidString)", body: identity.trimmed) }
+            try await proof.run { try await session.client.send("DELETE", "/account/passkeys/\(key.id.uuidString)", body: identity.trimmed) }
             dismiss()
             await changed()
         } catch is CancellationError {} catch { failure = error.said }

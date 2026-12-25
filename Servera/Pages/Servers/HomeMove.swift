@@ -21,7 +21,8 @@ struct MoveHomeQuestion: View {
         Group {
             if let check, check.clear {
                 QuestionFrame("Move Servera to \(node.name)?", text: check.question, action: "Move", danger: false) {
-                    try await proof?.run { try await servers.moveHome(to: node, identity) }
+                    guard let proof else { return }
+                    try await proof.run { try await servers.moveHome(to: node, identity) }
                     dismiss()
                 } content: {
                     if let opens {

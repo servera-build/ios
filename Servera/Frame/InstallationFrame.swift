@@ -64,6 +64,8 @@ struct InstallationFrame: View {
         // A page that ends the app as it opens is not come back to again (WindowPlaces).
         .task { if (try? await Task.sleep(for: .seconds(3))) != nil { keepPlace() } }
         .onChange(of: route.place.project) { if route.place.project == nil { terminals.closeAll() } }
+        // A passkey, a second step: the browser may have added or removed one meanwhile.
+        .whenBack { await session.load() }
         #if os(macOS)
         .onChange(of: live.revision) { LiveNotifier.shared.poke() }
         .onChange(of: route.place.question == nil) { if asks, route.place == Place() { dismiss() } }
