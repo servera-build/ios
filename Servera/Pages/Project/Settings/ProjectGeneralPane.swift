@@ -368,6 +368,7 @@ struct DeleteProjectDialog: View {
     @State private var back = WayBack.unknown
     /// What the last backup failed with: it is another question then.
     @State private var failure: String?
+    @State private var here = Here()
 
     var body: some View {
         Group {
@@ -380,6 +381,7 @@ struct DeleteProjectDialog: View {
                               action: "Delete", typing: back == .none ? name : nil) { try await delete(skipping: false) }
             }
         }
+        .known(to: here)
         .task { back = await model.wayBack() }
     }
 
@@ -387,14 +389,16 @@ struct DeleteProjectDialog: View {
         struct Confirmed: Encodable, Sendable { let confirmName: String; let skipFinalBackup: Bool }
         do {
             try await model.deleting(project) {
-                try await model.installation.client().send("DELETE", "/projects/\(project.uuidString)", body: Confirmed(confirmName: name, skipFinalBackup: skipping))
+                try await model.installation.client().deleteAfterBackup("/projects/\(project.uuidString)", body: Confirmed(confirmName: name, skipFinalBackup: skipping))
             }
         } catch let error as APIError where error.noFinalBackup != nil {
+            guard here.on else { toasts.show("\(name) was not deleted: \(error.noFinalBackup ?? "")", tone: .danger); return }
             withAnimation(.panel) { failure = error.noFinalBackup }
             return
         }
         dismiss()
-        route.home()
+        // Someone who went on to another page meanwhile stays there.
+        if route.place.project == project { route.home() }
         model.sayDeleted(project, name: name, keeps: back != .none, toasts: toasts)
         await model.load()
     }

@@ -88,7 +88,7 @@ private struct ImageRow: View {
         }
         .anchored("source.image")
         .dialog(isPresented: $changing) {
-            ImageForm("Use Another Image", text: "\(settings.item.service.template == "postgres" ? "It has to be built on the official PostgreSQL image. " : "")\(NewerImage.dataCheck(settings.item))",
+            ImageForm("Use Another Image", text: "\(settings.item.service.template == "postgres" ? "It has to be built on the official PostgreSQL image. " : "")\(NewerImage.dataCheck)",
                       now: settings["source.image"].string ?? "") { image in
                 try await settings.save("source.image", .string(image))
             }

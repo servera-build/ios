@@ -69,10 +69,8 @@ final class NewerImage {
         return [item.deployment?.source?.digest, update?.currentDigest].compactMap { $0 }.first { !$0.isEmpty }
     }
 
-    /// What is looked at before a database starts on another image (ADR 0027); of MongoDB nothing is.
-    static func dataCheck(_ item: CanvasService) -> String {
-        item.service.template == "mongo" ? "" : "The data is checked first: an image that cannot open it is refused, and the database keeps running."
-    }
+    /// What is looked at before a database starts on another image (ADR 0027).
+    static let dataCheck = "The data is checked first: an image that cannot open it is refused, and the database keeps running."
 
     func load(_ settings: ServiceSettings) async {
         let list: [Update]? = try? await settings.client.get("/projects/\(settings.project.id.uuidString)/image-updates", query: settings.query)
@@ -103,7 +101,7 @@ struct ImageUpdateSetting: View {
             }
             .anchored("update")
             .confirm("Update \(settings.name)?", isPresented: $asking,
-                     text: "It restarts on the newest \(update.image) (\(update.change)), usually within seconds. \(NewerImage.dataCheck(settings.item))".trimmingCharacters(in: .whitespaces),
+                     text: "It restarts on the newest \(update.image) (\(update.change)), usually within seconds. \(NewerImage.dataCheck)",
                      action: "Update", danger: false, perform: apply)
         }
     }

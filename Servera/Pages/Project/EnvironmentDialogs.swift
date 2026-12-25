@@ -97,6 +97,7 @@ struct DeleteEnvironmentDialog: View {
     @State private var back = WayBack.unknown
     /// What the last backup failed with: it is another question then.
     @State private var failure: String?
+    @State private var here = Here()
 
     var body: some View {
         Group {
@@ -111,6 +112,7 @@ struct DeleteEnvironmentDialog: View {
                               action: "Delete", typing: back == .none ? environment.name : nil) { try await delete() }
             }
         }
+        .known(to: here)
         .task { back = await model.wayBack() }
     }
 
@@ -118,10 +120,11 @@ struct DeleteEnvironmentDialog: View {
         struct Confirmed: Encodable, Sendable { let confirmName: String; let skipFinalBackup: Bool }
         do {
             try await model.deleting(environment.id) {
-                try await project.client.send("DELETE", "/projects/\(project.id.uuidString)/environments/\(environment.id.uuidString)",
-                                              body: Confirmed(confirmName: environment.name, skipFinalBackup: skipping))
+                try await project.client.deleteAfterBackup("/projects/\(project.id.uuidString)/environments/\(environment.id.uuidString)",
+                                                           body: Confirmed(confirmName: environment.name, skipFinalBackup: skipping))
             }
         } catch let error as APIError where error.noFinalBackup != nil {
+            guard here.on else { toasts.show("\(environment.name) was not deleted: \(error.noFinalBackup ?? "")", tone: .danger); return }
             withAnimation(.panel) { failure = error.noFinalBackup }
             return
         }

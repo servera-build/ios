@@ -42,6 +42,11 @@ struct APIClient: Sendable {
         try await send(method, path, query: query, body: body)
     }
 
+    /// Deletes what may have databases: they are backed up once more before the answer comes, however long that takes.
+    func deleteAfterBackup<B: Encodable & Sendable>(_ path: String, body: B) async throws {
+        _ = try await ask("DELETE", path, query: [:], body: body, patience: 3 * 60 * 60)
+    }
+
     /// Any call with a JSON body whose answer the caller does not need.
     func send<B: Encodable & Sendable>(_ method: String, _ path: String, query: [String: String] = [:], body: B) async throws {
         let _: Empty? = try await send(method, path, query: query, body: body)
@@ -151,11 +156,12 @@ struct APIClient: Sendable {
     }
 
     /// Asks, and gives the answer as it came; a refusal is thrown in the installation's own words.
-    private func ask<B: Encodable>(_ method: String, _ path: String, query: [String: String], body: B?, headers: [String: String] = [:]) async throws -> (Data, HTTPURLResponse?) {
+    private func ask<B: Encodable>(_ method: String, _ path: String, query: [String: String], body: B?, headers: [String: String] = [:], patience: TimeInterval? = nil) async throws -> (Data, HTTPURLResponse?) {
         var components = URLComponents(url: server.appending(path: "/api/v1" + path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
         var request = URLRequest(url: components.url!)
         request.httpMethod = method
+        if let patience { request.timeoutInterval = patience }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         #if DEBUG

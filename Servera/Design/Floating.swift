@@ -369,6 +369,7 @@ struct QuestionFrame<Content: View>: View {
     @State private var typed = ""
     /// Why it could not be done, said where it was asked.
     @State private var failure: String?
+    @State private var here = Here()
     @Environment(\.dismiss) private var dismiss
 
     init(_ title: String, warning: Bool = false, text: String? = nil, details: String? = nil, action: String, danger: Bool = true, typing: String? = nil,
@@ -406,7 +407,20 @@ struct QuestionFrame<Content: View>: View {
                 // Return answers, except where something would be gone.
                 .keyboardShortcut(danger ? nil : .defaultAction)
         }
+        .known(to: here)
     }
+}
+
+/// Whether what asks is still there: work goes on without it, and what became of it is then said elsewhere.
+@MainActor
+final class Here {
+    /// Counted: where one question makes way for another, the first may leave after the second has come.
+    fileprivate var shown = 0
+    var on: Bool { shown > 0 }
+}
+
+extension View {
+    func known(to here: Here) -> some View { onAppear { here.shown += 1 }.onDisappear { here.shown -= 1 } }
 }
 
 extension QuestionFrame where Content == EmptyView {
@@ -420,7 +434,7 @@ private extension QuestionFrame {
     func work() async throws {
         withAnimation(.panel) { failure = nil }
         do { try await perform() } catch {
-            guard !(error is CancellationError) else { throw error }
+            guard !(error is CancellationError), here.on else { throw error }
             withAnimation(.panel) { failure = error.said }
             throw CancellationError()
         }

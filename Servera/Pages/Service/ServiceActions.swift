@@ -208,6 +208,7 @@ struct ServiceQuestionDialog: View {
     @State private var way = WayBack.unknown
     /// Its last backup did not come through: whether to go on is another question.
     @State private var unsaved: String?
+    @State private var here = Here()
     @State private var reach = WhoLosesIt()
 
     private var project: ProjectModel { model.open(question.project) }
@@ -230,6 +231,7 @@ struct ServiceQuestionDialog: View {
             await project.load()
             if project.item(question.service) == nil { dismiss() }
         }
+        .known(to: here)
         .task { if question.kind == .delete { way = await model.wayBack() } }
         .task { if question.kind == .delete { reach = await .of(question.service, in: project) } }
     }
@@ -270,10 +272,12 @@ struct ServiceQuestionDialog: View {
     private func remove(_ item: CanvasService, unsaved goOn: Bool) async throws {
         do {
             try await model.deleting(item.id) {
-                try await project.client.send("DELETE", "/services/\(item.id.uuidString)", body: Deletion(confirmName: item.service.name, skipFinalBackup: goOn))
+                try await project.client.deleteAfterBackup("/services/\(item.id.uuidString)", body: Deletion(confirmName: item.service.name, skipFinalBackup: goOn))
             }
         } catch let error as APIError where error.code == "final_backup_failed" {
-            withAnimation(.surface) { unsaved = (error.message ?? "").replacing("final backup failed, nothing was deleted: ", with: "") }
+            let why = (error.message ?? "").replacing("final backup failed, nothing was deleted: ", with: "")
+            guard here.on else { toasts.show("\(item.service.name) was not deleted: \(why)", tone: .danger); return }
+            withAnimation(.surface) { unsaved = why }
             return
         }
         dismiss()
