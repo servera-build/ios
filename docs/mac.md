@@ -94,6 +94,8 @@ Servers → This Mac → **Use This Mac** makes the Mac a server of the installa
   menu (`HostStatus.reachesHome`); where it could not be put up, `homeProblem` says so there. On a server of
   an installation at home it is looked at every minute, since that installation's address may change: what is
   open is where the agent dials (its `.env`, and `server-url.json` after a move) and where the app reaches it.
+  `HostShared/OwnNetworks.swift` adds the networks that the Mac is on with other than private addresses, as a VPN
+  may give it; the helper looks every minute whether they changed.
 - `HostShared/HostProtocol.swift`: the XPC protocol and the JSON status both sides read; every field
   may be missing, so an app and a helper of different versions still talk.
 - `Mac/Model/HostClient.swift` registers the helper and calls it; `Servera/Pages/Servers/ThisMac.swift`

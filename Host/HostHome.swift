@@ -39,10 +39,12 @@ extension HostService {
     @discardableResult
     func keepHome(again: Bool = false, joining: String? = nil) -> String? {
         let st = currentStatus()
-        let ok = lima(["shell", vm, "--", "sudo", "bash", "-c", st.reachesHome == true ? Self.wallDown : Self.wallUp(for: exceptions(st, joining: joining), joins: st.mode == .node)], quiet: true) == 0
+        let networks = OwnNetworks.now()
+        let ok = lima(["shell", vm, "--", "sudo", "bash", "-c", st.reachesHome == true ? Self.wallDown : Self.wallUp(for: exceptions(st, joining: joining), beside: networks, joins: st.mode == .node)], quiet: true) == 0
         if again, !ok { return nil } // it stands as it did
         locked {
             homeKept = ok
+            if ok { walledOff = networks }
             status.homeProblem = ok ? nil : "Apps may still reach this Mac: it could not be changed"
         }
         return ok ? nil : "It could not be changed in the VM"
@@ -65,12 +67,8 @@ extension HostService {
         return Array(Set(ends)).sorted()
     }
 
-    /// Private, shared (Tailscale) and link-local addresses. Not 198.18.0.0/15: some VPN programs answer
-    /// every name on the Mac with an address from there, and the VM would be without internet.
-    private static let homes = "10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16"
-
     /// Changes nothing where it stands already as it should.
-    private static func wallUp(for exceptions: [String], joins: Bool) -> String {
+    private static func wallUp(for exceptions: [String], beside networks: [String], joins: Bool) -> String {
         """
         set -e
         # Where a name is now. While it has no answer, where it was: one that never had any is left out,
@@ -116,7 +114,7 @@ extension HostService {
             # Lima answers names and leases at the VM's own gateway.
             ip daddr 192.168.5.0/24 meta l4proto { tcp, udp } th dport { 53, 67 } return
         $open
-            ip daddr { \(homes) } reject with icmpx type admin-prohibited
+            ip daddr { \((OwnNetworks.known + networks).joined(separator: ", ")) } reject with icmpx type admin-prohibited
             ip6 daddr { fc00::/7, fe80::/10 } meta l4proto { tcp, udp } reject with icmpx type admin-prohibited
           }
           chain out {

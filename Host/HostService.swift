@@ -36,6 +36,8 @@ final class HostService: @unchecked Sendable {
     /// What runs in the VM is kept from the Mac, or not, as the person said (HostHome); this run of the
     /// helper has seen to it.
     var homeKept = false
+    /// The networks the wall was put up against, beside the private ones.
+    var walledOff: [String] = []
     /// This helper made the VM for a server that joins: no need to look inside before deleting it.
     private var madeNode = false
     /// When the VM last said that Servera is on its way to another server; nil once it says it is not.
@@ -314,7 +316,11 @@ final class HostService: @unchecked Sendable {
                 // Servera may be on its way to another server, or there by now.
                 self.settle()
                 // The installation it is a server of may have another address by now.
-                let (kept, moves) = self.locked { (self.homeKept, self.status.mode == .node && self.status.reachesHome != true) }
+                // The Mac may be on another network by now, or on a VPN.
+                let networks = OwnNetworks.now()
+                let (kept, moves) = self.locked {
+                    (self.homeKept, self.status.reachesHome != true && (self.status.mode == .node || self.walledOff != networks))
+                }
                 if !kept || moves { self.keepHome(again: kept) }
             case (true, false):
                 self.start()
