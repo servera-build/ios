@@ -158,6 +158,57 @@ struct ExtensionTests {
 
     // MARK: Presses
 
+    /// What the dialog of a row's button is about.
+    @Test func aboutItsRow() throws {
+        let view = try page("""
+        {"page":"home","main":{"action":"go","label":"Go","seen":"s"},"blocks":[
+          {"id":"a","kind":"rows","rows":[{"id":"1","title":"First","press":{"action":"x","block":"a","row":"1","label":"X","seen":"s"}}],"add":{"action":"add","block":"a","label":"Add","seen":"s"}},
+          {"id":"b","kind":"rows","rows":[{"id":"1","title":"Other","menu":[{"action":"x","block":"b","row":"1","label":"X","seen":"s"}]}]}]}
+        """)
+        #expect(try view.row(of: #require(view.blocks[0].rows[0].press)) == "First")
+        #expect(try view.row(of: #require(view.blocks[1].rows[0].menu.first)) == "Other")
+        #expect(try view.row(of: #require(view.main)) == nil)
+        #expect(try view.row(of: #require(view.blocks[0].add)) == nil)
+    }
+
+    /// An answer about something that is not asked has no field to stand at: it is said in words.
+    @MainActor
+    @Test func wrongElsewhere() async throws {
+        let button = try APIClient.decode(ExtUI.Button.self, from: #"{"action":"a","label":"A","seen":"s","fields":[{"id":"name","kind":"text","label":"Name"}]}"#)
+        func said(_ fields: [String: String]) async throws -> String? {
+            let screen = try ExtensionScreen(#require(Self.errors), page: "home", client: Demo.installation.client(), pressing: pressing(Server(.success(Self.press("failed", fields: fields)))))
+            screen.asking = button
+            _ = await screen.press(button)
+            return screen.said["/"]?.text
+        }
+        #expect(try await said(["name": "Taken"]) == nil)
+        #expect(try await said(["name": "Taken", "zone": "No such zone"]) == "No such zone")
+    }
+
+    /// Whoever has gone on, or closed what was asked, stays where they are; why it failed is told there.
+    @MainActor
+    @Test func goneOn() async throws {
+        let plain = try APIClient.decode(ExtUI.Button.self, from: #"{"action":"a","label":"A","seen":"s"}"#)
+        let asks = try APIClient.decode(ExtUI.Button.self, from: #"{"action":"b","label":"B…","seen":"s","confirm":"Really?"}"#)
+        func led(_ button: ExtUI.Button, _ press: ExtensionPress, inView: Bool = true, asking: Bool = false) async throws -> (went: Bool, notes: [String]) {
+            let screen = try ExtensionScreen(#require(Self.errors), page: "home", client: Demo.installation.client(), pressing: pressing(Server(.success(press))))
+            let toasts = Toasts()
+            var went = false
+            screen.isInView = inView
+            if asking { screen.asking = button }
+            await screen.run(button, toasts) { _ in went = true }
+            for _ in 0..<20 where toasts.notes.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+            return (went, toasts.notes.map(\.text))
+        }
+        let done = Self.press("done", open: "error.e1"), failed = Self.press("failed", say: "No such zone")
+        #expect(try await led(plain, done).went)
+        #expect(try await !led(plain, done, inView: false).went)
+        #expect(try await led(asks, done, asking: true).went)
+        #expect(try await !led(asks, done).went)
+        #expect(try await led(plain, failed).notes == [])
+        #expect(try await led(plain, failed, inView: false).notes == ["Errors: No such zone"])
+    }
+
     private actor Server {
         var presses: [PressBody] = []
         var asked = 0
@@ -228,6 +279,10 @@ struct ExtensionTests {
         let press = Task { await screen.press(button) }
         for _ in 0..<200 where screen.said["/"] == nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(screen.said["/"]?.text == "Still working on it" && screen.isWorking(button))
+        // Another button of the same place asks something, and is closed again.
+        let other = try APIClient.decode(ExtUI.Button.self, from: #"{"action":"b","label":"B…","seen":"s","confirm":"Really?"}"#)
+        screen.forget(other)
+        #expect(screen.said["/"]?.text == "Still working on it")
         // Pressed again meanwhile, nothing is sent.
         #expect(await screen.press(button) == nil)
         go.finish()

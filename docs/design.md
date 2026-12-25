@@ -348,8 +348,12 @@ Installing, updating and removing stay in the dashboard, and a row leads there.
   newer version of the app". A button that lost one of its fields is left out: it would ask for less than it needs.
 - **A press** (`ExtensionPressing`, `ExtensionScreen`) has a key and is sent once. While nobody answered, pressing again
   with the same answers keeps the key, so nothing is done twice. After a while it says "Still working on it". What came of
-  it is said where it was pressed: in the question, under the row, under the heading.
-- **An extension that does not answer** keeps its last page, with "Last heard from …" over it and its buttons off.
+  it is said where it was pressed: in the question, under the row, under the heading. What was read in a question is not
+  said again on the page. Whoever has gone on to another page hears of a failure there, in a toast with the extension's
+  name, and is not taken away from it.
+- **An extension that does not answer** keeps its last page, with "Last heard from …" over it and its buttons off. One
+  that has sent no page yet, or is being removed, shows how it is in place of a page; a page that was taken away says
+  so and leads back.
 - **Ways out**: a link opens the browser and carries the arrow that says so; a service or deployment opens in the app.
 - **Back** goes to the page someone came from. A page opened by its address, `/settings/extensions/<id>/<page>`, goes
   back to the one it is under, on a phone to the extension's first.

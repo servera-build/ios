@@ -96,6 +96,9 @@ enum ExtUI {
             let ofBlocks = blocks.flatMap { block in [block.add].compactMap { $0 } + block.rows.flatMap { [$0.press].compactMap { $0 } + $0.menu } }
             return (ofPage + ofBlocks).first { $0.id == old.id }
         }
+
+        /// What a button is about, where it stands on a row.
+        func row(of button: Button) -> String? { button.row.flatMap { id in blocks.first { $0.id == button.block }?.rows.first { $0.id == id }?.title } }
     }
 
     struct State: Decodable, Sendable, Equatable {

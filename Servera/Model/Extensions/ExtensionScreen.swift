@@ -6,6 +6,8 @@ import SwiftUI
 final class ExtensionScreen {
     /// Said where a button was pressed: why it failed, or that it goes on.
     struct Said: Equatable {
+        /// The button it is about: others may stand in the same place.
+        let by: String
         let text: String
         var tone: Tone?
     }
@@ -76,7 +78,7 @@ final class ExtensionScreen {
         said[button.spot] = nil
         let still = Task {
             try await Task.sleep(for: patience)
-            said[button.spot] = Said(text: ExtensionPressing.still)
+            said[button.spot] = Said(by: button.id, text: ExtensionPressing.still)
         }
         var body = PressBody(key: UUID().uuidString.lowercased(), page: page, action: button.action, block: button.block, row: button.row, seen: button.seen, input: input)
         if let before = unheard[button.id], before.seen == body.seen, before.input == body.input { body = before }
@@ -87,15 +89,20 @@ final class ExtensionScreen {
         said[button.spot] = nil
         switch end {
         case .done: break
-        case .failed(let why, _): if !why.isEmpty { said[button.spot] = Said(text: why, tone: .danger) }
-        case .changed: said[button.spot] = Said(text: ExtensionPressing.moved, tone: .warning)
+        case .failed(let why, let fields):
+            // An answer about something that is not asked, or no longer, has no field to stand at.
+            let atFields = asking?.id == button.id ? button.fields.map(\.id) : []
+            let text = why.isEmpty ? fields.filter { !atFields.contains($0.key) }.min { $0.key < $1.key }?.value ?? "" : why
+            if !text.isEmpty { said[button.spot] = Said(by: button.id, text: text, tone: .danger) }
+        case .changed: said[button.spot] = Said(by: button.id, text: ExtensionPressing.moved, tone: .warning)
         case .unheard(let why):
             unheard[button.id] = body
-            said[button.spot] = Said(text: why, tone: .danger)
+            said[button.spot] = Said(by: button.id, text: why, tone: .danger)
         }
         await load()
         return end
     }
 
-    func forget(_ button: ExtUI.Button) { if !isWorking(button) { said[button.spot] = nil } }
+    /// What was said of it was read. That another one in its place still works stays.
+    func forget(_ button: ExtUI.Button) { if let by = said[button.spot]?.by, !working.contains(by) { said[button.spot] = nil } }
 }

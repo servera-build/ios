@@ -9,6 +9,8 @@ struct DialogFrame<Content: View, Footer: View>: View {
     /// It went well: a check is drawn beside its title.
     private var isDone = false
     let title: String
+    /// Which one it is about, over the question.
+    var about: String?
     var text: String?
     /// Something went wrong, and the question is about going on anyway.
     var warning = false
@@ -21,8 +23,9 @@ struct DialogFrame<Content: View, Footer: View>: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.interactiveDismissOff) private var locked
 
-    init(_ title: String, text: String? = nil, warning: Bool = false, closes: Bool = true, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+    init(_ title: String, about: String? = nil, text: String? = nil, warning: Bool = false, closes: Bool = true, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
         self.title = title
+        self.about = about
         self.text = text
         self.warning = warning
         self.closes = closes
@@ -39,6 +42,7 @@ struct DialogFrame<Content: View, Footer: View>: View {
                         if isDone { DrawnCheck(size: 20).foregroundStyle(.success) }
                         Text(title).type(.title, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                     }
+                    if let about { Text(about.breaking).type(.body, .medium).foregroundStyle(.fg).unhyphenated().fixedSize(horizontal: false, vertical: true) }
                     if let text { Text(text).type(.body).lineSpacing(3).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 0)

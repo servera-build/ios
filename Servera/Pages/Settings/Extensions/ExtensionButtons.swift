@@ -55,14 +55,15 @@ extension ExtensionScreen {
         if button.asks { forget(button); asking = button } else { Task { await run(button, toasts, follow) } }
     }
 
-    /// Presses it, says what it says when it is done, and goes where it leads. True when it is done.
+    /// Presses it, says what it says when it is done, and goes where it leads.
     @discardableResult
     func run(_ button: ExtUI.Button, input: [String: JSONValue]? = nil, _ toasts: Toasts, _ follow: (ExtUI.Open.Way) -> Void) async -> ExtensionPressing.End? {
         let end = await press(button, input: input)
         if case .done(let say, let open)? = end {
             if let say { toasts.show(say) }
-            if let open, open != page { follow(.page(open)) }
-        }
+            // Who has gone on, or closed what was asked, is not taken away from where they are.
+            if let open, open != page, isInView, !button.asks || asking?.id == button.id { follow(.page(open)) }
+        } else if !isInView, let why = said[button.spot]?.text { toasts.fail([ext?.name, why].compactMap { $0 }.joined(separator: ": ")) }
         return end
     }
 }
@@ -84,6 +85,8 @@ struct ExtensionDialog: View {
     let screen: ExtensionScreen
     let follow: (ExtUI.Open.Way) -> Void
     @State private var button: ExtUI.Button
+    /// The row it is about, as it was when it was pressed: it may go while the question stands.
+    @State private var row: String?
     @State private var typed: [String: String]
     @State private var wrong: [String: String] = [:]
     @Environment(\.dismiss) private var dismiss
@@ -92,17 +95,18 @@ struct ExtensionDialog: View {
     init(screen: ExtensionScreen, button: ExtUI.Button, follow: @escaping (ExtUI.Open.Way) -> Void) {
         self.screen = screen
         self.follow = follow
+        _row = State(initialValue: screen.view?.row(of: button))
         _button = State(initialValue: button)
         _typed = State(initialValue: Dictionary(button.fields.map { ($0.id, $0.typed) }) { a, _ in a })
     }
 
-    private var said: ExtensionScreen.Said? { screen.said[button.spot] }
+    private var said: ExtensionScreen.Said? { screen.said[button.spot].flatMap { $0.by == button.id ? $0 : nil } }
     private var working: Bool { screen.isWorking(button) }
     /// It takes longer than a moment: it goes on by itself, and nobody has to wait for it here.
     private var goesOn: Bool { working && said != nil }
 
     var body: some View {
-        DialogFrame(button.name, text: button.confirm) {
+        DialogFrame(button.name, about: row, text: button.confirm) {
             VStack(alignment: .leading, spacing: 20) {
                 if let ext = screen.ext { StandingLine(standing: ext.standing, name: ext.name).padding(.vertical, -8) }
                 ForEach(button.fields) { field in
@@ -112,6 +116,9 @@ struct ExtensionDialog: View {
                 .disabled(working)
                 if let said {
                     Text(said.text).type(.body).foregroundStyle(said.tone?.ink ?? .fgMuted).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                } else if screen.ext?.answers == false {
+                    // It fell silent while this was open: that is why its button is off.
+                    Text("It is not answering").type(.body).foregroundStyle(.warning)
                 }
             }
         } footer: {
@@ -124,6 +131,8 @@ struct ExtensionDialog: View {
         }
         .environment(\.interactiveDismissOff, working && !goesOn)
         .interactiveDismissDisabled(working && !goesOn)
+        // What was read here is not said again on the page.
+        .onDisappear { screen.forget(button) }
     }
 
     private func press() async {
@@ -135,7 +144,15 @@ struct ExtensionDialog: View {
         switch end {
         case .done?: screen.asking = nil
         case .failed(_, let fields)?: withAnimation(.panel) { wrong = fields }
-        case .changed?: if let now = screen.view?.button(like: button) { button = now }
+        case .changed?:
+            if let now = screen.view?.button(like: button) {
+                for field in now.fields where typed[field.id] == nil { typed[field.id] = field.typed }
+                button = now
+            } else {
+                screen.asking = nil
+                // Not as a failure: those are forgotten with the dialog that closes.
+                toasts.show(ExtensionPressing.moved, tone: .warning)
+            }
         case .unheard?, nil: break
         }
     }
