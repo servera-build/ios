@@ -99,6 +99,12 @@ struct LostTablesTests {
         #expect(plan(table("a", "create"), table("b", "create"), keys: true).words("postgres")
             == "2 tables are created again, with everything they held then. It is all or nothing. Their foreign keys to and from other tables come back too, and writes to those wait until it is done.")
         #expect(plan(table("a", "create"), keys: true).words("postgres").contains("Its foreign keys"))
+        // MySQL has no schemas, and cannot make tables and fill others in one go.
+        let gone = table("a", "create", schema: ""), empty = table("b", "fill", schema: "")
+        #expect(plan(gone, empty).words("mysql")
+            .contains("Those that are gone come back first, all or none, and the empty ones are filled right after, and nothing else in mysql changes."))
+        #expect(plan(gone).words("mysql").contains("It is all or nothing"))
+        #expect(plan(gone).name(gone) == "a")
         #expect(plan(table("b", "skip"), problem: "there is nothing to bring back").words("postgres") == "There is nothing to bring back.")
     }
 

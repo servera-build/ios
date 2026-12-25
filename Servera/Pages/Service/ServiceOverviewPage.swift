@@ -22,7 +22,7 @@ struct ServiceOverviewPage: View {
                 ServiceHead(project: project, item: item)
                 ServiceFailure(project: project, item: item)
                 if !attention.isEmpty { Pane { ForEach(attention, id: \.self) { needs($0) } } }
-                if item.service.database?.engine == "postgres" { LostTables(project: project, item: item) }
+                if item.service.losesTables { LostTables(project: project, item: item) }
                 if item.service.restoredFrom != nil || item.service.restoringTo != nil { RestoredFrom(project: project, item: item, changes: $changes) }
                 if item.service.kind == "database" {
                     ConnectionString(project: project, item: item) { ServiceReach(project: project, item: item) }

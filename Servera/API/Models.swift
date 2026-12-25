@@ -305,6 +305,9 @@ struct Service: Decodable, Sendable, Hashable {
     let database: DatabaseAbilities?
     let canvasX: Double?
     let canvasY: Double?
+
+    /// Servera notices when tables of this database disappear (MariaDB's engine is mysql too).
+    var losesTables: Bool { database?.engine == "postgres" || database?.engine == "mysql" }
 }
 
 struct DatabaseAbilities: Decodable, Sendable, Hashable {

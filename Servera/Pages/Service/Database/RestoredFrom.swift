@@ -42,7 +42,7 @@ struct RestoredFrom: View {
     var body: some View {
         if let to = item.service.restoringTo {
             Pane { Row("Its data is still being restored", lead: Dot(.warning), value: "to \(BackupTime.sinceThen(to))") }
-        } else if item.condition.serves, let from = item.service.restoredFrom, item.service.database?.engine != "postgres" || project.losses.known {
+        } else if item.condition.serves, let from = item.service.restoredFrom, !item.service.losesTables || project.losses.known {
             // What it is for is not known without the lost tables; `LostTables` says when they cannot be read.
             users(from)
         }

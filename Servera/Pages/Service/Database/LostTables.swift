@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// On a Postgres database whose tables disappeared: one line that says so, with the way back
+/// On a database whose tables disappeared: one line that says so, with the way back
 /// (ADR 0107). First they are opened in a copy, then brought back from it.
 struct LostTables: View {
     let project: ProjectModel
@@ -249,7 +249,7 @@ struct WatchesLosses: ViewModifier {
     @Environment(Session.self) private var session
     @Environment(Toasts.self) private var toasts
 
-    private var looks: Bool { item.service.database?.engine == "postgres" }
+    private var looks: Bool { item.service.losesTables }
 
     func body(content: Content) -> some View {
         content.task(id: "\(looks) \(project.environmentID?.uuidString ?? "") \(project.losses.busy)") {

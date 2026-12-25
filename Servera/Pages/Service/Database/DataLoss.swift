@@ -1,6 +1,6 @@
 import Foundation
 
-/// Tables whose rows disappeared from a Postgres database (GET /projects/{id}/losses, ADR 0107).
+/// Tables whose rows disappeared from a database (GET /projects/{id}/losses, ADR 0107 and 0126).
 struct DataLoss: Decodable, Sendable, Identifiable, Equatable {
     /// The database beside the live one in which they are open again.
     struct Copy: Decodable, Sendable, Equatable {
@@ -63,7 +63,7 @@ struct BackPlan: Decodable, Sendable, Equatable {
 
     /// "users", "audit.entries"; with the database's name where there is more than one.
     func name(_ t: Table) -> String {
-        let name = t.schema == "public" ? t.name : "\(t.schema).\(t.name)"
+        let name = t.schema == "public" || t.schema.isEmpty ? t.name : "\(t.schema).\(t.name)"
         return Set(tables.map(\.database)).count > 1 ? "\(t.database): \(name)" : name
     }
 
@@ -77,8 +77,11 @@ struct BackPlan: Decodable, Sendable, Equatable {
             .compactMap(\.self).joined(separator: " and ")
         // A key to or from a table that stayed is checked against its rows, which must not change meanwhile.
         let keys = others.contains { $0.kind == "foreign key" }
+        // MySQL, which has no schemas, cannot take the making of a table back: they come first, at once, and the rows after.
+        let inTwo = made > 0 && filled > 0 && tables.contains(where: \.schema.isEmpty)
+        let how = inTwo ? "Those that are gone come back first, all or none, and the empty ones are filled right after" : "It is all or nothing"
         return [
-            "\(all.isEmpty ? "What belongs to them is made again" : all), with everything \(one ? "it" : "they") held then. It is all or nothing\(keys ? "" : ", and nothing else in \(service) changes").",
+            "\(all.isEmpty ? "What belongs to them is made again" : all), with everything \(one ? "it" : "they") held then. \(how)\(keys ? "" : ", and nothing else in \(service) changes").",
             keys ? "\(one ? "Its" : "Their") foreign keys to and from other tables come back too, and writes to those wait until it is done." : nil,
             filled > 0 ? "Writes to \(filled == 1 ? "the table that is" : "the tables that are") filled wait until it is done." : nil,
         ].compactMap(\.self).joined(separator: " ")
