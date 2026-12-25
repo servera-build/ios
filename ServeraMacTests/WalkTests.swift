@@ -11,7 +11,12 @@ struct WalkTests {
     private func window() async throws -> (NSWindow, Route) {
         for _ in 0..<200 {
             for window in NSApp.windows {
-                if let route = MacWindows.shared.entry(window).route { return (window, route) }
+                if let route = MacWindows.shared.entry(window).route {
+                    // Wherever the person's pointer lies, over this window too: what it rests on lights up, and the lines
+                    // of a service on the map run for as long as it does.
+                    window.ignoresMouseEvents = true
+                    return (window, route)
+                }
             }
             try await Task.sleep(for: .milliseconds(100))
         }
@@ -39,16 +44,20 @@ struct WalkTests {
     private func arrives(_ name: String, _ window: NSWindow, _ go: () -> Void) async throws {
         let before = try picture(window)
         go()
-        var last = before, ink = 0, new = 0
+        var last = before, ink = 0, new = 0, moving = 0
         for _ in 0..<60 {
             try await Task.sleep(for: .milliseconds(150))
             let now = try picture(window)
             let paper = Dictionary(now.map { ($0, 1) }, uniquingKeysWith: +).max { $0.value < $1.value }?.key ?? 0
             ink = now.count { abs(Int($0) - Int(paper)) > 16 }
             new = zip(before, now).count { abs(Int($0) - Int($1)) > 16 }
-            let still = zip(last, now).count { abs(Int($0) - Int($1)) > 16 } < 20
+            moving = zip(last, now).count { abs(Int($0) - Int($1)) > 16 }
             last = now
-            if still, ink > 100, new > 100 { return }
+            if moving < 20, ink > 100, new > 100 { return }
+        }
+        guard ink <= 100 || new <= 100 else {
+            Issue.record("\(name) does not stand still (\(moving) points move)")
+            return
         }
         Issue.record("\(name) shows nothing of its own (\(ink) points drawn, \(new) of them new)")
     }

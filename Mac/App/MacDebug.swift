@@ -121,6 +121,7 @@ enum MacQuiet {
         swap(NSWindow.self, #selector(getter: NSWindow.isMainWindow), #selector(getter: NSWindow.quietIsMain))
         swap(NSWindow.self, #selector(NSWindow.makeKeyAndOrderFront(_:)), #selector(NSWindow.quietFront(_:)))
         swap(NSApplication.self, #selector(getter: NSApplication.isActive), #selector(getter: NSApplication.quietIsActive))
+        swap(NSWindow.self, #selector(getter: NSWindow.mouseLocationOutsideOfEventStream), #selector(getter: NSWindow.quietPointer))
         if let one = class_getClassMethod(NSPasteboard.self, #selector(getter: NSPasteboard.general)), let other = class_getClassMethod(NSPasteboard.self, #selector(NSPasteboard.ownBoard)) {
             method_exchangeImplementations(one, other)
         }
@@ -145,6 +146,9 @@ private extension NSWindow {
     @objc dynamic var quietIsKey: Bool { frame.width > 300 && attachedSheet == nil }
     @objc dynamic var quietIsMain: Bool { frame.width > 300 }
     @objc func quietFront(_ sender: Any?) { orderBack(sender) }
+    /// One that lets the real pointer pass does not see it either: SwiftUI asks where it is whenever a page is laid out,
+    /// and would light up what lies under it.
+    @objc dynamic var quietPointer: NSPoint { ignoresMouseEvents ? NSPoint(x: -10000, y: -10000) : quietPointer }
 }
 
 nonisolated(unsafe) private let ownPasteboard = NSPasteboard(name: .init("build.servera.debug.board"))
