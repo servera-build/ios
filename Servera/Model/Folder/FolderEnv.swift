@@ -77,6 +77,8 @@ enum FolderEnv {
 
     private static let which = NSRegularExpression.made(#"^(?:[A-Z0-9]+_)*(?:DB|DATABASE)_(?:CONNECTION|DRIVER|TYPE|ENGINE|CLIENT|DIALECT|PROVIDER|ADAPTER|VENDOR)\z"#)
     private static let engine = NSRegularExpression.made(#"^(?:postgres.*|pg|pgsql|.*\.postgresql.*|cockroachdb|mysql.*|.*\.mysql|mariadb.*|mongo.*|sqlite.*|better-sqlite3?|.*\.sqlite3|turso|libsql|redis|valkey)\z"#, .caseInsensitive)
+    /// The name of a kind of database, and not an address with a password in it.
+    private static let word = NSRegularExpression.made(#"^[A-Za-z0-9_.+-]+\z"#)
     private static let here = NSRegularExpression.made(#"^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[?::1\]?|host\.docker\.internal)(?::[0-9]+)?\z"#, .caseInsensitive)
     private static let plain = NSRegularExpression.made(#"^(?:true|false|yes|no|on|off|[01]|development|production|staging|test|local|debug|info|warn(?:ing)?|error)\z"#, .caseInsensitive)
     private static let hides = NSRegularExpression.made(#"passw|passphrase|secret|token|credential|private|dsn|(?:^|_)pass\z|(?:^|_)pwd\z|(?:^|_)keys?\z|api_?key"#, .caseInsensitive)
@@ -85,6 +87,7 @@ enum FolderEnv {
     private static let port = NSRegularExpression.made(#"(?:^|_)PORT\z"#)
     private static let number = NSRegularExpression.made(#"^[0-9]{2,5}\z"#)
     private static let file = NSRegularExpression.made(#"^file:|^sqlite|\.(?:db|sqlite3?)\z|^:memory:\z"#, .caseInsensitive)
+    private static let noPath = NSRegularExpression.made(#"[;=\x{00}-\x{1f}\x{7f}]"#)
     private static let fileStart = NSRegularExpression.made(#"^(?:sqlite[a-z0-9+.-]*|file)://"#, .caseInsensitive)
     private static let scheme = NSRegularExpression.made(#"^[a-z][a-z0-9+.-]*://"#, .caseInsensitive)
     private static let near = NSRegularExpression.made(#"^[a-z][a-z0-9+.-]*://(?:[^/@\s]*@)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal|[a-z0-9_-]+|10\.[0-9.]+|192\.168\.[0-9.]+)(?::[0-9]+)?(?:[/?#]\S*)?\z"#, .caseInsensitive)
@@ -97,7 +100,7 @@ enum FolderEnv {
     }
 
     private static func told(_ name: String, _ value: String) -> String {
-        if value.isEmpty || which.finds(name) && engine.finds(value) || here.finds(value) { return value }
+        if value.isEmpty || which.finds(name) && word.finds(value) && engine.finds(value) || here.finds(value) { return value }
         if plain.finds(value) && (!hides.finds(name) || shown.finds(name)) || page.finds(value) || port.finds(name) && number.finds(value) { return value }
         let path = databaseFile(value)
         if !path.isEmpty { return path }
@@ -108,10 +111,10 @@ enum FolderEnv {
         return "[kept]"
     }
 
-    /// The path of a database file, without what is written behind it: a token may be.
+    /// The path of a database file, without what is written behind it: a token may be. A list of settings is none.
     private static func databaseFile(_ value: String) -> String {
         let path = value.prefix { $0 != "?" }.description
         let rest = fileStart.stringByReplacingMatches(in: path, range: NSRange(path.startIndex..., in: path), withTemplate: "")
-        return file.finds(path) && !rest.contains("://") && !rest.contains("@") ? path : ""
+        return file.finds(path) && !noPath.finds(path) && !rest.contains("://") && !rest.contains("@") ? path : ""
     }
 }
