@@ -5,6 +5,21 @@
     <link>https://github.com/servera-build/ios/releases</link>
     <language>en</language>
     <item>
+      <title>Servera 1.14 (19)</title>
+      <pubDate>Fri, 25 Dec 2026 05:07:05 GMT</pubDate>
+      <sparkle:version>19</sparkle:version>
+      <sparkle:shortVersionString>1.14</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.14-19</sparkle:fullReleaseNotesLink>
+      <description sparkle:descriptionFormat="markdown"><![CDATA[- **Extensions, in beta.** Settings → Extensions shows what you added in the dashboard, with its pages and buttons in the app. A seal or a sign says whether Servera has read its code.
+- **More than one administrator.** Settings → People → Administrators shows who runs the installation, and adds and removes them.
+- **Confirm with a passkey.** Where Servera asks whether it is you, your passkey answers in place of the password.
+- **Search takes what you type at once** when ⌘K opens it, and Esc closes it.
+- **A window manager no longer ends the app** when it sizes a window while a page opens.
+- Extensions, administrators and the passkey need Servera v0.1.0-rc.54 on your server.]]></description>
+      <enclosure url="https://github.com/servera-build/ios/releases/download/mac-v1.14-19/Servera.dmg" length="77599208" type="application/octet-stream" sparkle:edSignature="zXEQUUQPWEfl02KoH6qYCocPCzutJ6FACRnz8k5W+G2OH2zB+LERmwcfZqi0n+l/P9ET/ip+0zZyWrZvx8SZBw=="/>
+    </item>
+    <item>
       <title>Servera 1.13 (18)</title>
       <pubDate>Thu, 24 Dec 2026 22:47:18 GMT</pubDate>
       <sparkle:version>18</sparkle:version>
