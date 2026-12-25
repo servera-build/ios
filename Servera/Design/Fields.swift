@@ -57,6 +57,8 @@ struct Field: View {
             }
         }
         .textFieldStyle(.plain)
+        // With a prompt of its own, an empty one too, a field no longer says its label.
+        .accessibilityLabel(label)
         .type(.body, mono: mono)
         .foregroundStyle(.fg)
         .focused($focused)
@@ -118,6 +120,7 @@ struct TextArea: View {
     private var plain: some View {
         TextField(label, text: $text, prompt: Text(prompt).foregroundStyle(.fgSubtle), axis: .vertical)
             .textFieldStyle(.plain)
+            .accessibilityLabel(label)
             .lineLimit(lines)
             .type(.body, mono: mono)
             .foregroundStyle(.fg)
