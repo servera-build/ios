@@ -46,6 +46,8 @@ struct ComposeService: Decodable, Sendable, Identifiable {
     var `public`: String
     let port: Int?
     let startCommand: String?
+    /// What the command says, for a file that writes it as a list: it runs without a shell.
+    let startArgs: [String]?
     let healthcheckPath: String?
     let replicas: Int?
     let cpus: Double?
@@ -90,6 +92,12 @@ extension ComposeService {
         if isBucket { return "Bucket" }
         guard let n = Pattern.first(#"-(\d+)$"#, slug)?[1], !Pattern.has("[^a-z0-9]\(n)$", name, caseless: true) else { return name }
         return slug
+    }
+
+    /// What it starts with, as its settings will show it.
+    var startLine: String? {
+        if let startArgs, !startArgs.isEmpty { return StartCommand.written(startArgs) }
+        return startCommand.map { Pattern.replace("^exec ", in: $0, with: "") }
     }
 
     /// What it becomes: "PostgreSQL 17", "Bucket", or the image it runs.

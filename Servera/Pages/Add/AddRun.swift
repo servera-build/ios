@@ -67,7 +67,8 @@ enum AddRun {
 
         let service: [(String, Yaml?)] = [
             ("image", .text(image)),
-            ("entrypoint", said("entrypoint")),
+            // Lists, as Docker runs both without a shell.
+            ("entrypoint", list(one("entrypoint").map { [$0] } ?? [])),
             ("command", list(words[(i + 1)...].filter(known))),
             ("ports", list(every("publish"))),
             ("expose", list(every("expose"))),

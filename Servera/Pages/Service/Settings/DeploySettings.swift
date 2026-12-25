@@ -19,7 +19,7 @@ struct DeploySettings: View {
         Pane {
             if first { ScheduleSetting() }
             ForEach(shown([
-                Entry(id: "deploy.startCommand", works: own),
+                Entry(id: "deploy.startCommand", works: own, also: "deploy.startArgs"),
                 Entry(id: "deploy.preDeployCommand", works: own),
                 Entry(id: "deploy.healthcheckPath", works: !cron, also: "deploy.healthcheckCommand"),
             ]), id: \.id) { row($0.id) }
@@ -49,7 +49,7 @@ struct DeploySettings: View {
     @ViewBuilder
     private func row(_ id: String) -> some View {
         switch id {
-        case "deploy.startCommand": TextSetting(id, prompt: "Automatic", mono: true, long: true)
+        case "deploy.startCommand": StartSetting()
         case "deploy.preDeployCommand": TextSetting(id, hint: "Runs once in the new version before it starts, for migrations.", prompt: "None", mono: true, long: true)
         case "deploy.healthcheckPath": HealthCheckSetting()
         case "deploy.cronSchedule": ScheduleSetting()
@@ -67,6 +67,23 @@ struct DeploySettings: View {
             NumberSetting(path: id, hint: "How long a replica that is stopped has to finish its work, from SIGTERM to SIGKILL.", prompt: "10", unit: "s", check: SettingCheck.whole(10...3600))
         default: EmptyView()
         }
+    }
+}
+
+/// What it starts with. Arguments (ADR 0132) are shown as a shell would be given them, and an edited line is a start command.
+private struct StartSetting: View {
+    private static let path = "deploy.startCommand"
+    @Environment(ServiceSettings.self) private var settings
+
+    var body: some View {
+        let config = settings.config ?? .null, runs = settings.deployed.map(StartCommand.text) ?? ""
+        SettingField(title: SettingRules.labels[Self.path] ?? Self.path,
+                     hint: StartCommand.isList(config) ? "Runs as it is, with no shell around it. Once you change it, the image’s own /bin/sh runs it." : nil,
+                     waiting: settings.waiting(Self.path, "deploy.startArgs").map { _ in ServiceSettings.notDeployed(runs.isEmpty ? nil : runs) },
+                     value: StartCommand.text(config), prompt: "Automatic", mono: true, long: true, lang: ChangeWords.lang(Self.path)) { typed in
+            try await settings.save { StartCommand.take(typed, into: &$0, running: settings.deployed) }
+        }
+        .anchored(Self.path)
     }
 }
 

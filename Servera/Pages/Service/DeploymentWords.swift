@@ -357,7 +357,7 @@ extension Deployment {
         if problem.fix == Self.command {
             var problem = problem
             if sourceType == "code" { problem.fix = .place("Edit Code", .code) }
-            else if set("deploy.startCommand") != nil { problem.fix = Self.start }
+            else if let config, !StartCommand.text(config).isEmpty { problem.fix = Self.start }
             else if sourceType == "image" { problem.detail = "Nothing in this image keeps running." }
             return problem
         }
@@ -442,6 +442,7 @@ extension Deployment {
             DeployProblem(title: "The pre-deploy command failed", detail: m[2] == nil ? exit(m[1]) : nil, line: m[2], fix: fix(of: m[2]) ?? prepare)
         }),
         (#"^resolve variables: ([\s\S]*)$"#, { DeployProblem(title: "A variable cannot be resolved", detail: sentence($0[1]), fix: variables) }),
+        (#"^(the start command uses [\s\S]*)$"#, { DeployProblem(title: "The start command cannot run", detail: sentence($0[1]), fix: variables) }),
         // What the server says of a cron job's request (internal/server/cronrequest.go).
         (#"^(the (?:request|header \S+) [\s\S]*)$"#, { DeployProblem(title: "The request cannot be sent", detail: sentence($0[1]), fix: variables) }),
         (#"^the service has no source"#, { _ in DeployProblem(title: "There is nothing to deploy yet", detail: "Connect a repository or an image.", fix: from) }),
@@ -624,7 +625,7 @@ extension Deployment {
             ("build.buildCommand", text("build.buildCommand")),
             ("build.buildServer", c["build.buildServer"].bool == true ? "On" : ""),
             ("deploy.preDeployCommand", text("deploy.preDeployCommand")),
-            ("deploy.startCommand", text("deploy.startCommand")),
+            ("deploy.startCommand", StartCommand.text(c)),
             ("networking.port", count("networking.port")),
             ("deploy.healthcheckPath", text("deploy.healthcheckPath")),
             ("deploy.healthcheckCommand", text("deploy.healthcheckCommand")),

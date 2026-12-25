@@ -83,6 +83,18 @@ services:
     mem_limit: "1g"
 
 """, "several lines, quotes and short options in one")
+expect(file(#"docker run --entrypoint /app acme/app --name "two words""#), """
+services:
+  app:
+    image: "acme/app"
+    entrypoint:
+      - "/app"
+    command:
+      - "--name"
+      - "two words"
+
+""", "another entrypoint, without a shell as well")
+expect(file(#"docker run --entrypoint "" acme/app /app"#).contains("entrypoint:\n      - \"\"\n    command:\n      - \"/app\"\n"), true, "no entrypoint")
 let block = "# Create the volume\ndocker volume create data\ndocker run -d \\\n  -v data:/data \\\n  acme/app:2\ndocker logs -f app"
 expect(AddRun.line(in: block), "docker run -d -v data:/data acme/app:2", "among other lines")
 expect(AddRun.read(block)?.image, "acme/app:2", "among other lines")

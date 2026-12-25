@@ -54,7 +54,7 @@ struct PlannedServiceDialog: View {
                 }
             }
             if !s.managed, let port = s.port { Fact("Port", String(port)) }
-            if let command = s.startCommand { Fact("Start Command", Pattern.replace("^exec ", in: command, with: ""), lang: .shell) }
+            if let command = s.startLine { Fact("Start Command", command, lang: .shell) }
             if let path = s.healthcheckPath { Fact("Health Check", path) }
             if let replicas = s.replicas, replicas > 1 { Fact("Replicas", String(replicas)) }
             if !limits.isEmpty { Fact("Limits", limits) }

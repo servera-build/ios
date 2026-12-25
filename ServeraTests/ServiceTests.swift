@@ -57,6 +57,8 @@ struct ServiceTests {
         #expect(try problem(#"{"source": {"type": "code"}}"#)?.fix?.label == "Edit Code")
         #expect(try problem(#"{"source": {"type": "image", "image": "alpine"}}"#)?.detail == "Nothing in this image keeps running.")
         #expect(try problem(#"{"source": {"type": "image", "image": "alpine"}, "deploy": {"startCommand": "true"}}"#)?.fix?.label == "Change Start Command")
+        let listed = try problem(#"{"source": {"type": "image", "image": "alpine"}, "deploy": {"startArgs": ["/tool", "version"]}}"#)
+        #expect(listed?.fix?.label == "Change Start Command" && listed?.detail == "Nothing in it keeps running.")
     }
 
     /// A deployment is called after what it brought, one that brought nothing after how it came about, and
@@ -67,6 +69,7 @@ struct ServiceTests {
         }
         #expect(try changed(#"{"path": "deploy.replicas", "from": 3, "to": null}"#) == "Replicas 1")
         #expect(try changed(#"{"path": "deploy.startCommand", "from": "node a.js", "to": null}"#) == "Start command removed")
+        #expect(try changed(#"{"path": "deploy.startCommand", "from": null, "to": ["/app", "two words"]}"#) == "Start command: /app 'two words'")
         #expect(try changed(#"{"path": "deploy.restartPolicy", "from": "always", "to": "never"}"#) == "Restart policy: Never")
         let nothing = #""trigger": "redeploy", "changes": {"settings": [], "variables": [], "code": false}"#
         #expect(try deployment("active", "", nothing).title("Ada") == "Redeploy by Ada")

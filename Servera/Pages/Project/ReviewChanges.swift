@@ -669,7 +669,9 @@ enum ChangeWords {
                 default: item.prettyPrinted
                 }
             }
-            return words.isEmpty ? nil : words.joined(separator: ", ")
+            if words.isEmpty { return nil }
+            // A program and its arguments (ADR 0132) are the line they would be typed as.
+            return path == "deploy.startCommand" ? StartCommand.written(words) : words.joined(separator: ", ")
         case .object: return value?.prettyPrinted
         }
     }
