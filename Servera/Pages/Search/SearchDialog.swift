@@ -36,6 +36,10 @@ struct SearchDialog: View {
         .onAppear {
             visits = SearchVisit.read(model.installation.id)
             focused = true
+            #if os(macOS)
+            // Over a page that keeps the keyboard, the first ask can come before the field is in the window.
+            Task { focused = false; focused = true }
+            #endif
         }
         .task { await readServers() }
         .task(id: found.ask) { await read(found.ask) }
@@ -61,6 +65,8 @@ struct SearchDialog: View {
                 }
                 .onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown, .escape], phases: [.down, .repeat]) { press in key(press) }
                 #if os(macOS)
+                // A field of the Mac keeps Escape to itself, and says it this way.
+                .onExitCommand { close(nil) }
                 .background { Color.clear.modifier(OpensInWindow { choose(choice.current, window: true) }) }
                 #endif
                 .accessibilityIdentifier("search-field")

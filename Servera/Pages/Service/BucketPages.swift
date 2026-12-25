@@ -451,6 +451,9 @@ struct BucketSettingsPage: View {
                                     name = item.service.name
                                     return .handled
                                 }
+                                #if os(macOS)
+                                .onExitCommand { name = item.service.name }
+                                #endif
                                 .overlay(alignment: .trailing) { if saved { DrawnCheck(size: 16).foregroundStyle(.success).padding(.trailing, 14).allowsHitTesting(false) } }
                         }
                     } else {

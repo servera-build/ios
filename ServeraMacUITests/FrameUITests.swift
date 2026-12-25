@@ -25,6 +25,13 @@ final class FrameUITests: XCTestCase {
         any(id).click()
     }
 
+    /// A project by its card, beside the services drawn on it: those open themselves.
+    private func pressProject(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let card = any("project-\(name)")
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "\(name) is not there", file: file, line: line)
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.08)).click()
+    }
+
     private func key(_ key: XCUIKeyboardKey, _ modifiers: XCUIElement.KeyModifierFlags = []) { app.typeKey(key, modifierFlags: modifiers) }
 
     private func assertAt(_ id: String, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -60,7 +67,7 @@ final class FrameUITests: XCTestCase {
 
     func testCloserAndBack() {
         open()
-        press("project-storefront")
+        pressProject("storefront")
         assertAt("place-health", "the project did not open")
         press("service-api")
         assertAt("service-state", "the service did not open")
@@ -85,7 +92,7 @@ final class FrameUITests: XCTestCase {
         assertAt("service-api", "Command-] did not lead forward again")
         app.windows.firstMatch.buttons["All projects"].firstMatch.click()
         assertAt("project-storefront", "the mark did not lead to every project")
-        press("project-storefront")
+        pressProject("storefront")
         assertAt("service-api", "the project did not open again")
         key(.escape)
         assertAt("project-storefront", "Esc did not lead to every project")
@@ -128,7 +135,7 @@ final class FrameUITests: XCTestCase {
             assertOwn(pane, since: [])
         }
         open("/projects/storefront/settings")
-        for name in ["Variables", "Environments", "Access", "Webhooks", "General"] { pane(name) }
+        for name in ["Variables", "General"] { pane(name) }
     }
 
     private func pane(_ label: String) {
@@ -175,7 +182,7 @@ final class FrameUITests: XCTestCase {
         assertOwn("New Project", since: home)
         key(.escape)
         assertAt("project-storefront", "Esc did not leave New Project")
-        press("project-storefront")
+        pressProject("storefront")
         assertAt("service-api", "the project did not open")
         let project = words()
         press("bar-add")

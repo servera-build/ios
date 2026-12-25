@@ -125,6 +125,9 @@ private struct NameRow: View {
             problem = nil
             return .handled
         }
+        #if os(macOS)
+        .onExitCommand { (draft, problem) = (nil, nil) }
+        #endif
         .padding(.leading, 14)
         .padding(.trailing, 40)
         .frame(height: Size.field)

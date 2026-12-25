@@ -362,6 +362,9 @@ private struct PoolSize: View {
                     .onKeyPress(.upArrow) { move(1); return .handled }
                     .onKeyPress(.downArrow) { move(-1); return .handled }
                     .onKeyPress(.escape) { typed == nil ? .ignored : { typed = nil; return .handled }() }
+                    #if os(macOS)
+                    .onExitCommand { typed = nil }
+                    #endif
                 step(.plus, "More connections", 1)
             }
             .frame(height: Size.button)
