@@ -105,6 +105,22 @@ struct WalkTests {
         try await arrives("the servers", window) { route.home(.servers) }
     }
 
+    /// The system or a window manager sizes the window while a page arrives. SwiftUI then sized it on by itself until
+    /// AppKit ended the app (MacWindows.laysOutFirst): a failure here ends the whole run.
+    @Test func sizedWhileAPageArrives() async throws {
+        let (window, route) = try await window()
+        await home(route)
+        let first = window.frame, sizes = [CGSize(width: 820, height: 580), CGSize(width: 1200, height: 800), window.minSize, CGSize(width: 1000, height: 600)]
+        for step in 0..<48 {
+            if step % 3 == 0 { route.open(settings: [.people, .you, .extensions, .domains][step / 3 % 4]) }
+            window.setFrame(CGRect(origin: first.origin, size: sizes[step % 4]), display: step % 2 == 0)
+            if step % 8 < 4 { await Task.yield() } else { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(window.frame.size == sizes[3])
+        window.setFrame(first, display: true)
+    }
+
     @Test func homePlaces() async throws {
         let (window, route) = try await window()
         await home(route)

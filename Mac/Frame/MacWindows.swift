@@ -14,6 +14,7 @@ final class MacWindows {
         weak var model: InstallationModel?
         weak var toasts: Toasts?
         var openLink: () -> Void = {}
+        fileprivate var sizing: NSKeyValueObservation?
     }
 
     private var entries: [Int: Entry] = [:]
@@ -26,6 +27,7 @@ final class MacWindows {
         if let entry = entries[window.windowNumber] { return entry }
         let entry = Entry()
         entries[window.windowNumber] = entry
+        entry.sizing = laysOutFirst(window)
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self, weak entry] _ in
             MainActor.assumeIsolated { self?.lead = entry?.route }
         }
@@ -34,6 +36,22 @@ final class MacWindows {
             MainActor.assumeIsolated { _ = self?.entries.removeValue(forKey: number) }
         }
         return entry
+    }
+
+    /// The system and window managers give a window a size of their own at any time. Where that meets an animated change
+    /// that is not laid out yet, SwiftUI takes the size for a part of the animation and sets it again itself, further
+    /// with every layout pass, until AppKit ends the app (macOS 27.2). So what waits is laid out before the size changes.
+    private func laysOutFirst(_ window: NSWindow) -> NSKeyValueObservation {
+        var at = false
+        return window.observe(\.frame, options: [.prior]) { window, change in
+            guard change.isPrior else { return }
+            MainActor.assumeIsolated {
+                guard !at, window.isVisible, !window.inLiveResize else { return }
+                at = true
+                window.layoutIfNeeded()
+                at = false
+            }
+        }
     }
 
     var front: Entry? {

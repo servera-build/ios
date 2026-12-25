@@ -35,7 +35,7 @@ as a Developer ID–signed, notarized disk image.
   it gets** lists the installation's catalog with a switch for each kind and a test. macOS is asked for
   permission when the switch goes on.
 
-Four Mac rules worth knowing before changing the frame:
+Five Mac rules worth knowing before changing the frame:
 
 - **Menus read the window in front when they run.** SwiftUI keeps a menu item's action from the
   render that made it. Each window tells `MacWindows` (`Mac/Frame/MacWindows.swift`) its route, session
@@ -49,6 +49,10 @@ Four Mac rules worth knowing before changing the frame:
 - **Links go to the main window in front.** The scenes take no external events
   (`handlesExternalEvents(matching: [])`); the app delegate hands every URL to `MacLinks`, which
   opens a main window when none is open, and only the front one follows it.
+
+- **What waits is laid out before a window gets another size** (`MacWindows.laysOutFirst`). A size that a window
+  manager gives in the moment a page arrives was taken for a part of that animation: SwiftUI sized the window on by
+  itself, thousands of points wide, until AppKit ended the app. Dragging an edge and zooming never did that.
 
 Live updates: `Servera/Model/LiveChanges.swift` follows `GET /changes` in both apps; screens that poll
 call `LiveChanges.wait(live, seconds:, project:)`, which waits for a change that touches the project,
