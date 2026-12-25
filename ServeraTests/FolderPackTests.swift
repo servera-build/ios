@@ -59,6 +59,15 @@ struct FolderRulesTests {
             }
         }
     }
+
+    /// Git on a Mac would never have shown these, so the person counts on them staying.
+    @Test func keepsBackInEitherCaseAndTakesBackOnlyAsWritten() {
+        var ignore = FolderIgnore()
+        ignore.add(at: "", "/Secrets.json\nPrivate/\n*.PEM\nDump-?.sql\nx[!a]\n*.md\n!README.md\n")
+        for path in ["secrets.json", "Secrets.json", "a/key.pem", "dump-1.SQL", "xA", "readme.md"] { #expect(ignore.has(path, dir: false), "\(path)") }
+        #expect(ignore.has("web/private", dir: true))
+        for path in ["README.md", "xa", "a/secrets.json", "private", "my-secrets.json"] { #expect(!ignore.has(path, dir: false), "\(path)") }
+    }
 }
 
 /// The dashboard's cases of packing (web/src/lib/pack.test.ts), on a real folder and a real archive.

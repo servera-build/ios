@@ -126,21 +126,40 @@ extension NSRegularExpression {
 
 /// The .gitignore files of a folder (and .serveraignore, which is written the same), read as git reads
 /// them: the last line that fits decides, "!" takes a path back, and a pattern with a slash in it counts
-/// from its own folder.
+/// from its own folder. Git on a Mac takes upper and lower case for the same, so a line keeps a file back in
+/// either; the server tells them apart, so "!" takes back only what is written the same.
 struct FolderIgnore: Sendable {
     private struct Rule: Sendable {
         /// Most lines are a name or an ending, which are compared a hundred times faster than a pattern.
-        enum What: Sendable { case name(String), path(String), ending(String), pattern(NSRegularExpression) }
+        enum What: Sendable { case name(String), path(String), ending(String), pattern(Pattern) }
+        /// Both are asked: "[!a]" fits "A" only where case counts.
+        struct Pattern: Sendable { let asWritten, inAnyCase: NSRegularExpression }
         let what: What
         let base: String
         let back, dirOnly: Bool
 
-        func fits(_ path: String) -> Bool {
+        func fits(_ path: String) -> Bool { asWritten(path) || !back && inAnyCase(path) }
+
+        private func inAnyCase(_ path: String) -> Bool {
+            switch what {
+            case .name(let name): Self.end(name, of: path).map { $0 == path.startIndex || path[path.index(before: $0)] == "/" } ?? false
+            case .path(let whole): Self.end(whole, of: path) == path.startIndex
+            case .ending(let end): end.isEmpty || Self.end(end, of: path) != nil
+            case .pattern(let pattern): pattern.inAnyCase.finds(path)
+            }
+        }
+
+        /// Where the end of a path begins that is this one but for its case.
+        private static func end(_ end: String, of path: String) -> String.Index? {
+            path.range(of: end, options: [.caseInsensitive, .anchored, .backwards])?.lowerBound
+        }
+
+        private func asWritten(_ path: String) -> Bool {
             switch what {
             case .name(let name): path == name || path.hasSuffix("/" + name)
             case .path(let whole): path == whole
             case .ending(let end): path.hasSuffix(end)
-            case .pattern(let pattern): pattern.finds(path)
+            case .pattern(let pattern): pattern.asWritten.finds(path)
             }
         }
     }
@@ -182,7 +201,7 @@ struct FolderIgnore: Sendable {
     }
 
     /// None for a class git would not read either.
-    private static func pattern(_ line: [Character], anchored: Bool) -> NSRegularExpression? {
+    private static func pattern(_ line: [Character], anchored: Bool) -> Rule.Pattern? {
         var out = anchored ? "^" : "^(?:.*/)?"
         var i = 0
         while i < line.count {
@@ -209,6 +228,8 @@ struct FolderIgnore: Sendable {
             }
             i += 1
         }
-        return try? NSRegularExpression(pattern: out + "\\z")
+        guard let asWritten = try? NSRegularExpression(pattern: out + "\\z"),
+              let inAnyCase = try? NSRegularExpression(pattern: out + "\\z", options: .caseInsensitive) else { return nil }
+        return .init(asWritten: asWritten, inAnyCase: inAnyCase)
     }
 }

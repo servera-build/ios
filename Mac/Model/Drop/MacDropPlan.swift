@@ -381,13 +381,14 @@ struct IgnoreRules {
                 if i < parts.count - 1 || !pattern.contains("/") { return true }
             }
             if Self.match(pattern, path) { return true }
-            if pattern.contains("/"), path.hasPrefix(pattern + "/") { return true }
+            if pattern.contains("/"), path.lowercased().hasPrefix(pattern.lowercased() + "/") { return true }
         }
         return false
     }
 
     private static func match(_ pattern: String, _ name: String) -> Bool {
-        fnmatch(pattern, name, 0) == 0
+        // As git on a Mac: in any case. Both are asked, as "[!a]" fits "A" only where case counts.
+        fnmatch(pattern, name, 0) == 0 || fnmatch(pattern, name, FNM_CASEFOLD) == 0
     }
 }
 
