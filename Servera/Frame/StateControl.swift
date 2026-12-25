@@ -212,7 +212,7 @@ struct StateList: View {
     /// Why, and what it is in, on one quiet line; the open project need not be named.
     private func quiet(_ need: NeedsList.Need) -> String {
         let detail = need.detail.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }
-        return [detail, place(need)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\u{A0}· ")
+        return [detail, place(need)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ·\u{A0}")
     }
 
     private func place(_ need: NeedsList.Need) -> String? {

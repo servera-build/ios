@@ -26,7 +26,7 @@ private struct ExtensionRows: View {
     let screen: ExtensionScreen
     let block: ExtUI.Block
     let rows: [ExtUI.Row]
-    let empty: String
+    let empty: String?
     let add: ExtUI.Button?
     let now: Date
     let follow: (ExtUI.Open.Way) -> Void
@@ -40,7 +40,7 @@ private struct ExtensionRows: View {
         let shown = all ? rows : Array(rows.prefix(Self.first))
         Pane(block.title) {
             ForEach(shown) { row in ExtensionRow(screen: screen, block: block.id, row: row, marked: marked, now: now, follow: follow) }
-            if rows.isEmpty { EmptyRow(empty) }
+            if rows.isEmpty, let empty { EmptyRow(empty) }
             if shown.count < rows.count {
                 ActionRow("Show \(rows.count - shown.count) More", icon: .chevronDown, mark: marked ? 8 : 20) { withAnimation(.panel) { all = true } }
             }

@@ -156,7 +156,7 @@ enum ExtUI {
         /// What is drawn, and what the test writes its outline from.
         enum Part: Equatable {
             /// Rows, what stands there without any, and the button that ends them.
-            case rows([Row], empty: String, add: Button?)
+            case rows([Row], empty: String?, add: Button?)
             case figures([Figure])
             case chart([Series])
             case log([String])
@@ -166,7 +166,7 @@ enum ExtUI {
 
         var part: Part {
             switch kind {
-            case "rows": .rows(rows, empty: empty ?? "Nothing here", add: add)
+            case "rows": .rows(rows, empty: empty, add: add)
             case "figures": .figures(items)
             case "chart": .chart(series)
             case "log": .log(lines)

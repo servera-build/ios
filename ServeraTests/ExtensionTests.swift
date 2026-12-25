@@ -370,7 +370,7 @@ private enum Outline {
                 for row in rows {
                     line("  ", row.state.map(dot), row.title, row.note.map { "~ " + $0 }, row.value.map { "= " + $0.text }, place(row.open), row.press.map(press), menu(row.menu))
                 }
-                if rows.isEmpty { line("  ", "~ " + empty) }
+                if rows.isEmpty, let empty { line("  ", "~ " + empty) }
                 if let add { line("  ", "+ " + add.label) }
             case .figures(let figures): for figure in figures { line("  ", figure.label, "= " + figure.value.text) }
             case .chart(let series):
