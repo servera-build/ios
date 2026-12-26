@@ -524,6 +524,7 @@ final class HostService: @unchecked Sendable {
         applyAssertion()
     }
 
+    /// On `queue`.
     func set(_ phase: HostStatus.Phase, _ detail: String) {
         locked {
             status.phase = phase
@@ -531,6 +532,7 @@ final class HostService: @unchecked Sendable {
             if phase != .failed { status.log = [] }
             saveLocked()
         }
+        applyAssertion()
     }
 
     /// A step's phase, set before the call that asks for it returns; the caller holds `lock`.
@@ -550,7 +552,7 @@ final class HostService: @unchecked Sendable {
         return (try? data.write(to: statePath, options: .atomic)) != nil
     }
 
-    /// Holds a power assertion against idle sleep while the VM serves and the person wants it (ADR 0088),
+    /// Holds a power assertion against idle sleep while the VM serves or is set up and the person wants it (ADR 0088),
     /// and while Servera moves from here (ADR 0115). On `queue`.
     func applyAssertion() {
         let want = locked { HostMove.keepsAwake(status, seen: moveSeen) }

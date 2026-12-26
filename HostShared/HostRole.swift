@@ -181,9 +181,9 @@ enum HostMove {
         return now.timeIntervalSince(seen) < 600
     }
 
-    /// Whether the Mac is kept from idle sleep: while it serves and the person wants it, and through a move
-    /// whatever they want. Asleep between the last copy and the first answer, nobody would have Servera.
+    /// Whether the Mac is kept from idle sleep: while it serves or is being set up and the person wants it, and
+    /// through a move whatever they want. Asleep between the last copy and the first answer, nobody would have Servera.
     static func keepsAwake(_ status: HostStatus, seen: Date?, now: Date = .now) -> Bool {
-        (status.phase == .running && status.keepAwake) || holds(seen: seen, phase: status.phase, now: now)
+        ([.creating, .starting, .joining, .installing, .running].contains(status.phase) && status.keepAwake) || holds(seen: seen, phase: status.phase, now: now)
     }
 }

@@ -231,6 +231,15 @@ struct MovingTests {
         awake.keepAwake = true
         #expect(HostMove.keepsAwake(awake, seen: nil))
     }
+
+    @Test func theMacStaysAwakeWhileItIsSetUp() {
+        var status = own()
+        status.keepAwake = true
+        for (phase, awake) in [(HostStatus.Phase.creating, true), (.starting, true), (.joining, true), (.installing, true), (.stopping, false), (.stopped, false), (.failed, false), (.removing, false)] {
+            status.phase = phase
+            #expect(HostMove.keepsAwake(status, seen: nil) == awake, "\(phase)")
+        }
+    }
 }
 
 /// When the app leaves this Mac's own address for the installation's new one.
