@@ -164,7 +164,7 @@ private struct CloudflareDialog: View {
 
     private func note(_ d: SetCloudflareDomain) -> (text: String, tone: Tone)? {
         guard !d.live else { return nil }
-        let states = ["elsewhere": "Points elsewhere", "missing": "No DNS record yet", "error": "Could not be checked"]
-        return (d.setUpByServera ? "Set up by Servera, waiting for DNS" : states[d.dnsState] ?? "Not checked yet", .warning)
+        let states = ["elsewhere": "Points elsewhere", "proxied": "Not seen through Cloudflare", "missing": "No DNS record yet", "error": "Could not be checked"]
+        return (d.setUpByServera && d.dnsState != "proxied" ? "Set up by Servera, waiting for DNS" : states[d.dnsState] ?? "Not checked yet", .warning)
     }
 }

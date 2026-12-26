@@ -111,7 +111,7 @@ extension [KeptBackup] {
 
 /// A deployment as the timeline reads it.
 struct PastDeployment: Decodable, Sendable, Equatable {
-    struct Source: Decodable, Sendable, Equatable { let message: String? }
+    struct Source: Decodable, Sendable, Equatable { let message: String?; let release: String? }
     let id: String
     let status: String
     let statusDetail: String?
@@ -125,7 +125,7 @@ struct PastDeployment: Decodable, Sendable, Equatable {
     /// When its own code first ran, the earliest it can have changed any data: its pre-deploy command
     /// runs at the end of the build, its containers after it. Nil when none of it ran.
     var ranAt: Date? {
-        let prepares = !(config?["deploy.preDeployCommand"].string ?? "").isEmpty || (statusDetail ?? "").contains(/pre-deploy command/.ignoresCase())
+        let prepares = !(config?["deploy.preDeployCommand"].string ?? "").isEmpty || !(source?.release ?? "").isEmpty || (statusDetail ?? "").contains(/pre-deploy command/.ignoresCase())
         return prepares ? buildStartedAt : startedAt
     }
 }

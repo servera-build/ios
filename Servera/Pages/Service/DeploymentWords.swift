@@ -550,7 +550,7 @@ extension Deployment {
         var all: [Part] = []
         if trigger == "move", status == .moving { all.append(Part(id: .move, label: "Move", from: createdAt, to: nil, seq: lines.first?.seq)) }
         all.append(Part(id: .build, label: isFetched ? "Pull" : "Build", from: buildStartedAt, to: built, seq: buildStartedAt == nil ? nil : lines.first?.seq))
-        if set("deploy.preDeployCommand") != nil, over == nil || prepare != nil {
+        if set("deploy.preDeployCommand") != nil || source?.release != nil || prepare != nil, over == nil || prepare != nil {
             all.append(Part(id: .prepare, label: "Pre-Deploy", from: prepare?.ts, to: start?.ts ?? startedAt, seq: prepare?.seq))
         }
         if set("deploy.cronSchedule") == nil {

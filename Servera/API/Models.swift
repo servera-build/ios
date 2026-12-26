@@ -468,6 +468,8 @@ struct Deployment: Decodable, Sendable, Hashable, Identifiable {
         let upload: String?
         /// The older deployment this one puts back.
         var putBack: UUID?
+        /// The release: line of its Procfile, which runs before it starts.
+        var release: String?
     }
     let id: UUID
     let status: DeploymentStatus

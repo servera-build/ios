@@ -148,7 +148,7 @@ struct SetCloudflareDomain: Decodable, Sendable, Identifiable {
     let serviceId: UUID
     let serviceName: String
     var id: String { "\(hostname)-\(environmentId)" }
-    var live: Bool { dnsState == "live" || dnsState == "ready" || dnsState == "proxied" }
+    var live: Bool { dnsState == "live" || dnsState == "ready" }
 }
 
 struct SetNotifications: Decodable, Sendable {

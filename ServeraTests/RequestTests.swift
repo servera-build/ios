@@ -76,6 +76,9 @@ struct RequestTests {
         let sent = try deployment("building", more: more), built = try deployment("building", source: #"{"upload": "u1"}"#, more: more)
         #expect(sent.word(in: item).label == "Deploying" && sent.steps([]).first?.label == "Pull")
         #expect(built.word(in: item).label == "Building" && built.steps([]).first?.label == "Build")
+        // The release: line of a Procfile runs before the version starts, as a pre-deploy command does.
+        #expect(!built.steps([]).contains { $0.label == "Pre-Deploy" })
+        #expect(try deployment("building", source: #"{"upload": "u1", "release": "npm run migrate"}"#, more: more).steps([]).map(\.label).prefix(2) == ["Build", "Pre-Deploy"])
     }
 
     /// A request in a preview waits for a person. What runs counts, not what is saved.
