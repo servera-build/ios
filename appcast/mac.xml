@@ -5,6 +5,19 @@
     <link>https://github.com/servera-build/ios/releases</link>
     <language>en</language>
     <item>
+      <title>Servera 1.18 (23)</title>
+      <pubDate>Sun, 27 Dec 2026 09:12:41 GMT</pubDate>
+      <sparkle:version>23</sparkle:version>
+      <sparkle:shortVersionString>1.18</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/servera-build/ios/releases/tag/mac-v1.18-23</sparkle:fullReleaseNotesLink>
+      <description sparkle:descriptionFormat="markdown"><![CDATA[- **A small dot marks where an update waits:** on Settings, and on Updates or Extensions in it. The list of extensions says which of them has one.
+- **Your Mac stays awake while its server is set up.** A Mac that fell asleep meanwhile could break the setup off. Found by @Yuj100.
+- **A domain behind Cloudflare's proxy** counts as working when it leads to your server. It needs Servera v0.1.0-rc.58.
+- **The release line of a Procfile** is shown among the steps of a deployment. It needs Servera v0.1.0-rc.58.]]></description>
+      <enclosure url="https://github.com/servera-build/ios/releases/download/mac-v1.18-23/Servera.dmg" length="77755483" type="application/octet-stream" sparkle:edSignature="EYMHG7qsB9N5rVkUc7vvFANP/I/TyPcaLsj9QOloIIGRLLwNzC1NiNNc4whHUxQ3W722zH+w0A52v1MY+9P+DA=="/>
+    </item>
+    <item>
       <title>Servera 1.17 (22)</title>
       <pubDate>Fri, 25 Dec 2026 22:38:33 GMT</pubDate>
       <sparkle:version>22</sparkle:version>
