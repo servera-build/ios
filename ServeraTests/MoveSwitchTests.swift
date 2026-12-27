@@ -61,6 +61,34 @@ struct MoveSwitchTests {
         #expect(try said(railway(copies, Self.cutover("moved-back"), broken)) == "data 1/5 warning")
     }
 
+    /// Production is here, staging is not: one switch moves both, and the move is not over with one of them.
+    @Test func leadsToTheOtherEnvironments() throws {
+        let done = [copy("db")], here = try [service("web", domain: "live"), service("db")]
+        let production = try #require(try railway(done, Self.cutover("switched"), here)), away = try #require(try railway(done))
+        func other(_ move: Move, _ name: String = "staging") -> Move.Other { .init(id: Self.staging, name: name, move: move) }
+        #expect(production.over && !away.over)
+        let left = production.with([other(away)])
+        #expect(said(left) == "others 4/6" && left.current.title == "Switch staging" && left.along.map(\.name) == ["staging"] && left.elsewhere == ["shop.example.test"])
+        #expect(left.steps.map(\.id) == [.bring, .data, .services, .switch, .others, .finish] && left.steps.filter { $0.state == .now }.map(\.id) == [.others])
+        #expect(production.with([other(away), other(away, "test")]).current.title == "Switch the other environments")
+        // With all of them here it is over.
+        #expect(said(production.with([other(production)])) == "finish 4/5")
+        // Before the one in view is switched, the others only go along.
+        #expect(said(away.with([other(away)])) == said(away) && away.with([other(away)]).along.count == 1)
+        for (cutover, word, tone, goes) in [(Self.cutover("running"), "Switching", " warning", false), (Self.cutover("failed"), "Failed", " danger", true),
+                                            (Self.cutover("failed", ["stopped": ["web"]]), "Failed", " danger", false), (Self.cutover("moved-back"), "Not switched", "", true)] {
+            let move = production.with([other(try #require(try railway(done, cutover)))])
+            #expect(said(move) == "others 4/6" + tone && move.others.first?.word == word && !move.along.isEmpty == goes, "\(word)")
+        }
+    }
+
+    @Test func isOnePlanForSeveralEnvironments() throws {
+        let one = try plan(["apps": ["web"], "databases": ["db"], "copied": true]), two = try plan(["apps": ["web", "worker"], "databases": ["db"]])
+        let both = try #require(SwitchPlan.together([one, two]))
+        #expect(both.apps == ["web", "worker"] && both.databases == ["db"] && both.domains.count == one.domains.count + two.domains.count && both.copied == false)
+        #expect(SwitchPlan.together([]) == nil)
+    }
+
     @Test func isDoneOnceEveryDomainIsHere() throws {
         let done = [copy("db")], away = try [service("web", domain: "elsewhere"), service("db")]
         #expect(try said(railway(done, Self.cutover("switched"), [service("web", ["is": "down"], domain: "live"), service("db")])) == "finish 4/5")
@@ -236,6 +264,17 @@ struct MoveSwitchTests {
         #expect([1, 90, 89 * 60, 170 * 60].map(SwitchPlan.about) == ["about a minute", "about 2 minutes", "about 89 minutes", "about 3 hours"])
     }
 
+    @Test func saysWhichOfSeveralEnvironmentsItPauses() throws {
+        func note(_ parts: SwitchPlan.Part...) -> String? { SwitchPlan.steps(parts, copyTook: nil).first { $0.id == .pause }?.note }
+        let production = SwitchPlan.Part(name: "production", plan: try plan(), pause: true)
+        let paused = "down for about 2 minutes, so that nothing written there is lost"
+        #expect(note(production, .init(name: "staging", plan: try plan(), pause: true)) == "Down" + paused.dropFirst(4))
+        #expect(try note(production, .init(name: "staging", plan: plan(["databases": [String]()]), pause: false)) == "Only production: " + paused)
+        #expect(try note(production, .init(name: "staging", plan: plan(["domains": [domain("c", "manual")]]), pause: false))
+            == "Only production: \(paused). What is written in staging meanwhile is left behind")
+        #expect(SwitchPlan.steps([], copyTook: nil).isEmpty)
+    }
+
     @Test func pausesAtFirstOnlyWhereThatSavesData() throws {
         #expect(try plan().pausesAtFirst())
         #expect(try !plan(["databases": [String]()]).pausesAtFirst())
@@ -280,6 +319,8 @@ struct MoveSwitchTests {
         struct State {
             let host = "\(UUID().uuidString.lowercased()).switches.test"
             var asked: [String] = [], bodies: [String] = []
+            /// The query of each change.
+            var at: [String] = []
             /// What GET /api/move/switch answers without a token.
             var says = 410
             var cutover: [String: Any]?, command: [String: Any]?
@@ -307,7 +348,7 @@ struct MoveSwitchTests {
         override func startLoading() {
             let method = request.httpMethod ?? "", path = request.url!.path(), last = String(path.split(separator: "/").last ?? "")
             guard request.url?.host() == Self.now.host else { return client?.urlProtocol(self, didFailWithError: URLError(.cancelled)) ?? () }
-            if method != "GET" { Self.now.bodies.append("\(last) \(sent())") }
+            if method != "GET" { (Self.now.bodies.append("\(last) \(sent())"), Self.now.at.append(request.url?.query() ?? "")) }
             switch (method, last) {
             case ("GET", "switch"):
                 Self.now.asked.append(path)
@@ -387,6 +428,18 @@ struct MoveSwitchTests {
     }
 
     private func begin(_ follow: MoveFollow, copy: Bool = true) async throws { try await follow.begin(plan(["source": "dokploy", "domains": [Any]()]), pause: true, copy: copy, token: "key") }
+
+    /// Each environment is asked for by itself, also one that is not in view.
+    @Test func beginsAnEnvironmentThatIsNotInView() async throws {
+        var state = Answers.State()
+        state.staging = [:]
+        try await following(state) { follow in
+            try await follow.begin(plan(["domains": [Any]()]), of: Self.staging, pause: true, token: nil)
+            #expect(Answers.now.at.last?.contains(Self.staging.uuidString) == true)
+            try await follow.begin(plan(["domains": [Any]()]), pause: true, token: nil)
+            #expect(Answers.now.at.last?.contains(Self.place.uuidString) == true)
+        }
+    }
 
     @Test func leavesTheCopyOutOnlyWhenAsked() async throws {
         try await following { follow in

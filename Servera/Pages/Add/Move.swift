@@ -125,6 +125,8 @@ struct MoveEnvironment: Decodable, Sendable {
     let command: Command?
     let cutover: Cutover?
 
+    /// A switch may begin: none runs or is done, and none that failed left something to move back.
+    var canSwitch: Bool { cutover.map { $0.state == "moved-back" || ($0.state == "failed" && !$0.canMoveBack) } ?? true }
     var isBusy: Bool { cutover?.acts == true || copies.contains { $0.state == "running" } || commandOut() }
     /// It is waited for only so long.
     func commandOut(_ now: Date = .now) -> Bool { command.map { now < $0.expiresAt } == true }
@@ -155,7 +157,7 @@ struct MoveEnvironment: Decodable, Sendable {
 
 /// The move of one environment, read with the services it is about.
 struct Move {
-    enum Kind { case bring, data, services, `switch`, finish }
+    enum Kind { case bring, data, services, `switch`, others, finish }
     enum State { case done, now, later }
 
     struct Result {
@@ -193,11 +195,15 @@ struct Move {
 
     let env: MoveEnvironment
     let from: MoveSource
-    let steps: [Step]
-    let current: Step
+    private(set) var steps: [Step]
+    private(set) var current: Step
     let done: Int
     /// Work is under way, or something went wrong.
-    let tone: Tone?
+    private(set) var tone: Tone?
+    /// Nothing of this environment is left to lead here.
+    let over: Bool
+    /// The other environments of the same move where something is.
+    private(set) var others: [Other] = []
     /// What the data step is made of.
     let data: [Copying]
     /// A command for Dokploy's server is out, and more is to come of it.
@@ -263,14 +269,55 @@ struct Move {
         }
         current = steps[at]
         done = at
+        over = list.first { $0.step.id == .switch }?.done ?? true
         let broken = problems.contains { $0.condition.word.tone == .danger || $0.condition.lastFailed == true }
         tone = switch steps[at].id {
         case .data: data.contains { $0.state == "failed" } ? .danger : waiting || data.contains { $0.state == "running" } ? .warning : nil
         case .services: broken ? .danger : busy ? .warning : nil
         case .switch: failed && co?.isCancelled != true ? .danger : acting ? .warning : nil
-        case .bring, .finish: nil
+        case .bring, .others, .finish: nil
         }
     }
+
+    /// Another environment of the same move, where something still leads to where it comes from.
+    struct Other: Identifiable {
+        let id: UUID
+        let name: String
+        let move: Move
+
+        /// How it stands, in a word.
+        var word: String {
+            switch move.env.cutover?.state {
+            case "running": "Switching"
+            case "moving-back": "Moving back"
+            case "switched": "Records to change"
+            case "failed" where !failed: "Not switched"
+            case "failed": "Failed"
+            default: "Not switched"
+            }
+        }
+        var failed: Bool { move.env.cutover?.state == "failed" && move.env.cutover?.isCancelled != true }
+        /// Services that do not answer here yet.
+        var unwell: [String] { move.services.filter { !$0.condition.serves && $0.condition.is != "stopped" }.map(\.service.name) }
+    }
+
+    /// The move is not over with the environment in view: before it is finished, the others are switched too.
+    func with(_ all: [Other]) -> Move {
+        var move = self
+        move.others = all.filter { !$0.move.over }
+        guard current.id == .finish, let first = move.others.first else { return move }
+        let now = Step(id: .others, title: move.others.count > 1 ? "Switch the other environments" : "Switch \(first.name)", state: .now)
+        move.current = now
+        move.steps[done].state = .later
+        move.steps.insert(now, at: done)
+        move.tone = move.others.contains(where: \.failed) ? .danger : move.others.contains { $0.move.env.cutover?.acts == true } ? .warning : nil
+        return move
+    }
+
+    /// The other environments that one switch moves along. From Dokploy each needs a command of its own on the server.
+    var along: [Other] { from == .railway ? others.filter(\.move.env.canSwitch) : [] }
+    /// Its own domains whose visitors still go where it comes from, in every environment.
+    var elsewhere: [String] { (domains + others.flatMap(\.move.domains)).filter { !$0.here }.map(\.domain.hostname) }
 
     /// From Dokploy: without what was deleted here since, and what failed before is waited for again once a new
     /// command is out.
@@ -396,6 +443,31 @@ struct SwitchPlan: Decodable, Sendable {
     let global: [String]?
 
     var from: MoveSource { source ?? .railway }
+
+    /// What a switch of several environments does: the same steps, for all of them at once.
+    static func together(_ plans: [SwitchPlan]) -> SwitchPlan? {
+        guard let first = plans.first else { return nil }
+        func all(_ of: (SwitchPlan) -> [String]) -> [String] { plans.flatMap(of).reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
+        return SwitchPlan(source: first.source, apps: all(\.apps), databases: all(\.databases), domains: plans.flatMap(\.domains), blocker: plans.count == 1 ? first.blocker : nil,
+                          hasToken: first.hasToken, copied: plans.allSatisfy { $0.copied == true }, global: all { $0.global ?? [] })
+    }
+
+    /// An environment of the move with what it does there: each pauses its own apps, or does not.
+    struct Part { let name: String; let plan: SwitchPlan; let pause: Bool }
+
+    /// The steps of a switch of several environments.
+    static func steps(_ parts: [Part], copyTook: TimeInterval?, copy: Bool = true) -> [Step] {
+        guard let plan = together(parts.map(\.plan)) else { return [] }
+        let paused = parts.filter(\.pause), others = parts.filter { !$0.pause && !$0.plan.apps.isEmpty }
+        var steps = plan.steps(pause: !paused.isEmpty, copyTook: copyTook, copy: copy)
+        // Only some: then it is said which, and what that means for the rest.
+        guard !others.isEmpty, let i = steps.firstIndex(where: { $0.id == .pause }),
+              let note = together(paused.map(\.plan))?.steps(pause: true, copyTook: copyTook, copy: copy).first(where: { $0.id == .pause })?.note else { return steps }
+        let losing = others.filter { copy && !$0.plan.databases.isEmpty }.map(\.name)
+        steps[i].note = "Only \(ImportWords.names(paused.map(\.name))): \(note.prefix(1).lowercased())\(note.dropFirst())"
+            + (losing.isEmpty ? "" : ". What is written in \(ImportWords.names(losing)) meanwhile is left behind")
+        return steps
+    }
 
     /// Pausing keeps what is written during the copy; without a copy, or while a person changes records,
     /// it only costs.

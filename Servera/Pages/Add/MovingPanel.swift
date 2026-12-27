@@ -43,6 +43,8 @@ final class MoveFollow {
     private var switchCommands: [UUID: SwitchCommand] = [:]
     /// When the switch began that was cancelled here: it notices a moment later.
     private(set) var cancelled: Date?
+    /// The services of each environment of the move, when it has several.
+    private var elsewhere: [UUID: [CanvasService]] = [:]
     /// A reading that began before a change was made says how things were.
     @ObservationIgnored private var turn = 0
     /// Whether the steps are open; kept for the next time.
@@ -70,7 +72,37 @@ final class MoveFollow {
     var move: Move? {
         guard let migration, migration.finishedAt == nil, let env = migration.environments.first(where: { $0.environmentId == project.environmentID }),
               let services = project.services else { return nil }
-        return Move(env, services, from: migration.from, switches: switchesDokploy == true)
+        guard let move = read(env, services) else { return nil }
+        return move.current.id == .finish && !knowsOthers ? nil : move.with(others)
+    }
+
+    /// Every environment of the move was read: before that nobody knows whether it is over.
+    private var knowsOthers: Bool {
+        guard let all = migration?.environments, all.count > 1 else { return migration != nil }
+        let here = project.environments.filter { e in all.contains { $0.environmentId == e.id } }
+        return !here.isEmpty && here.allSatisfy { $0.id == project.environmentID || elsewhere[$0.id] != nil }
+    }
+
+    private func read(_ env: MoveEnvironment, _ services: [CanvasService]) -> Move? {
+        Move(env, services, from: migration?.from ?? .railway, switches: switchesDokploy == true)
+    }
+
+    /// The other environments of the move, each read with its own services. One that was deleted here is left out.
+    private var others: [Move.Other] {
+        (migration?.environments ?? []).compactMap { env in
+            guard env.environmentId != project.environmentID, let here = project.environments.first(where: { $0.id == env.environmentId }),
+                  let services = elsewhere[here.id], let move = read(env, services) else { return nil }
+            return Move.Other(id: here.id, name: here.name, move: move)
+        }
+    }
+
+    private func readOthers() async {
+        guard let migration, migration.finishedAt == nil, migration.environments.count > 1 else { return }
+        // The one in view too: another may come into view.
+        for env in migration.environments where project.environments.contains(where: { $0.id == env.environmentId }) {
+            let canvas: Canvas? = try? await project.client.get("/projects/\(project.id.uuidString)/canvas", query: ["environment": env.environmentId.uuidString])
+            if let canvas { elsewhere[env.environmentId] = canvas.services }
+        }
     }
 
     private func read() async {
@@ -99,7 +131,8 @@ final class MoveFollow {
     func run(_ live: LiveChanges?) async {
         while !Task.isCancelled {
             await read()
-            let busy = migration?.environments.contains(where: \.isBusy) == true
+            await readOthers()
+            let busy = migration.map { $0.finishedAt == nil && ($0.environments.contains(where: \.isBusy) || !knowsOthers) } == true
             if busy { try? await Task.sleep(for: .seconds(2)) } else { await LiveChanges.wait(live, seconds: 15, project: project.id) }
         }
     }
@@ -108,8 +141,9 @@ final class MoveFollow {
 
     private struct Token: Encodable, Sendable { var serviceId: UUID?; var token: String? }
 
-    private func change(_ what: String, _ body: some Encodable & Sendable) async throws {
-        let answer: Migration = try await project.client.call("POST", "\(path)/\(what)", query: project.query, body: body)
+    private func change(_ what: String, of environment: UUID? = nil, _ body: some Encodable & Sendable) async throws {
+        let query = environment.map { ["environment": $0.uuidString] } ?? project.query
+        let answer: Migration = try await project.client.call("POST", "\(path)/\(what)", query: query, body: body)
         turn += 1
         withAnimation(.panel) { take(answer) }
     }
@@ -180,13 +214,13 @@ final class MoveFollow {
     }
     func finish() async throws { try await change("finish", Token()) }
 
-    func plan() async throws -> SwitchPlan { try await project.client.get("\(path)/cutover", query: project.query) }
+    func plan(of environment: UUID) async throws -> SwitchPlan { try await project.client.get("\(path)/cutover", query: ["environment": environment.uuidString]) }
 
     /// Without `copy` what was written on Dokploy since the last one stays there.
-    func begin(_ plan: SwitchPlan, pause: Bool, copy: Bool = true, token: String?) async throws {
+    func begin(_ plan: SwitchPlan, of environment: UUID? = nil, pause: Bool, copy: Bool = true, token: String?) async throws {
         struct Body: Encodable, Sendable { let pause: Bool; let skipCopy: Bool?; let hashes: [String: String]; let token: String? }
-        if let id = project.environmentID { switchCommands[id] = nil }
-        try await change("cutover", Body(pause: pause, skipCopy: copy ? nil : true, hashes: plan.reviewed, token: token))
+        if let id = environment ?? project.environmentID { switchCommands[id] = nil }
+        try await change("cutover", of: environment, Body(pause: pause && !plan.apps.isEmpty, skipCopy: copy ? nil : true, hashes: plan.reviewed, token: token))
     }
 }
 
@@ -370,6 +404,8 @@ final class MoveAsks {
     /// What a command for Dokploy's server is to send: what is missing here, or all of it.
     enum Command: String, Identifiable { case missing, all; var id: Self { self } }
     var switching = false
+    /// Of the other environments alone: the one in view is here.
+    var rest = false
     /// The command that a switch waits for.
     var running = false
     var question: Question?
@@ -408,8 +444,8 @@ private struct MoveMenu: View {
         let again = rights.manages && !acting && !switched && !move.data.isEmpty && (now != .data || (dokploy && move.data.contains { $0.state == "done" }))
         if now != .finish || again {
             Menu {
-                // Past a service that will not run, or data that will not copy.
-                if rights.switches, !move.domains.isEmpty, move.startedEmpty.isEmpty, last?.state == .later { Button("Switch Now…") { asks.switching = true } }
+                // Past a service that will not run, or data that will not copy. One that did not end well is moved back first.
+                if rights.switches, move.env.canSwitch, !move.domains.isEmpty, move.startedEmpty.isEmpty, last?.state == .later { Button("Switch Now…") { asks.switching = true } }
                 if broken { Button("New Command…") { asks.command = .missing } }
                 if again { Button(move.data.contains { $0.state != "none" } ? "Copy the Data Again…" : "Copy the Data First…") { if dokploy { asks.command = .all } else { asks.question = .copy } } }
                 if now != .finish { Button("Open on \(migration.from.name)") { if let there = migration.address { openURL(there) } } }
@@ -444,8 +480,9 @@ private struct MoveQuestions: ViewModifier {
             }
             #endif
             .dialog(isPresented: $asks.switching, size: .large) {
-                SwitchDialog(follow: follow, environment: migration.environments.count > 1 ? follow.project.environment?.name : nil)
+                SwitchDialog(follow: follow, several: migration.environments.count > 1, rest: false)
             }
+            .dialog(isPresented: $asks.rest, size: .large) { SwitchDialog(follow: follow, several: true, rest: true) }
             .dialog(isPresented: $asks.running, size: .large) { SwitchCommandDialog(follow: follow) }
             .dialog(item: $asks.command, size: .large) { MoveCommandDialog(follow: follow, what: $0) }
             .dialog(item: $asks.question, size: .small) { question in
@@ -506,7 +543,7 @@ private struct FinishQuestion: View {
     @Environment(Toasts.self) private var toasts
 
     var body: some View {
-        let elsewhere = move.domains.filter { !$0.here }.map(\.domain.hostname)
+        let elsewhere = move.elsewhere
         let first = elsewhere.isEmpty ? "" : "Visitors of \(ImportWords.names(elsewhere)) still go to \(from.name). "
         QuestionFrame("Finish the Move?", text: "\(first)These steps\(move.env.cutover?.canMoveBack == true ? " and Move Back" : "") go away\(from == .railway ? ", and Servera forgets the Railway token" : ""). \(name) stays on \(from.name) until you remove it.",
                       action: "Finish", danger: false) {
@@ -622,7 +659,52 @@ private struct MoveSteps: View {
         case .data: data
         case .services: health
         case .switch: switchover
+        case .others: others
         case .finish: finish
+        }
+    }
+
+    // MARK: The other environments
+
+    @ViewBuilder
+    private var others: some View {
+        proxyOff.padding(.bottom, 4)
+        VStack(spacing: 0) {
+            ForEach(move.others) { other in
+                Button {
+                    if !wide { dismiss() }
+                    route.go { $0.environment = other.id }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(other.name).foregroundStyle(.fg).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(other.word).foregroundStyle(other.failed ? .danger : .fgMuted).lineLimit(1)
+                        Icon(.chevronRight, size: 14).foregroundStyle(.fgSubtle)
+                    }
+                    .frame(minHeight: wide ? 28 : 40)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(PartPress())
+            }
+        }
+        let stands = move.env.cutover?.canMoveBack == true
+        if rights.switches, !move.along.isEmpty || stands {
+            actions {
+                if !move.along.isEmpty {
+                    Button(move.along.contains { !$0.move.domains.isEmpty } ? "Switch…" : "Copy…") { asks.rest = true }.buttonStyle(.pill(.primary, .small))
+                }
+                if stands { back(.secondary) }
+            }
+        }
+    }
+
+    /// The switch stands without Cloudflare's proxy, so a proxy that stayed off is told, not undone.
+    @ViewBuilder
+    private var proxyOff: some View {
+        if !move.withoutProxy.isEmpty {
+            Text(AttributedString("Cloudflare’s proxy could not be turned back on for ")
+                + sentence(move.withoutProxy.map { ($0.domain.hostname, "servera-service://\($0.service.uuidString)/networking") })).foregroundStyle(.warning).tint(Ink.fg.color())
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -768,11 +850,7 @@ private struct MoveSteps: View {
     @ViewBuilder
     private var finish: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // The switch stands without Cloudflare's proxy, so a proxy that stayed off is told, not undone.
-            if !move.withoutProxy.isEmpty {
-                Text(AttributedString("Cloudflare’s proxy could not be turned back on for ")
-                    + sentence(move.withoutProxy.map { ($0.domain.hostname, "servera-service://\($0.service.uuidString)/networking") })).foregroundStyle(.warning).tint(Ink.fg.color())
-            }
+            proxyOff
             let empty = follow.copiesDokploy == false ? [] : move.startedEmpty
             if !empty.isEmpty { Text(startedWithout(empty)).padding(.bottom, 2) }
             if move.env.cutover?.state == "switched" { MoveOthers(names: move.env.cutover?.others ?? []).padding(.bottom, 2) }

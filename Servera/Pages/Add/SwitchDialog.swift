@@ -1,30 +1,52 @@
 import SwiftUI
 
-/// The switch of one environment before it happens (ADR 0025): what will be done, in order, with every
-/// record it changes. It runs on the server; the panel follows it. One from Dokploy then waits for a command, which
-/// takes the place of the steps here.
+/// The switch before it happens (ADR 0025): what will be done, in order, with every record it changes, for all
+/// environments of the move that are not here yet. It runs on the server; the panel follows it. One from Dokploy then
+/// waits for a command, which takes the place of the steps here.
 struct SwitchDialog: View {
     let follow: MoveFollow
-    /// Its name, when the move has other environments, each with a switch of its own.
-    let environment: String?
+    /// The move has several environments, so one alone is named.
+    let several: Bool
+    /// Leaves out the one in view, which is here.
+    let rest: Bool
     @State private var waits = false
 
     var body: some View {
         if waits { SwitchCommandDialog(follow: follow).dialogStep() } else {
-            SwitchReview(follow: follow, environment: environment) { withAnimation(.panel) { waits = true } }.dialogStep()
+            SwitchReview(follow: follow, several: several, rest: rest) { withAnimation(.panel) { waits = true } }.dialogStep()
         }
     }
 }
 
 private struct SwitchReview: View {
     let follow: MoveFollow
-    let environment: String?
+    let several: Bool
+    let rest: Bool
     /// It runs, and waits for the command of the copy.
     let waits: () -> Void
-    @State private var plan: SwitchPlan?
+
+    /// An environment that this can move.
+    private struct Target: Identifiable {
+        let id: UUID
+        let name: String
+        let move: Move
+        /// Services that do not answer here yet: it is left out at first.
+        let unwell: [String]
+        var note: String? { unwell.isEmpty ? nil : "\(ImportWords.names(unwell)) \(unwell.count > 1 ? "are" : "is") not online here" }
+    }
+    /// While it starts them they stand still: one that has started is no longer among the rest.
+    @State private var working: [Target]?
+    /// The dialog was left: nothing new is started.
+    @State private var left = Left()
+    private final class Left { var said = false }
+    @State private var plans: [UUID: SwitchPlan] = [:]
+    /// Which ones go. It is settled as each comes into the list: after that only a person turns one on, so nothing
+    /// moves that was not looked at.
+    @State private var picked: [UUID: Bool] = [:]
     @State private var failure: String?
     /// What went wrong when it was pressed.
     @State private var refused: String?
+    @State private var refusedHeight: CGFloat = 0
     @State private var chosen: Bool?
     /// Off leaves out the last copy from Dokploy, where all of it is here already.
     @State private var copy = true
@@ -33,60 +55,99 @@ private struct SwitchReview: View {
     @State private var cloudflare: Bool?
     @Environment(\.dismiss) private var dismiss
     @Environment(Route.self) private var route
+    @Environment(Toasts.self) private var toasts: Toasts?
+
+    /// The one in view first, and with it, or in its place, the others that are not here yet.
+    private var targets: [Target] {
+        if let working { return working }
+        guard let move = follow.move, let here = follow.project.environment else { return [] }
+        let others = move.along.map { Target(id: $0.id, name: $0.name, move: $0.move, unwell: $0.unwell) }
+        let inView = Target(id: here.id, name: here.name, move: move, unwell: [])
+        let free = rest ? others : (move.env.canSwitch ? [inView] : []) + (move.domains.isEmpty ? [] : others)
+        // With none left, the plan of the one in view says what stands in the way.
+        return free.isEmpty ? [inView] : free
+    }
+    private var isRead: Bool { !targets.isEmpty && targets.allSatisfy { plans[$0.id] != nil } }
+    private var going: [Target] {
+        guard isRead else { return [] }
+        let targets = targets
+        return targets.filter { plans[$0.id]?.blocker == nil && (targets.count == 1 || picked[$0.id] == true) }
+    }
+    /// Each environment starts with what is best for it.
+    private var parts: [(id: UUID, part: SwitchPlan.Part)] {
+        going.compactMap { one in plans[one.id].map { (one.id, .init(name: one.name, plan: $0, pause: !$0.apps.isEmpty && (chosen ?? $0.pausesAtFirst(copy: copy)))) } }
+    }
+    private var plan: SwitchPlan? { .together(going.compactMap { plans[$0.id] }) }
+    /// Nothing can go while each of them has something in its way.
+    private var blocker: String? { isRead && targets.allSatisfy { plans[$0.id]?.blocker != nil } ? plans[targets[0].id]?.blocker : nil }
 
     var body: some View {
+        let targets = targets, parts = parts, going = going
         // Without a domain there is nobody to lead here: it brings the data once more.
-        let leads = plan?.domains.isEmpty != true
-        let where_ = environment.map { " \($0)" } ?? ""
-        let env = follow.move?.env, from = plan?.from ?? .railway
-        let pause = plan.map { !$0.apps.isEmpty && (chosen ?? $0.pausesAtFirst(copy: copy)) } ?? false
-        let needsToken = plan?.needsToken(pause: pause, owes: env?.cutover?.stopped?.isEmpty == false) == true
-        let steps = plan.map { $0.steps(pause: pause, copyTook: env?.lastCopyTook(from), copy: copy) } ?? []
-        DialogFrame(leads ? "Switch\(where_) to Servera" : "Copy\(environment.map { " \($0)’s" } ?? " the") Data a Last Time") {
-            DialogScroll {
+        let leads = targets.contains { !$0.move.domains.isEmpty }
+        let where_ = several && targets.count == 1 ? targets[0].name : nil
+        let plan = plan, from = follow.migration?.from ?? .railway
+        let pause = parts.contains(where: \.part.pause)
+        let needsToken = plan?.needsToken(pause: pause, owes: going.contains { $0.move.env.cutover?.stopped?.isEmpty == false }) == true
+        let steps = SwitchPlan.steps(parts.map(\.part), copyTook: going.compactMap { $0.move.env.lastCopyTook(from) }.max(), copy: copy)
+        DialogFrame(leads ? "Switch\(where_.map { " \($0)" } ?? "") to Servera" : "Copy\(where_.map { " \($0)’s" } ?? " the") Data a Last Time") {
+            DialogScroll(spare: refused == nil ? 0 : refusedHeight) {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let blocker = plan?.blocker {
+                    if let blocker {
                         HStack(spacing: 10) {
                             // For Dokploy it can also be something that only a person ends.
                             if from == .railway { Dot(.warning, busy: true) }
                             Text(blocker).type(.body).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                         }
-                    } else if plan != nil {
+                    } else if isRead {
+                        if targets.count > 1 {
+                            Pane { ForEach(targets) { choice(of: $0) } }.padding(.bottom, 16)
+                        } else if let note = targets.first?.note {
+                            Text(note).type(.body).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true).padding(.bottom, 16)
+                        }
                         if needsToken { MoveTokenField(from: from, token: $token, note: from.tokenNote).padding(.bottom, 24) }
-                        Pane {
-                            ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
-                                SwitchStep(n: i + 1, step: step, on: step.id == .pause ? pause : step.id != .copy || copy, choice: choice(of: step.id, pause), cloudflare: cloudflare) {
-                                    dismiss()
-                                    route.open(settings: .domains)
+                        if !steps.isEmpty {
+                            Pane {
+                                ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
+                                    SwitchStep(n: i + 1, step: step, on: step.id == .pause ? pause : step.id != .copy || copy, choice: choice(of: step.id, pause), cloudflare: cloudflare) {
+                                        dismiss()
+                                        route.open(settings: .domains)
+                                    }
                                 }
                             }
                         }
-                        if let refused { Text(refused).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).padding(.top, 16) }
                     } else if let failure {
-                        PageError(failure) { self.failure = nil; await read() }
+                        PageError(failure) { self.failure = nil; await read(again: true) }
                     } else {
                         SkeletonRows(4)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // Not in the part that scrolls: under the records of several environments nobody would see it.
+            if let refused { Text(refused).type(.body).foregroundStyle(.danger).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 16)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { refusedHeight = $0 } }
         } footer: {
-            if !steps.isEmpty, plan?.blocker == nil {
+            if !steps.isEmpty {
                 Text("If it fails, \(from.name) goes on as before").type(.caption).foregroundStyle(.fgMuted).frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
             }
-            Button("Cancel") { dismiss() }.dialogButton(leaves: true)
-            WorkButton(leads ? "Switch" : pause ? "Pause and Copy" : "Copy", .primary) { await begin(pause, asks: steps.contains { $0.id == .command }) }
+            Button("Cancel") { left.said = true; dismiss() }.dialogButton(leaves: true)
+            WorkButton(leads ? "Switch" : pause ? "Pause and Copy" : "Copy", .primary) { await begin(parts, asks: steps.contains { $0.id == .command }) }
                 .dialogButton()
                 .keyboardShortcut(.defaultAction)
-                .disabled(plan == nil || plan?.blocker != nil || (needsToken && from == .railway && token.isBlank))
+                .disabled(plan == nil || (needsToken && from == .railway && token.isBlank))
         }
         .animation(.surface, value: pause)
         .animation(.surface, value: copy)
-        .task { await read() }
+        .animation(.surface, value: picked)
+        .onAppear { left.said = false }
+        .onDisappear { left.said = true }
+        .onChange(of: targets.map(\.id), initial: true) { for one in targets where picked[one.id] == nil { picked[one.id] = one.unwell.isEmpty } }
+        // Another one may only be known by now.
+        .task(id: targets.map(\.id)) { await read() }
         // What stands in the way ends by itself, also what came up only when it was pressed.
-        .task(id: plan?.blocker != nil) {
-            if plan?.blocker != nil { refused = nil }
-            while !Task.isCancelled, plan?.blocker != nil {
+        .task(id: plans.values.contains { $0.blocker != nil }) {
+            while !Task.isCancelled, plans.values.contains(where: { $0.blocker != nil }) {
                 try? await Task.sleep(for: .seconds(3))
                 await read()
             }
@@ -94,13 +155,36 @@ private struct SwitchReview: View {
         .task(id: plan?.domains.contains { $0.note != nil }) { await askCloudflare() }
     }
 
-    private func read() async {
+    /// Only what is not known yet, or has something in its way: a plan that was looked at stays as it was.
+    private func read(again: Bool = false) async {
+        guard working == nil else { return }
         do {
-            plan = try await follow.plan()
+            var new = plans
+            for one in targets where again || plans[one.id].map({ $0.blocker != nil }) != false { new[one.id] = try await follow.plan(of: one.id) }
+            guard working == nil else { return }
+            plans = new
+            if targets.count > 1, blocker == nil { for one in targets where new[one.id]?.blocker != nil { picked[one.id] = false } }
+            if blocker != nil { refused = nil }
             failure = nil
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
-        } catch { if plan == nil { failure = error.localizedDescription } }
+        } catch { if !isRead { failure = error.localizedDescription } }
+    }
+
+    private func choice(of target: Target) -> some View {
+        let blocked = plans[target.id]?.blocker, note = blocked ?? target.note
+        return HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(target.name).type(.body, .medium).foregroundStyle(.fg)
+                if let note { Text(note).type(.caption).foregroundStyle(.fgMuted) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Toggle(isOn: Binding { going.contains { $0.id == target.id } } set: { picked[target.id] = $0 }) { EmptyView() }
+                .toggleStyle(.design).disabled(blocked != nil).accessibilityLabel(target.name)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
     }
 
     private func choice(of step: SwitchPlan.Step.Kind, _ pause: Bool) -> Binding<Bool>? {
@@ -116,18 +200,30 @@ private struct SwitchReview: View {
         }
     }
 
+    /// Each environment is a switch of its own. One that does not start leaves those before it running, and is named.
     /// `asks`: its copy is a command that a person runs.
-    private func begin(_ pause: Bool, asks: Bool) async {
-        guard let plan else { return }
+    private func begin(_ parts: [(id: UUID, part: SwitchPlan.Part)], asks: Bool) async {
         refused = nil
-        do {
-            try await follow.begin(plan, pause: pause, copy: copy, token: token.said)
-            if asks { waits() } else { dismiss() }
-        } catch {
-            withAnimation(.surface) { refused = error.localizedDescription }
-            // The records are others by now: they are read again.
-            if (error as? APIError)?.status == 409 { await read() }
+        working = targets
+        let several = targets.count > 1
+        for (id, one) in parts {
+            if left.said { return }
+            do {
+                try await follow.begin(one.plan, of: id, pause: one.pause, copy: copy, token: token.said)
+            } catch {
+                let said = (several ? "\(one.name): " : "") + error.localizedDescription
+                if left.said { toasts?.show(said, tone: .danger); return }
+                withAnimation(.surface) {
+                    refused = said
+                    working = nil
+                }
+                // The records are others by now: they are read again.
+                if (error as? APIError)?.status == 409 { await read(again: true) }
+                return
+            }
         }
+        if left.said { return }
+        if asks { waits() } else { dismiss() }
     }
 
     private func askCloudflare() async {
