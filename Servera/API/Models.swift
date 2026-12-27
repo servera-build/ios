@@ -60,6 +60,9 @@ struct ProjectSummary: Decodable, Sendable, Identifiable, Hashable {
     /// Which service uses which, in the environment the project opens with.
     let connections: [Connection]?
 
+    /// The services its card draws: those of the environment it opens with, as its map has them.
+    var drawn: [ServicePreview] { (preview ?? []).filter { $0.elsewhere != true } }
+
     /// When something last happened in the project: its newest deployment, or its own last change.
     var lastActivity: Date {
         let deployed = (preview ?? []).compactMap(\.at).max() ?? .distantPast
@@ -86,6 +89,8 @@ struct ServicePreview: Decodable, Sendable, Identifiable, Hashable {
     let state: ServiceState?
     /// Its volumes in every environment.
     var volumes: [Volume]?
+    /// It is not in the environment the project opens with.
+    var elsewhere: Bool?
 
     struct Volume: Decodable, Sendable, Identifiable, Hashable {
         let id: UUID

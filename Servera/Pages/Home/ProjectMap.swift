@@ -25,7 +25,7 @@ struct ProjectMap: View {
                 ZStack(alignment: .topLeading) {
                     Lines(lines: picture.lines, lively: lively)
                     ForEach(picture.nodes) { node in
-                        MapNode(node: node, open: open)
+                        MapNode(node: node, type: picture.type, open: open)
                             .frame(width: node.box.width, height: node.box.height)
                             .offset(x: node.box.minX, y: node.box.minY)
                     }
@@ -40,6 +40,27 @@ struct ProjectMap: View {
         let service: ServicePreview
         let box: CGRect
         var id: UUID { service.id }
+
+        /// The part above the volume, where the map has the name; type and mark shrink with the card.
+        var face: CGFloat { service.volume == true ? (box.height * MapLayout.cardHeight / MapLayout.withVolume).rounded() : box.height }
+        /// The size of a mark beside a name.
+        var beside: CGFloat { min(16, max(12, box.width * 0.15), face * 0.68) }
+        func fits(_ type: CGFloat, _ name: CGFloat) -> Bool { box.width >= beside + type / 2 + name + 10 }
+    }
+
+    /// The largest and the smallest a name is written, and how wide each name is then.
+    private static let types: [CGFloat] = [11, 9.5]
+    private static var widths: [String: [CGFloat]] = [:]
+    private static func widths(of name: String) -> [CGFloat] {
+        if let known = widths[name] { return known }
+        let measured = types.map { ceil(NSAttributedString(string: name, attributes: [.font: UIFont.systemFont(ofSize: $0, weight: .medium)]).size().width) }
+        widths[name] = measured
+        return measured
+    }
+
+    /// Every card has its name, or none has: one name among many marks would look like the one that matters.
+    static func type(of nodes: [Node]) -> CGFloat? {
+        types.indices.first { i in nodes.allSatisfy { $0.fits(types[i], widths(of: $0.service.name)[i]) } }.map { types[$0] }
     }
 
     /// The map made small: the canvas's own geometry, then scaled, so a line leaves a card where it
@@ -47,6 +68,8 @@ struct ProjectMap: View {
     private struct Picture {
         var nodes: [Node] = []
         var lines: [MapLine] = []
+        /// How large names are written; nil is the marks alone.
+        var type: CGFloat?
 
         init(_ services: [ServicePreview], _ connections: [Connection], in size: CGSize) {
             func room(_ side: CGFloat) -> CGFloat { min(24, side * 0.12) }
@@ -62,6 +85,7 @@ struct ProjectMap: View {
             nodes = services.compactMap { s in
                 boxes[s.id].map { b in Node(service: s, box: CGRect(x: x(b.minX), y: y(b.minY), width: (b.width * scale).rounded(), height: (b.height * scale).rounded())) }
             }
+            type = ProjectMap.type(of: nodes)
             lines = connections.compactMap { c in
                 guard let from = boxes[c.from], let to = boxes[c.to] else { return nil }
                 var line = MapLine(from: from, to: to, gap: 0)
@@ -96,10 +120,11 @@ struct ProjectMap: View {
     }
 }
 
-/// One service on a small map: its mark, its name where there is room for all of it ("postg…" says less
+/// One service on a small map: its mark, its name where every card has room for all of its own ("postg…" says less
 /// than the mark alone), and an edge in a colour only when it is down or on its way.
 private struct MapNode: View {
     let node: ProjectMap.Node
+    let type: CGFloat?
     let open: ((UUID) -> Void)?
     @State private var hovered = false
 
@@ -117,26 +142,11 @@ private struct MapNode: View {
     private var state: Word { node.service.word }
     @Environment(\.isAway) private var away
 
-    /// The largest and the smallest a name is written, and how wide each name is then.
-    private static let types: [CGFloat] = [11, 9.5]
-    private static var widths: [String: [CGFloat]] = [:]
-    private static func widths(of name: String) -> [CGFloat] {
-        if let known = widths[name] { return known }
-        let measured = types.map { ceil(NSAttributedString(string: name, attributes: [.font: UIFont.systemFont(ofSize: $0, weight: .medium)]).size().width) }
-        widths[name] = measured
-        return measured
-    }
-
     private var card: some View {
         let s = node.service, size = node.box.size
         let word = state, failed = word.tone == .danger && !away, busy = word.busy && !away
         let off = word == Words.service("none") || word == Words.service("stopped")
-        // The part above the volume, where the map has the name; type and mark shrink with the card.
-        let face = s.volume == true ? (size.height * MapLayout.cardHeight / MapLayout.withVolume).rounded() : size.height
-        let beside = min(16, max(12, size.width * 0.15), face * 0.68)
-        // Below that even the shortest name crowds its mark, and would be the only one on its map.
-        let type = size.width < 46 ? nil : zip(Self.types, Self.widths(of: s.name)).first { size.width >= beside + $0 / 2 + $1 + 10 }?.0
-        let icon = type == nil ? min(20, size.width * 0.6, face * 0.68) : beside
+        let face = node.face, icon = type == nil ? min(20, size.width * 0.6, face * 0.68) : node.beside
         let shape = RoundedRectangle(cornerRadius: max(5, min(9, size.height * 0.24)), style: .continuous)
         return VStack(spacing: 0) {
             HStack(spacing: (type ?? 0) / 2) {

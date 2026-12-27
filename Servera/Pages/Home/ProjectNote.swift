@@ -15,12 +15,12 @@ struct ProjectNote: Equatable {
 
     init(_ project: ProjectSummary) {
         // A pull request's preview is listed, never counted for its project.
-        let environments = (project.environments ?? []).filter { $0.preview != true }, first = environments.first
+        let environments = (project.environments ?? []).filter { $0.preview != true }, first = environments.first { $0.name.lowercased() == "production" } ?? environments.first
         let worst = environments.reduce(first) { a, b in a.map { ($0.failing, $0.deploying) < (b.failing, b.deploying) ? b : $0 } }
         let at = worst.flatMap { $0.failing + $0.deploying > 0 ? $0 : nil } ?? first, drawn = at?.id == first?.id
         let services = at?.services ?? project.services, running = at?.running ?? project.running
         let failing = at?.failing ?? project.failing, deploying = at?.deploying ?? project.deploying
-        let preview = project.preview ?? [], place = drawn ? "" : " in \(at?.name ?? "")"
+        let preview = project.drawn, place = drawn ? "" : " in \(at?.name ?? "")"
         /// "api is down", or how many are, when it is not one that the card shows.
         func which(_ n: Int, _ states: [DeploymentStatus], _ does: String) -> String {
             let hit = drawn ? preview.filter { states.map(\.rawValue).contains($0.status ?? "") } : []

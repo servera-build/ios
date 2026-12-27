@@ -38,6 +38,27 @@ struct ProjectNoteTests {
         }
     }
 
+    @Test func takesProductionAsTheOneThatIsDrawn() throws {
+        #expect(try note([environment("staging", running: 2, failing: 1), environment()]).text == "Down in staging")
+        #expect(try note([environment("staging", running: 1), environment()]).label == "Online")
+    }
+
+    @Test func leavesOutWhatIsOnlyInAnotherEnvironment() throws {
+        let away = service("worker", "crashed", "down").replacing(#""kind":"app""#, with: #""kind":"app","elsewhere":true"#)
+        let one = try project("p", [environment(running: 2, failing: 1)], [service("api", "crashed", "down"), away])
+        #expect(one.drawn.map(\.name) == ["api"] && ProjectNote(one).whole == "api is down")
+    }
+
+    /// Every card on a small map has its name, or none has.
+    @MainActor @Test func namesAllServicesOnACardOrNone() throws {
+        func node(_ name: String, _ width: CGFloat) throws -> ProjectMap.Node {
+            .init(service: try JSONDecoder().decode(ServicePreview.self, from: Data(service(name).utf8)), box: CGRect(x: 0, y: 0, width: width, height: 24))
+        }
+        #expect(try ProjectMap.type(of: [node("Redis", 120), node("web", 120)]) == 11)
+        #expect(try ProjectMap.type(of: [node("Redis", 60), node("prototype-worker", 60)]) == nil)
+        #expect(try ProjectMap.type(of: [node("Redis", 60)]) != nil)
+    }
+
     @Test func saysTroubleInAWord() throws {
         let one = try note([environment(running: 2, failing: 1)], [service("api", "crashed", "down"), service("db")])
         #expect(one.tone == .danger && one.text == "Down" && one.whole == "api is down")

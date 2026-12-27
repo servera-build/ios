@@ -100,7 +100,7 @@ private struct ProjectTile: View {
         let note = ProjectNote(project)
         VStack(spacing: 0) {
             Button(action: open) {
-                ProjectMap(services: project.preview ?? [], connections: project.connections ?? [], lively: hovered, open: service)
+                ProjectMap(services: project.drawn, connections: project.connections ?? [], lively: hovered, open: service)
                     .aspectRatio(1.7, contentMode: .fit)
                     .onPane()
                     .overlay { RoundedRectangle(cornerRadius: Corner.card, style: .continuous).strokeBorder(.borderStrong, lineWidth: 1.5).opacity(hovered ? 1 : 0) }
