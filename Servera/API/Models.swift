@@ -557,3 +557,19 @@ enum DeploymentStatus: String, Decodable, Sendable {
         self = DeploymentStatus(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
     }
 }
+
+/// A line a function printed, for its test and its requests.
+struct PrintedLine: Decodable, Sendable, Equatable, Identifiable {
+    let id: Int64
+    let message: String
+    let level: String?
+    let replica: String
+}
+
+struct PrintedPage: Decodable, Sendable {
+    private let entries: [PrintedLine]?
+    /// Where to read on from.
+    let newest: String?
+    let hasMore: Bool?
+    var lines: [PrintedLine] { entries ?? [] }
+}

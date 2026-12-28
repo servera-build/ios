@@ -381,18 +381,9 @@ private struct RequestRow: View {
     let now: Date
     /// What is folded out is the one that was pressed, also when the next has been answered.
     @State private var open: FnInvocation?
-    @State private var lines: [Line]?
+    @State private var lines: [PrintedLine]?
     @State private var failed = false
     @Environment(\.isWide) private var wide
-
-    private struct Line: Decodable, Sendable, Identifiable {
-        let id: String
-        let message: String
-        let level: String?
-        let replica: String
-    }
-
-    private struct Page: Decodable, Sendable { let entries: [Line]? }
 
     var body: some View {
         let r = request, broke = r.broke
@@ -442,11 +433,11 @@ private struct RequestRow: View {
             repeat {
                 let from = r.date.addingTimeInterval(-Double(r.durationMs + 20) / 1000), until = r.date.addingTimeInterval(0.5)
                 do {
-                    let page: Page = try await project.client.get("/projects/\(project.id.uuidString)/logs", query: project.query.merging([
+                    let page: PrintedPage = try await project.client.get("/projects/\(project.id.uuidString)/logs", query: project.query.merging([
                         "from": from.ISO8601Format(.iso8601.time(includingFractionalSeconds: true)), "until": until.ISO8601Format(.iso8601.time(includingFractionalSeconds: true)),
                         "services": item.id.uuidString, "limit": "200",
                     ]) { $1 })
-                    withAnimation(.surface) { lines = (page.entries ?? []).filter { $0.replica.hasSuffix("-\(r.instance)") } }
+                    withAnimation(.surface) { lines = page.lines.filter { $0.replica.hasSuffix("-\(r.instance)") } }
                     failed = false
                 } catch { failed = !Task.isCancelled && lines == nil }
                 try? await Task.sleep(for: .seconds(1))

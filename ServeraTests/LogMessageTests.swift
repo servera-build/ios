@@ -21,6 +21,16 @@ struct LogMessageTests {
         line(9, nil, "  nobody's"),
     ] }
 
+    /// As `GET /projects/{id}/logs` answers.
+    @Test func whatAFunctionPrinted() throws {
+        let page = try APIClient.jsonDecoder.decode(PrintedPage.self, from: Data("""
+        {"entries": [{"id": 9007199254740993, "ts": "2026-12-28T10:00:00Z", "service": "hello", "deploymentId": null, "replica": "hello-1-ab12", "stream": "stdout", "level": "info", "message": "hi"}],
+         "newest": "2026-12-28T10:00:00Z_4", "oldest": "2026-12-28T10:00:00Z_4", "hasMore": false}
+        """.utf8))
+        #expect(page.lines == [PrintedLine(id: 9_007_199_254_740_993, message: "hi", level: "info", replica: "hello-1-ab12")] && page.newest != nil)
+        #expect(try APIClient.jsonDecoder.decode(PrintedPage.self, from: Data(#"{"entries": null}"#.utf8)).lines.isEmpty)
+    }
+
     @Test func messages() {
         #expect(lines.message(at: 0) == [0, 2, 5] && lines.message(at: 5) == [0, 2, 5] && lines.message(at: 2) == [0, 2, 5])
         #expect(lines.message(at: 1) == [1] && lines.message(at: 4) == [3, 4])

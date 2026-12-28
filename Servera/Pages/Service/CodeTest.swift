@@ -28,7 +28,7 @@ struct CodeTest: View {
     /// It was asked for while a deployment was on its way: the answer is to be the new code's.
     @State private var waits = false
     @State private var headers = false
-    @State private var lines: [Printed] = []
+    @State private var lines: [PrintedLine] = []
     @State private var more = false
     @FocusState private var typing: Bool
 
@@ -48,18 +48,6 @@ struct CodeTest: View {
         var answeredAt: Date?
         var answer: FnAnswer?
         var error: String?
-    }
-
-    private struct Printed: Decodable, Sendable, Equatable, Identifiable {
-        let id: String
-        let level: String?
-        let message: String
-    }
-
-    private struct PrintedPage: Decodable, Sendable {
-        let entries: [Printed]
-        let newest: String?
-        let hasMore: Bool?
     }
 
     private var running: Bool { item.deployment?.status == .active }
@@ -213,8 +201,8 @@ struct CodeTest: View {
         var query = project.query.merging(["from": "15m", "services": item.id.uuidString, "limit": "200"]) { _, b in b }
         query["after"] = sent.after
         while !Task.isCancelled, answered.timeIntervalSinceNow > -20 {
-            if let page: PrintedPage = try? await project.client.get("/projects/\(project.id.uuidString)/logs", query: query), page.entries != lines {
-                withAnimation(.surface) { lines = page.entries; more = page.hasMore == true }
+            if let page: PrintedPage = try? await project.client.get("/projects/\(project.id.uuidString)/logs", query: query), page.lines != lines {
+                withAnimation(.surface) { lines = page.lines; more = page.hasMore == true }
             }
             try? await Task.sleep(for: .seconds(answered.timeIntervalSinceNow > -4 ? 0.4 : 2))
         }
@@ -285,7 +273,7 @@ struct CodeTest: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func line(_ line: Printed) -> some View {
+    private func line(_ line: PrintedLine) -> some View {
         let text = marked(line.message.replacing(#/\u{1b}\[[0-9;?]*[A-Za-z]/#, with: ""))
         return Text(text).type(.caption, mono: true).lineSpacing(4).foregroundStyle(.fg).tint(Color.primary).textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
