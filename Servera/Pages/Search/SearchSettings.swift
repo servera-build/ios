@@ -42,7 +42,7 @@ enum SearchSettings {
             .init("Two-step sign-in", "2fa two factor mfa totp authenticator otp security"),
             .init("Recovery codes", "two step backup codes", needs: .twoStep),
             .init("Where you are signed in", "sessions browsers devices sign out everywhere"),
-            .init("Connect iPhone or Mac", "apps ios ipad mobile phone pair qr"),
+            .init("Connect a Phone or Mac", "apps ios iphone ipad android mobile pair qr"),
         ],
         .agents: [
             .init("Agents and Tokens", "ai mcp claude cursor codex copilot gemini windsurf api key access token personal token cli ci script"),

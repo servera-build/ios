@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A code that signs one app in for two minutes: an iPhone scans it, a Mac opens it as a link. It
+/// A code that signs one app in for two minutes: a phone scans it, a Mac opens it as a link. It
 /// closes when the app has arrived.
 struct ConnectAppDialog: View {
     let before: Set<UUID>
@@ -13,7 +13,7 @@ struct ConnectAppDialog: View {
     private struct Code: Decodable, Sendable { let link: String; let expiresAt: Date }
 
     var body: some View {
-        DialogFrame("Connect iPhone or Mac", text: "Scan the code with an iPhone, or open its link on a Mac.") {
+        DialogFrame("Connect a Phone or Mac", text: "Scan the code with the phone, or open its link on a Mac.") {
             if let failure {
                 VStack(alignment: .leading, spacing: 16) {
                     Problem(failure)

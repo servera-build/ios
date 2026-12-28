@@ -48,9 +48,9 @@ struct SignedInPane: View {
                 ListAction("Show \(list.count - shown.count) More", .chevronDown) { withAnimation(.panel) { all = true } }
             }
             if session.isPrivate {
-                EmptyRow("An iPhone or a Mac can connect once this installation is published")
+                EmptyRow("A phone or a Mac can connect once this installation is published")
             } else {
-                ListAction("Connect iPhone or Mac", .plus) { open = .connect }
+                ListAction("Connect a Phone or Mac", .plus) { open = .connect }
             }
         }
         .dialog(item: $open, size: .small) { which in

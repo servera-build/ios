@@ -12,7 +12,7 @@ It looks like the dashboard on purpose: the same tokens, cards and canvas, in li
 
 ## Pairing
 
-On the dashboard, open **Settings → You → Connect iPhone or Mac** and scan the code with the camera
+On the dashboard, open **Settings → You → Connect a Phone or Mac** and scan the code with the camera
 or with the app; on a Mac, open its link. Each device gets a token of its own; unpair it from the same list or from the
 app. See [ADR 0075](https://github.com/servera-build/servera/blob/main/docs/adr/0075-iphone-app-and-push-relay.md).
 

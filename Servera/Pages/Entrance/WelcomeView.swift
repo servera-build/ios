@@ -99,7 +99,7 @@ struct WelcomeView: View {
             Text("Connect to Servera").type(.display, .semibold).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                 .minimumScaleFactor(0.7).lineLimit(type.isAccessibilitySize ? 2 : 1)
                 .rise(0, after: 1.3)
-            Text("In your dashboard’s Settings,\nchoose Connect iPhone or Mac.").type(.subtitle).foregroundStyle(.fgMuted)
+            Text("In your dashboard’s Settings,\nchoose Connect a Phone or Mac.").type(.subtitle).foregroundStyle(.fgMuted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
                 .rise(1, after: 1.3)

@@ -55,7 +55,7 @@ struct AccountSecurity: Decodable, Sendable, Equatable {
     let providers: [Provider]?
 }
 
-/// A place the account is signed in: a browser, or this app on an iPhone or a Mac.
+/// A place the account is signed in: a browser, or the app on a phone, a tablet or a Mac.
 struct SignedIn: Identifiable, Equatable {
     enum Shape { case laptop, tablet, phone }
 
@@ -101,6 +101,6 @@ struct SignedIn: Identifiable, Equatable {
         return has(agent, "iPhone|Android") ? .phone : .laptop
     }
 
-    /// An app is paired with its device's model: "iPhone 17 Pro", "iPad Air", "MacBook Pro", "iMac".
-    private static func appShape(_ model: String) -> Shape { has(model, "^(Mac|iMac)") ? .laptop : model.hasPrefix("iPad") ? .tablet : .phone }
+    /// An app is paired with its device's model: "iPhone 17 Pro", "iPad Air", "MacBook Pro", "iMac"; "samsung SM-X710" on Android.
+    private static func appShape(_ model: String) -> Shape { has(model, "^(Mac|iMac)") ? .laptop : has(model, #"^iPad|\b(Tablet|Pad|SM-[TX]\d)"#) ? .tablet : .phone }
 }
