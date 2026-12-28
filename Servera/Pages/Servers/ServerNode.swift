@@ -341,6 +341,17 @@ extension ServerNode {
 
 // MARK: - What runs on it
 
+extension ServerContents? {
+    /// The words of the button that frees space, with how much there is to free where the server says it;
+    /// nil when there is nothing.
+    var offer: String? {
+        guard let bytes = self?.disk?.freeable else { return "Free Up Space" }
+        return bytes > 0 ? "Free Up \(Format.bytes(bytes))" : nil
+    }
+    /// While it works the button stands, whatever the figure does meanwhile.
+    var standing: String { offer ?? "Free Up Space" }
+}
+
 /// GET /nodes/{id}/services: what runs on a server and what it keeps.
 struct ServerContents: Decodable, Sendable, Equatable {
     struct Service: Decodable, Sendable, Equatable {
@@ -398,6 +409,8 @@ struct ServerContents: Decodable, Sendable, Equatable {
         /// Servera's own data.
         let system: Double
         let otherVolumes: Double
+        /// What removing unused images would free now; nil from a server that does not say.
+        let freeable: Double?
     }
     /// What a build server builds now, for a service that runs on another.
     struct Build: Decodable, Sendable, Equatable {

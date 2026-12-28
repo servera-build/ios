@@ -164,7 +164,7 @@ struct ServerView: View {
                 Spacer(minLength: 0)
             }
             Menu { ServerMenuItems(node: node, uses: node.uses(several: !others.isEmpty, lost: node.buildsLost(others, servers.contents[node.id])), canMove: canMove, canBeHome: node.canBeHome(servers.home), behind: servers.behind(node), ask: { asking = $0 }, command: { commanding = true },
-                                   add: others.isEmpty ? add : nil, free: free) { await use($0) } } label: {
+                                   add: others.isEmpty ? add : nil, offer: servers.contents[node.id].offer, free: free) { await use($0) } } label: {
                 Icon(.ellipsis).foregroundStyle(.fg).frame(width: Size.button, height: Size.button)
             }
             .menuIndicator(.hidden)
@@ -282,7 +282,7 @@ private struct ServerWrong: View {
     @ViewBuilder
     private func mend(_ trouble: ServerTrouble) -> some View {
         switch trouble.kind {
-        case .disk, .diskSoon: FreeButton(node: node, working: freeing, free: free)
+        case .disk, .diskSoon: if let words = freeing ? contents.standing : contents.offer { FreeButton(node: node, words: words, working: freeing, free: free) }
         case .version: Button("Update…") { route.open(settings: .updates) }.buttonStyle(.pill(.secondary, .small))
         case .failingDisk, .raid: if canMove { elsewhere }
         case .mesh, .memory, .builds: EmptyView()
@@ -292,6 +292,7 @@ private struct ServerWrong: View {
 
 private struct FreeButton: View {
     let node: ServerNode
+    let words: String
     let working: Bool
     let free: () -> Void
 
@@ -299,7 +300,7 @@ private struct FreeButton: View {
         Button(action: free) {
             HStack(spacing: 6) {
                 if working { Spinner(size: 14) }
-                Text("Free Up Space")
+                Text(words)
             }
         }
         .buttonStyle(.pill(.secondary, .small))
@@ -460,9 +461,9 @@ private struct ServerTakers: View {
     private func freeable(_ taker: ServerTaker) -> some View {
         let said = freed.map { $0 > 0 ? "\(Format.bytes($0)) freed" : "Nothing to free" }
         return Group {
-            if let free {
+            if let free, let words = freeing ? contents.standing : contents.offer {
                 TextRow(title: Text(taker.name, of: nil), value: said ?? taker.figure) { mark(taker) } trail: {
-                    FreeButton(node: node, working: freeing, free: free)
+                    FreeButton(node: node, words: words, working: freeing, free: free)
                 }
             } else {
                 TextRow(title: Text(taker.name, of: nil), value: said ?? taker.figure, inLine: true) { mark(taker) }

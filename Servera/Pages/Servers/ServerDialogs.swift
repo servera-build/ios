@@ -20,6 +20,8 @@ struct ServerMenuItems: View {
     let command: () -> Void
     /// Offered where there is no list to add one to.
     let add: (() -> Void)?
+    /// What there is to free, in the button's words; nil when there is nothing.
+    let offer: String?
     let free: () -> Void
     let use: (ServerUse) async -> Void
     @Environment(Route.self) private var route
@@ -28,7 +30,7 @@ struct ServerMenuItems: View {
         if !node.joining {
             Section {
                 Button("Details") { ask(.details) }
-                Button("Free Up Space", action: free).disabled(!node.online)
+                if let offer { Button(offer, action: free).disabled(!node.online) }
                 if behind { Button("Update…") { route.open(settings: .updates) } }
             }
             Section {

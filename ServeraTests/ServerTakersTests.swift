@@ -41,6 +41,18 @@ struct ServerTakersTests {
         #expect(Set(list.map(\.id)).count == list.count)
     }
 
+    @Test func whatThereIsToFree() throws {
+        func disk(_ freeable: String) throws -> ServerContents? {
+            try contents(#""others":[],"disk":{"images":1,"buildCache":0,"system":0,"otherVolumes":0\#(freeable)}"#)
+        }
+        #expect(try disk(#","freeable":\#(13 * gb)"#).offer == "Free Up \(Format.bytes(13 * Double(gb)))")
+        #expect(try disk(#","freeable":0"#).offer == nil)
+        #expect(try disk(#","freeable":0"#).standing == "Free Up Space")
+        // A server that does not say is offered the button as before, and so is one not read yet.
+        #expect(try disk("").offer == "Free Up Space")
+        #expect(ServerContents?.none.offer == "Free Up Space")
+    }
+
     @Test func anOlderInstallation() throws {
         let c = try contents(#""others":[{"name":"build-1","cpuPercent":100,"memoryBytes":\#(gb / 2)}]"#)
         #expect(try ServerTaker.of(node(), c, .memory).map(\.name) == ["db", "Builds and jobs"])
