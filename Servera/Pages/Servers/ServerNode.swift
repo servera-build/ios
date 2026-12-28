@@ -343,9 +343,10 @@ extension ServerNode {
 
 extension ServerContents? {
     /// The words of the button that frees space, with how much there is to free where the server says it;
-    /// nil when there is nothing.
+    /// nil when there is nothing, and before it is known.
     var offer: String? {
-        guard let bytes = self?.disk?.freeable else { return "Free Up Space" }
+        guard let self else { return nil }
+        guard let bytes = self.disk?.freeable else { return "Free Up Space" }
         return bytes > 0 ? "Free Up \(Format.bytes(bytes))" : nil
     }
     /// While it works the button stands, whatever the figure does meanwhile.

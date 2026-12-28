@@ -43,6 +43,8 @@ private struct SwitchReview: View {
     /// Which ones go. It is settled as each comes into the list: after that only a person turns one on, so nothing
     /// moves that was not looked at.
     @State private var picked: [UUID: Bool] = [:]
+    /// Once there was a choice it stays one, also when the others are gone from it meanwhile.
+    @State private var chooses = false
     @State private var failure: String?
     /// What went wrong when it was pressed.
     @State private var refused: String?
@@ -71,7 +73,7 @@ private struct SwitchReview: View {
     private var going: [Target] {
         guard isRead else { return [] }
         let targets = targets
-        return targets.filter { plans[$0.id]?.blocker == nil && (targets.count == 1 || picked[$0.id] == true) }
+        return targets.filter { plans[$0.id]?.blocker == nil && (!(chooses || targets.count > 1) || picked[$0.id] == true) }
     }
     /// Each environment starts with what is best for it.
     private var parts: [(id: UUID, part: SwitchPlan.Part)] {
@@ -100,7 +102,7 @@ private struct SwitchReview: View {
                             Text(blocker).type(.body).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                         }
                     } else if isRead {
-                        if targets.count > 1 {
+                        if chooses || targets.count > 1 {
                             Pane { ForEach(targets) { choice(of: $0) } }.padding(.bottom, 16)
                         } else if let note = targets.first?.note {
                             Text(note).type(.body).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true).padding(.bottom, 16)
@@ -142,7 +144,10 @@ private struct SwitchReview: View {
         .animation(.surface, value: picked)
         .onAppear { left.said = false }
         .onDisappear { left.said = true }
-        .onChange(of: targets.map(\.id), initial: true) { for one in targets where picked[one.id] == nil { picked[one.id] = one.unwell.isEmpty } }
+        .onChange(of: targets.map(\.id), initial: true) {
+            if targets.count > 1 { chooses = true }
+            for one in targets where picked[one.id] == nil { picked[one.id] = one.unwell.isEmpty }
+        }
         // Another one may only be known by now.
         .task(id: targets.map(\.id)) { await read() }
         // What stands in the way ends by itself, also what came up only when it was pressed.
@@ -163,7 +168,7 @@ private struct SwitchReview: View {
             for one in targets where again || plans[one.id].map({ $0.blocker != nil }) != false { new[one.id] = try await follow.plan(of: one.id) }
             guard working == nil else { return }
             plans = new
-            if targets.count > 1, blocker == nil { for one in targets where new[one.id]?.blocker != nil { picked[one.id] = false } }
+            if chooses || targets.count > 1, blocker == nil { for one in targets where new[one.id]?.blocker != nil { picked[one.id] = false } }
             if blocker != nil { refused = nil }
             failure = nil
         } catch is CancellationError {

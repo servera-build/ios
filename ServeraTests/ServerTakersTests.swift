@@ -48,9 +48,9 @@ struct ServerTakersTests {
         #expect(try disk(#","freeable":\#(13 * gb)"#).offer == "Free Up \(Format.bytes(13 * Double(gb)))")
         #expect(try disk(#","freeable":0"#).offer == nil)
         #expect(try disk(#","freeable":0"#).standing == "Free Up Space")
-        // A server that does not say is offered the button as before, and so is one not read yet.
+        // A server that does not say has the button as before; before it was read there is none that goes away again.
         #expect(try disk("").offer == "Free Up Space")
-        #expect(ServerContents?.none.offer == "Free Up Space")
+        #expect(ServerContents?.none.offer == nil && ServerContents?.none.standing == "Free Up Space")
     }
 
     @Test func anOlderInstallation() throws {
