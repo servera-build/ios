@@ -217,9 +217,9 @@ private struct Addresses: View {
                 } else {
                     Button { ask(.proxy(domain)) } label: {
                         Text("Turn On Cloudflare Proxy…")
-                        if domain.state != "live" { Text("Once it is live") }
+                        if !domain.isSettled { Text("Once it is live") }
                     }
-                    .disabled(domain.state != "live")
+                    .disabled(!domain.isSettled)
                 }
                 if cloudflare.previous?.isEmpty == false { Button("Move Back…") { ask(.back(domain)) } }
             }

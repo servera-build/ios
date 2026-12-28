@@ -31,6 +31,8 @@ struct ServiceDomain: Decodable, Sendable, Identifiable {
         var proxy: Bool?
         /// Why it is not, though the domain is live.
         var proxyTrouble: String?
+        /// It went off again because nobody was served through it, and stays off until a person turns it on.
+        var proxyHeld: Bool?
         var isProxied: Bool { created?.contains(where: \.proxied) == true }
     }
     /// The visitors' limit (ADR 0063).
@@ -68,8 +70,11 @@ struct ServiceDomain: Decodable, Sendable, Identifiable {
     /// It needs a hand, or some time.
     var isOff: Bool { !["live", "local", "unchecked"].contains(state) }
 
-    /// It works, and yet Cloudflare refused to turn the proxy back on.
-    var isProxyStuck: Bool { ["live", "local"].contains(state) && cloudflare?.proxyTrouble?.isEmpty == false }
+    /// It works. Local is as far as a domain comes whose certificate is not a public one.
+    var isSettled: Bool { ["live", "local"].contains(state) }
+
+    /// It works, and yet the proxy is not back on.
+    var isProxyStuck: Bool { isSettled && cloudflare?.proxyTrouble?.isEmpty == false }
 
     /// How it is, in words: only live is the good state, and local is an address of this computer.
     var condition: (label: String, tone: Tone, busy: Bool) {

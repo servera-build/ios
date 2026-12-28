@@ -85,7 +85,7 @@ struct DomainDetails: View {
             words.append("Its record was set up through Cloudflare \(Format.ago(cloudflare.appliedAt))\(cloudflare.isProxied ? ", proxied" : "").")
         }
         if let cloudflare = domain.cloudflare, cloudflare.proxy == true {
-            words.append(["live", "local"].contains(domain.state) ? "Cloudflare’s proxy is not back on yet. \(cloudflare.proxyTrouble ?? "")" : CloudflarePlan.proxyWord)
+            words.append(domain.isSettled || cloudflare.proxyHeld == true ? "Cloudflare’s proxy is not back on yet. \(cloudflare.proxyTrouble ?? "")" : CloudflarePlan.proxyWord)
         }
         words.removeAll(where: \.isEmpty)
         var text = AttributedString(words.joined(separator: " ").replacing(domain.shown, with: domain.shown.breaking))
