@@ -84,6 +84,9 @@ struct DomainDetails: View {
         if !make, let cloudflare = domain.cloudflare {
             words.append("Its record was set up through Cloudflare \(Format.ago(cloudflare.appliedAt))\(cloudflare.isProxied ? ", proxied" : "").")
         }
+        if let cloudflare = domain.cloudflare, cloudflare.proxy == true {
+            words.append(["live", "local"].contains(domain.state) ? "Cloudflare’s proxy is not back on yet. \(cloudflare.proxyTrouble ?? "")" : CloudflarePlan.proxyWord)
+        }
         words.removeAll(where: \.isEmpty)
         var text = AttributedString(words.joined(separator: " ").replacing(domain.shown, with: domain.shown.breaking))
         if unknown, settings.session.isAdmin {
@@ -192,6 +195,10 @@ struct CloudflarePlan: Decodable, Sendable {
     let done: Bool
     let hash: String
     let zone: String
+    /// The proxy is on now, and goes back on by itself.
+    let proxy: Bool?
+
+    static let proxyWord = "Cloudflare’s proxy goes back on once the domain is live."
 }
 
 /// The change, record by record, made only when it is confirmed.
@@ -208,8 +215,8 @@ private struct ApplyPlan: View {
 
     var body: some View {
         let changes = plan.changes ?? [], replaces = changes.contains { $0.before != nil && $0.action != "keep" }
-        DialogFrame("Set Up with Cloudflare", text: replaces ? "Only these records of \(addresses.domain(domain)?.hostname ?? "it") change. Move Back puts them back as they were."
-                        : "Servera makes this record in \(plan.zone).") {
+        let text = replaces ? "Only these records of \(addresses.domain(domain)?.hostname ?? "it") change. Move Back puts them back as they were." : "Servera makes this record in \(plan.zone)."
+        DialogFrame("Set Up with Cloudflare", text: plan.proxy == true ? "\(text) \(CloudflarePlan.proxyWord) For that, the zone’s SSL/TLS mode has to be Full (strict)." : text) {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(changes.indices, id: \.self) { i in
                     if i > 0 { Hairline() }

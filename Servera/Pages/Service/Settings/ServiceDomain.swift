@@ -27,6 +27,10 @@ struct ServiceDomain: Decodable, Sendable, Identifiable {
         let appliedAt: Date?
         let created: [ProxiedRecord]?
         let previous: [ProxiedRecord]?
+        /// Cloudflare's proxy was on before, and goes back on once the domain is live.
+        var proxy: Bool?
+        /// Why it is not, though the domain is live.
+        var proxyTrouble: String?
         var isProxied: Bool { created?.contains(where: \.proxied) == true }
     }
     /// The visitors' limit (ADR 0063).
@@ -63,6 +67,9 @@ struct ServiceDomain: Decodable, Sendable, Identifiable {
     var toMake: Bool { ["missing", "elsewhere", "proxied"].contains(state) }
     /// It needs a hand, or some time.
     var isOff: Bool { !["live", "local", "unchecked"].contains(state) }
+
+    /// It works, and yet Cloudflare refused to turn the proxy back on.
+    var isProxyStuck: Bool { ["live", "local"].contains(state) && cloudflare?.proxyTrouble?.isEmpty == false }
 
     /// How it is, in words: only live is the good state, and local is an address of this computer.
     var condition: (label: String, tone: Tone, busy: Bool) {

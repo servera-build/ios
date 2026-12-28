@@ -192,14 +192,14 @@ private struct Addresses: View {
             let until = domain.dns?.certExpiresAt.map { ", certificate until \(Format.date($0))" } ?? ""
             // A local one works, as its name says, and the line under them all says for whom.
             AddressLine(name: domain.shown, dot: domain.state == "local" ? nil : Dot(state.tone, busy: state.busy, label: state.label + until),
-                        state: domain.isOff || domain.state == "unchecked" ? state : nil, facts: domain.facts, open: url.map { url in { openURL(url) } }) {
-                if domain.isOff {
+                        state: domain.isProxyStuck ? ("Cloudflare proxy is off", .warning, false) : domain.isOff || domain.state == "unchecked" ? state : nil, facts: domain.facts, open: url.map { url in { openURL(url) } }) {
+                if domain.isOff || domain.isProxyStuck {
                     Button(domain.toMake && domain.records?.isEmpty == false ? "Set Up" : "Details") { ask(.details(domain.id)) }.buttonStyle(.pill(.secondary, .small))
                 }
                 RowMenu("\(domain.shown): more") {
                     if let url { Button("Open") { openURL(url) } }
                     Button("Copy Address") { Clipboard.copy(settings.project.installation.address(domain.hostname, localHostname: domain.localHostname)) }
-                    if domain.state == "live" || domain.state == "unchecked" { Button("DNS and Certificate…") { ask(.details(domain.id)) } }
+                    if domain.state == "live" && !domain.isProxyStuck || domain.state == "unchecked" { Button("DNS and Certificate…") { ask(.details(domain.id)) } }
                     if settings.canEdit { changes }
                 }
             }
