@@ -2,6 +2,7 @@
 # cards in depth over the dotted grid, dashed lines running in to the Servera mark, one line under it.
 # Drawn from the app's own colours, icons and mark, rendered with headless Chrome.
 # Usage: hero.py [--guides]   writes docs/app-store/artwork/; --guides outlines the safe area
+#        hero.py --play <file> <Inter.woff2>   the same world as Google Play's feature graphic, for the Android app
 import re
 import subprocess
 import sys
@@ -15,6 +16,9 @@ root = Path(__file__).parent.parent.parent
 artwork = root / "docs/app-store/artwork"
 chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 guides = "--guides" in sys.argv
+play = sys.argv[sys.argv.index("--play") + 1:][:2] if "--play" in sys.argv else None
+# Apple's typeface is for Apple's platforms.
+face = f"@font-face{{font-family:Inter;src:url('{Path(play[1]).resolve().as_uri()}');font-weight:100 900}}" if play else ""
 
 # Apple's sizes and the art safe area of each: x, y, width, height
 # (App Store Connect Help, "Creative assets specifications").
@@ -23,7 +27,9 @@ canvases = {
     "header-3840x1646": (3840, 1646, 1097, 493, 1646, 661),
     "search-3840x2560": (3840, 2560, 836, 765, 2168, 1030),
 }
-halved = {"search-1920x1280": "search-3840x2560"}
+if play:
+    canvases = {"feature": (4096, 2000, 1148, 620, 1800, 760)}  # four times as large as it is shown
+halved = {} if play else {"search-1920x1280": "search-3840x2560"}
 
 # What a card says: icon, name, line under it, disk, and whether requests run along its foot.
 # Where it lies: from the middle of the safe area (0, 0) to the edges of the canvas (±1, ±1), and how
@@ -145,8 +151,8 @@ def page(name):
     rx, ry = sw * 0.62, sh * 0.72
     words = ('<span class="lead">Your servers,</span>' + ("<br>" if stacked else " ") + '<span class="point">in your pocket.</span>')
     outline = f'<div style="position:absolute;left:{sx}px;top:{sy}px;width:{sw}px;height:{sh}px;outline:4px solid #ff375f"></div>' if guides else ""
-    return f'''<!doctype html><meta charset="utf-8"><style>
-html,body{{margin:0;width:{W}px;height:{H}px;background:#000;overflow:hidden;font-family:-apple-system,system-ui;-webkit-font-smoothing:antialiased;color:#f5f5f7}}
+    return f'''<!doctype html><meta charset="utf-8"><style>{face}
+html,body{{margin:0;width:{W}px;height:{H}px;background:#000;overflow:hidden;font-family:{"Inter" if play else "-apple-system,system-ui"};-webkit-font-smoothing:antialiased;color:#f5f5f7}}
 .grid{{position:absolute;inset:0;background:radial-gradient(circle,#ffffff30 {1.9 * unit:.2f}px,transparent {2.5 * unit:.2f}px) {cx:.0f}px {cy:.0f}px/{48 * unit:.1f}px {48 * unit:.1f}px;
   -webkit-mask:radial-gradient(ellipse {W * 0.56:.0f}px {H * 0.66:.0f}px at {cx:.0f}px {cy:.0f}px,#000 25%,transparent 100%)}}
 .lines{{position:absolute;inset:0;fill:none;stroke:#fff;stroke-width:{3 * unit:.2f};stroke-dasharray:{12 * unit:.1f} {12 * unit:.1f};
@@ -176,7 +182,11 @@ def render(name):
         html.write_text(page(name))
         subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1", f"--user-data-dir={folder}/profile",
                         f"--window-size={width},{height}", f"--screenshot={shot}", html.as_uri()], check=True, capture_output=True, timeout=90)
-        Image.open(shot).convert("RGB").save(artwork / f"{name}.png", optimize=True)
+        picture = Image.open(shot).convert("RGB")
+        if play:
+            picture.resize((1024, 500), Image.LANCZOS).save(play[0], optimize=True)
+        else:
+            picture.save(artwork / f"{name}.png", optimize=True)
 
 
 artwork.mkdir(parents=True, exist_ok=True)
@@ -185,5 +195,5 @@ with ThreadPoolExecutor() as pool:
 for small, large in halved.items():
     size = tuple(int(n) for n in small.split("-")[1].split("x"))
     Image.open(artwork / f"{large}.png").resize(size, Image.LANCZOS).save(artwork / f"{small}.png", optimize=True)
-for picture in sorted(artwork.glob("*.png")):
+for picture in [] if play else sorted(artwork.glob("*.png")):
     print(picture.name, *Image.open(picture).size, Image.open(picture).mode)
